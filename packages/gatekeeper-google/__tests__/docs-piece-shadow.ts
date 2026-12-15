@@ -2,7 +2,7 @@
 // rendered whole: the closure cut from the whole rendering, the stored piece, and the whole
 // rendering under the recorder. Node only: the storage is the fake.
 
-import { expect } from "vitest";
+import { expect } from "vite-plus/test";
 import type { GoogleDocsRequest, GoogleDocsTab, StructuralElement } from "../src/docs-api";
 import { DOC_DERIVED } from "../src/docs-derived";
 import { DocReadingFault, storedTabReading } from "../src/docs-reading";
@@ -15,12 +15,25 @@ import type { TableCall } from "../src/docs-table-actions";
 import { replacementPath, wholeTabReading } from "../src/docs-tables";
 import type { TableChange, TextReplacement } from "../src/docs-tables";
 import {
-  canonicalizeMarkdownReplacement, closureOf, computeReplaceOperations, docTabToMarkdown,
-  ELEMENT_TABLE, initialCarry, joinRenderedRun, markdownToDocRequests, noRenderedRuns,
-  pieceRendering, renderRun,
+  canonicalizeMarkdownReplacement,
+  closureOf,
+  computeReplaceOperations,
+  docTabToMarkdown,
+  ELEMENT_TABLE,
+  initialCarry,
+  joinRenderedRun,
+  markdownToDocRequests,
+  noRenderedRuns,
+  pieceRendering,
+  renderRun,
 } from "../src/markdown-converter";
 import type {
-  DocTabSnapshot, JoinedRuns, MarkdownRange, OwnElements, OwnRange, TabReading,
+  DocTabSnapshot,
+  JoinedRuns,
+  MarkdownRange,
+  OwnElements,
+  OwnRange,
+  TabReading,
 } from "../src/markdown-converter";
 import { buildTab, para } from "./doc-fixture";
 import type { FakeDocStorage } from "./doc-store-fake";
@@ -46,8 +59,10 @@ export type Whole = {
 export function wholeOf(tab: GoogleDocsTab): Whole {
   let joined = () => {
     let runs = noRenderedRuns();
-    joinRenderedRun(runs, renderRun(
-      tab.body.content, tab, initialCarry(), { mdStart: 0, elements: true }));
+    joinRenderedRun(
+      runs,
+      renderRun(tab.body.content, tab, initialCarry(), { mdStart: 0, elements: true }),
+    );
     return runs;
   };
   let { markdown, starts, flags } = joined();
@@ -67,37 +82,49 @@ export function ownIn(whole: Whole, own: OwnRange): OwnElements {
   let { starts, flags } = whole;
   if (own === "end") return { first: flags.length - 1, last: flags.length - 1 };
   if ("table" in own) {
-    let tables = flags.flatMap((flag, element) => flag & ELEMENT_TABLE ? [element] : []);
+    let tables = flags.flatMap((flag, element) => (flag & ELEMENT_TABLE ? [element] : []));
     return { first: tables[own.table], last: tables[own.table] };
   }
   // The last element that starts at or before a character holds it, or nothing does.
-  let holder = (offset: number) => starts.findLastIndex(start => start <= offset);
+  let holder = (offset: number) => starts.findLastIndex((start) => start <= offset);
   let { mdStart, mdEnd } = own.markdown;
   return { first: holder(mdStart), last: holder(Math.max(mdStart, mdEnd - 1)) };
 }
 
 /** Where the run holding the first of `own` stands in `version` (`PieceAt`), read beneath the store. */
 export function pieceAtFor(
-  storage: FakeDocStorage, version: DocVersion, own: OwnRange, made: string = DOC_DERIVED,
+  storage: FakeDocStorage,
+  version: DocVersion,
+  own: OwnRange,
+  made: string = DOC_DERIVED,
 ): PieceAt {
-  let runs = storage.sql.exec<{ length: number; tables: number }>(
-    `SELECT json_extract(doc_md.summary, '$.markdownLength') AS length,
+  let runs = storage.sql
+    .exec<{ length: number; tables: number }>(
+      `SELECT json_extract(doc_md.summary, '$.markdownLength') AS length,
         json_array_length(doc_md.summary, '$.tables') AS tables
       FROM doc_seq JOIN doc_md ON doc_md.doc = ?3 AND doc_md.run = doc_seq.run
         AND doc_md.context = doc_seq.context AND doc_md.carry = doc_seq.carry AND doc_md.made = ?2
-      WHERE doc_seq.version = ?1 ORDER BY doc_seq.seq`, version.id, made, version.doc).toArray();
+      WHERE doc_seq.version = ?1 ORDER BY doc_seq.seq`,
+      version.id,
+      made,
+      version.doc,
+    )
+    .toArray();
   if (runs.length === 0) throw new Error("The version lists no run rendered under the digest.");
   let found: PieceAt | undefined;
-  let mdStart = 0, tablesBefore = 0;
+  let mdStart = 0,
+    tablesBefore = 0;
   for (let [seq, run] of runs.entries()) {
-    let holds = own === "end"
-      ? seq === runs.length - 1
-      : "table" in own
-        ? own.table >= tablesBefore && own.table < tablesBefore + run.tables
-        // The last run that writes a character and starts at or before the offset.
-        : run.length > 0 && mdStart <= own.markdown.mdStart;
+    let holds =
+      own === "end"
+        ? seq === runs.length - 1
+        : "table" in own
+          ? own.table >= tablesBefore && own.table < tablesBefore + run.tables
+          : // The last run that writes a character and starts at or before the offset.
+            run.length > 0 && mdStart <= own.markdown.mdStart;
     // Where no run writes a character, the version's last.
-    if (holds || (seq === runs.length - 1 && !found)) found = { place: seq, mdStart, tablesBefore, own };
+    if (holds || (seq === runs.length - 1 && !found))
+      found = { place: seq, mdStart, tablesBefore, own };
     mdStart += run.length;
     tablesBefore += run.tables;
   }
@@ -116,9 +143,15 @@ export function expectPieceOfWhole(piece: DocPiece, whole: Whole, own: OwnRange)
   let { from, to } = closureIn(whole, own);
   let cut = pieceRendering(whole.joined(), from, to);
   let { markdown: _markdown, sourceMap: _sourceMap, ...identity } = docTabToMarkdown(whole.tab);
-  expect(piece.rendering).toEqual({ ...identity, markdown: cut.markdown, sourceMap: cut.sourceMap });
+  expect(piece.rendering).toEqual({
+    ...identity,
+    markdown: cut.markdown,
+    sourceMap: cut.sourceMap,
+  });
   expect(piece.at).toEqual({
-    mdStart: cut.mdStart, tablesBefore: cut.tablesBefore, first: from === 0,
+    mdStart: cut.mdStart,
+    tablesBefore: cut.tablesBefore,
+    first: from === 0,
     last: to === whole.flags.length,
     inner: { from: whole.indexes.ends[from], to: whole.indexes.starts[to - 1] },
   });
@@ -153,16 +186,24 @@ export function silentRunTabs(): { name: string; tab: GoogleDocsTab; ranges: Mar
     let text = whole.markdown.indexOf("Own text");
     let start = whole.starts[ownIn(whole, { markdown: { mdStart: text, mdEnd: text + 1 } }).first];
     return {
-      name, tab: fetched,
-      ranges: [{ mdStart: text + 1, mdEnd: text + 5 }, { mdStart: start, mdEnd: start + 3 }],
+      name,
+      tab: fetched,
+      ranges: [
+        { mdStart: text + 1, mdEnd: text + 5 },
+        { mdStart: start, mdEnd: start + 3 },
+      ],
     };
   });
   let empty = buildTab([]);
   empty.body.content.push(silentAt(1));
-  return [...tabs, {
-    name: "a tab whose Markdown is empty", tab: asFetched(empty),
-    ranges: [{ mdStart: 0, mdEnd: 0 }],
-  }];
+  return [
+    ...tabs,
+    {
+      name: "a tab whose Markdown is empty",
+      tab: asFetched(empty),
+      ranges: [{ mdStart: 0, mdEnd: 0 }],
+    },
+  ];
 }
 
 // --- The builders on a piece, held to the builders on the whole tab
@@ -177,8 +218,12 @@ export function outcomeOf(run: () => GoogleDocsRequest[]): Outcome {
   try {
     return { requests: run() };
   } catch (error) {
-    if (!(error instanceof Error) || error instanceof TypeError || error instanceof ReadPastPiece ||
-        error instanceof DocReadingFault) {
+    if (
+      !(error instanceof Error) ||
+      error instanceof TypeError ||
+      error instanceof ReadPastPiece ||
+      error instanceof DocReadingFault
+    ) {
       throw error;
     }
     return { refused: { name: error.name, message: error.message } };
@@ -198,21 +243,30 @@ export type PieceEntry<Edit> = {
 /** A replacement outside tables of a text that stands once at `matchStart`, by the paragraph path. */
 export const REPLACE: PieceEntry<TextReplacement> = {
   name: "a replacement outside tables",
-  own: ({ matchStart, oldMarkdown }) =>
-    ({ markdown: { mdStart: matchStart, mdEnd: matchStart + oldMarkdown.length } }),
-  build: (render, { matchStart, oldMarkdown, newMarkdown }, mdStart) => computeReplaceOperations(
-    render.sourceMap, render.markdown, matchStart - mdStart,
-    matchStart - mdStart + oldMarkdown.length,
-    canonicalizeMarkdownReplacement(oldMarkdown, newMarkdown), render.tabId).requests,
+  own: ({ matchStart, oldMarkdown }) => ({
+    markdown: { mdStart: matchStart, mdEnd: matchStart + oldMarkdown.length },
+  }),
+  build: (render, { matchStart, oldMarkdown, newMarkdown }, mdStart) =>
+    computeReplaceOperations(
+      render.sourceMap,
+      render.markdown,
+      matchStart - mdStart,
+      matchStart - mdStart + oldMarkdown.length,
+      canonicalizeMarkdownReplacement(oldMarkdown, newMarkdown),
+      render.tabId,
+    ).requests,
 };
 
 /** An append to a tab that is not blank and ends in a paragraph, built as an edit builds it. */
 export const APPEND: PieceEntry<{ markdown: string }> = {
   name: "an append to a tab that is not blank",
   own: () => "end",
-  build: (render, { markdown }) => markdownToDocRequests(
-    "\n" + markdown, render.bodyEndIndex - 1, render.tabId,
-    { resetParagraphs: true, preserveLeadingParagraph: true, tabBlocks: render.sourceMap.blocks }),
+  build: (render, { markdown }) =>
+    markdownToDocRequests("\n" + markdown, render.bodyEndIndex - 1, render.tabId, {
+      resetParagraphs: true,
+      preserveLeadingParagraph: true,
+      tabBlocks: render.sourceMap.blocks,
+    }),
 };
 
 /** An edit with the entry that builds it, the edit's type forgotten: what a corpus draws. */
@@ -231,7 +285,8 @@ const RENDERED = new WeakMap<GoogleDocsTab, Rendered>();
 /** `tab` rendered whole, once a tab: nothing that is handed a rendering here changes it. */
 export function renderedOf(tab: GoogleDocsTab): Rendered {
   let rendered = RENDERED.get(tab);
-  if (!rendered) RENDERED.set(tab, rendered = { whole: wholeOf(tab), rendering: docTabToMarkdown(tab) });
+  if (!rendered)
+    RENDERED.set(tab, (rendered = { whole: wholeOf(tab), rendering: docTabToMarkdown(tab) }));
   return rendered;
 }
 
@@ -246,15 +301,21 @@ export type ElementRange = { readonly from: number; readonly to: number };
 
 /** Another range than the closure to build from or allow reads of, for the teeth and a wider range. */
 export type Shrink = (
-  closure: ElementRange, own: OwnElements, flags: readonly number[],
+  closure: ElementRange,
+  own: OwnElements,
+  flags: readonly number[],
 ) => ElementRange;
 
 /** Where the elements `[from, to)` of `whole` stand in the tab, as `DocStore.piece` says it. */
 function partOf(
-  whole: Whole, { from, to }: ElementRange, cut: { mdStart: number; tablesBefore: number },
+  whole: Whole,
+  { from, to }: ElementRange,
+  cut: { mdStart: number; tablesBefore: number },
 ): DocPiece["at"] {
   return {
-    mdStart: cut.mdStart, tablesBefore: cut.tablesBefore, first: from === 0,
+    mdStart: cut.mdStart,
+    tablesBefore: cut.tablesBefore,
+    first: from === 0,
     last: to === whole.flags.length,
     inner: { from: whole.indexes.ends[from], to: whole.indexes.starts[to - 1] },
   };
@@ -265,7 +326,10 @@ function partOf(
  * joined runs (or from what `shrink` makes of it), with where that range stands.
  */
 export function fromClosure<Edit>(
-  tab: GoogleDocsTab, entry: PieceEntry<Edit>, edit: Edit, shrink?: Shrink,
+  tab: GoogleDocsTab,
+  entry: PieceEntry<Edit>,
+  edit: Edit,
+  shrink?: Shrink,
 ): { outcome: Outcome; part: DocPiece["at"]; range: ElementRange } {
   let { whole, rendering } = renderedOf(tab);
   let own = ownIn(whole, entry.own(edit));
@@ -275,7 +339,8 @@ export function fromClosure<Edit>(
   let piece = { ...rendering, markdown: cut.markdown, sourceMap: cut.sourceMap };
   return {
     outcome: outcomeOf(() => entry.build(piece, edit, cut.mdStart)),
-    part: partOf(whole, range, cut), range,
+    part: partOf(whole, range, cut),
+    range,
   };
 }
 
@@ -299,23 +364,30 @@ function reachable(value: unknown, seen = new Set<object>()): Set<object> {
  */
 export function sharedWithPiece(requests: GoogleDocsRequest[], piece: DocPiece): object[] {
   let ofPiece = reachable(piece.decoded, reachable(piece.rendering));
-  return [...reachable(requests)].filter(object => ofPiece.has(object));
+  return [...reachable(requests)].filter((object) => ofPiece.has(object));
 }
 
 /** The outcome of `edit` built from the piece a store of `tab` cut to `sizes` answers, and the piece. */
 export function fromStore<Edit>(
-  tab: GoogleDocsTab, sizes: RunSizes, entry: PieceEntry<Edit>, edit: Edit,
+  tab: GoogleDocsTab,
+  sizes: RunSizes,
+  entry: PieceEntry<Edit>,
+  edit: Edit,
 ): { outcome: Outcome; piece: DocPiece } {
   let held = keptFor(tab, sizes);
   let piece = held.store.piece(held.base, pieceAtFor(held.storage, held.base, entry.own(edit)));
   return {
-    outcome: outcomeOf(() => entry.build(piece.rendering, edit, piece.at.mdStart)), piece,
+    outcome: outcomeOf(() => entry.build(piece.rendering, edit, piece.at.mdStart)),
+    piece,
   };
 }
 
 /** The outcome of `edit` built from the whole rendering under the recorder of its closure (or `shrink`'s range). */
 export function fromRecorded<Edit>(
-  tab: GoogleDocsTab, entry: PieceEntry<Edit>, edit: Edit, shrink?: Shrink,
+  tab: GoogleDocsTab,
+  entry: PieceEntry<Edit>,
+  edit: Edit,
+  shrink?: Shrink,
 ): Outcome {
   let { whole, rendering } = renderedOf(tab);
   let closure = closureIn(whole, entry.own(edit));
@@ -347,7 +419,10 @@ const FARTHER = 2 ** 50;
  * does and its batch holds none of it; a batch names no index past the closure.
  */
 export function expectSameFromPieces<Edit>(
-  tab: GoogleDocsTab, entry: PieceEntry<Edit>, edit: Edit, sizings: readonly RunSizes[],
+  tab: GoogleDocsTab,
+  entry: PieceEntry<Edit>,
+  edit: Edit,
+  sizings: readonly RunSizes[],
 ): PieceVerdict {
   let { whole } = renderedOf(tab);
   let outcome = fromWhole(tab, entry, edit);
@@ -369,17 +444,29 @@ export function expectSameFromPieces<Edit>(
   let { requests } = outcome;
   expect(pieceOverreach(requests, part)).toBeUndefined();
   // How far the batch reaches: a piece one element short on a side, and a request far past.
-  let nearBefore = !part.first && pieceOverreach(requests, {
-    first: false, last: true, inner: { from: whole.indexes.ends[range.from + 1], to: FAR },
-  }) === "before";
-  let nearAfter = !part.last && pieceOverreach(requests, {
-    first: true, last: false, inner: { from: 0, to: whole.indexes.starts[range.to - 2] - 1 },
-  }) === "after";
-  let last: GoogleDocsRequest =
-    { insertText: { location: { index: FARTHER, tabId: tab.tabId }, text: "" } };
-  let counted = pieceOverreach([...requests, last], {
-    first: true, last: false, inner: { from: 0, to: FAR },
-  }) === "after";
+  let nearBefore =
+    !part.first &&
+    pieceOverreach(requests, {
+      first: false,
+      last: true,
+      inner: { from: whole.indexes.ends[range.from + 1], to: FAR },
+    }) === "before";
+  let nearAfter =
+    !part.last &&
+    pieceOverreach(requests, {
+      first: true,
+      last: false,
+      inner: { from: 0, to: whole.indexes.starts[range.to - 2] - 1 },
+    }) === "after";
+  let last: GoogleDocsRequest = {
+    insertText: { location: { index: FARTHER, tabId: tab.tabId }, text: "" },
+  };
+  let counted =
+    pieceOverreach([...requests, last], {
+      first: true,
+      last: false,
+      inner: { from: 0, to: FAR },
+    }) === "after";
   return { built: true, strict, nearBefore, nearAfter, counted };
 }
 
@@ -394,7 +481,8 @@ export type ShadowReading = TabReading & {
 // A reading of `tab` that answers of the tab as a whole as the whole rendering does, and whose
 // piece is what `cut` answers for the closure (or `shrink`'s range).
 function readingOver(
-  tab: GoogleDocsTab, shrink: Shrink | undefined,
+  tab: GoogleDocsTab,
+  shrink: Shrink | undefined,
   cut: (range: ElementRange) => { rendering: DocTabSnapshot; part: DocPiece["at"] },
 ): ShadowReading {
   let { whole, rendering } = renderedOf(tab);
@@ -405,9 +493,9 @@ function readingOver(
     blank: () => asked.blank(),
     find: (text, lineBreakBefore) => asked.find(text, lineBreakBefore),
     tables: () => asked.tables(),
-    tablesShaped: shape => asked.tablesShaped(shape),
-    numberedAfter: table => asked.numberedAfter(table),
-    lineBefore: mdStart => asked.lineBefore(mdStart),
+    tablesShaped: (shape) => asked.tablesShaped(shape),
+    numberedAfter: (table) => asked.numberedAfter(table),
+    lineBefore: (mdStart) => asked.lineBefore(mdStart),
     piece(own) {
       let closure = closureIn(whole, own);
       last = shrink ? shrink(closure, ownIn(whole, own), whole.flags) : closure;
@@ -422,7 +510,7 @@ function readingOver(
 /** A reading of `tab` whose piece is the closure cut from the whole rendering (or `shrink`'s range). */
 export function closureReading(tab: GoogleDocsTab, shrink?: Shrink): ShadowReading {
   let { whole, rendering } = renderedOf(tab);
-  return readingOver(tab, shrink, range => {
+  return readingOver(tab, shrink, (range) => {
     let cut = pieceRendering(whole.joined(), range.from, range.to);
     return {
       rendering: { ...rendering, markdown: cut.markdown, sourceMap: cut.sourceMap },
@@ -437,7 +525,7 @@ export function closureReading(tab: GoogleDocsTab, shrink?: Shrink): ShadowReadi
  */
 export function recordedReading(tab: GoogleDocsTab, shrink?: Shrink): ShadowReading {
   let { whole, rendering } = renderedOf(tab);
-  return readingOver(tab, shrink, range => ({
+  return readingOver(tab, shrink, (range) => ({
     rendering: recorded({ rendering, starts: whole.starts, flags: whole.flags }, range),
     part: { ...partOf(whole, range, { mdStart: 0, tablesBefore: 0 }) },
   }));
@@ -448,7 +536,7 @@ export function keptFor(tab: GoogleDocsTab, sizes: RunSizes): Kept {
   let stores = KEPT.get(tab) ?? new Map<RunSizes, Kept>();
   KEPT.set(tab, stores);
   let held = stores.get(sizes);
-  if (!held) stores.set(sizes, held = kept(tab, sizes));
+  if (!held) stores.set(sizes, (held = kept(tab, sizes)));
   return held;
 }
 
@@ -474,7 +562,10 @@ export type ReadingVerdict = {
  * readings to the whole tab's; with `matchStart`, the recorded piece's `replacementPath` too.
  */
 export function expectSameFromReadings(
-  tab: GoogleDocsTab, edit: DocEdit, sizings: readonly RunSizes[], matchStart?: number,
+  tab: GoogleDocsTab,
+  edit: DocEdit,
+  sizings: readonly RunSizes[],
+  matchStart?: number,
 ): ReadingVerdict {
   let { whole, rendering } = renderedOf(tab);
   let outcome = fromReading(wholeTabReading(rendering), edit);
@@ -496,11 +587,15 @@ export function expectSameFromReadings(
   }
   let strict = range !== undefined && range.to - range.from < whole.flags.length;
   if (!("requests" in outcome)) return { built: false, strict, refused: outcome.refused.message };
-  let last: GoogleDocsRequest =
-    { insertText: { location: { index: FARTHER, tabId: tab.tabId }, text: "" } };
-  let counted = pieceOverreach([...outcome.requests, last], {
-    first: true, last: false, inner: { from: 0, to: FAR },
-  }) === "after";
+  let last: GoogleDocsRequest = {
+    insertText: { location: { index: FARTHER, tabId: tab.tabId }, text: "" },
+  };
+  let counted =
+    pieceOverreach([...outcome.requests, last], {
+      first: true,
+      last: false,
+      inner: { from: 0, to: FAR },
+    }) === "after";
   return { built: true, strict, counted };
 }
 
@@ -516,8 +611,12 @@ export function callOutcome(reading: TabReading, call: TableCall): CallOutcome {
   try {
     return { change: tableCallChange(reading, call) };
   } catch (error) {
-    if (!(error instanceof Error) || error instanceof TypeError || error instanceof ReadPastPiece ||
-        error instanceof DocReadingFault) {
+    if (
+      !(error instanceof Error) ||
+      error instanceof TypeError ||
+      error instanceof ReadPastPiece ||
+      error instanceof DocReadingFault
+    ) {
       throw error;
     }
     return { refused: { name: error.name, message: error.message } };
@@ -526,7 +625,9 @@ export function callOutcome(reading: TabReading, call: TableCall): CallOutcome {
 
 /** Holds `call` checked by `tableCallChange` on the closure's, the recorded and the stored readings to the whole tab's. */
 export function expectSameCallFromReadings(
-  tab: GoogleDocsTab, call: TableCall, sizings: readonly RunSizes[],
+  tab: GoogleDocsTab,
+  call: TableCall,
+  sizings: readonly RunSizes[],
 ): ReadingVerdict {
   let { whole, rendering } = renderedOf(tab);
   let outcome = callOutcome(wholeTabReading(rendering), call);
@@ -540,5 +641,6 @@ export function expectSameCallFromReadings(
   }
   let strict = range !== undefined && range.to - range.from < whole.flags.length;
   return "change" in outcome
-    ? { built: true, strict } : { built: false, strict, refused: outcome.refused.message };
+    ? { built: true, strict }
+    : { built: false, strict, refused: outcome.refused.message };
 }

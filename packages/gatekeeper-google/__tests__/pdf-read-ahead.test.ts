@@ -1,25 +1,35 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { callSlots, pixelRoom, pixelsHeld, READ_AHEAD, type PixelHold } from "../src/pdf-read-ahead";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import {
+  callSlots,
+  pixelRoom,
+  pixelsHeld,
+  READ_AHEAD,
+  type PixelHold,
+} from "../src/pdf-read-ahead";
 
 /** A signal that never aborts. */
 const NEVER = new AbortController().signal;
 
 /** Lets everything that can go on without a timer do so. */
 function tick(): Promise<void> {
-  return new Promise(resolve => setTimeout(resolve, 0));
+  return new Promise((resolve) => setTimeout(resolve, 0));
 }
 
 /** Calls that say when they begin, by name, and end when told to. */
 function calls() {
   let begun: string[] = [];
-  let ends = new Map<string, { resolve: (name: string) => void; reject: (error: unknown) => void }>();
+  let ends = new Map<
+    string,
+    { resolve: (name: string) => void; reject: (error: unknown) => void }
+  >();
   return {
     begun,
     /** A call named `name`, which resolves with its name. */
-    call: (name: string) => () => new Promise<string>((resolve, reject) => {
-      begun.push(name);
-      ends.set(name, { resolve, reject });
-    }),
+    call: (name: string) => () =>
+      new Promise<string>((resolve, reject) => {
+        begun.push(name);
+        ends.set(name, { resolve, reject });
+      }),
     end: (name: string) => ends.get(name)!.resolve(name),
     fail: (name: string, error: unknown) => ends.get(name)!.reject(error),
   };
@@ -62,7 +72,13 @@ describe("callSlots", () => {
     let { begun, call, end } = calls();
     let running = [slots.of(5).run(NEVER, call("page 6"))];
     // Asked in this order while the one slot is taken.
-    for (let [page, name] of [[3, "page 4"], [1, "page 2"], [3, "page 4 again"], [1, "page 2 again"], [0, "page 1"]] as const) {
+    for (let [page, name] of [
+      [3, "page 4"],
+      [1, "page 2"],
+      [3, "page 4 again"],
+      [1, "page 2 again"],
+      [0, "page 1"],
+    ] as const) {
       running.push(slots.of(page).run(NEVER, call(name)));
     }
     let order = ["page 6", "page 1", "page 2", "page 2 again", "page 4", "page 4 again"];
@@ -165,7 +181,7 @@ describe("callSlots", () => {
     let slots = callSlots(4);
     let { begun, call, end } = calls();
     let page = slots.of(0);
-    let running = ["a", "b", "c", "d", "e"].map(name => page.run(NEVER, call(name)));
+    let running = ["a", "b", "c", "d", "e"].map((name) => page.run(NEVER, call(name)));
     await tick();
     expect(begun).toEqual(["a", "b", "c", "d"]);
 
@@ -191,7 +207,7 @@ describe("callSlots", () => {
   it("says when fewer calls wait for a slot than are asked about, and at once when that is so", async () => {
     let slots = callSlots(1);
     let { call, end } = calls();
-    let running = ["a", "b", "c", "d"].map(name => slots.of(0).run(NEVER, call(name)));
+    let running = ["a", "b", "c", "d"].map((name) => slots.of(0).run(NEVER, call(name)));
     await tick();
     // One runs and three wait.
     let told: string[] = [];
@@ -218,11 +234,15 @@ describe("callSlots", () => {
     let page = slots.of(0);
     let rests = [0, 1].map(() => {
       let over!: () => void;
-      let pause = new Promise<void>(resolve => { over = resolve; });
+      let pause = new Promise<void>((resolve) => {
+        over = resolve;
+      });
       return { over, rested: page.rest(pause) };
     });
     let told = false;
-    void slots.wanting(2, NEVER).then(() => { told = true; });
+    void slots.wanting(2, NEVER).then(() => {
+      told = true;
+    });
     await tick();
     // Nothing waits for a slot, and two calls will: none is to be made on top of them.
     expect(told).toBe(false);
@@ -242,10 +262,15 @@ describe("callSlots", () => {
     let { call, end } = calls();
     let first = slots.of(0).run(NEVER, call("a"));
     let request = new AbortController();
-    let given = slots.of(0).run(request.signal, call("b")).catch((error: unknown) => error);
+    let given = slots
+      .of(0)
+      .run(request.signal, call("b"))
+      .catch((error: unknown) => error);
     await tick();
     let told = false;
-    void slots.wanting(1, NEVER).then(() => { told = true; });
+    void slots.wanting(1, NEVER).then(() => {
+      told = true;
+    });
     let asking = new AbortController();
     let ended = slots.wanting(1, asking.signal).catch((error: unknown) => error);
     let reason = new Error("The text was cancelled.");
@@ -292,10 +317,19 @@ describe("pixelRoom", () => {
   function asked(room: ReturnType<typeof pixelRoom>, bytes: number, signal = ending.signal) {
     let ask: { given?: PixelHold; failed?: unknown; queued: number; done: Promise<void> } = {
       queued: 0,
-      done: room.reserve(bytes, signal, () => { ask.queued++; }).then(hold => {
-        holds.push(hold);
-        ask.given = hold;
-      }, error => { ask.failed = error; }),
+      done: room
+        .reserve(bytes, signal, () => {
+          ask.queued++;
+        })
+        .then(
+          (hold) => {
+            holds.push(hold);
+            ask.given = hold;
+          },
+          (error) => {
+            ask.failed = error;
+          },
+        ),
     };
     return ask;
   }
@@ -321,10 +355,19 @@ describe("pixelRoom", () => {
 
   it("gives no text more than the isolate has, however many texts ask, and each its turn", async () => {
     let rooms = Array.from({ length: 8 }, () => pixelRoom());
-    let asks = rooms.map(room => asked(room, 40));
+    let asks = rooms.map((room) => asked(room, 40));
     await tick();
     // Three of them fit, and the rest wait.
-    expect(asks.map(ask => ask.given !== undefined)).toEqual([true, true, true, false, false, false, false, false]);
+    expect(asks.map((ask) => ask.given !== undefined)).toEqual([
+      true,
+      true,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+    ]);
     expect(pixelsHeld()).toBe(120);
     // Each gets its turn as room is let go, and the isolate never holds more.
     for (let next = 3; next < asks.length; next++) {
@@ -433,32 +476,32 @@ describe("pixelRoom", () => {
     let behind = asked(three, 30);
     await settle();
     let waits = [holding, ahead, behind];
-    expect(waits.map(wait => wait.given)).toEqual([undefined, undefined, undefined]);
+    expect(waits.map((wait) => wait.given)).toEqual([undefined, undefined, undefined]);
     // Each wait has a timer of its own, which runs for as long as what waits does.
     expect(vi.getTimerCount()).toBe(3);
 
     await vi.advanceTimersByTimeAsync(READ_AHEAD.queuedMs - 1);
-    expect(waits.map(wait => wait.queued)).toEqual([0, 0, 0]);
+    expect(waits.map((wait) => wait.queued)).toEqual([0, 0, 0]);
     await vi.advanceTimersByTimeAsync(1);
-    expect(waits.map(wait => wait.queued)).toEqual([0, 1, 1]);
+    expect(waits.map((wait) => wait.queued)).toEqual([0, 1, 1]);
     await vi.advanceTimersByTimeAsync(READ_AHEAD.queuedMs);
-    expect(waits.map(wait => wait.queued)).toEqual([0, 2, 2]);
+    expect(waits.map((wait) => wait.queued)).toEqual([0, 2, 2]);
 
     // Given its room, a hold is told nothing more, and with nothing waiting there is no timer.
     first.given!.release();
     second.given!.release();
     await settle();
-    expect(waits.every(wait => wait.given)).toBe(true);
+    expect(waits.every((wait) => wait.given)).toBe(true);
     expect(vi.getTimerCount()).toBe(0);
     await vi.advanceTimersByTimeAsync(2 * READ_AHEAD.queuedMs);
-    expect(waits.map(wait => wait.queued)).toEqual([0, 2, 2]);
+    expect(waits.map((wait) => wait.queued)).toEqual([0, 2, 2]);
   });
 
   it("takes back what a text that shows no life holds, so that the room is not lost for good", async () => {
     vi.useFakeTimers();
     let settle = () => vi.advanceTimersByTimeAsync(0);
     let abandoned: number[] = [];
-    let gone = pixelRoom(bytes => abandoned.push(bytes));
+    let gone = pixelRoom((bytes) => abandoned.push(bytes));
     let living = pixelRoom();
     let waits = pixelRoom();
     // A text whose Durable Object was reset: nothing of it runs again to let its pixels go.

@@ -2,7 +2,7 @@
 // and one of 20,000 paragraphs: over the copy a Drive connection keeps, a run and a page of
 // the list; over a fetched answer at an approval, nothing of the elements it has passed.
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import type { GoogleDocsDocument, GoogleDocsTab } from "../src/docs-api";
 import { driveDocCopies } from "../src/docs-copy";
 import { DocStore } from "../src/docs-store";
@@ -12,7 +12,8 @@ import { scenarioTab, tinyTablesTab } from "./doc-store-scenarios";
 import { HEAP_MEASURED, heapHeld, inUse } from "./heap-held";
 
 /** The pairs of a table and a paragraph of the many-run tab, and the runs it is cut into. */
-const PAIRS = 9_800, RUNS = 2 * PAIRS + 1;
+const PAIRS = 9_800,
+  RUNS = 2 * PAIRS + 1;
 /** The many-run tab's stored runs: one a table, the opening paragraph, and one shared empty paragraph. */
 const RUN_ROWS = PAIRS + 2;
 /** The many-run tab: 19,601 runs. */
@@ -29,7 +30,7 @@ const readsRun = (query: string) => query.startsWith("SELECT json FROM doc_run")
  */
 function reading(places: readonly number[]): (query: string) => boolean {
   let seen = 0;
-  return query => {
+  return (query) => {
     if (!query.startsWith("SELECT") && !query.startsWith("CREATE TABLE IF NOT EXISTS doc_format")) {
       throw new Error(`A measure of a shape that is only read ran: ${query}`);
     }
@@ -52,7 +53,9 @@ function lookedUpInDriveCopy(quote: string, places: readonly number[]) {
   } as FakeDocStorage);
   let copies = driveDocCopies(() => store, "doc");
   let held = copies.hold(
-    { documentId: "doc", title: "Many runs", revisionId: "r1", tabs: [manyRuns()] }, 1_000);
+    { documentId: "doc", title: "Many runs", revisionId: "r1", tabs: [manyRuns()] },
+    1_000,
+  );
   let kept = copies.keep(held, "folder")!;
   let before = {
     listed: rowsOf(storage, "doc_seq"),
@@ -61,7 +64,7 @@ function lookedUpInDriveCopy(quote: string, places: readonly number[]) {
   };
 
   let answer = "";
-  let { bytes, seen } = heapHeld(storage, reading(places), observed => {
+  let { bytes, seen } = heapHeld(storage, reading(places), (observed) => {
     target = observed;
     try {
       answer = JSON.stringify(savedDoc(kept).locate("t1", quote));
@@ -93,7 +96,9 @@ const settled = () => Math.min(inUse(), inUse());
 
 /** A fetch's parsed answer of `tabs`, made here so no measuring frame names the tabs or the text. */
 function fetchedAnswer(tabs: () => GoogleDocsTab[]): GoogleDocsDocument {
-  return JSON.parse(JSON.stringify({ documentId: "doc", title: "Doc", revisionId: "r1", tabs: tabs() }));
+  return JSON.parse(
+    JSON.stringify({ documentId: "doc", title: "Doc", revisionId: "r1", tabs: tabs() }),
+  );
 }
 
 /** What the answer of a fetch of `tabs` weighs in hand, parsed: over what was in use before. */
@@ -111,9 +116,12 @@ function answerInHand(tabs: () => GoogleDocsTab[]): number {
  */
 function probedAnswer(tabs: () => GoogleDocsTab[], probe: () => void): GoogleDocsDocument {
   let answer = fetchedAnswer(tabs);
-  let element = answer.tabs.find(tab => tab.tabId === "t1")!.body.content.at(-1)!;
+  let element = answer.tabs.find((tab) => tab.tabId === "t1")!.body.content.at(-1)!;
   let { paragraph } = element;
-  Object.defineProperty(element, "paragraph", { enumerable: true, get: () => (probe(), paragraph) });
+  Object.defineProperty(element, "paragraph", {
+    enumerable: true,
+    get: () => (probe(), paragraph),
+  });
   return answer;
 }
 
@@ -123,7 +131,8 @@ function probedAnswer(tabs: () => GoogleDocsTab[], probe: () => void): GoogleDoc
  */
 function searchedInAnswer(tabs: () => GoogleDocsTab[], quote: string) {
   let before = settled();
-  let reached = 0, most = 0;
+  let reached = 0,
+    most = 0;
   let answer = probedAnswer(tabs, () => {
     reached++;
     most = Math.max(most, settled());
@@ -138,8 +147,11 @@ function searchedInAnswer(tabs: () => GoogleDocsTab[], quote: string) {
 }
 
 /** The tab of 20,000 paragraphs. */
-const linesTab = () => scenarioTab(
-  "t1", Array.from({ length: 20_000 }, (_, at) => `Line ${String(at).padStart(5, "0")}.`));
+const linesTab = () =>
+  scenarioTab(
+    "t1",
+    Array.from({ length: 20_000 }, (_, at) => `Line ${String(at).padStart(5, "0")}.`),
+  );
 
 describe("what an approval's search of a fetched Google Doc holds", HEAP_MEASURED, () => {
   // At the last element, what is left of the answer is the emptied body list (8 bytes a slot).

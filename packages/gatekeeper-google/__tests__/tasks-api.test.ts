@@ -1,8 +1,15 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import {
-  GoogleTasksApi, TasksApiError, nextCalendarDate, normalizeListTasksOptions,
-  taskMatchesListOptions, validateCalendarDate, validateNotes, validateTaskId,
-  validateTaskListId, validateTitle,
+  GoogleTasksApi,
+  TasksApiError,
+  nextCalendarDate,
+  normalizeListTasksOptions,
+  taskMatchesListOptions,
+  validateCalendarDate,
+  validateNotes,
+  validateTaskId,
+  validateTaskListId,
+  validateTitle,
 } from "../src/tasks-api";
 import type { GoogleTaskInfo } from "../src/task-list-types";
 
@@ -54,23 +61,31 @@ describe("normalizeListTasksOptions and taskMatchesListOptions", () => {
       maxResults: 100,
     });
 
-    const withCompletedMin = normalizeListTasksOptions({ completedMin: new Date("2026-12-01T00:00:00Z") });
+    const withCompletedMin = normalizeListTasksOptions({
+      completedMin: new Date("2026-12-01T00:00:00Z"),
+    });
     expect(withCompletedMin.includeCompleted).toBe(true);
 
-    expect(() => normalizeListTasksOptions({
-      includeCompleted: false,
-      completedMin: new Date("2026-12-01T00:00:00Z"),
-    })).toThrow(/includeCompleted/);
+    expect(() =>
+      normalizeListTasksOptions({
+        includeCompleted: false,
+        completedMin: new Date("2026-12-01T00:00:00Z"),
+      }),
+    ).toThrow(/includeCompleted/);
 
-    expect(() => normalizeListTasksOptions({
-      dueMin: "2026-12-10",
-      dueMax: "2026-12-09",
-    })).toThrow(/dueMin/);
+    expect(() =>
+      normalizeListTasksOptions({
+        dueMin: "2026-12-10",
+        dueMax: "2026-12-09",
+      }),
+    ).toThrow(/dueMin/);
 
-    expect(() => normalizeListTasksOptions({
-      completedMin: new Date("2026-12-10T00:00:00Z"),
-      completedMax: new Date("2026-12-09T00:00:00Z"),
-    })).toThrow(/completedMin/);
+    expect(() =>
+      normalizeListTasksOptions({
+        completedMin: new Date("2026-12-10T00:00:00Z"),
+        completedMax: new Date("2026-12-09T00:00:00Z"),
+      }),
+    ).toThrow(/completedMin/);
   });
 
   it("applies inclusive [dueMin, dueMax] and half-open [completedMin, completedMax) matching", () => {
@@ -85,24 +100,53 @@ describe("normalizeListTasksOptions and taskMatchesListOptions", () => {
       position: "00000000000000000001",
     };
 
-    expect(taskMatchesListOptions(baseTask, normalizeListTasksOptions({
-      includeCompleted: true, dueMin: "2026-12-11", dueMax: "2026-12-11",
-    }))).toBe(true);
-    expect(taskMatchesListOptions(baseTask, normalizeListTasksOptions({
-      includeCompleted: true, dueMin: "2026-12-12",
-    }))).toBe(false);
-    expect(taskMatchesListOptions(baseTask, normalizeListTasksOptions({
-      includeCompleted: true, dueMax: "2026-12-10",
-    }))).toBe(false);
+    expect(
+      taskMatchesListOptions(
+        baseTask,
+        normalizeListTasksOptions({
+          includeCompleted: true,
+          dueMin: "2026-12-11",
+          dueMax: "2026-12-11",
+        }),
+      ),
+    ).toBe(true);
+    expect(
+      taskMatchesListOptions(
+        baseTask,
+        normalizeListTasksOptions({
+          includeCompleted: true,
+          dueMin: "2026-12-12",
+        }),
+      ),
+    ).toBe(false);
+    expect(
+      taskMatchesListOptions(
+        baseTask,
+        normalizeListTasksOptions({
+          includeCompleted: true,
+          dueMax: "2026-12-10",
+        }),
+      ),
+    ).toBe(false);
 
     // completedMin is inclusive, completedMax is strictly exclusive
-    expect(taskMatchesListOptions(baseTask, normalizeListTasksOptions({
-      completedMin: new Date("2026-12-11T12:00:00.000Z"),
-      completedMax: new Date("2026-12-11T12:00:00.001Z"),
-    }))).toBe(true);
-    expect(taskMatchesListOptions(baseTask, normalizeListTasksOptions({
-      completedMax: new Date("2026-12-11T12:00:00.000Z"),
-    }))).toBe(false);
+    expect(
+      taskMatchesListOptions(
+        baseTask,
+        normalizeListTasksOptions({
+          completedMin: new Date("2026-12-11T12:00:00.000Z"),
+          completedMax: new Date("2026-12-11T12:00:00.001Z"),
+        }),
+      ),
+    ).toBe(true);
+    expect(
+      taskMatchesListOptions(
+        baseTask,
+        normalizeListTasksOptions({
+          completedMax: new Date("2026-12-11T12:00:00.000Z"),
+        }),
+      ),
+    ).toBe(false);
 
     // Assigned tasks excluded when includeAssigned: false
     const assignedTask: GoogleTaskInfo = {
@@ -110,36 +154,47 @@ describe("normalizeListTasksOptions and taskMatchesListOptions", () => {
       status: "needsAction",
       assignment: { surface: "document", driveFileId: "doc-1" },
     };
-    expect(taskMatchesListOptions(assignedTask, normalizeListTasksOptions({ includeAssigned: false }))).toBe(false);
-    expect(taskMatchesListOptions(assignedTask, normalizeListTasksOptions({ includeAssigned: true }))).toBe(true);
+    expect(
+      taskMatchesListOptions(assignedTask, normalizeListTasksOptions({ includeAssigned: false })),
+    ).toBe(false);
+    expect(
+      taskMatchesListOptions(assignedTask, normalizeListTasksOptions({ includeAssigned: true })),
+    ).toBe(true);
   });
 });
 
 describe("GoogleTasksApi HTTP translation", () => {
   it("translates inclusive dueMax to next-day UTC midnight and sets showCompleted+showHidden together", async () => {
     const requests: URL[] = [];
-    vi.spyOn(globalThis, "fetch").mockImplementation(async input => {
-      requests.push(new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url));
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      requests.push(
+        new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url),
+      );
       return json({
-        items: [{
-          id: "t1",
-          title: "Pay rent",
-          status: "completed",
-          due: "2026-12-11T00:00:00.000Z",
-          completed: "2026-12-11T09:00:00.000Z",
-          updated: "2026-12-11T09:00:00.000Z",
-          hidden: true,
-          etag: "\"e1\"",
-        }],
+        items: [
+          {
+            id: "t1",
+            title: "Pay rent",
+            status: "completed",
+            due: "2026-12-11T00:00:00.000Z",
+            completed: "2026-12-11T09:00:00.000Z",
+            updated: "2026-12-11T09:00:00.000Z",
+            hidden: true,
+            etag: '"e1"',
+          },
+        ],
       });
     });
 
     const api = new GoogleTasksApi(async () => "token-1");
-    const page = await api.listTasks("list-1", normalizeListTasksOptions({
-      includeCompleted: true,
-      dueMin: "2026-12-11",
-      dueMax: "2026-12-11",
-    }));
+    const page = await api.listTasks(
+      "list-1",
+      normalizeListTasksOptions({
+        includeCompleted: true,
+        dueMin: "2026-12-11",
+        dueMax: "2026-12-11",
+      }),
+    );
 
     expect(requests).toHaveLength(1);
     const params = requests[0]!.searchParams;
@@ -151,7 +206,7 @@ describe("GoogleTasksApi HTTP translation", () => {
     expect(page.items).toHaveLength(1);
     expect(page.items[0]!.info.due).toBe("2026-12-11");
     expect(page.items[0]!.info.hidden).toBe(true);
-    expect(page.items[0]!.etag).toBe("\"e1\"");
+    expect(page.items[0]!.etag).toBe('"e1"');
   });
 
   it("forwards If-Match header and serializes null clears on patchTask", async () => {
@@ -165,31 +220,36 @@ describe("GoogleTasksApi HTTP translation", () => {
         title: "Updated",
         status: "needsAction",
         updated: "2026-12-11T10:00:00.000Z",
-        etag: "\"e2\"",
+        etag: '"e2"',
       });
     });
 
     const api = new GoogleTasksApi(async () => "token-1");
-    await api.patchTask("list-1", "t1", { notes: null, due: null, status: "needsAction" }, "\"e1\"");
+    await api.patchTask("list-1", "t1", { notes: null, due: null, status: "needsAction" }, '"e1"');
 
-    expect(seenHeaders?.get("If-Match")).toBe("\"e1\"");
+    expect(seenHeaders?.get("If-Match")).toBe('"e1"');
     expect(seenBody).toEqual({ notes: null, due: null, status: "needsAction" });
   });
 
   it("throws opaque TasksApiError without leaking raw provider error prose", async () => {
-    vi.spyOn(globalThis, "fetch").mockResolvedValue(json({
-      error: {
-        code: 412,
-        status: "FAILED_PRECONDITION",
-        message: "Secret task title 'Quarterly Layoffs' did not match ETag",
-        details: [{ reason: "ETAG_MISMATCH" }],
-      },
-    }, 412));
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      json(
+        {
+          error: {
+            code: 412,
+            status: "FAILED_PRECONDITION",
+            message: "Secret task title 'Quarterly Layoffs' did not match ETag",
+            details: [{ reason: "ETAG_MISMATCH" }],
+          },
+        },
+        412,
+      ),
+    );
 
     const api = new GoogleTasksApi(async () => "token-1");
     let caught: unknown;
     try {
-      await api.patchTask("list-1", "t1", { title: "New" }, "\"stale\"");
+      await api.patchTask("list-1", "t1", { title: "New" }, '"stale"');
     } catch (error) {
       caught = error;
     }
@@ -205,8 +265,12 @@ describe("GoogleTasksApi HTTP translation", () => {
   });
 
   it("treats only HTTP 412 as a stale ETag", () => {
-    expect(new TasksApiError(412, "tasks.move", undefined, ["conditionNotMet"]).isPreconditionFailed).toBe(true);
-    expect(new TasksApiError(400, "tasks.patch", "FAILED_PRECONDITION").isPreconditionFailed).toBe(false);
+    expect(
+      new TasksApiError(412, "tasks.move", undefined, ["conditionNotMet"]).isPreconditionFailed,
+    ).toBe(true);
+    expect(new TasksApiError(400, "tasks.patch", "FAILED_PRECONDITION").isPreconditionFailed).toBe(
+      false,
+    );
   });
 
   it("bounds oversized error bodies without failing to throw TasksApiError", async () => {

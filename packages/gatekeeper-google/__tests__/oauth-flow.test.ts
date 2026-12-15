@@ -1,11 +1,21 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import {
-  beginStoredOAuthFlow, claimStoredOAuthFlow, mergeGrantedResources, prepareOAuthFlow,
-  shouldDeleteCredentialsOnAlarm, type OAuthFlowMode,
+  beginStoredOAuthFlow,
+  claimStoredOAuthFlow,
+  mergeGrantedResources,
+  prepareOAuthFlow,
+  shouldDeleteCredentialsOnAlarm,
+  type OAuthFlowMode,
 } from "../src/oauth-flow";
 import {
-  BIGQUERY_RESOURCE, DRIVE_WRITES_GRANT, GOOGLE_CHAT_SPACE_RESOURCE, GOOGLE_CHAT_THREAD_RESOURCE,
-  GOOGLE_DOC_RESOURCE, GOOGLE_DRIVE_FOLDER_RESOURCE, IDENTITY_SCOPES, recordedResourceUrlPatterns,
+  BIGQUERY_RESOURCE,
+  DRIVE_WRITES_GRANT,
+  GOOGLE_CHAT_SPACE_RESOURCE,
+  GOOGLE_CHAT_THREAD_RESOURCE,
+  GOOGLE_DOC_RESOURCE,
+  GOOGLE_DRIVE_FOLDER_RESOURCE,
+  IDENTITY_SCOPES,
+  recordedResourceUrlPatterns,
 } from "../src/resources";
 import { FakeKv } from "./fake-kv";
 
@@ -45,8 +55,10 @@ describe("stored OAuth flow", () => {
       requestedResources: [GOOGLE_DOC_RESOURCE.urlPattern],
       oauthRedirectUri: OAUTH_REDIRECT_URI,
     });
-    expect(beginStoredOAuthFlow(kv, "init-bigquery", "oauth-bigquery", OAUTH_REDIRECT_URI, 5_000)?.scopes)
-      .toContain("https://www.googleapis.com/auth/bigquery");
+    expect(
+      beginStoredOAuthFlow(kv, "init-bigquery", "oauth-bigquery", OAUTH_REDIRECT_URI, 5_000)
+        ?.scopes,
+    ).toContain("https://www.googleapis.com/auth/bigquery");
     expect(claimStoredOAuthFlow(kv, "oauth-bigquery", 6_000)).toEqual({
       mode: "reconnect",
       requestedResources: [BIGQUERY_RESOURCE.urlPattern],
@@ -85,12 +97,17 @@ describe("stored OAuth flow", () => {
     ]);
     mergeGrantedResources(kv, [GOOGLE_DOC_RESOURCE.urlPattern]);
     expect(kv.get<string[]>("grantedResourceTypeIds")).toEqual([
-      "chat-space", "chat-thread", "document",
+      "chat-space",
+      "chat-thread",
+      "document",
     ]);
-    expect(recordedResourceUrlPatterns({
-      resourceTypeIds: kv.get<string[]>("grantedResourceTypeIds"),
-    })).toEqual([
-      GOOGLE_CHAT_SPACE_RESOURCE.urlPattern, GOOGLE_CHAT_THREAD_RESOURCE.urlPattern,
+    expect(
+      recordedResourceUrlPatterns({
+        resourceTypeIds: kv.get<string[]>("grantedResourceTypeIds"),
+      }),
+    ).toEqual([
+      GOOGLE_CHAT_SPACE_RESOURCE.urlPattern,
+      GOOGLE_CHAT_THREAD_RESOURCE.urlPattern,
       GOOGLE_DOC_RESOURCE.urlPattern,
     ]);
   });
@@ -124,7 +141,10 @@ describe("stored OAuth flow", () => {
       let { kv, scopes } = begun(requested);
       expect(scopes, String(requested)).toContain(DRIVE_SCOPE);
       let recorded = claimStoredOAuthFlow(kv, "oauth", 2)?.requestedResources;
-      expect(recorded?.filter(pattern => pattern === DRIVE_WRITES_GRANT), String(requested)).toHaveLength(1);
+      expect(
+        recorded?.filter((pattern) => pattern === DRIVE_WRITES_GRANT),
+        String(requested),
+      ).toHaveLength(1);
       expect(recorded, String(requested)).toContain(FOLDER);
     }
 
@@ -132,7 +152,9 @@ describe("stored OAuth flow", () => {
     for (let requested of [[GOOGLE_DOC_RESOURCE.urlPattern], [BIGQUERY_RESOURCE.urlPattern], []]) {
       let { kv, scopes } = begun(requested);
       expect(scopes, String(requested)).not.toContain(DRIVE_SCOPE);
-      expect(claimStoredOAuthFlow(kv, "oauth", 2)?.requestedResources, String(requested)).toEqual(requested);
+      expect(claimStoredOAuthFlow(kv, "oauth", 2)?.requestedResources, String(requested)).toEqual(
+        requested,
+      );
     }
   });
 
@@ -148,8 +170,10 @@ describe("stored OAuth flow", () => {
     ]);
     expect(scopes).not.toContain(DRIVE_SCOPE);
     // The grant is still what completing the consent records.
-    expect(claimStoredOAuthFlow(kv, "oauth", 2)?.requestedResources)
-      .toEqual([FOLDER, DRIVE_WRITES_GRANT]);
+    expect(claimStoredOAuthFlow(kv, "oauth", 2)?.requestedResources).toEqual([
+      FOLDER,
+      DRIVE_WRITES_GRANT,
+    ]);
   });
 
   it("binds the OAuth redirect URI to the claimed attempt", () => {
@@ -175,7 +199,9 @@ describe("stored OAuth flow", () => {
     expect(beginStoredOAuthFlow(kv, "init", "other", OAUTH_REDIRECT_URI, 2)).toBeNull();
     expect(claimStoredOAuthFlow(kv, "wrong", 2)).toBeNull();
     expect(claimStoredOAuthFlow(kv, "oauth", 2)).toEqual({
-      mode: "connect", requestedResources: [], oauthRedirectUri: OAUTH_REDIRECT_URI,
+      mode: "connect",
+      requestedResources: [],
+      oauthRedirectUri: OAUTH_REDIRECT_URI,
     });
     expect(claimStoredOAuthFlow(kv, "oauth", 2)).toBeNull();
   });
@@ -186,11 +212,15 @@ describe("stored OAuth flow", () => {
     expect(beginStoredOAuthFlow(kv, "init", "oauth", OAUTH_REDIRECT_URI, TEN_MINUTES)).toBeNull();
 
     prepareOAuthFlow(kv, "init", [], "connect", 0);
-    expect(beginStoredOAuthFlow(kv, "init", "oauth", OAUTH_REDIRECT_URI, TEN_MINUTES - 1)).not.toBeNull();
+    expect(
+      beginStoredOAuthFlow(kv, "init", "oauth", OAUTH_REDIRECT_URI, TEN_MINUTES - 1),
+    ).not.toBeNull();
     expect(claimStoredOAuthFlow(kv, "oauth", 2 * TEN_MINUTES - 1)).toBeNull();
 
     prepareOAuthFlow(kv, "init", [], "connect", 0);
-    expect(beginStoredOAuthFlow(kv, "init", "oauth", OAUTH_REDIRECT_URI, TEN_MINUTES - 1)).not.toBeNull();
+    expect(
+      beginStoredOAuthFlow(kv, "init", "oauth", OAUTH_REDIRECT_URI, TEN_MINUTES - 1),
+    ).not.toBeNull();
     expect(claimStoredOAuthFlow(kv, "oauth", 2 * TEN_MINUTES - 2)).not.toBeNull();
   });
 
@@ -203,28 +233,44 @@ describe("stored OAuth flow", () => {
   });
 
   it.each<OAuthFlowMode>(["connect", "auth", "reconnect"])(
-    "preserves %s mode independently of an empty resource list", mode => {
+    "preserves %s mode independently of an empty resource list",
+    (mode) => {
       let kv = new FakeKv();
       prepareOAuthFlow(kv, "init", [], mode, 0);
 
       expect(beginStoredOAuthFlow(kv, "init", "oauth", OAUTH_REDIRECT_URI, 1)).toEqual({
-        oauthNonce: "oauth", scopes: IDENTITY_SCOPES,
+        oauthNonce: "oauth",
+        scopes: IDENTITY_SCOPES,
       });
       expect(claimStoredOAuthFlow(kv, "oauth", 2)).toEqual({
-        mode, requestedResources: [], oauthRedirectUri: OAUTH_REDIRECT_URI,
+        mode,
+        requestedResources: [],
+        oauthRedirectUri: OAUTH_REDIRECT_URI,
       });
     },
   );
 
   it("clears obsolete pending-flow keys when preparing a new flow", () => {
     let kv = new FakeKv();
-    for (let key of ["nonce", "requestedScopes", "requestedResources", "reconnecting", "ephemeral"]) {
+    for (let key of [
+      "nonce",
+      "requestedScopes",
+      "requestedResources",
+      "reconnecting",
+      "ephemeral",
+    ]) {
       kv.put(key, "legacy");
     }
 
     prepareOAuthFlow(kv, "init", [], "auth", 0);
 
-    for (let key of ["nonce", "requestedScopes", "requestedResources", "reconnecting", "ephemeral"]) {
+    for (let key of [
+      "nonce",
+      "requestedScopes",
+      "requestedResources",
+      "reconnecting",
+      "ephemeral",
+    ]) {
       expect(kv.entries.has(key)).toBe(false);
     }
   });

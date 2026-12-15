@@ -1,16 +1,18 @@
 // The renderer's throw on the tab an edit is made in or gives is refused and stored, told apart
 // from storage's faults. Its own file, because it mocks `renderRun` for the whole file.
 
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import type { GoogleDocsTab } from "../src/docs-api";
 import { replayCost } from "../src/docs-model";
 import {
-  docEditKey, docEditResult, DocEditRefusedError, docRefusal, type DocEdit,
+  docEditKey,
+  docEditResult,
+  DocEditRefusedError,
+  docRefusal,
+  type DocEdit,
 } from "../src/docs-replay";
 import { pruneTab } from "../src/docs-replica";
-import {
-  DocRunRenderError, DocStore, docStoreCost, type DocPending,
-} from "../src/docs-store";
+import { DocRunRenderError, DocStore, docStoreCost, type DocPending } from "../src/docs-store";
 import { prepareAppend } from "../src/docs-table-actions";
 import { docTabToMarkdown } from "../src/markdown-converter";
 import { buildTab, para } from "./doc-fixture";
@@ -21,7 +23,7 @@ import { wholeTabsFetched } from "./doc-store-scenarios";
 const fault = vi.hoisted(() => ({ on: false }));
 
 // Only the store's rendering of a run can fail: `docTabToMarkdown` calls the module's own.
-vi.mock("../src/markdown-converter", async importOriginal => {
+vi.mock("../src/markdown-converter", async (importOriginal) => {
   let converter = await importOriginal<typeof import("../src/markdown-converter")>();
   let renderRun: typeof converter.renderRun = (elements, ...rest) => {
     if (fault.on && JSON.stringify(elements).includes("FAULT")) throw new Error("renderer fault");
@@ -120,7 +122,9 @@ describe("the renderer's fault on a tab the store renders as it stores it", () =
 
     expect(thrown).toBeInstanceOf(DocEditRefusedError);
     expect((thrown as DocEditRefusedError).refusal).toEqual({ reason: "renderer fault" });
-    expect(store.result(version, docEditKey(edit))).toEqual({ refusal: { reason: "renderer fault" } });
+    expect(store.result(version, docEditKey(edit))).toEqual({
+      refusal: { reason: "renderer fault" },
+    });
     // The refusal alone was added.
     let after = storage.rows();
     expect(after.doc_result).toHaveLength(1);
@@ -132,7 +136,7 @@ describe("the renderer's fault on a tab the store renders as it stores it", () =
     let { storage, store, version } = kept();
     let before = storage.rows();
     // Storage refuses to write the run list of the version the edit gives.
-    storage.refuse(statement => statement.startsWith("INSERT OR REPLACE INTO doc_seq"));
+    storage.refuse((statement) => statement.startsWith("INSERT OR REPLACE INTO doc_seq"));
 
     let thrown = thrownBy(() => docEditResult(store, version, APPEND));
 

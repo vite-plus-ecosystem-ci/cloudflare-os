@@ -23,7 +23,7 @@
 // so it is loaded through Vite and not by Node itself.
 
 import { fileURLToPath } from "node:url";
-import { createViteServer } from "vitest/node";
+import { createViteServer } from "vite-plus/test/node";
 
 let server = await createViteServer({
   root: fileURLToPath(new URL("..", import.meta.url)),
@@ -36,12 +36,14 @@ let server = await createViteServer({
   // module only workerd has.
   resolve: {
     alias: {
-      "cloudflare:workers": fileURLToPath(new URL("../__tests__/stubs/cloudflare-workers.ts", import.meta.url)),
+      "cloudflare:workers": fileURLToPath(
+        new URL("../__tests__/stubs/cloudflare-workers.ts", import.meta.url),
+      ),
     },
   },
 });
 try {
-  let check = await server.ssrLoadModule("/__tests__/docs-fields-check.ts") as {
+  let check = (await server.ssrLoadModule("/__tests__/docs-fields-check.ts")) as {
     main: (argv: readonly string[]) => Promise<number>;
   };
   process.exitCode = await check.main(process.argv.slice(2));

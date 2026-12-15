@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import { type Client, createOpenAPIClient, type ScopedClient, scopeTo } from "../src/http";
 import { HttpError } from "../src/http-errors";
 
@@ -21,12 +21,15 @@ type Api = {
   delete: [{ path: "/users/{id}"; response: undefined }];
 };
 
-function harness(reply: () => Response = () => Response.json({ id: "1", name: "Ada" }, { headers: { link: "<next>" } })) {
+function harness(
+  reply: () => Response = () =>
+    Response.json({ id: "1", name: "Ada" }, { headers: { link: "<next>" } }),
+) {
   const requests: Request[] = [];
   const api = createOpenAPIClient<Api>({
     baseUrl: "https://api.example.com/v2/",
     headers: () => ({ Authorization: "Bearer token", From: "default@example.com" }),
-    fetch: async request => {
+    fetch: async (request) => {
       requests.push(request);
       return reply();
     },
@@ -38,7 +41,8 @@ describe("createOpenAPIClient", () => {
   it("fills path placeholders, drops undefined query values, and parses the reply", async () => {
     const { api, requests } = harness();
     const { data, status, headers } = await api.get("/users/{id}", {
-      path: { id: "a b/c" }, query: { expand: "teams", limit: undefined },
+      path: { id: "a b/c" },
+      query: { expand: "teams", limit: undefined },
     });
     expect(data).toEqual({ id: "1", name: "Ada" });
     expect(status).toBe(200);
@@ -53,7 +57,9 @@ describe("createOpenAPIClient", () => {
   it("sends each element of a query array as its own pair, with a space as %20 and a plus escaped", async () => {
     const { api, requests } = harness();
     await api.get("/users", { query: { labels: ["bug", "help wanted", "c++"] } });
-    expect(requests[0].url).toBe("https://api.example.com/v2/users?labels=bug&labels=help%20wanted&labels=c%2B%2B");
+    expect(requests[0].url).toBe(
+      "https://api.example.com/v2/users?labels=bug&labels=help%20wanted&labels=c%2B%2B",
+    );
   });
 
   it("fills every placeholder of a nested path", async () => {
@@ -85,27 +91,32 @@ describe("createOpenAPIClient", () => {
 
   it("refuses a missing path parameter", async () => {
     const { api } = harness();
-    await expect(api.get("/users/{id}", { path: {} } as never))
-      .rejects.toThrow('Missing path parameter "id" for /users/{id}.');
+    await expect(api.get("/users/{id}", { path: {} } as never)).rejects.toThrow(
+      'Missing path parameter "id" for /users/{id}.',
+    );
   });
 
   it("throws HttpError for a non-2xx reply, naming the template rather than the URL", async () => {
     const { api } = harness(() => new Response("secret detail", { status: 404 }));
-    const error = await api.get("/users/{id}", { path: { id: "private-id" } }).catch(e => e);
+    const error = await api.get("/users/{id}", { path: { id: "private-id" } }).catch((e) => e);
     expect(error).toBeInstanceOf(HttpError);
     expect(error.status).toBe(404);
     expect(error.message).toBe("GET /users/{id} failed with status 404.");
   });
 
   it("treats a redirect as a failure", async () => {
-    const { api } = harness(() =>
-      new Response(null, { status: 302, headers: { location: "https://elsewhere.example" } }));
+    const { api } = harness(
+      () => new Response(null, { status: 302, headers: { location: "https://elsewhere.example" } }),
+    );
     await expect(api.get("/users")).rejects.toMatchObject({ status: 302 });
   });
 
   it("resolves an empty reply to no data, with its status", async () => {
     const { api } = harness(() => new Response(null, { status: 204 }));
-    expect(await api.delete("/users/{id}", { path: { id: "1" } })).toMatchObject({ data: undefined, status: 204 });
+    expect(await api.delete("/users/{id}", { path: { id: "1" } })).toMatchObject({
+      data: undefined,
+      status: 204,
+    });
   });
 
   it("refuses a body that is not JSON", async () => {
@@ -127,20 +138,31 @@ describe("createOpenAPIClient", () => {
     const { api, requests } = harness();
     const get = api.get as (path: string, init?: object) => Promise<unknown>;
     const paths = [
-      "/users/../orgs", "/users/{id}/..", "/users/./me", "/users/%2e%2e/orgs", "/users/.%2E/orgs",
-      "/users\\..\\orgs", "/users/..?x", "/users/..#x",
+      "/users/../orgs",
+      "/users/{id}/..",
+      "/users/./me",
+      "/users/%2e%2e/orgs",
+      "/users/.%2E/orgs",
+      "/users\\..\\orgs",
+      "/users/..?x",
+      "/users/..#x",
       // The URL parser drops these characters, leaving a dot segment behind.
-      "/users/.\t./orgs", "/users/..\n", "/users/.. ",
+      "/users/.\t./orgs",
+      "/users/..\n",
+      "/users/.. ",
     ];
     for (const path of paths) {
-      await expect(get(path, { path: { id: "1" } })).rejects.toThrow('must not have a "." or ".." segment');
+      await expect(get(path, { path: { id: "1" } })).rejects.toThrow(
+        'must not have a "." or ".." segment',
+      );
     }
     expect(requests).toHaveLength(0);
     // A dot inside a segment, or a value that only looks like one once decoded, is an ordinary path.
     await get("/users/{id}", { path: { id: "%2e%2e" } });
     await get("/users/{id}", { path: { id: "a..b" } });
-    expect(requests.map(request => request.url)).toEqual([
-      "https://api.example.com/v2/users/%252e%252e", "https://api.example.com/v2/users/a..b",
+    expect(requests.map((request) => request.url)).toEqual([
+      "https://api.example.com/v2/users/%252e%252e",
+      "https://api.example.com/v2/users/a..b",
     ]);
   });
 
@@ -157,7 +179,9 @@ describe("createOpenAPIClient", () => {
     const requests: Request[] = [];
     class Transport {
       baseUrl = "https://api.example.com/v2//";
-      headers() { return { Authorization: "Bearer token" }; }
+      headers() {
+        return { Authorization: "Bearer token" };
+      }
       #requests = requests;
       async fetch(request: Request) {
         this.#requests.push(request);
@@ -177,7 +201,7 @@ describe("scopeTo", () => {
     await org.get("/orgs/{org}/members");
     await org.get("/orgs/{org}/users/{id}", { path: { id: 7 } });
     await org.post("/orgs/{org}/members", { body: { name: "Ada" } });
-    expect(requests.map(request => `${request.method} ${request.url}`)).toEqual([
+    expect(requests.map((request) => `${request.method} ${request.url}`)).toEqual([
       "GET https://api.example.com/v2/orgs/acme/members",
       "GET https://api.example.com/v2/orgs/acme/users/7",
       "POST https://api.example.com/v2/orgs/acme/members",
@@ -189,10 +213,14 @@ describe("scopeTo", () => {
     const org = scopeTo(api, { "/orgs/{org}": { org: "acme" } });
     const get = org.get as (path: string, init?: object) => Promise<unknown>;
     for (const path of ["/users", "/orgs", "/orgs/{org}x/members", "/orgs/{other}/members"]) {
-      await expect(get(path, { path: { other: "rival" } })).rejects.toThrow("outside this client's scope");
+      await expect(get(path, { path: { other: "rival" } })).rejects.toThrow(
+        "outside this client's scope",
+      );
     }
     // The client refuses the dot segment that would lead back out of the prefix.
-    await expect(get("/orgs/{org}/../../users")).rejects.toThrow('must not have a "." or ".." segment');
+    await expect(get("/orgs/{org}/../../users")).rejects.toThrow(
+      'must not have a "." or ".." segment',
+    );
     expect(requests).toHaveLength(0);
   });
 
@@ -200,8 +228,9 @@ describe("scopeTo", () => {
     const { api, requests } = harness();
     const org = scopeTo(api, { "/orgs/{org}": { org: "acme" } });
     const get = org.get as (path: string, init?: object) => Promise<unknown>;
-    await expect(get("/orgs/{org}/users/{id}", { path: { org: "rival", id: 7 } }))
-      .rejects.toThrow('Path parameter "org" is fixed for this client.');
+    await expect(get("/orgs/{org}/users/{id}", { path: { org: "rival", id: 7 } })).rejects.toThrow(
+      'Path parameter "org" is fixed for this client.',
+    );
     expect(requests).toHaveLength(0);
   });
 
@@ -211,8 +240,9 @@ describe("scopeTo", () => {
     const scoped = scopeTo(api, { "/users/{id}": { id: "ada" }, "/orgs/{org}": { org: "acme" } });
     await scoped.get("/users/{id}");
     await scoped.get("/orgs/{org}/users/{id}", { path: { id: "grace" } });
-    expect(requests.map(request => request.url)).toEqual([
-      "https://api.example.com/v2/users/ada", "https://api.example.com/v2/orgs/acme/users/grace",
+    expect(requests.map((request) => request.url)).toEqual([
+      "https://api.example.com/v2/users/ada",
+      "https://api.example.com/v2/orgs/acme/users/grace",
     ]);
   });
 
@@ -221,11 +251,14 @@ describe("scopeTo", () => {
     const { api, requests } = harness();
     const prefix = "/orgs/{__proto__}" as "/orgs/{org}";
     const users = `${prefix}/users/{id}` as "/orgs/{org}/users/{id}";
-    const org = scopeTo(api, { [prefix]: JSON.parse('{"__proto__":"acme"}') } as { "/orgs/{org}": { org: string } });
+    const org = scopeTo(api, { [prefix]: JSON.parse('{"__proto__":"acme"}') } as {
+      "/orgs/{org}": { org: string };
+    });
     await org.get(users, { path: { id: 7 } });
     expect(requests[0].url).toBe("https://api.example.com/v2/orgs/acme/users/7");
-    await expect(org.get(users, { path: JSON.parse('{"__proto__":"rival","id":7}') }))
-      .rejects.toThrow('Path parameter "__proto__" is fixed for this client.');
+    await expect(
+      org.get(users, { path: JSON.parse('{"__proto__":"rival","id":7}') }),
+    ).rejects.toThrow('Path parameter "__proto__" is fixed for this client.');
   });
 
   it("reads its scope once, and refuses a prefix whose parameter has no usable value", async () => {
@@ -238,35 +271,52 @@ describe("scopeTo", () => {
     expect(requests[0].url).toBe("https://api.example.com/v2/orgs/acme/users/7");
     expect(() => scopeTo(api, { "/orgs/{org}": { org: ".." } })).toThrow("dot segments");
     expect(() => scopeTo(api, { "/orgs/{org}": { org: "" } })).toThrow("empty");
-    expect(() => scopeTo(api, { "/orgs/{org}": {} as { org: string } })).toThrow('"org" of the prefix "/orgs/{org}" needs a value');
-    expect(() => scopeTo(api, { "/orgs/{org}": { org: undefined as unknown as string } })).toThrow("needs a value");
+    expect(() => scopeTo(api, { "/orgs/{org}": {} as { org: string } })).toThrow(
+      '"org" of the prefix "/orgs/{org}" needs a value',
+    );
+    expect(() => scopeTo(api, { "/orgs/{org}": { org: undefined as unknown as string } })).toThrow(
+      "needs a value",
+    );
   });
 
   it("narrows further when applied to a scoped client", async () => {
     const { api, requests } = harness();
     const org = scopeTo(api, { "/orgs/{org}": { org: "acme" } });
-    const project = scopeTo(org, { "/orgs/{org}/projects/{project}": { org: "acme", project: "web" } });
+    const project = scopeTo(org, {
+      "/orgs/{org}/projects/{project}": { org: "acme", project: "web" },
+    });
     await project.get("/orgs/{org}/projects/{project}/issues/{id}", { path: { id: 3 } });
     expect(requests[0].url).toBe("https://api.example.com/v2/orgs/acme/projects/web/issues/3");
     const get = project.get as (path: string) => Promise<unknown>;
     await expect(get("/orgs/{org}/members")).rejects.toThrow("outside this client's scope");
     // The first scope still holds: a narrower one cannot name another organization.
-    const rival = scopeTo(org, { "/orgs/{org}/projects/{project}": { org: "rival", project: "web" } });
-    await expect(rival.get("/orgs/{org}/projects/{project}/issues/{id}", { path: { id: 3 } }))
-      .rejects.toThrow('Path parameter "org" is fixed for this client.');
+    const rival = scopeTo(org, {
+      "/orgs/{org}/projects/{project}": { org: "rival", project: "web" },
+    });
+    await expect(
+      rival.get("/orgs/{org}/projects/{project}/issues/{id}", { path: { id: 3 } }),
+    ).rejects.toThrow('Path parameter "org" is fixed for this client.');
     expect(requests).toHaveLength(1);
   });
 
   it("treats a prefix that ends in a slash like one that does not", async () => {
     const requests: string[] = [];
-    const api = createOpenAPIClient<{ get: [{ path: "/orgs/{org}/"; response: unknown }, { path: "/orgs/{org}/teams/"; response: unknown }] }>({
+    const api = createOpenAPIClient<{
+      get: [
+        { path: "/orgs/{org}/"; response: unknown },
+        { path: "/orgs/{org}/teams/"; response: unknown },
+      ];
+    }>({
       baseUrl: "https://api.example.com",
-      fetch: async request => (requests.push(request.url), Response.json({})),
+      fetch: async (request) => (requests.push(request.url), Response.json({})),
     });
     const org = scopeTo(api, { "/orgs/{org}/": { org: "acme" } });
     await org.get("/orgs/{org}/");
     await org.get("/orgs/{org}/teams/");
-    expect(requests).toEqual(["https://api.example.com/orgs/acme/", "https://api.example.com/orgs/acme/teams/"]);
+    expect(requests).toEqual([
+      "https://api.example.com/orgs/acme/",
+      "https://api.example.com/orgs/acme/teams/",
+    ]);
   });
 });
 
@@ -333,8 +383,9 @@ async function scopeTypeChecks(api: Client<Api>, org: string, id: string) {
   await mixed.get("/orgs/{org}/users/{id}");
 
   const project = scopeTo(scoped, { "/orgs/{org}/projects/{project}": { org, project: "web" } });
-  const issue: { title: string } =
-    (await project.get("/orgs/{org}/projects/{project}/issues/{id}", { path: { id } })).data;
+  const issue: { title: string } = (
+    await project.get("/orgs/{org}/projects/{project}/issues/{id}", { path: { id } })
+  ).data;
   void issue;
   // @ts-expect-error the second scope left this path out
   await project.get("/orgs/{org}/members");
@@ -347,11 +398,13 @@ async function scopeTypeChecks(api: Client<Api>, org: string, id: string) {
 void scopeTypeChecks;
 
 type Packages = {
-  get: [{
-    path: "/orgs/{org}/packages/{kind}/{name}";
-    pathParams: { kind: "npm" | "maven"; name?: "left-pad"; version: "1" | "2" };
-    response: User;
-  }];
+  get: [
+    {
+      path: "/orgs/{org}/packages/{kind}/{name}";
+      pathParams: { kind: "npm" | "maven"; name?: "left-pad"; version: "1" | "2" };
+      response: User;
+    },
+  ];
 };
 
 async function pathParamTypeChecks(api: Client<Packages>, org: string) {

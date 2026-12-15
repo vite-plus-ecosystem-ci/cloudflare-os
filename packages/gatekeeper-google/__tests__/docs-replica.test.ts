@@ -5,26 +5,48 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import {
-  BlankGoogleDoc, DOCUMENT_FIELDS, GoogleDocsApi, NEW_DOCUMENT_NAMED_STYLES,
-  type GoogleDocsDocument, type GoogleDocsTab, type Paragraph, type ParagraphElement,
-  type StructuralElement, type Table, type TableCellBorder, type TextStyle,
+  BlankGoogleDoc,
+  DOCUMENT_FIELDS,
+  GoogleDocsApi,
+  NEW_DOCUMENT_NAMED_STYLES,
+  type GoogleDocsDocument,
+  type GoogleDocsTab,
+  type Paragraph,
+  type ParagraphElement,
+  type StructuralElement,
+  type Table,
+  type TableCellBorder,
+  type TextStyle,
 } from "../src/docs-api";
 import {
-  applyDocsRequests, hasModelIndexes, type ModelParagraphStyle, type ModelTextStyle,
+  applyDocsRequests,
+  hasModelIndexes,
+  type ModelParagraphStyle,
+  type ModelTextStyle,
 } from "../src/docs-model";
 import { storedDocCopy } from "../src/docs-copy";
 import {
-  DOC_COPY_FORMAT_VERSION, DOC_COPY_UNREADABLE, DOC_TAB_FIELDS, fetchedDoc,
-  googleDocNamedRangeIds, googleDocNamedRanges, isDocCopyUnreadable, pruneTab,
+  DOC_COPY_FORMAT_VERSION,
+  DOC_COPY_UNREADABLE,
+  DOC_TAB_FIELDS,
+  fetchedDoc,
+  googleDocNamedRangeIds,
+  googleDocNamedRanges,
+  isDocCopyUnreadable,
+  pruneTab,
 } from "../src/docs-replica";
 import { heldDoc } from "../src/docs-store";
 import { docTabToMarkdown, type DocTabSnapshot } from "../src/markdown-converter";
 import { buildTab, cellOf, MODELS, seeded, type BlockSpec } from "./doc-fixture";
 import { fakeDocStore } from "./doc-store-fake";
 import {
-  DOCS_API_FIELD_NAMES, docsGetResponse, parseFieldMask, poisonOutsideMask, rawDocsDocument,
+  DOCS_API_FIELD_NAMES,
+  docsGetResponse,
+  parseFieldMask,
+  poisonOutsideMask,
+  rawDocsDocument,
   selectFields,
 } from "./docs-fields";
 import { prunedTab, readFixtures } from "./docs-live-fixtures";
@@ -33,9 +55,12 @@ import { locateQuote } from "./locate-quote-whole";
 const FIXTURES = readFixtures();
 
 /** Every recorded tab, named by its recording and its place in it. */
-const RECORDED: { name: string; tab: GoogleDocsTab }[] = FIXTURES.flatMap(fixture => [
+const RECORDED: { name: string; tab: GoogleDocsTab }[] = FIXTURES.flatMap((fixture) => [
   { name: `${fixture.name}, before`, tab: fixture.before },
-  ...fixture.steps.map(step => ({ name: `${fixture.name}, after ${step.name}`, tab: step.after })),
+  ...fixture.steps.map((step) => ({
+    name: `${fixture.name}, after ${step.name}`,
+    tab: step.after,
+  })),
 ]);
 
 // --- A tab as Google sends it: with what the gatekeeper does not read
@@ -44,9 +69,7 @@ const RECORDED: { name: string; tab: GoogleDocsTab }[] = FIXTURES.flatMap(fixtur
  * The parts of which the copy keeps no suggestion ids (it keeps those of text runs, the other
  * paragraph elements, tables, rows and cells).
  */
-const SUGGESTIBLE: ReadonlySet<string> = new Set([
-  "sectionBreak", "tableOfContents",
-]);
+const SUGGESTIBLE: ReadonlySet<string> = new Set(["sectionBreak", "tableOfContents"]);
 
 /**
  * A deep copy of `tab` with fields the gatekeeper does not read added throughout, as
@@ -89,8 +112,11 @@ function dressed(tab: GoogleDocsTab): GoogleDocsTab {
       held.paragraphStyle = { namedStyleType: "NORMAL_TEXT", direction: "LEFT_TO_RIGHT" };
       if (held.textStyle) {
         Object.assign(held.textStyle, {
-          underline: true, smallCaps: false, fontSize: { magnitude: 11, unit: "PT" },
-          foregroundColor: { color: { rgbColor: { red: 0.4 } } }, backgroundColor: {},
+          underline: true,
+          smallCaps: false,
+          fontSize: { magnitude: 11, unit: "PT" },
+          foregroundColor: { color: { rgbColor: { red: 0.4 } } },
+          backgroundColor: {},
           link: { url: "https://example.com/" },
         });
       }
@@ -99,10 +125,13 @@ function dressed(tab: GoogleDocsTab): GoogleDocsTab {
       held.sectionStyle = { sectionType: "CONTINUOUS", columnSeparatorStyle: "NONE" };
     }
     if (key === "tableOfContents") {
-      held.content = [{
-        startIndex: 1, endIndex: 2,
-        paragraph: { elements: [], paragraphStyle: { namedStyleType: "NORMAL_TEXT" } },
-      }];
+      held.content = [
+        {
+          startIndex: 1,
+          endIndex: 2,
+          paragraph: { elements: [], paragraphStyle: { namedStyleType: "NORMAL_TEXT" } },
+        },
+      ];
     }
     if (key === "tableRowStyle") held.preventOverflow = false;
     if (key === "person") held.personId = "kix.person";
@@ -115,13 +144,17 @@ function dressed(tab: GoogleDocsTab): GoogleDocsTab {
     }
     if (key === "dateElementProperties") {
       Object.assign(held, {
-        timestamp: "2026-01-05T00:00:00Z", locale: "en", timeZoneId: "Etc/UTC",
-        dateFormat: "DATE_FORMAT_ISO8601", timeFormat: "TIME_FORMAT_DISABLED",
+        timestamp: "2026-01-05T00:00:00Z",
+        locale: "en",
+        timeZoneId: "Etc/UTC",
+        dateFormat: "DATE_FORMAT_ISO8601",
+        timeFormat: "TIME_FORMAT_DISABLED",
       });
     }
     if (SUGGESTIBLE.has(key)) {
       Object.assign(held, {
-        suggestedInsertionIds: ["suggest.in"], suggestedDeletionIds: ["suggest.out"],
+        suggestedInsertionIds: ["suggest.in"],
+        suggestedDeletionIds: ["suggest.out"],
         suggestedTextStyleChanges: { "suggest.in": { textStyle: { bold: true } } },
       });
     }
@@ -133,7 +166,9 @@ function dressed(tab: GoogleDocsTab): GoogleDocsTab {
   dress(copy.namedStyles, "namedStyles");
   return Object.assign(copy, {
     documentStyle: { pageSize: { width: { magnitude: 612, unit: "PT" } } },
-    inlineObjects: { "inline.1": { inlineObjectProperties: { embeddedObject: { title: "Chart" } } } },
+    inlineObjects: {
+      "inline.1": { inlineObjectProperties: { embeddedObject: { title: "Chart" } } },
+    },
     positionedObjects: { "positioned.1": { positionedObjectProperties: { positioning: {} } } },
     footnotes: { "footnote.1": { content: [{ endIndex: 1, paragraph: { elements: [] } }] } },
     headers: { "header.1": { content: [] } },
@@ -156,8 +191,10 @@ const ELEMENTS: Record<string, Omit<ParagraphElement, "startIndex" | "endIndex">
   [COLUMN_BREAK]: { columnBreak: { textStyle: { italic: true } } },
   [IMAGE]: {
     inlineObjectElement: {
-      inlineObjectId: "inline.1", textStyle: { strikethrough: true },
-      suggestedInsertionIds: ["suggest.image.in"], suggestedDeletionIds: ["suggest.image.out"],
+      inlineObjectId: "inline.1",
+      textStyle: { strikethrough: true },
+      suggestedInsertionIds: ["suggest.image.in"],
+      suggestedDeletionIds: ["suggest.image.out"],
     },
   },
   [DROPDOWN]: {
@@ -165,7 +202,9 @@ const ELEMENTS: Record<string, Omit<ParagraphElement, "startIndex" | "endIndex">
       dropdownId: "dropdown.1",
       textStyle: { bold: true },
       dropdownProperties: {
-        dropdownDefinitionId: "definition.1", selectedOptionId: "option.2", displayValue: "Done",
+        dropdownDefinitionId: "definition.1",
+        selectedOptionId: "option.2",
+        displayValue: "Done",
       },
     },
   },
@@ -184,10 +223,14 @@ function* paragraphsOf(content: readonly StructuralElement[]): Generator<Paragra
 /** Replace, in place, each text run that is one of `ELEMENTS`' characters by its element. */
 function withElements(tab: GoogleDocsTab): void {
   for (let paragraph of paragraphsOf(tab.body.content)) {
-    paragraph.elements = paragraph.elements.map(element => {
+    paragraph.elements = paragraph.elements.map((element) => {
       let stands = element.textRun && ELEMENTS[element.textRun.content];
       if (!stands) return element;
-      return { startIndex: element.startIndex, endIndex: element.endIndex, ...structuredClone(stands) };
+      return {
+        startIndex: element.startIndex,
+        endIndex: element.endIndex,
+        ...structuredClone(stands),
+      };
     });
   }
 }
@@ -225,13 +268,19 @@ const BORDER = {
 const LISTS: GoogleDocsTab["lists"] = {
   bullets: {
     listProperties: {
-      nestingLevels: [{ glyphSymbol: "\u25cf", startNumber: 1 }, { glyphSymbol: "\u25cb", startNumber: 1 }],
+      nestingLevels: [
+        { glyphSymbol: "\u25cf", startNumber: 1 },
+        { glyphSymbol: "\u25cb", startNumber: 1 },
+      ],
     },
   },
   checks: { listProperties: { nestingLevels: [{ glyphType: "GLYPH_TYPE_UNSPECIFIED" }] } },
   numbers: {
     listProperties: {
-      nestingLevels: [{ glyphType: "DECIMAL", startNumber: 3 }, { glyphType: "ALPHA", startNumber: 2 }],
+      nestingLevels: [
+        { glyphType: "DECIMAL", startNumber: 3 },
+        { glyphType: "ALPHA", startNumber: 2 },
+      ],
     },
   },
 };
@@ -240,22 +289,24 @@ const LISTS: GoogleDocsTab["lists"] = {
 const CASES: { name: string; blocks: BlockSpec[]; set?: (tab: GoogleDocsTab) => void }[] = [
   {
     name: "text in each style, and a link of each kind",
-    blocks: [{
-      runs: [
-        "plain ",
-        { text: "bold ", style: { bold: true } },
-        { text: "italic ", style: { italic: true } },
-        { text: "struck ", style: { strikethrough: true } },
-        { text: "coloured ", style: MODEL_STYLE },
-        { text: "web ", style: { link: { url: "https://example.com/a" } } },
-        { text: "heading ", style: { link: { headingId: "h.1" } } },
-        { text: "bookmark ", style: { link: { bookmarkId: "b.1" } } },
-        { text: "other heading ", style: { link: { heading: { id: "h.2", tabId: "t.2" } } } },
-        { text: "other bookmark ", style: { link: { bookmark: { id: "b.2", tabId: "t.2" } } } },
-        { text: "tab", style: { link: { tabId: "t.3" } } },
-        "\n",
-      ],
-    }],
+    blocks: [
+      {
+        runs: [
+          "plain ",
+          { text: "bold ", style: { bold: true } },
+          { text: "italic ", style: { italic: true } },
+          { text: "struck ", style: { strikethrough: true } },
+          { text: "coloured ", style: MODEL_STYLE },
+          { text: "web ", style: { link: { url: "https://example.com/a" } } },
+          { text: "heading ", style: { link: { headingId: "h.1" } } },
+          { text: "bookmark ", style: { link: { bookmarkId: "b.1" } } },
+          { text: "other heading ", style: { link: { heading: { id: "h.2", tabId: "t.2" } } } },
+          { text: "other bookmark ", style: { link: { bookmark: { id: "b.2", tabId: "t.2" } } } },
+          { text: "tab", style: { link: { tabId: "t.3" } } },
+          "\n",
+        ],
+      },
+    ],
   },
   {
     name: "chips and the elements that are not text",
@@ -272,7 +323,10 @@ const CASES: { name: string; blocks: BlockSpec[]; set?: (tab: GoogleDocsTab) => 
           { footnote: { id: "footnote.1", number: "1" }, style: { italic: true } },
           { autoText: "PAGE_NUMBER", style: { bold: true } },
           { autoText: "PAGE_COUNT" },
-          EQUATION, PAGE_BREAK, COLUMN_BREAK, IMAGE,
+          EQUATION,
+          PAGE_BREAK,
+          COLUMN_BREAK,
+          IMAGE,
           "\n",
         ],
       },
@@ -282,7 +336,7 @@ const CASES: { name: string; blocks: BlockSpec[]; set?: (tab: GoogleDocsTab) => 
   {
     name: "a paragraph with positioned images",
     blocks: [{ runs: ["anchored\n"] }],
-    set: tab => {
+    set: (tab) => {
       paragraphStarting(tab, "anchored").positionedObjectIds = ["positioned.1", "positioned.2"];
     },
   },
@@ -291,20 +345,23 @@ const CASES: { name: string; blocks: BlockSpec[]; set?: (tab: GoogleDocsTab) => 
     blocks: [
       { runs: ["Title\n"], namedStyleType: "TITLE" },
       { runs: ["Subtitle\n"], namedStyleType: "SUBTITLE" },
-      ...[1, 2, 3, 4, 5, 6].map(level => (
-        { runs: [`Level ${level}\n`], namedStyleType: `HEADING_${level}` })),
+      ...[1, 2, 3, 4, 5, 6].map((level) => ({
+        runs: [`Level ${level}\n`],
+        namedStyleType: `HEADING_${level}`,
+      })),
     ],
-    set: tab => {
+    set: (tab) => {
       paragraphStarting(tab, "Level 2").paragraphStyle.headingId = "h.level2";
     },
   },
   {
     name: "an aligned and an indented paragraph",
     blocks: [{ runs: ["centred\n"] }, { runs: ["indented\n"] }],
-    set: tab => {
+    set: (tab) => {
       Object.assign(paragraphStarting(tab, "centred").paragraphStyle, { alignment: "CENTER" });
       Object.assign(paragraphStarting(tab, "indented").paragraphStyle, {
-        indentStart: { magnitude: 36, unit: "PT" }, indentFirstLine: { magnitude: 18, unit: "PT" },
+        indentStart: { magnitude: 36, unit: "PT" },
+        indentFirstLine: { magnitude: 18, unit: "PT" },
       });
     },
   },
@@ -339,11 +396,18 @@ const CASES: { name: string; blocks: BlockSpec[]; set?: (tab: GoogleDocsTab) => 
             {
               paragraphs: [{ runs: ["merged\n"] }],
               tableCellStyle: {
-                rowSpan: 1, columnSpan: 2, contentAlignment: "MIDDLE",
+                rowSpan: 1,
+                columnSpan: 2,
+                contentAlignment: "MIDDLE",
                 backgroundColor: { color: { rgbColor: { red: 0.9, green: 0.8, blue: 0.7 } } },
-                paddingTop: { magnitude: 1, unit: "PT" }, paddingRight: { magnitude: 2, unit: "PT" },
-                paddingBottom: { magnitude: 3, unit: "PT" }, paddingLeft: { magnitude: 4, unit: "PT" },
-                borderTop: BORDER, borderRight: BORDER, borderBottom: BORDER, borderLeft: BORDER,
+                paddingTop: { magnitude: 1, unit: "PT" },
+                paddingRight: { magnitude: 2, unit: "PT" },
+                paddingBottom: { magnitude: 3, unit: "PT" },
+                paddingLeft: { magnitude: 4, unit: "PT" },
+                borderTop: BORDER,
+                borderRight: BORDER,
+                borderBottom: BORDER,
+                borderLeft: BORDER,
               },
             },
             "\n",
@@ -361,7 +425,11 @@ const CASES: { name: string; blocks: BlockSpec[]; set?: (tab: GoogleDocsTab) => 
             { paragraphs: [{ runs: ["suggested cell\n"] }], suggested: "insertion" },
           ],
           ["\n", "leaving row\n", "c\n"],
-          ["suggested row\n", "b\n", { paragraphs: [{ runs: ["leaving\n"] }], suggested: "deletion" }],
+          [
+            "suggested row\n",
+            "b\n",
+            { paragraphs: [{ runs: ["leaving\n"] }], suggested: "deletion" },
+          ],
         ],
         headerRows: 1,
         suggestedRows: { 2: "deletion", 3: "insertion" },
@@ -372,9 +440,10 @@ const CASES: { name: string; blocks: BlockSpec[]; set?: (tab: GoogleDocsTab) => 
       { table: [["suggested table\n"]] },
       { runs: ["after the tables\n"] },
     ],
-    set: tab => {
+    set: (tab) => {
       Object.assign(tableStarting(tab, "suggested table"), {
-        suggestedInsertionIds: ["suggest.table"], suggestedDeletionIds: ["suggest.gone"],
+        suggestedInsertionIds: ["suggest.table"],
+        suggestedDeletionIds: ["suggest.gone"],
       });
     },
   },
@@ -385,7 +454,7 @@ const CASES: { name: string; blocks: BlockSpec[]; set?: (tab: GoogleDocsTab) => 
       { runs: ["styled subtitle\n"], namedStyleType: "SUBTITLE" },
       { runs: ["styled text\n"] },
     ],
-    set: tab => {
+    set: (tab) => {
       tab.namedStyles = {
         styles: [
           { namedStyleType: "NORMAL_TEXT", textStyle: { strikethrough: true, bold: false } },
@@ -408,7 +477,10 @@ function caseTab(blocks: BlockSpec[], changes: ((tab: GoogleDocsTab) => void)[])
 
 /** One tab of every case at once, a child tab: the tab with the most kinds of element. */
 const RICHEST: GoogleDocsTab = {
-  ...caseTab(CASES.flatMap(({ blocks }) => blocks), CASES.flatMap(({ set }) => set ?? [])),
+  ...caseTab(
+    CASES.flatMap(({ blocks }) => blocks),
+    CASES.flatMap(({ set }) => set ?? []),
+  ),
   title: "Every element",
   parentTabId: "t.parent",
   nestingLevel: 1,
@@ -424,29 +496,40 @@ const RENDERED: { name: string; tab: GoogleDocsTab }[] = [
 /** One of each field a pruned tab may hold and nothing else, none at a value pruning could invent. */
 function everyFieldTab(): GoogleDocsTab {
   let look: ModelTextStyle = {
-    bold: true, italic: true, strikethrough: true, underline: true,
+    bold: true,
+    italic: true,
+    strikethrough: true,
+    underline: true,
     link: { url: "https://example.com/" },
     foregroundColor: { color: { rgbColor: { red: 0.5, green: 0.25, blue: 1 } } },
     fontSize: { magnitude: 16, unit: "PT" },
   };
   let links: TextStyle["link"][] = [
-    { tabId: "t.other" }, { bookmarkId: "kix.bookmark" }, { headingId: "h.heading" },
+    { tabId: "t.other" },
+    { bookmarkId: "kix.bookmark" },
+    { headingId: "h.heading" },
     { bookmark: { id: "kix.bookmark", tabId: "t.other" } },
     { heading: { id: "h.heading", tabId: "t.other" } },
   ];
   let paragraphStyle: ModelParagraphStyle = {
-    namedStyleType: "HEADING_2", headingId: "h.heading", alignment: "CENTER",
-    indentStart: { magnitude: 36, unit: "PT" }, indentFirstLine: { magnitude: 18, unit: "PT" },
+    namedStyleType: "HEADING_2",
+    headingId: "h.heading",
+    alignment: "CENTER",
+    indentStart: { magnitude: 36, unit: "PT" },
+    indentFirstLine: { magnitude: 18, unit: "PT" },
   };
   let kinds: Omit<ParagraphElement, "startIndex" | "endIndex">[] = [
     { textRun: { content: "Text", textStyle: look } },
     {
       textRun: {
-        content: "new", textStyle: {}, suggestedInsertionIds: ["suggest.typed"],
-        suggestedDeletionIds: ["suggest.struck"], suggestedTextStyleChanges: { "suggest.bold": {} },
+        content: "new",
+        textStyle: {},
+        suggestedInsertionIds: ["suggest.typed"],
+        suggestedDeletionIds: ["suggest.struck"],
+        suggestedTextStyleChanges: { "suggest.bold": {} },
       },
     },
-    ...links.map(link => ({ textRun: { content: "to", textStyle: { link } } })),
+    ...links.map((link) => ({ textRun: { content: "to", textStyle: { link } } })),
     { autoText: { type: "PAGE_NUMBER", textStyle: look } },
     { horizontalRule: { suggestedDeletionIds: ["suggest.rule"] } },
     { pageBreak: { textStyle: look } },
@@ -456,30 +539,38 @@ function everyFieldTab(): GoogleDocsTab {
     { inlineObjectElement: { inlineObjectId: "kix.inline", textStyle: look } },
     {
       person: {
-        textStyle: look, personProperties: { name: "Person 1", email: "person1@example.com" },
+        textStyle: look,
+        personProperties: { name: "Person 1", email: "person1@example.com" },
         suggestedDeletionIds: ["suggest.person"],
         suggestedPersonPropertiesChanges: { "suggest.person.name": {} },
       },
     },
     {
       richLink: {
-        textStyle: look, richLinkProperties: { title: "Link 1", uri: "https://example.com/1" },
-        suggestedInsertionIds: ["suggest.link"], suggestedTextStyleChanges: { "suggest.link.style": {} },
+        textStyle: look,
+        richLinkProperties: { title: "Link 1", uri: "https://example.com/1" },
+        suggestedInsertionIds: ["suggest.link"],
+        suggestedTextStyleChanges: { "suggest.link.style": {} },
         suggestedRichLinkPropertiesChanges: { "suggest.link.title": {} },
       },
     },
     {
       dateElement: {
-        textStyle: look, dateElementProperties: { displayText: "Jan 5, 2026" },
+        textStyle: look,
+        dateElementProperties: { displayText: "Jan 5, 2026" },
         suggestedDeletionIds: ["suggest.date"],
         suggestedDateElementPropertiesChanges: { "suggest.date.format": {} },
       },
     },
     {
       dropdown: {
-        dropdownId: "kix.dropdown", textStyle: look, suggestedInsertionIds: ["suggest.dropdown"],
+        dropdownId: "kix.dropdown",
+        textStyle: look,
+        suggestedInsertionIds: ["suggest.dropdown"],
         dropdownProperties: {
-          dropdownDefinitionId: "kix.definition", selectedOptionId: "kix.option", displayValue: "Open",
+          dropdownDefinitionId: "kix.definition",
+          selectedOptionId: "kix.option",
+          displayValue: "Open",
         },
         suggestedDropdownPropertiesChanges: { "suggest.dropdown.option": {} },
       },
@@ -496,40 +587,64 @@ function everyFieldTab(): GoogleDocsTab {
   };
   let border: TableCellBorder = {
     color: { color: { rgbColor: { red: 1, green: 0.5, blue: 0.25 } } },
-    width: { magnitude: 2, unit: "UNIT_UNSPECIFIED" }, dashStyle: "DASH",
+    width: { magnitude: 2, unit: "UNIT_UNSPECIFIED" },
+    dashStyle: "DASH",
   };
   let padding = { magnitude: 8, unit: "PT" };
   let suggested = { suggestedInsertionIds: ["suggest.in"], suggestedDeletionIds: ["suggest.out"] };
   let table: Table = {
-    tableRows: [{
-      startIndex: 31, endIndex: 35,
-      tableCells: [{
-        startIndex: 32, endIndex: 35,
-        content: [{
-          startIndex: 33, endIndex: 35,
-          paragraph: {
-            elements: [{ startIndex: 33, endIndex: 35, textRun: { content: "a\n", textStyle: {} } }],
-            paragraphStyle: { namedStyleType: "NORMAL_TEXT" },
+    tableRows: [
+      {
+        startIndex: 31,
+        endIndex: 35,
+        tableCells: [
+          {
+            startIndex: 32,
+            endIndex: 35,
+            content: [
+              {
+                startIndex: 33,
+                endIndex: 35,
+                paragraph: {
+                  elements: [
+                    { startIndex: 33, endIndex: 35, textRun: { content: "a\n", textStyle: {} } },
+                  ],
+                  paragraphStyle: { namedStyleType: "NORMAL_TEXT" },
+                },
+              },
+            ],
+            tableCellStyle: {
+              rowSpan: 2,
+              columnSpan: 3,
+              contentAlignment: "MIDDLE",
+              backgroundColor: { color: { rgbColor: { red: 0.25, green: 1, blue: 0.5 } } },
+              paddingTop: padding,
+              paddingRight: padding,
+              paddingBottom: padding,
+              paddingLeft: padding,
+              borderTop: border,
+              borderRight: border,
+              borderBottom: border,
+              borderLeft: border,
+            },
+            ...suggested,
           },
-        }],
-        tableCellStyle: {
-          rowSpan: 2, columnSpan: 3, contentAlignment: "MIDDLE",
-          backgroundColor: { color: { rgbColor: { red: 0.25, green: 1, blue: 0.5 } } },
-          paddingTop: padding, paddingRight: padding, paddingBottom: padding, paddingLeft: padding,
-          borderTop: border, borderRight: border, borderBottom: border, borderLeft: border,
-        },
+        ],
+        tableRowStyle: { tableHeader: true, minRowHeight: { magnitude: 24, unit: "PT" } },
         ...suggested,
-      }],
-      tableRowStyle: { tableHeader: true, minRowHeight: { magnitude: 24, unit: "PT" } },
-      ...suggested,
-    }],
+      },
+    ],
     tableStyle: {
       tableColumnProperties: [{ widthType: "FIXED_WIDTH", width: { magnitude: 120, unit: "PT" } }],
     },
     ...suggested,
   };
   let tab: GoogleDocsTab = {
-    tabId: "t.child", title: "Every field", parentTabId: "t.parent", index: 2, nestingLevel: 1,
+    tabId: "t.child",
+    title: "Every field",
+    parentTabId: "t.parent",
+    index: 2,
+    nestingLevel: 1,
     body: {
       content: [
         { startIndex: 0, endIndex: 1, sectionBreak: {} },
@@ -540,13 +655,18 @@ function everyFieldTab(): GoogleDocsTab {
     },
     lists: {
       "kix.list": {
-        listProperties: { nestingLevels: [{ glyphType: "DECIMAL", glyphSymbol: "●", startNumber: 3 }] },
+        listProperties: {
+          nestingLevels: [{ glyphType: "DECIMAL", glyphSymbol: "●", startNumber: 3 }],
+        },
       },
     },
     namedRanges: {},
     namedStyles: {
       styles: [
-        { namedStyleType: "HEADING_2", textStyle: { bold: true, italic: true, strikethrough: true } },
+        {
+          namedStyleType: "HEADING_2",
+          textStyle: { bold: true, italic: true, strikethrough: true },
+        },
       ],
     },
   };
@@ -559,7 +679,9 @@ const EVERY_FIELD: GoogleDocsTab = everyFieldTab();
 
 /** Every tab the pruning is held to: recorded, built for a case, and holding every kept field. */
 const CORPUS: { name: string; tab: GoogleDocsTab }[] = [
-  ...RECORDED, ...RENDERED, { name: "one of each kept field", tab: EVERY_FIELD },
+  ...RECORDED,
+  ...RENDERED,
+  { name: "one of each kept field", tab: EVERY_FIELD },
 ];
 
 // --- Tabs worn down at random
@@ -572,7 +694,12 @@ const REFUSED_WITHOUT = new Set(["elements", "paragraphStyle", "body", "lists"])
 
 /** What names and places a tab, and its named ranges: a worn copy holds them as the tab does. */
 const WORN_AS_IT_IS = new Set([
-  "tabId", "title", "parentTabId", "index", "nestingLevel", "namedRanges",
+  "tabId",
+  "title",
+  "parentTabId",
+  "index",
+  "nestingLevel",
+  "namedRanges",
 ]);
 
 /**
@@ -583,7 +710,7 @@ function wornCopies(tab: GoogleDocsTab, seed: number, count: number): GoogleDocs
   let random = seeded(seed);
   // `under` is the key the object sits under, and nothing for the tab itself.
   let wear = (value: unknown, under?: string): unknown => {
-    if (Array.isArray(value)) return value.map(item => wear(item, under));
+    if (Array.isArray(value)) return value.map((item) => wear(item, under));
     if (!value || typeof value !== "object") return value;
     let worn: Record<string, unknown> = {};
     for (let [key, inner] of Object.entries(value)) {
@@ -595,12 +722,15 @@ function wornCopies(tab: GoogleDocsTab, seed: number, count: number): GoogleDocs
       let holds = inner !== null && typeof inner === "object";
       if (REFUSED_WITHOUT.has(key) || (under === "body" && key === "content")) {
         worn[key] = wear(inner, key);
-      } else if (draw < 0.10 && under !== "lists") {
+      } else if (draw < 0.1 && under !== "lists") {
         continue;
       } else if (draw < 0.15 && Array.isArray(inner)) {
         worn[key] = [];
-      } else if (draw < 0.15 && holds &&
-          !Object.keys(inner as object).some(name => REFUSED_WITHOUT.has(name))) {
+      } else if (
+        draw < 0.15 &&
+        holds &&
+        !Object.keys(inner as object).some((name) => REFUSED_WITHOUT.has(name))
+      ) {
         worn[key] = {};
       } else {
         worn[key] = wear(inner, key);
@@ -638,7 +768,10 @@ function firstDifference(left: string, right: string): string | undefined {
       let key = keysA[at] ?? keysB[at];
       if (keysA[at] !== keysB[at]) return `${path}.${key}`;
       let found = differs(
-        (a as Record<string, unknown>)[key], (b as Record<string, unknown>)[key], `${path}.${key}`);
+        (a as Record<string, unknown>)[key],
+        (b as Record<string, unknown>)[key],
+        `${path}.${key}`,
+      );
       if (found) return found;
     }
     return undefined;
@@ -668,8 +801,11 @@ function keptFields(tabs: readonly GoogleDocsTab[]): Record<string, string> {
     }
   };
   for (let tab of tabs) visit(tab, "tab");
-  return Object.fromEntries([...fields].toSorted(([a], [b]) => a < b ? -1 : 1)
-    .map(([under, keys]) => [under, [...keys].toSorted().join(" ")]));
+  return Object.fromEntries(
+    [...fields]
+      .toSorted(([a], [b]) => (a < b ? -1 : 1))
+      .map(([under, keys]) => [under, [...keys].toSorted().join(" ")]),
+  );
 }
 
 /** `style` as pruning leaves the style of a text run. */
@@ -738,13 +874,16 @@ describe("pruning a tab", () => {
     let pruned = pruneTab(dressed(RICHEST));
     expect(pruned.title).toBe("Every element");
     expect(pruned.parentTabId).toBe("t.parent");
-    let elements = [...paragraphsOf(pruned.body.content)].flatMap(paragraph => paragraph.elements);
-    expect(elements.flatMap(element => element.person?.personProperties ?? [])).toStrictEqual([
+    let elements = [...paragraphsOf(pruned.body.content)].flatMap(
+      (paragraph) => paragraph.elements,
+    );
+    expect(elements.flatMap((element) => element.person?.personProperties ?? [])).toStrictEqual([
       { name: "Ada Lovelace", email: "ada@example.com" },
       { email: "grace@example.com" },
     ]);
-    expect(elements.flatMap(element => element.richLink?.richLinkProperties ?? []))
-      .toStrictEqual([{ title: "Plan", uri: "https://example.com/plan" }]);
+    expect(elements.flatMap((element) => element.richLink?.richLinkProperties ?? [])).toStrictEqual(
+      [{ title: "Plan", uri: "https://example.com/plan" }],
+    );
   });
 
   it("returns a tab that holds one of each kept field as it is", () => {
@@ -755,10 +894,12 @@ describe("pruning a tab", () => {
   });
 
   it("shares no object or array with the tab it was given", () => {
-    let recorded = FIXTURES.find(fixture => fixture.name === "around-tables")!.steps.at(-1)!.after;
+    let recorded = FIXTURES.find((fixture) => fixture.name === "around-tables")!.steps.at(
+      -1,
+    )!.after;
     for (let tab of [recorded, RICHEST, dressed(RICHEST)]) {
       let sent = partsOf(tab);
-      let shared = [...partsOf(pruneTab(tab))].filter(part => sent.has(part));
+      let shared = [...partsOf(pruneTab(tab))].filter((part) => sent.has(part));
       expect(shared).toStrictEqual([]);
 
       // And so a tab that cannot change prunes to one that can, everywhere.
@@ -774,8 +915,14 @@ describe("pruning a tab", () => {
 /** A tab of `content`, with `more` laid over it: what the types would not let a test write. */
 function tabOf(content: unknown, more: Record<string, unknown> = {}): GoogleDocsTab {
   return {
-    tabId: "t.0", title: "Tab", index: 0, nestingLevel: 0,
-    body: { content }, lists: {}, namedRanges: {}, ...more,
+    tabId: "t.0",
+    title: "Tab",
+    index: 0,
+    nestingLevel: 0,
+    body: { content },
+    lists: {},
+    namedRanges: {},
+    ...more,
   } as GoogleDocsTab;
 }
 
@@ -785,35 +932,42 @@ function paragraphTab(elements: unknown, more: Record<string, unknown> = {}): Go
 }
 
 describe("pruning by the table", () => {
-  it("refuses a paragraph without its elements or its style, a tab without its body or its " +
-      "lists, and a body without its content, and one with any of those null", () => {
-    // Each part holds a text beside what it lacks. The table's refusal is the name of the field
-    // and nothing of the document; a tab without its lists is refused by the engine, in its words.
-    let text = { zzSecret: "text of the document" };
-    let refused: [string, GoogleDocsTab, string?][] = [
-      ["a paragraph without its elements", paragraphTab(undefined, text), "elements"],
-      ["a paragraph without its style",
-        paragraphTab([], { paragraphStyle: undefined, ...text }), "paragraphStyle"],
-      ["a tab without its body", tabOf([], { body: undefined, ...text }), "body"],
-      ["a body without its content", tabOf([], { body: text }), "content"],
-      ["a tab without its lists", tabOf([], { lists: undefined, ...text })],
-    ];
-    let nulls: [string, GoogleDocsTab][] = [
-      ["a paragraph's elements", paragraphTab(null)],
-      ["a paragraph's style", paragraphTab([], { paragraphStyle: null })],
-      ["a tab's body", tabOf([], { body: null })],
-      ["a body's content", tabOf(null)],
-      ["a tab's lists", tabOf([], { lists: null })],
-      ["a paragraph's positioned objects", paragraphTab([], { positionedObjectIds: null })],
-    ];
-    for (let [name, tab, field] of [...refused, ...nulls]) {
-      expect(() => pruneTab(tab), name).toThrow(TypeError);
-      if (field) {
-        expect(() => pruneTab(tab), name)
-          .toThrow(new RegExp(`^Google Docs returned a part without its ${field}$`));
+  it(
+    "refuses a paragraph without its elements or its style, a tab without its body or its " +
+      "lists, and a body without its content, and one with any of those null",
+    () => {
+      // Each part holds a text beside what it lacks. The table's refusal is the name of the field
+      // and nothing of the document; a tab without its lists is refused by the engine, in its words.
+      let text = { zzSecret: "text of the document" };
+      let refused: [string, GoogleDocsTab, string?][] = [
+        ["a paragraph without its elements", paragraphTab(undefined, text), "elements"],
+        [
+          "a paragraph without its style",
+          paragraphTab([], { paragraphStyle: undefined, ...text }),
+          "paragraphStyle",
+        ],
+        ["a tab without its body", tabOf([], { body: undefined, ...text }), "body"],
+        ["a body without its content", tabOf([], { body: text }), "content"],
+        ["a tab without its lists", tabOf([], { lists: undefined, ...text })],
+      ];
+      let nulls: [string, GoogleDocsTab][] = [
+        ["a paragraph's elements", paragraphTab(null)],
+        ["a paragraph's style", paragraphTab([], { paragraphStyle: null })],
+        ["a tab's body", tabOf([], { body: null })],
+        ["a body's content", tabOf(null)],
+        ["a tab's lists", tabOf([], { lists: null })],
+        ["a paragraph's positioned objects", paragraphTab([], { positionedObjectIds: null })],
+      ];
+      for (let [name, tab, field] of [...refused, ...nulls]) {
+        expect(() => pruneTab(tab), name).toThrow(TypeError);
+        if (field) {
+          expect(() => pruneTab(tab), name).toThrow(
+            new RegExp(`^Google Docs returned a part without its ${field}$`),
+          );
+        }
       }
-    }
-  });
+    },
+  );
 
   it("keeps a list under its id, whatever the id is", () => {
     // Parsed JSON holds `__proto__` as a key of its own, which an assignment would not write.
@@ -823,22 +977,31 @@ describe("pruning by the table", () => {
     expect(JSON.stringify(pruneTab(tab).lists)).toBe(`{"__proto__":${pruned},"kix.a":${pruned}}`);
   });
 
-  it("writes an empty style for a text run without one, and no levels for a list without " +
-      "them", () => {
-    let tab = tabOf(
-      [{ endIndex: 2, paragraph: {
-        elements: [{ endIndex: 2, textRun: { content: "x" } }], paragraphStyle: {},
-      } }],
-      { lists: { a: {}, b: { listProperties: {} } } },
-    );
-    let pruned = pruneTab(tab);
-    expect(pruned.body.content[0].paragraph!.elements)
-      .toStrictEqual([{ endIndex: 2, textRun: { content: "x", textStyle: {} } }]);
-    expect(pruned.lists).toStrictEqual({
-      a: { listProperties: { nestingLevels: [] } },
-      b: { listProperties: { nestingLevels: [] } },
-    });
-  });
+  it(
+    "writes an empty style for a text run without one, and no levels for a list without " + "them",
+    () => {
+      let tab = tabOf(
+        [
+          {
+            endIndex: 2,
+            paragraph: {
+              elements: [{ endIndex: 2, textRun: { content: "x" } }],
+              paragraphStyle: {},
+            },
+          },
+        ],
+        { lists: { a: {}, b: { listProperties: {} } } },
+      );
+      let pruned = pruneTab(tab);
+      expect(pruned.body.content[0].paragraph!.elements).toStrictEqual([
+        { endIndex: 2, textRun: { content: "x", textStyle: {} } },
+      ]);
+      expect(pruned.lists).toStrictEqual({
+        a: { listProperties: { nestingLevels: [] } },
+        b: { listProperties: { nestingLevels: [] } },
+      });
+    },
+  );
 
   it("keeps a start index only where Google sent one", () => {
     // Google leaves out a start index of 0. One it sent is kept, 0 included.
@@ -879,14 +1042,16 @@ describe("pruning by the table", () => {
       ],
       { namedRanges: MARKED },
     );
-    expect(pruneTab(tab)).toStrictEqual(tabOf(
-      [
+    expect(pruneTab(tab)).toStrictEqual(
+      tabOf([
         { endIndex: 1, sectionBreak: {} },
         { endIndex: 2, tableOfContents: {} },
-        ...paragraphTab([{ endIndex: 3, horizontalRule: {} }, { endIndex: 4, equation: {} }])
-          .body.content,
-      ],
-    ));
+        ...paragraphTab([
+          { endIndex: 3, horizontalRule: {} },
+          { endIndex: 4, equation: {} },
+        ]).body.content,
+      ]),
+    );
     // The named ranges are `{}` in the copy also where the tab came with none.
     expect(pruneTab(tabOf([], { namedRanges: undefined })).namedRanges).toStrictEqual({});
   });
@@ -896,11 +1061,11 @@ describe("pruning by the table", () => {
 // confirms is not fetched again.
 it("keeps which style changes a row's and a cell's suggestions make, by ID alone", () => {
   let tab = buildTab([{ table: [["a\n", "b\n"]] }]);
-  let table = tab.body.content.find(element => element.table)!.table!;
+  let table = tab.body.content.find((element) => element.table)!.table!;
   let row = table.tableRows![0];
   row.suggestedTableRowStyleChanges = { "suggest.r": { tableRowStyle: { minRowHeight: {} } } };
   row.tableCells![1].suggestedTableCellStyleChanges = { "suggest.c": { tableCellStyle: {} } };
-  let pruned = pruneTab(tab).body.content.find(element => element.table)!.table!.tableRows![0];
+  let pruned = pruneTab(tab).body.content.find((element) => element.table)!.table!.tableRows![0];
   expect(pruned.suggestedTableRowStyleChanges).toEqual({ "suggest.r": {} });
   expect(pruned.tableCells![1].suggestedTableCellStyleChanges).toEqual({ "suggest.c": {} });
   // Where Google sends none, the copy holds none.
@@ -908,7 +1073,7 @@ it("keeps which style changes a row's and a cell's suggestions make, by ID alone
 });
 
 it("keeps exactly these fields under this format version", () => {
-  let tabs = [RICHEST, ...RECORDED.map(({ tab }) => tab)].map(tab => pruneTab(dressed(tab)));
+  let tabs = [RICHEST, ...RECORDED.map(({ tab }) => tab)].map((tab) => pruneTab(dressed(tab)));
   expect({ version: DOC_COPY_FORMAT_VERSION, fields: keptFields(tabs) }).toStrictEqual({
     version: 12,
     fields: {
@@ -928,7 +1093,8 @@ it("keeps exactly these fields under this format version", () => {
       dateElementProperties: "displayText",
       dropdown: "dropdownId dropdownProperties textStyle",
       dropdownProperties: "displayValue dropdownDefinitionId selectedOptionId",
-      elements: "autoText columnBreak dateElement dropdown endIndex equation footnoteReference " +
+      elements:
+        "autoText columnBreak dateElement dropdown endIndex equation footnoteReference " +
         "horizontalRule inlineObjectElement pageBreak person richLink startIndex textRun",
       equation: "",
       fontSize: "magnitude unit",
@@ -953,7 +1119,8 @@ it("keeps exactly these fields under this format version", () => {
       paddingRight: "magnitude unit",
       paddingTop: "magnitude unit",
       pageBreak: "textStyle",
-      paragraph: "bullet elements paragraphStyle positionedObjectIds suggestedBulletChanges " +
+      paragraph:
+        "bullet elements paragraphStyle positionedObjectIds suggestedBulletChanges " +
         "suggestedParagraphStyleChanges",
       paragraphStyle: "alignment headingId indentFirstLine indentStart namedStyleType",
       person: "personProperties textStyle",
@@ -972,17 +1139,21 @@ it("keeps exactly these fields under this format version", () => {
       "suggestedTextStyleChanges.*": "",
       tab: "body index lists namedRanges namedStyles nestingLevel parentTabId tabId title",
       table: "suggestedDeletionIds suggestedInsertionIds tableRows tableStyle",
-      tableCellStyle: "backgroundColor borderBottom borderLeft borderRight borderTop columnSpan " +
+      tableCellStyle:
+        "backgroundColor borderBottom borderLeft borderRight borderTop columnSpan " +
         "contentAlignment paddingBottom paddingLeft paddingRight paddingTop rowSpan",
-      tableCells: "content endIndex startIndex suggestedDeletionIds suggestedInsertionIds " +
+      tableCells:
+        "content endIndex startIndex suggestedDeletionIds suggestedInsertionIds " +
         "tableCellStyle",
       tableColumnProperties: "width widthType",
       tableOfContents: "",
       tableRowStyle: "minRowHeight tableHeader",
-      tableRows: "endIndex startIndex suggestedDeletionIds suggestedInsertionIds tableCells " +
+      tableRows:
+        "endIndex startIndex suggestedDeletionIds suggestedInsertionIds tableCells " +
         "tableRowStyle",
       tableStyle: "tableColumnProperties",
-      textRun: "content suggestedDeletionIds suggestedInsertionIds suggestedTextStyleChanges " +
+      textRun:
+        "content suggestedDeletionIds suggestedInsertionIds suggestedTextStyleChanges " +
         "textStyle",
       textStyle: "bold fontSize foregroundColor italic link strikethrough underline",
       width: "magnitude unit",
@@ -998,25 +1169,41 @@ describe("the copy of a document", () => {
   // from the store holds none either, unless the model made it.
   let sent = (tab: GoogleDocsTab): GoogleDocsTab => {
     let [{ startIndex: _, ...opening }, ...rest] = tab.body.content;
-    return { ...tab, body: { content: [opening as GoogleDocsTab["body"]["content"][number], ...rest] } };
+    return {
+      ...tab,
+      body: { content: [opening as GoogleDocsTab["body"]["content"][number], ...rest] },
+    };
   };
   let marked: GoogleDocsTab = { ...sent(RICHEST), tabId: "t.marked", namedRanges: MARKED };
   let plain: GoogleDocsTab = { ...recorded, tabId: "t.plain", title: "Café ✓ 🙂" };
   let emptyRun: GoogleDocsTab = {
-    ...sent(buildTab([{ runs: ["a", "", "b\n"] }])), tabId: "t.empty-run",
+    ...sent(buildTab([{ runs: ["a", "", "b\n"] }])),
+    tabId: "t.empty-run",
   };
-  let child: GoogleDocsTab = { ...plain, tabId: "t.child", parentTabId: "t.plain", nestingLevel: 1 };
+  let child: GoogleDocsTab = {
+    ...plain,
+    tabId: "t.child",
+    parentTabId: "t.plain",
+    nestingLevel: 1,
+  };
   /** The identity the outline holds of `tab`: its place and name, and no key for a parent it lacks. */
-  let identityOf = ({ tabId, title, parentTabId, index, nestingLevel }: GoogleDocsTab) =>
-    ({ tabId, title, ...(parentTabId === undefined ? {} : { parentTabId }), index, nestingLevel });
+  let identityOf = ({ tabId, title, parentTabId, index, nestingLevel }: GoogleDocsTab) => ({
+    tabId,
+    title,
+    ...(parentTabId === undefined ? {} : { parentTabId }),
+    index,
+    nestingLevel,
+  });
 
   it("reads back from the store what it kept", () => {
     let store = fakeDocStore();
     let tabs = [dressed(marked), plain, child, emptyRun];
     // The store empties the document it is handed, and two fixtures share a body: each is copied.
     let head = store.keep(
-      "doc", store.fetched(documentOf(tabs.map(tab => structuredClone(tab))), 0),
-      { edits: [], roots: [] });
+      "doc",
+      store.fetched(documentOf(tabs.map((tab) => structuredClone(tab))), 0),
+      { edits: [], roots: [] },
+    );
     let read = storedDocCopy(store, "doc", head);
     // The write markers each tab held, in the order Google listed them.
     let markers = [
@@ -1025,7 +1212,9 @@ describe("the copy of a document", () => {
         { writeId: "first", id: "range.2" },
         { writeId: "second", id: "range.4" },
       ],
-      [], [], [],
+      [],
+      [],
+      [],
     ];
 
     expect(read.outline).toStrictEqual([marked, plain, child, emptyRun].map(identityOf));
@@ -1062,7 +1251,9 @@ describe("the named styles of a new document", () => {
   });
 
   it("a document not created yet has the named styles of a new one", async () => {
-    let { tabs: [tab] } = await new BlankGoogleDoc("Notes").getDocument("");
+    let {
+      tabs: [tab],
+    } = await new BlankGoogleDoc("Notes").getDocument("");
     expect(tab.namedStyles).toStrictEqual(NEW_DOCUMENT_NAMED_STYLES);
     // Its own copy of them: a tab is never changed, and neither is the constant.
     expect(tab.namedStyles).not.toBe(NEW_DOCUMENT_NAMED_STYLES);
@@ -1087,7 +1278,10 @@ async function fetched(
   vi.stubGlobal("fetch", async (input: string | URL, init?: RequestInit) => {
     requests++;
     return docsGetResponse(
-      new URL(input), options.masked ? new Headers(init?.headers) : new Headers(), held);
+      new URL(input),
+      options.masked ? new Headers(init?.headers) : new Headers(),
+      held,
+    );
   });
   let document = await new GoogleDocsApi(async () => "token").getDocument("doc-1");
   expect(requests).toBe(1);
@@ -1101,7 +1295,7 @@ async function fetched(
  */
 function storedCopy(document: GoogleDocsDocument): { tabs: [string, string][]; id: string } {
   return {
-    tabs: document.tabs.map(tab => [tab.tabId, JSON.stringify(pruneTab(tab))]),
+    tabs: document.tabs.map((tab) => [tab.tabId, JSON.stringify(pruneTab(tab))]),
     id: heldDoc("doc", fetchedDoc(structuredClone(document), 0)).id,
   };
 }
@@ -1173,55 +1367,70 @@ describe("the fields asked of documents.get", () => {
   it("names only fields the Docs API has", () => {
     let names = new Set(DOCUMENT_FIELDS.match(/[A-Za-z]+/g));
     expect(names).toContain("documentTab");
-    expect([...names].filter(name => !DOCS_API_FIELD_NAMES.has(name))).toStrictEqual([]);
+    expect([...names].filter((name) => !DOCS_API_FIELD_NAMES.has(name))).toStrictEqual([]);
     // No wildcard, and the two maps keyed by id whole.
     expect(() => parseFieldMask(DOCUMENT_FIELDS)).not.toThrow();
   });
 
-  it("asks for the lists and the named ranges whole, for child tabs and nested tables whole " +
-      "below the depth it names, and for a part kept as {} whole", () => {
-    expect(DOC_TAB_FIELDS).toContain(",lists,namedRanges,");
-    expect(DOCUMENT_FIELDS.endsWith("),childTabs)))")).toBe(true);
-    expect(occurrences(DOCUMENT_FIELDS, "childTabs(")).toBe(2);
-    expect(occurrences(DOCUMENT_FIELDS, `documentTab(${DOC_TAB_FIELDS})`)).toBe(3);
-    // A cell's content field by field in a table of the body, and whole in a table of a cell.
-    expect(occurrences(DOC_TAB_FIELDS, "tableCells(startIndex,endIndex,content(")).toBe(1);
-    expect(occurrences(DOC_TAB_FIELDS, "tableCells(startIndex,endIndex,content,tableCellStyle"))
-      .toBe(1);
-    expect(occurrences(DOCUMENT_FIELDS, "tableCells(startIndex,endIndex,content(")).toBe(3);
-    expect(occurrences(DOCUMENT_FIELDS, "tableCells(startIndex,endIndex,content,tableCellStyle"))
-      .toBe(3);
-    for (let part of ["sectionBreak", "tableOfContents", "horizontalRule", "equation"]) {
-      // By its name alone wherever the mask spells a body out, never by a field: that the part is
-      // there must not rest on what Google answers for a part none of whose fields were asked.
-      expect(occurrences(DOCUMENT_FIELDS, part), part).toBe(6);
-      expect(occurrences(DOCUMENT_FIELDS, `${part}(`), part).toBe(0);
-    }
-  });
+  it(
+    "asks for the lists and the named ranges whole, for child tabs and nested tables whole " +
+      "below the depth it names, and for a part kept as {} whole",
+    () => {
+      expect(DOC_TAB_FIELDS).toContain(",lists,namedRanges,");
+      expect(DOCUMENT_FIELDS.endsWith("),childTabs)))")).toBe(true);
+      expect(occurrences(DOCUMENT_FIELDS, "childTabs(")).toBe(2);
+      expect(occurrences(DOCUMENT_FIELDS, `documentTab(${DOC_TAB_FIELDS})`)).toBe(3);
+      // A cell's content field by field in a table of the body, and whole in a table of a cell.
+      expect(occurrences(DOC_TAB_FIELDS, "tableCells(startIndex,endIndex,content(")).toBe(1);
+      expect(
+        occurrences(DOC_TAB_FIELDS, "tableCells(startIndex,endIndex,content,tableCellStyle"),
+      ).toBe(1);
+      expect(occurrences(DOCUMENT_FIELDS, "tableCells(startIndex,endIndex,content(")).toBe(3);
+      expect(
+        occurrences(DOCUMENT_FIELDS, "tableCells(startIndex,endIndex,content,tableCellStyle"),
+      ).toBe(3);
+      for (let part of ["sectionBreak", "tableOfContents", "horizontalRule", "equation"]) {
+        // By its name alone wherever the mask spells a body out, never by a field: that the part is
+        // there must not rest on what Google answers for a part none of whose fields were asked.
+        expect(occurrences(DOCUMENT_FIELDS, part), part).toBe(6);
+        expect(occurrences(DOCUMENT_FIELDS, `${part}(`), part).toBe(0);
+      }
+    },
+  );
 
   it("gives the copy the whole answer gives", async () => {
     for (let { name, tab } of CORPUS) {
       let sent = dressed(tab);
       for (let [kind, asSent] of Object.entries({
-        plain: tab, dressed: sent, marked: { ...sent, namedRanges: structuredClone(MARKED) },
+        plain: tab,
+        dressed: sent,
+        marked: { ...sent, namedRanges: structuredClone(MARKED) },
       })) {
         let masked = await fetched([asSent], { masked: true });
         let whole = await fetched([asSent], { masked: false });
         let { tabs: _, ...document } = masked;
-        expect(document, `${name}, ${kind}`).toStrictEqual(
-          { documentId: "doc-1", title: "A document", revisionId: "revision-1" });
+        expect(document, `${name}, ${kind}`).toStrictEqual({
+          documentId: "doc-1",
+          title: "A document",
+          revisionId: "revision-1",
+        });
         expect(masked.tabs.map(placed), `${name}, ${kind}`).toStrictEqual(whole.tabs.map(placed));
         expect(storedCopy(masked), `${name}, ${kind}`).toStrictEqual(storedCopy(whole));
-        expect(masked.tabs.map(googleDocNamedRanges), `${name}, ${kind}`)
-          .toStrictEqual(whole.tabs.map(googleDocNamedRanges));
+        expect(masked.tabs.map(googleDocNamedRanges), `${name}, ${kind}`).toStrictEqual(
+          whole.tabs.map(googleDocNamedRanges),
+        );
       }
     }
     // A worn tab is pruned and not copied: the copy asks whether the model can index it, which
     // refuses a text run without its content.
     for (let [name, tab] of Object.entries({ RICHEST, EVERY_FIELD })) {
       for (let [at, worn] of wornCopies(dressed(tab), SEED, 100).entries()) {
-        let { tabs: [masked] } = await fetched([worn], { masked: true });
-        let { tabs: [whole] } = await fetched([worn], { masked: false });
+        let {
+          tabs: [masked],
+        } = await fetched([worn], { masked: true });
+        let {
+          tabs: [whole],
+        } = await fetched([worn], { masked: false });
         expect(
           firstDifference(JSON.stringify(pruneTab(masked)), JSON.stringify(pruneTab(whole))),
           `${name}, worn copy ${at}`,
@@ -1239,9 +1448,14 @@ describe("the fields asked of documents.get", () => {
     ]);
     /** The styles of the paragraphs of the body of `tab`, those of its tables' cells left out. */
     let bodyStyles = (tab: GoogleDocsTab) =>
-      tab.body.content.flatMap(({ paragraph }) => paragraph ? [paragraph.paragraphStyle] : []);
-    let under = (tab: GoogleDocsTab, tabId: string, parentTabId: string): GoogleDocsTab =>
-      ({ ...dressed(tab), tabId, parentTabId, index: 0, nestingLevel: Number(tabId.slice(2)) });
+      tab.body.content.flatMap(({ paragraph }) => (paragraph ? [paragraph.paragraphStyle] : []));
+    let under = (tab: GoogleDocsTab, tabId: string, parentTabId: string): GoogleDocsTab => ({
+      ...dressed(tab),
+      tabId,
+      parentTabId,
+      index: 0,
+      nestingLevel: Number(tabId.slice(2)),
+    });
     let { parentTabId: _, ...top } = dressed(RICHEST);
     let tabs = [
       { ...top, tabId: "t.0", index: 0, nestingLevel: 0 },
@@ -1267,9 +1481,14 @@ describe("the fields asked of documents.get", () => {
     }
     // So do the cells of the table at the third level, and those of the two above it without.
     let [outer, inner, deepest] = heldUnder(masked.tabs[1], "table");
-    expect([outer, inner, deepest].map(table => "rows" in table)).toStrictEqual([false, false, true]);
-    expect([outer, inner, deepest].map(table => "zzUnread" in heldUnder(table, "tableCells")[0]))
-      .toStrictEqual([false, false, true]);
+    expect([outer, inner, deepest].map((table) => "rows" in table)).toStrictEqual([
+      false,
+      false,
+      true,
+    ]);
+    expect(
+      [outer, inner, deepest].map((table) => "zzUnread" in heldUnder(table, "tableCells")[0]),
+    ).toStrictEqual([false, false, true]);
     expect(deepest).toStrictEqual(heldUnder(whole.tabs[1], "table")[2]);
   });
 
@@ -1278,7 +1497,9 @@ describe("the fields asked of documents.get", () => {
       startIndex,
       endIndex: startIndex + 2,
       paragraph: {
-        elements: [{ startIndex, endIndex: startIndex + 2, textRun: { content: "x\n", textStyle: {} } }],
+        elements: [
+          { startIndex, endIndex: startIndex + 2, textRun: { content: "x\n", textStyle: {} } },
+        ],
         paragraphStyle: { namedStyleType: "NORMAL_TEXT" },
       },
     });
@@ -1295,7 +1516,8 @@ describe("the fields asked of documents.get", () => {
               startIndex: 7,
               endIndex: 8,
               equation: {
-                suggestedInsertionIds: ["suggest.in"], suggestedDeletionIds: ["suggest.out"],
+                suggestedInsertionIds: ["suggest.in"],
+                suggestedDeletionIds: ["suggest.out"],
               },
             },
             { startIndex: 8, endIndex: 9, textRun: { content: "\n", textStyle: {} } },
@@ -1304,15 +1526,20 @@ describe("the fields asked of documents.get", () => {
         },
       },
     ]);
-    let { tabs: [masked] } = await fetched([tab], { masked: true });
-    let { tabs: [whole] } = await fetched([tab], { masked: false });
+    let {
+      tabs: [masked],
+    } = await fetched([tab], { masked: true });
+    let {
+      tabs: [whole],
+    } = await fetched([tab], { masked: false });
     expect(whole).toStrictEqual(tab);
     // Each is asked for by its name alone, so it comes as it is.
     let [sectionBreak, tableOfContents, paragraph] = masked.body.content;
     expect(sectionBreak).toStrictEqual(tab.body.content[0]);
     expect(tableOfContents).toStrictEqual(tab.body.content[1]);
-    expect(paragraph.paragraph?.elements.slice(0, 2))
-      .toStrictEqual(tab.body.content[2].paragraph?.elements.slice(0, 2));
+    expect(paragraph.paragraph?.elements.slice(0, 2)).toStrictEqual(
+      tab.body.content[2].paragraph?.elements.slice(0, 2),
+    );
     let copy = pruneTab(masked);
     expect(JSON.stringify(copy)).toBe(JSON.stringify(pruneTab(whole)));
     expect(copy.body.content[0]).toStrictEqual({ endIndex: 1, sectionBreak: {} });
@@ -1321,7 +1548,8 @@ describe("the fields asked of documents.get", () => {
     expect(copy.body.content[2].paragraph?.elements.slice(0, 2)).toStrictEqual([
       { startIndex: 6, endIndex: 7, horizontalRule: {} },
       {
-        startIndex: 7, endIndex: 8,
+        startIndex: 7,
+        endIndex: 8,
         equation: { suggestedInsertionIds: ["suggest.in"], suggestedDeletionIds: ["suggest.out"] },
       },
     ]);
@@ -1330,11 +1558,15 @@ describe("the fields asked of documents.get", () => {
   // The approval that cannot build from the copy builds from a tab as fetched.
   it("renders a tab as fetched under the mask as it renders the pruned tab", async () => {
     for (let { name, tab } of CORPUS) {
-      let { tabs: [sent] } = await fetched([dressed(tab)], { masked: true });
+      let {
+        tabs: [sent],
+      } = await fetched([dressed(tab)], { masked: true });
       expect(renderingOf(sent), name).toStrictEqual(docTabToMarkdown(pruneTab(sent)));
       // A tab that holds only what the copy keeps needs no help: under the mask a text style
       // comes with the fields the copy keeps of it.
-      let { tabs: [plain] } = await fetched([tab], { masked: true });
+      let {
+        tabs: [plain],
+      } = await fetched([tab], { masked: true });
       expect(docTabToMarkdown(plain), name).toStrictEqual(docTabToMarkdown(pruneTab(plain)));
     }
   });
@@ -1345,7 +1577,9 @@ describe("the fields asked of documents.get", () => {
     for (let fixture of FIXTURES) {
       let before = fixture.before;
       for (let step of fixture.steps) {
-        let { tabs: [sent] } = await fetched([dressed(before)], { masked: true });
+        let {
+          tabs: [sent],
+        } = await fetched([dressed(before)], { masked: true });
         for (let options of MODELS) {
           expect(
             pruneTab(applyDocsRequests(sent, step.requests, options)),
@@ -1366,27 +1600,40 @@ describe("the fields asked of documents.get", () => {
       let sent = { ...dressed(tab), namedRanges: structuredClone(MARKED) };
       let clean = await fetched([sent], { masked: false });
       let poisoned = await fetched([sent], { masked: false, answer: poison });
-      let { tabs: [cleanTab], ...document } = clean;
-      let { tabs: [poisonedTab], ...poisonedDocument } = poisoned;
+      let {
+        tabs: [cleanTab],
+        ...document
+      } = clean;
+      let {
+        tabs: [poisonedTab],
+        ...poisonedDocument
+      } = poisoned;
       expect(poisonedDocument, name).toStrictEqual(document);
       expect(placed(poisonedTab), name).toStrictEqual(placed(cleanTab));
       expect(storedCopy(poisoned), name).toStrictEqual(storedCopy(clean));
       expect(googleDocNamedRanges(poisonedTab), name).toStrictEqual(googleDocNamedRanges(cleanTab));
-      expect(googleDocNamedRangeIds(poisonedTab, "gadgets-write-first"), name)
-        .toStrictEqual(["range.1", "range.2"]);
+      expect(googleDocNamedRangeIds(poisonedTab, "gadgets-write-first"), name).toStrictEqual([
+        "range.1",
+        "range.2",
+      ]);
       expect(renderingOf(poisonedTab), name).toStrictEqual(renderingOf(cleanTab));
       let quote = firstQuote(cleanTab);
       if (quote !== undefined) {
-        expect(outcome(() => locateQuote(poisonedTab, quote)), name)
-          .toStrictEqual(outcome(() => locateQuote(cleanTab, quote)));
+        expect(
+          outcome(() => locateQuote(poisonedTab, quote)),
+          name,
+        ).toStrictEqual(outcome(() => locateQuote(cleanTab, quote)));
       }
     }
     for (let fixture of FIXTURES) {
       let before = fixture.before;
       for (let step of fixture.steps) {
-        let { tabs: [cleanTab] } = await fetched([dressed(before)], { masked: false });
-        let { tabs: [poisonedTab] } =
-          await fetched([dressed(before)], { masked: false, answer: poison });
+        let {
+          tabs: [cleanTab],
+        } = await fetched([dressed(before)], { masked: false });
+        let {
+          tabs: [poisonedTab],
+        } = await fetched([dressed(before)], { masked: false, answer: poison });
         for (let options of MODELS) {
           expect(
             pruneTab(applyDocsRequests(poisonedTab, step.requests, options)),
@@ -1403,18 +1650,26 @@ describe("the fields asked of documents.get", () => {
     let whole: unknown;
     await fetched([dressed(EVERY_FIELD)], {
       masked: false,
-      answer: answer => {
+      answer: (answer) => {
         whole = answer;
-        return held = poisonOutsideMask(answer, DOCUMENT_FIELDS);
+        return (held = poisonOutsideMask(answer, DOCUMENT_FIELDS));
       },
     });
     expect(heldUnder(held, "documentTab")[0].documentStyle).toBe("unasked");
-    expect(heldUnder(held, "paragraphStyle").map(style => style.direction))
-      .toContainEqual({ unasked: true });
-    expect(heldUnder(held, "textRun").map(run => (run.textStyle as TextStyle & {
-      weightedFontFamily: unknown;
-    }).weightedFontFamily)).toContain("unasked");
-    expect(heldUnder(held, "table").map(table => table.rows)).toContainEqual({ unasked: true });
+    expect(heldUnder(held, "paragraphStyle").map((style) => style.direction)).toContainEqual({
+      unasked: true,
+    });
+    expect(
+      heldUnder(held, "textRun").map(
+        (run) =>
+          (
+            run.textStyle as TextStyle & {
+              weightedFontFamily: unknown;
+            }
+          ).weightedFontFamily,
+      ),
+    ).toContain("unasked");
+    expect(heldUnder(held, "table").map((table) => table.rows)).toContainEqual({ unasked: true });
     let selection = parseFieldMask(DOCUMENT_FIELDS);
     expect(selectFields(held, selection)).toStrictEqual(selectFields(whole, selection));
     // A quote is looked up in most tabs, so that comparison is one of ranges and not of refusals.

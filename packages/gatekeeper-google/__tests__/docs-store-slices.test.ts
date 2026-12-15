@@ -5,11 +5,18 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { createSimulationStore } from "@gadgets/gatekeeper-kit/simulation-store";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import type { GoogleDocsRequest, GoogleDocsTab, StructuralElement } from "../src/docs-api";
 import {
-  applyDocsRequests, applyDocsRequestsToSlice, batchReach, hasModelFootnotes, hasModelIndexes,
-  markModelIndexed, MODEL_LIST_ID, SliceEdgeError, unindexedTabRefusal,
+  applyDocsRequests,
+  applyDocsRequestsToSlice,
+  batchReach,
+  hasModelFootnotes,
+  hasModelIndexes,
+  markModelIndexed,
+  MODEL_LIST_ID,
+  SliceEdgeError,
+  unindexedTabRefusal,
 } from "../src/docs-model";
 import type { BatchReach } from "../src/docs-model";
 import { docTabReducer } from "../src/docs-replay";
@@ -18,34 +25,77 @@ import { DOC_COPY_UNREADABLE, pruneTab, tabIdentity } from "../src/docs-replica"
 import { cutRuns, decodeRun, RUN_SIZES } from "../src/docs-runs";
 import type { RunSizes } from "../src/docs-runs";
 import {
-  DocRowTooLargeError, DocRunRenderError, DocStore, docStoreCost, runId,
+  DocRowTooLargeError,
+  DocRunRenderError,
+  DocStore,
+  docStoreCost,
+  runId,
 } from "../src/docs-store";
 import type { DocSlice, DocVersion } from "../src/docs-store";
 import {
-  advanceCarry, CarryBeside, initialCarry, MARKDOWN_RENDERING_VERSION,
-  namedListIds, renderRun,
+  advanceCarry,
+  CarryBeside,
+  initialCarry,
+  MARKDOWN_RENDERING_VERSION,
+  namedListIds,
+  renderRun,
 } from "../src/markdown-converter";
 import type { PassCarry, RenderCarry, RunSummary } from "../src/markdown-converter";
-import { BULLET_LIST, buildTab, diceOf, footnote, grid, item, NUMBERED_LIST, para } from "./doc-fixture";
+import {
+  BULLET_LIST,
+  buildTab,
+  diceOf,
+  footnote,
+  grid,
+  item,
+  NUMBERED_LIST,
+  para,
+} from "./doc-fixture";
 import type { BlockSpec } from "./doc-fixture";
 import { fakeDocStorage } from "./doc-store-fake";
 import type { FakeDocStorage } from "./doc-store-fake";
 import {
-  countedStorage, listedTablesTab, RUNS_OF_THREE, tableScans, under,
+  countedStorage,
+  listedTablesTab,
+  RUNS_OF_THREE,
+  tableScans,
+  under,
 } from "./doc-store-scenarios";
 import { linesTab } from "./docs-fetched-corpus";
 import { readFixtures } from "./docs-live-fixtures";
 import {
-  BULLETED, bullets, deleteBullets, deleteRange, deleteRow, insertText, NUMBERED,
-  recordedSequenceCalls, styleText, TAB,
+  BULLETED,
+  bullets,
+  deleteBullets,
+  deleteRange,
+  deleteRow,
+  insertText,
+  NUMBERED,
+  recordedSequenceCalls,
+  styleText,
+  TAB,
 } from "./docs-model-draws";
 import {
-  applied, asFetched, expectReadsAs, kept, recordedSteps, runSizes, runStarts, stretchReach,
-  undone, whole,
+  applied,
+  asFetched,
+  expectReadsAs,
+  kept,
+  recordedSteps,
+  runSizes,
+  runStarts,
+  stretchReach,
+  undone,
+  whole,
 } from "./docs-store-slice-shadow";
 import type { AppliedSlice } from "./docs-store-slice-shadow";
 import { collect, HEAP_MEASURED, observing } from "./heap-held";
-import { fuzzedTabs, largeTabs, recordedTabs, renderedByRuns, throughJson } from "./render-run-tabs";
+import {
+  fuzzedTabs,
+  largeTabs,
+  recordedTabs,
+  renderedByRuns,
+  throughJson,
+} from "./render-run-tabs";
 import type { PlainCarry } from "./render-run-tabs";
 
 const DOC = "doc";
@@ -57,24 +107,35 @@ type Listed = { run: string; context: string; carry: string; size: number };
 
 /** The rows `version` lists, in order. */
 function listed(storage: FakeDocStorage, version: DocVersion): Listed[] {
-  return storage.sql.exec<Listed>(
-    "SELECT run, context, carry, size FROM doc_seq WHERE version = ? ORDER BY seq", version.id,
-  ).toArray();
+  return storage.sql
+    .exec<Listed>(
+      "SELECT run, context, carry, size FROM doc_seq WHERE version = ? ORDER BY seq",
+      version.id,
+    )
+    .toArray();
 }
 
 /** How many elements each run `version` lists holds, in order, read off `doc_run`. */
 function runLengths(storage: FakeDocStorage, version: DocVersion): number[] {
-  return storage.sql.exec<{ elements: number }>(
-    `SELECT json_array_length(doc_run.json) AS elements FROM doc_seq
+  return storage.sql
+    .exec<{ elements: number }>(
+      `SELECT json_array_length(doc_run.json) AS elements FROM doc_seq
        JOIN doc_run ON doc_run.doc = ?2 AND doc_run.id = doc_seq.run
-     WHERE doc_seq.version = ?1 ORDER BY doc_seq.seq`, version.id, version.doc,
-  ).toArray().map(({ elements }) => elements);
+     WHERE doc_seq.version = ?1 ORDER BY doc_seq.seq`,
+      version.id,
+      version.doc,
+    )
+    .toArray()
+    .map(({ elements }) => elements);
 }
 
 /** The place of the run that holds `index`: the last whose first index is not past it. */
 function placeOf(starts: readonly number[], index: number): number {
   let runs = starts.length - 1;
-  return Math.max(0, starts.findLastIndex((start, place) => place < runs && start <= index));
+  return Math.max(
+    0,
+    starts.findLastIndex((start, place) => place < runs && start <= index),
+  );
 }
 
 /** What `run` moved of the store's counters. */
@@ -103,10 +164,12 @@ function carryRead(carry: RenderCarry, listIds: readonly string[]): PlainCarry {
     if (held !== undefined) numbers.push([listId, held]);
   }
   return {
-    hasOutput: carry.hasOutput, abutsProtected: carry.abutsProtected,
+    hasOutput: carry.hasOutput,
+    abutsProtected: carry.abutsProtected,
     ...(carry.previousListId === undefined ? {} : { previousListId: carry.previousListId }),
     continuedListLevels: carry.continuedListLevels,
-    listNumbers: Object.fromEntries(numbers), footnoteBase: carry.footnoteBase,
+    listNumbers: Object.fromEntries(numbers),
+    footnoteBase: carry.footnoteBase,
   };
 }
 
@@ -125,7 +188,8 @@ describe("a version's runs handed to the model", () => {
   it("a slice holds the runs of what a batch names, found from the list", () => {
     // Paragraphs and items of a list in turn: some runs name a list and some name none.
     let blocks: BlockSpec[] = Array.from({ length: 30 }, (_, at) =>
-      at % 7 < 3 ? item(`Item ${at}.`) : para(`Line ${at}.`));
+      at % 7 < 3 ? item(`Item ${at}.`) : para(`Line ${at}.`),
+    );
     let tab = asFetched(buildTab(blocks, BULLET_LIST));
     let { storage, base } = kept(tab, RUNS_OF_THREE);
     let counted = countedStorage(storage);
@@ -135,7 +199,8 @@ describe("a version's runs handed to the model", () => {
     let runs = lengths.length;
     expect(runs).toBeGreaterThan(8);
     let exact = applyDocsRequests(tab, []).body.content;
-    let firstElement = (place: number) => lengths.slice(0, place).reduce((sum, held) => sum + held, 0);
+    let firstElement = (place: number) =>
+      lengths.slice(0, place).reduce((sum, held) => sum + held, 0);
     let seen = { lists: 0, none: 0 };
 
     let expectSlice = (reach: BatchReach | undefined, from: number, to: number) => {
@@ -152,25 +217,36 @@ describe("a version's runs handed to the model", () => {
       expect(slice.piece.origin, where).toBe(starts[from]);
       expect([slice.piece.first, slice.piece.last], where).toEqual([from === 0, to === runs]);
       // The runs held are decoded and no other: a content statement a run, and nothing more.
-      expect(cost, where).toMatchObject({ runsDecoded: to - from, runsRendered: 0, rowsWritten: 0 });
+      expect(cost, where).toMatchObject({
+        runsDecoded: to - from,
+        runsRendered: 0,
+        rowsWritten: 0,
+      });
       expect(after.content - before.content, where).toBe(to - from);
       // Three statements over the context, whatever the runs held; two where they name no list.
       let names = namedListIds(elements).length > 0;
-      expect([after.styles - before.styles, after.lists - before.lists], where)
-        .toEqual([1, names ? 2 : 1]);
+      expect([after.styles - before.styles, after.lists - before.lists], where).toEqual([
+        1,
+        names ? 2 : 1,
+      ]);
       if (names) seen.lists++;
       else seen.none++;
     };
 
     // Each run's first index, its last, and one inside it where it holds one.
     let indexes = lengths.flatMap((_, place) => {
-      let first = starts[place], last = starts[place + 1] - 1;
+      let first = starts[place],
+        last = starts[place + 1] - 1;
       return [...new Set([first, Math.floor((first + last) / 2), last])];
     });
     for (let low of indexes) {
       for (let high of indexes) {
         if (high < low) continue;
-        expectSlice({ from: low, to: high, behind: [] }, placeOf(starts, low), placeOf(starts, high) + 1);
+        expectSlice(
+          { from: low, to: high, behind: [] },
+          placeOf(starts, low),
+          placeOf(starts, high) + 1,
+        );
       }
     }
     // An index before the tab is in the first run, and one at or past its end in the last.
@@ -182,12 +258,16 @@ describe("a version's runs handed to the model", () => {
       let first = starts[place];
       expectSlice({ from: first, to: first, behind: [first] }, Math.max(0, place - 1), place + 1);
       expectSlice({ from: first + 1, to: first + 1, behind: [first + 1] }, place, place + 1);
-      expectSlice({ from: first + 1, to: first + 1, behind: [starts[place + 1]] }, place, place + 1);
+      expectSlice(
+        { from: first + 1, to: first + 1, behind: [starts[place + 1]] },
+        place,
+        place + 1,
+      );
     }
     expectSlice(undefined, 0, 1);
     expect(seen.lists).toBeGreaterThan(20);
     expect(seen.none).toBeGreaterThan(20);
-    expect(counted.ran().filter(statement => statement.includes("json_tree"))).toEqual([]);
+    expect(counted.ran().filter((statement) => statement.includes("json_tree"))).toEqual([]);
   });
 
   // Every stretch `[from, to)` of `runs` runs, or past twelve a seeded sample covering every run.
@@ -195,7 +275,8 @@ describe("a version's runs handed to the model", () => {
     let stretches = new Map<string, [number, number]>();
     let add = (from: number, to: number) => stretches.set(`${from},${to}`, [from, to]);
     if (runs <= 12) {
-      for (let from = 0; from < runs; from++) for (let to = from + 1; to <= runs; to++) add(from, to);
+      for (let from = 0; from < runs; from++)
+        for (let to = from + 1; to <= runs; to++) add(from, to);
     } else {
       let { below } = diceOf(seed);
       add(0, 1);
@@ -213,29 +294,46 @@ describe("a version's runs handed to the model", () => {
   function facts(slice: DocSlice, listIds: readonly string[]) {
     let { content, ...shared } = slice.piece;
     return {
-      from: slice.from, to: slice.to, shared, elements: content.length,
-      ours: carryRead(slice.carries.ours, listIds), theirs: carryRead(slice.carries.theirs, listIds),
+      from: slice.from,
+      to: slice.to,
+      shared,
+      elements: content.length,
+      ours: carryRead(slice.carries.ours, listIds),
+      theirs: carryRead(slice.carries.theirs, listIds),
       same: slice.carries.same(),
     };
   }
 
   it.each([
-    ["a run an element", ONE_EACH], ["the sizes a store cuts to", RUN_SIZES],
+    ["a run an element", ONE_EACH],
+    ["the sizes a store cuts to", RUN_SIZES],
   ] as const)("a slice is what the whole tab holds there, under %s", (_, sizes) => {
     let seen = { tabs: 0, stretches: 0, styled: 0, plain: 0, named: 0, model: 0 };
     let corpus = [
-      ...recordedTabs(), ...largeTabs(20), ...fuzzedTabs(20261121, 30),
+      ...recordedTabs(),
+      ...largeTabs(20),
+      ...fuzzedTabs(20261121, 30),
       // Named styles, none, and lists of the model's own form that other runs name.
       { name: "lines with named styles", tab: linesTab(14) },
-      { name: "lines with no named style", tab: buildTab(Array.from({ length: 14 }, (_, at) => para(`Line ${at}.`))) },
+      {
+        name: "lines with no named style",
+        tab: buildTab(Array.from({ length: 14 }, (_, at) => para(`Line ${at}.`))),
+      },
       {
         name: "items of the model's lists",
         tab: buildTab(
           // The table is a run of its own under any sizes, and names neither list.
-          Array.from({ length: 12 }, (_, at): BlockSpec => at === 6 ? grid(["a", "b"])
-            : at % 4 === 0 ? item(`One ${at}.`, "model.1")
-              : at % 4 === 2 ? item(`Two ${at}.`, "model.7") : para(`Line ${at}.`)),
-          { "model.1": BULLET_LIST.L1, "model.7": NUMBERED_LIST.N1, "kix.unused": BULLET_LIST.L1 }),
+          Array.from({ length: 12 }, (_, at): BlockSpec =>
+            at === 6
+              ? grid(["a", "b"])
+              : at % 4 === 0
+                ? item(`One ${at}.`, "model.1")
+                : at % 4 === 2
+                  ? item(`Two ${at}.`, "model.7")
+                  : para(`Line ${at}.`),
+          ),
+          { "model.1": BULLET_LIST.L1, "model.7": NUMBERED_LIST.N1, "kix.unused": BULLET_LIST.L1 },
+        ),
       },
     ];
     for (let [seed, { name, tab: source }] of corpus.entries()) {
@@ -251,7 +349,7 @@ describe("a version's runs handed to the model", () => {
       let exact = applyDocsRequests(tab, []).body.content;
       let carries = renderedByRuns(tab, bounds).carries;
       let listIds = Object.keys(tab.lists);
-      let modelIds = listIds.filter(id => id.startsWith(MODEL_LIST_ID));
+      let modelIds = listIds.filter((id) => id.startsWith(MODEL_LIST_ID));
       seen.tabs++;
       if (tab.namedStyles) seen.styled++;
       else seen.plain++;
@@ -262,26 +360,36 @@ describe("a version's runs handed to the model", () => {
         if (JSON.stringify(slice.piece.content) !== JSON.stringify(elements)) {
           expect(slice.piece.content, where).toEqual(elements);
         }
-        let named = namedListIds(elements).filter(id => Object.hasOwn(tab.lists, id));
+        let named = namedListIds(elements).filter((id) => Object.hasOwn(tab.lists, id));
         let lists = Object.fromEntries([
-          ...named.map(id => [id, tab.lists[id]] as const),
-          ...modelIds.filter(id => !named.includes(id)).map(id => [id, {}] as const),
+          ...named.map((id) => [id, tab.lists[id]] as const),
+          ...modelIds.filter((id) => !named.includes(id)).map((id) => [id, {}] as const),
         ]);
-        expect(Object.keys(slice.piece.lists).toSorted(), where).toEqual(Object.keys(lists).toSorted());
+        expect(Object.keys(slice.piece.lists).toSorted(), where).toEqual(
+          Object.keys(lists).toSorted(),
+        );
         expect(facts(slice, listIds), where).toEqual({
-          from, to, elements: elements.length,
+          from,
+          to,
+          elements: elements.length,
           shared: {
-            tabId: tab.tabId, lists, ...(tab.namedStyles ? { namedStyles: tab.namedStyles } : {}),
-            origin: elements[0]?.startIndex ?? starts[from], first: from === 0, last: to === runs,
+            tabId: tab.tabId,
+            lists,
+            ...(tab.namedStyles ? { namedStyles: tab.namedStyles } : {}),
+            origin: elements[0]?.startIndex ?? starts[from],
+            first: from === 0,
+            last: to === runs,
             footnotesBefore: footnotesIn(exact.slice(0, bounds[from])),
           },
-          ours: carryPlain(carries[from]), theirs: carryPlain(carries[to]),
-          same: JSON.stringify(carryPlain(carries[from])) === JSON.stringify(carryPlain(carries[to])),
+          ours: carryPlain(carries[from]),
+          theirs: carryPlain(carries[to]),
+          same:
+            JSON.stringify(carryPlain(carries[from])) === JSON.stringify(carryPlain(carries[to])),
         });
         expect(slice.piece.namedStyles, where).toEqual(tab.namedStyles);
         seen.stretches++;
         if (named.length > 0) seen.named++;
-        if (modelIds.some(id => !named.includes(id))) seen.model++;
+        if (modelIds.some((id) => !named.includes(id))) seen.model++;
       }
     }
     // Both kinds of tab, slices that name a list, and slices handed an id they do not name.
@@ -295,11 +403,21 @@ describe("a version's runs handed to the model", () => {
 
   /** The key `version` lists at `place`, and the rendering stored under it. */
   function renderingAt(storage: FakeDocStorage, version: DocVersion, place: number) {
-    let key = storage.sql.exec<{ run: string; context: string; carry: string }>(
-      "SELECT run, context, carry FROM doc_seq WHERE version = ? AND seq = ?", version.id, place).one();
-    let row = storage.sql.exec<{ made: string; summary: string; md: string }>(
-      "SELECT made, summary, md FROM doc_md WHERE run = ? AND context = ? AND carry = ?",
-      key.run, key.context, key.carry).toArray()[0];
+    let key = storage.sql
+      .exec<{ run: string; context: string; carry: string }>(
+        "SELECT run, context, carry FROM doc_seq WHERE version = ? AND seq = ?",
+        version.id,
+        place,
+      )
+      .one();
+    let row = storage.sql
+      .exec<{ made: string; summary: string; md: string }>(
+        "SELECT made, summary, md FROM doc_md WHERE run = ? AND context = ? AND carry = ?",
+        key.run,
+        key.context,
+        key.carry,
+      )
+      .toArray()[0];
     return { key, row };
   }
 
@@ -308,7 +426,11 @@ describe("a version's runs handed to the model", () => {
     let { key, row } = renderingAt(storage, version, place);
     expect(row, `the rendering at place ${place}`).toBeDefined();
     storage.sql.exec(
-      "DELETE FROM doc_md WHERE run = ? AND context = ? AND carry = ?", key.run, key.context, key.carry);
+      "DELETE FROM doc_md WHERE run = ? AND context = ? AND carry = ?",
+      key.run,
+      key.context,
+      key.carry,
+    );
     return row;
   }
 
@@ -316,7 +438,12 @@ describe("a version's runs handed to the model", () => {
   function keptTwice(tab: GoogleDocsTab, sizes?: RunSizes) {
     let [reference, lost] = [kept(tab, sizes), kept(tab, sizes)].map(({ storage, base }) => {
       let counted = countedStorage(storage);
-      return { storage, base, counted, store: new DocStore(counted.storage, undefined, undefined, sizes) };
+      return {
+        storage,
+        base,
+        counted,
+        store: new DocStore(counted.storage, undefined, undefined, sizes),
+      };
     });
     expect(lost.base.id).toBe(reference.base.id);
     return { reference, lost };
@@ -324,7 +451,8 @@ describe("a version's runs handed to the model", () => {
 
   /** What a call that answers a slice costs: the store's counters and the statements over the context. */
   function sliced(
-    of: { counted: ReturnType<typeof countedStorage>; store: DocStore }, call: (store: DocStore) => DocSlice,
+    of: { counted: ReturnType<typeof countedStorage>; store: DocStore },
+    call: (store: DocStore) => DocSlice,
   ) {
     let before = of.counted.counts();
     let slice!: DocSlice;
@@ -349,21 +477,22 @@ describe("a version's runs handed to the model", () => {
     let reach = batchReach(requests)!;
     // The runs between tables share one key, so the renderings deleted are tables', each its own.
     let before = [101, 303];
-    let stored = (places: number[]) => places.map(place => renderingAt(lost.storage, base, place).row);
+    let stored = (places: number[]) =>
+      places.map((place) => renderingAt(lost.storage, base, place).row);
     let same = (got: DocSlice, want: DocSlice) => {
       expect(facts(got, listIds)).toEqual(facts(want, listIds));
       expect(got.piece).toEqual(want.piece);
     };
 
-    let want = sliced(reference, store => store.slice(reference.base, reach));
+    let want = sliced(reference, (store) => store.slice(reference.base, reach));
     expect([want.slice.from, want.slice.to]).toEqual([S, S + 1]);
     expect(want.cost).toMatchObject({ runsDecoded: 1, runsRendered: 0, rowsWritten: 0 });
     // The slice's own three statements: its styles, its list by id, the model's ids.
     expect([want.lists, want.styles]).toEqual([2, 1]);
 
     // (i) Before the slice: two runs of the first page.
-    let rows = before.map(place => lose(lost.storage, base, place));
-    let got = sliced(lost, store => store.slice(base, reach));
+    let rows = before.map((place) => lose(lost.storage, base, place));
+    let got = sliced(lost, (store) => store.slice(base, reach));
     same(got.slice, want.slice);
     expect(stored(before)).toEqual(rows);
     // Each is decoded and rendered alone, and the version is not keyed again.
@@ -371,8 +500,8 @@ describe("a version's runs handed to the model", () => {
     expect([got.lists, got.styles]).toEqual([want.lists + 1, 2]);
 
     // (ii) The slice's own run as well: decoded for its rendering and once more for the piece.
-    rows = [...before, S].map(place => lose(lost.storage, base, place));
-    got = sliced(lost, store => store.slice(base, reach));
+    rows = [...before, S].map((place) => lose(lost.storage, base, place));
+    got = sliced(lost, (store) => store.slice(base, reach));
     same(got.slice, want.slice);
     expect(stored([...before, S])).toEqual(rows);
     expect(got.cost).toMatchObject({ runsDecoded: 1 + 3, runsRendered: 3, rowsWritten: 3 });
@@ -381,20 +510,24 @@ describe("a version's runs handed to the model", () => {
     // (iv) The child of that slice reads as the whole tab's result, in both stores.
     let result = whole(tab, requests);
     if ("refused" in result) throw new Error(result.refused.message);
-    let children = [[lost, got.slice] as const, [reference, want.slice] as const].map(([of, slice]) => {
-      let made = applied(of.store, slice, requests) as AppliedSlice;
-      return of.store.markdown(of.store.putSlice(made.slice, made.made));
-    });
+    let children = [[lost, got.slice] as const, [reference, want.slice] as const].map(
+      ([of, slice]) => {
+        let made = applied(of.store, slice, requests) as AppliedSlice;
+        return of.store.markdown(of.store.putSlice(made.slice, made.made));
+      },
+    );
     expect(children[0]).toBe(result.markdown);
     expect(children[1]).toBe(result.markdown);
 
     // (iii) A widening over the same two runs.
     let edge = new SliceEdgeError("before", starts[S] - 1);
-    let wider = sliced(reference, store => store.widen(reference.base, { from: S, to: S + 1 }, edge));
+    let wider = sliced(reference, (store) =>
+      store.widen(reference.base, { from: S, to: S + 1 }, edge),
+    );
     expect([wider.slice.from, wider.slice.to]).toEqual([S - 1, S + 1]);
     expect([wider.lists, wider.styles]).toEqual([2, 1]);
-    rows = before.map(place => lose(lost.storage, base, place));
-    got = sliced(lost, store => store.widen(base, { from: S, to: S + 1 }, edge));
+    rows = before.map((place) => lose(lost.storage, base, place));
+    got = sliced(lost, (store) => store.widen(base, { from: S, to: S + 1 }, edge));
     same(got.slice, wider.slice);
     expect(stored(before)).toEqual(rows);
     expect(got.cost).toMatchObject({ runsDecoded: 2 + 2, runsRendered: 2, viewWidenings: 1 });
@@ -403,53 +536,85 @@ describe("a version's runs handed to the model", () => {
 
   it("a run with no stored rendering is rendered with the carry into it, where the carry shows", () => {
     // Numbered footnotes: a run's key and Markdown move with the carry it is rendered with.
-    let tab = asFetched(largeTabs(20).find(({ name }) => name === "paragraphs with footnotes")!.tab);
+    let tab = asFetched(
+      largeTabs(20).find(({ name }) => name === "paragraphs with footnotes")!.tab,
+    );
     let { reference, lost } = keptTwice(tab, RUNS_OF_THREE);
     let { base } = lost;
     let starts = runStarts(lost.storage, base);
     let runs = starts.length - 1;
     let listIds = Object.keys(tab.lists);
     // Whether the run at each place shows a footnote's number, by its stored summary.
-    let noted = Array.from({ length: runs }, (_, place) =>
-      (JSON.parse(renderingAt(lost.storage, base, place).row.summary) as { run: RunSummary })
-        .run.numberedFootnotes > 0);
+    let noted = Array.from(
+      { length: runs },
+      (_, place) =>
+        (JSON.parse(renderingAt(lost.storage, base, place).row.summary) as { run: RunSummary }).run
+          .numberedFootnotes > 0,
+    );
     let middle = Math.floor(runs / 2);
     let notedFrom = (place: number) => noted.indexOf(true, place);
 
-    let cases: { name: string; lose: number[]; reach: (s: number) => BatchReach; at: number; runs: number }[] = [];
+    let cases: {
+      name: string;
+      lose: number[];
+      reach: (s: number) => BatchReach;
+      at: number;
+      runs: number;
+    }[] = [];
     // (v) Two such runs before a slice in the tab's middle, not next to each other.
-    let first = notedFrom(2), second = notedFrom(first + 2);
+    let first = notedFrom(2),
+      second = notedFrom(first + 2);
     cases.push({
-      name: "two runs before the slice", lose: [first, second], at: middle, runs: 1,
-      reach: s => stretchReach(lost.storage, base, s, s + 1, starts),
+      name: "two runs before the slice",
+      lose: [first, second],
+      at: middle,
+      runs: 1,
+      reach: (s) => stretchReach(lost.storage, base, s, s + 1, starts),
     });
     // (vi) The run directly before the slice, taken for the element before a bulleted range.
     let behind = notedFrom(middle);
     cases.push({
-      name: "the run taken for behind", lose: [behind], at: behind + 1, runs: 2,
-      reach: s => ({ from: starts[s], to: starts[s], behind: [starts[s]] }),
+      name: "the run taken for behind",
+      lose: [behind],
+      at: behind + 1,
+      runs: 2,
+      reach: (s) => ({ from: starts[s], to: starts[s], behind: [starts[s]] }),
     });
     // (vii) The second run of a slice of three, rendered with the other side's carry.
     let inside = notedFrom(middle + 3);
     cases.push({
-      name: "the second run of a slice of three", lose: [inside], at: inside - 1, runs: 3,
-      reach: s => stretchReach(lost.storage, base, s, s + 3, starts),
+      name: "the second run of a slice of three",
+      lose: [inside],
+      at: inside - 1,
+      runs: 3,
+      reach: (s) => stretchReach(lost.storage, base, s, s + 3, starts),
     });
 
     for (let { name, lose: places, reach, at, runs: held } of cases) {
-      expect(places.every(place => place > 0 && noted[place]), name).toBe(true);
-      expect(places.every(place => place < at + held), name).toBe(true);
-      let want = sliced(reference, store => store.slice(reference.base, reach(at)));
+      expect(
+        places.every((place) => place > 0 && noted[place]),
+        name,
+      ).toBe(true);
+      expect(
+        places.every((place) => place < at + held),
+        name,
+      ).toBe(true);
+      let want = sliced(reference, (store) => store.slice(reference.base, reach(at)));
       expect(want.slice.to - want.slice.from, name).toBe(held);
-      let rows = places.map(place => lose(lost.storage, base, place));
-      let got = sliced(lost, store => store.slice(base, reach(at)));
+      let rows = places.map((place) => lose(lost.storage, base, place));
+      let got = sliced(lost, (store) => store.slice(base, reach(at)));
       expect(facts(got.slice, listIds), name).toEqual(facts(want.slice, listIds));
       expect(got.slice.piece, name).toEqual(want.slice.piece);
-      expect(places.map(place => renderingAt(lost.storage, base, place).row), name).toEqual(rows);
+      expect(
+        places.map((place) => renderingAt(lost.storage, base, place).row),
+        name,
+      ).toEqual(rows);
       // A run rendered with the wrong carry comes to another key, and the version is keyed again.
-      let inSlice = places.filter(place => place >= got.slice.from).length;
+      let inSlice = places.filter((place) => place >= got.slice.from).length;
       expect(got.cost, name).toMatchObject({
-        runsDecoded: held + places.length, runsRendered: places.length, rowsWritten: places.length,
+        runsDecoded: held + places.length,
+        runsRendered: places.length,
+        rowsWritten: places.length,
       });
       expect(inSlice, name).toBe(name === "two runs before the slice" ? 0 : 1);
       // A text change in the slice's last run reads as the whole tab's result.
@@ -497,13 +662,20 @@ describe("a version's runs handed to the model", () => {
       // From the stored runs: nothing of the failed attempt.
       expect(wider.piece.content).toEqual(exact.slice(bounds[from], bounds[to]));
       expect(wider.piece.origin).toBe(starts[from]);
-      expect(cost).toMatchObject({ viewWidenings: 1, runsDecoded: 2, runsRendered: 0, rowsWritten: 0 });
+      expect(cost).toMatchObject({
+        viewWidenings: 1,
+        runsDecoded: 2,
+        runsRendered: 0,
+        rowsWritten: 0,
+      });
     }
 
     // A read before the slice widens in one step to the run its index is in, however far back.
     expect(K - 3).toBeGreaterThan(0);
     for (let [index, from] of [
-      [starts[K - 3] + 1, K - 3], [-1, 0], [starts[K] + 5, K - 1],
+      [starts[K - 3] + 1, K - 3],
+      [-1, 0],
+      [starts[K] + 5, K - 1],
     ] as const) {
       let wider!: DocSlice;
       let cost = spent(() => {
@@ -518,7 +690,10 @@ describe("a version's runs handed to the model", () => {
     // Widened to both ends, each from the places the one before answered, it holds every run.
     let low = store.widen(base, { from: K, to: K + 1 }, new SliceEdgeError("before", -1));
     let all = store.widen(
-      base, { from: low.from, to: low.to }, new SliceEdgeError("after", starts[runs] + 5));
+      base,
+      { from: low.from, to: low.to },
+      new SliceEdgeError("after", starts[runs] + 5),
+    );
     expect([all.from, all.to, all.piece.first, all.piece.last]).toEqual([0, runs, true, true]);
     expect(all.piece.content).toEqual(exact);
 
@@ -550,7 +725,7 @@ describe("a version's runs handed to the model", () => {
     // OVER: after a long insertion the index falls, by stored sizes, runs past the one read.
     const K = 35;
     // From there on each run is one paragraph, 161 indexes.
-    expect(sizes.slice(K, K + 14).every(size => size === 161)).toBe(true);
+    expect(sizes.slice(K, K + 14).every((size) => size === 161)).toBe(true);
     let written = starts[K + 1] + 1 + 2_000;
     let over = [insertText(starts[K] + 1, "x".repeat(2_000)), insertText(written, "Y")];
     // The written index, placed in the stored sizes: twelve runs past the one it is in.
@@ -573,17 +748,27 @@ describe("a version's runs handed to the model", () => {
     expect(T).toBeGreaterThan(2);
     expect(sizes[T]).toBeGreaterThan(150);
     let short = [
-      deleteRange(starts[T] + 20, starts[T] + 120), insertText(starts[T + 2] + 1 - 100, "Y"),
+      deleteRange(starts[T] + 20, starts[T] + 120),
+      insertText(starts[T + 2] + 1 - 100, "Y"),
     ];
     expect(placeOf(starts, starts[T + 2] + 1 - 100)).toBe(T);
     let again!: ReturnType<typeof applied>;
     cost = spent(() => {
-      again = applied(store, store.slice(base, stretchReach(storage, base, T, T + 1, starts)), short);
+      again = applied(
+        store,
+        store.slice(base, stretchReach(storage, base, T, T + 1, starts)),
+        short,
+      );
     });
     if ("refused" in again) throw new Error(again.refused.message);
     expect([again.slice.from, again.slice.to, again.widenings]).toEqual([T, T + 3, 2]);
     expect(cost).toMatchObject({ viewWidenings: 2, runsDecoded: 1 + 2 + 3 });
-    expectReadsAs(store, store.putSlice(again.slice, again.made), wholeTab(tab, short), () => "short");
+    expectReadsAs(
+      store,
+      store.putSlice(again.slice, again.made),
+      wholeTab(tab, short),
+      () => "short",
+    );
   });
 });
 
@@ -603,13 +788,28 @@ function wholeTab(tab: GoogleDocsTab, requests: readonly GoogleDocsRequest[]) {
 
 /** THE MODEL'S OWN CUT of `child` from `from`, against its list, to where both cuts end a run after `after`. */
 function ownCut(
-  storage: FakeDocStorage, child: DocVersion, sizes: RunSizes, after: number, from = 0, footnotes = 0,
+  storage: FakeDocStorage,
+  child: DocVersion,
+  sizes: RunSizes,
+  after: number,
+  from = 0,
+  footnotes = 0,
 ) {
-  let rows = storage.sql.exec<{ run: string; size: number }>(
-    "SELECT run, size FROM doc_seq WHERE version = ? AND seq >= ? ORDER BY seq", child.id, from).toArray();
-  let { before, total } = storage.sql.exec<{ before: number; total: number }>(
-    `SELECT COALESCE(SUM(CASE WHEN seq < ?2 THEN size END), 0) AS before, SUM(size) AS total
-     FROM doc_seq WHERE version = ?1`, child.id, from).one();
+  let rows = storage.sql
+    .exec<{ run: string; size: number }>(
+      "SELECT run, size FROM doc_seq WHERE version = ? AND seq >= ? ORDER BY seq",
+      child.id,
+      from,
+    )
+    .toArray();
+  let { before, total } = storage.sql
+    .exec<{ before: number; total: number }>(
+      `SELECT COALESCE(SUM(CASE WHEN seq < ?2 THEN size END), 0) AS before, SUM(size) AS total
+     FROM doc_seq WHERE version = ?1`,
+      child.id,
+      from,
+    )
+    .one();
   let first = child.bodyEndIndex - total + before;
   // How many elements the child's runs decoded so far hold, after each.
   let bounds: number[] = [];
@@ -617,8 +817,10 @@ function ownCut(
   function* elements(): Generator<StructuralElement> {
     for (let row of rows) {
       let decoded = decodeRun(
-        storage.sql.exec<{ json: string }>("SELECT json FROM doc_run WHERE id = ?", row.run).one().json,
-        { first, footnotes: notes, exact: true })!;
+        storage.sql.exec<{ json: string }>("SELECT json FROM doc_run WHERE id = ?", row.run).one()
+          .json,
+        { first, footnotes: notes, exact: true },
+      )!;
       first += row.size;
       notes += decoded.footnotes;
       bounds.push((bounds.at(-1) ?? 0) + decoded.elements.length);
@@ -626,7 +828,8 @@ function ownCut(
     }
   }
   let own: { run: string; size: number }[] = [];
-  let cut = 0, ended = rows.length;
+  let cut = 0,
+    ended = rows.length;
   for (let run of cutRuns(elements(), sizes, footnotes)) {
     own.push({ run: runId(run.json), size: run.size });
     cut += run.elements.length;
@@ -647,8 +850,13 @@ function notAmong(runs: readonly { run: string }[], others: readonly { run: stri
 
 /** The id of the context row `version` names. */
 const contextOf = (storage: FakeDocStorage, version: DocVersion) =>
-  storage.sql.exec<{ context: string }>(
-    "SELECT context FROM doc_version WHERE doc = ? AND id = ?", version.doc, version.id).one().context;
+  storage.sql
+    .exec<{ context: string }>(
+      "SELECT context FROM doc_version WHERE doc = ? AND id = ?",
+      version.doc,
+      version.id,
+    )
+    .one().context;
 
 /** The JSON of the content row `id`. */
 const contentOf = (storage: FakeDocStorage, id: string) =>
@@ -656,11 +864,15 @@ const contentOf = (storage: FakeDocStorage, id: string) =>
 
 describe("the version a slice gives", () => {
   it("a footnote reference deleted in the first run renumbers the later runs, which keep their names", () => {
-    let tab = asFetched(buildTab(Array.from({ length: 12 }, (_, at) =>
-      ({ runs: [`Line ${at}`, footnote(at + 1), ".\n"] }))));
+    let tab = asFetched(
+      buildTab(
+        Array.from({ length: 12 }, (_, at) => ({ runs: [`Line ${at}`, footnote(at + 1), ".\n"] })),
+      ),
+    );
     let { storage, store, base } = kept(tab, RUNS_OF_THREE);
-    let reference = applyDocsRequests(tab, []).body.content[1].paragraph!.elements
-      .find(element => element.footnoteReference)!;
+    let reference = applyDocsRequests(tab, []).body.content[1].paragraph!.elements.find(
+      (element) => element.footnoteReference,
+    )!;
     let requests = [deleteRange(reference.startIndex, reference.endIndex)];
     let result = wholeTab(tab, requests);
     let made!: ReturnType<typeof through>;
@@ -668,17 +880,22 @@ describe("the version a slice gives", () => {
       made = through(store, base, requests);
     });
     expect([made.slice.from, made.slice.to, made.made.footnotesMoved]).toEqual([0, 1, true]);
-    let before = listed(storage, base), after = listed(storage, made.child);
+    let before = listed(storage, base),
+      after = listed(storage, made.child);
     let later = before.length - 1;
     expect(later).toBeGreaterThan(2);
     // No later run is stored again: each keeps its name under another carry key.
-    expect(after.slice(-later).map(({ run, size }) => [run, size]))
-      .toEqual(before.slice(1).map(({ run, size }) => [run, size]));
+    expect(after.slice(-later).map(({ run, size }) => [run, size])).toEqual(
+      before.slice(1).map(({ run, size }) => [run, size]),
+    );
     expect(after.slice(-later).every((row, at) => row.carry !== before[1 + at].carry)).toBe(true);
     // The carry is never the parent's again: every later run is keyed and rendered again.
     let cut = after.length - later;
     expect(cost).toMatchObject({
-      runsKeyed: later, runsRendered: cut + later, runsDecoded: 1 + later, viewWidenings: 0,
+      runsKeyed: later,
+      runsRendered: cut + later,
+      runsDecoded: 1 + later,
+      viewWidenings: 0,
     });
     expectReadsAs(store, made.child, result, () => "the reference deleted");
     expect(store.markdown(made.child)).not.toBe(store.markdown(base));
@@ -687,11 +904,16 @@ describe("the version a slice gives", () => {
 
   it("a later run with no stored rendering is decoded and rendered where it stands, and is not counted as keyed", () => {
     // Thirty footnoted paragraphs, the first reference deleted: the walk goes to the tab's end.
-    let tab = asFetched(buildTab(Array.from({ length: 30 }, (_, at) =>
-      ({ runs: [`Line ${at}`, footnote(at + 1), ".\n"] }))));
-    let reference = kept(tab, RUNS_OF_THREE), lost = kept(tab, RUNS_OF_THREE);
-    let first = applyDocsRequests(tab, []).body.content[1].paragraph!.elements
-      .find(element => element.footnoteReference)!;
+    let tab = asFetched(
+      buildTab(
+        Array.from({ length: 30 }, (_, at) => ({ runs: [`Line ${at}`, footnote(at + 1), ".\n"] })),
+      ),
+    );
+    let reference = kept(tab, RUNS_OF_THREE),
+      lost = kept(tab, RUNS_OF_THREE);
+    let first = applyDocsRequests(tab, []).body.content[1].paragraph!.elements.find(
+      (element) => element.footnoteReference,
+    )!;
     let requests = [deleteRange(first.startIndex, first.endIndex)];
     let result = wholeTab(tab, requests);
     let parent = listed(lost.storage, lost.base);
@@ -702,7 +924,11 @@ describe("the version a slice gives", () => {
     for (let place of LOST) {
       let { run, context, carry } = parent[place];
       lost.storage.sql.exec(
-        "DELETE FROM doc_md WHERE run = ? AND context = ? AND carry = ?", run, context, carry);
+        "DELETE FROM doc_md WHERE run = ? AND context = ? AND carry = ?",
+        run,
+        context,
+        carry,
+      );
     }
     let want!: ReturnType<typeof through>, made!: ReturnType<typeof through>;
     let intact = spent(() => {
@@ -719,10 +945,16 @@ describe("the version a slice gives", () => {
     // Keyed counts the runs whose key was worked out of a stored summary.
     let cut = child.length - later;
     expect(intact).toMatchObject({
-      runsKeyed: later, runsRendered: cut + later, runsDecoded: 1 + later, viewWidenings: 0,
+      runsKeyed: later,
+      runsRendered: cut + later,
+      runsDecoded: 1 + later,
+      viewWidenings: 0,
     });
     expect(cost).toMatchObject({
-      runsKeyed: later - LOST.length, runsRendered: cut + later, runsDecoded: 1 + later, viewWidenings: 0,
+      runsKeyed: later - LOST.length,
+      runsRendered: cut + later,
+      runsDecoded: 1 + later,
+      viewWidenings: 0,
     });
     expect([later, cut]).toEqual([24, 1]);
     expectReadsAs(lost.store, made.child, result, () => "three renderings lost after the slice");
@@ -736,7 +968,10 @@ describe("the version a slice gives", () => {
     let starts = runStarts(storage, base);
     const S = 650;
     // One replacement in the paragraph of a middle run.
-    let requests = [deleteRange(starts[S] + 5, starts[S] + 10), insertText(starts[S] + 5, "replaced")];
+    let requests = [
+      deleteRange(starts[S] + 5, starts[S] + 10),
+      insertText(starts[S] + 5, "replaced"),
+    ];
     let result = wholeTab(tab, requests);
     let made!: ReturnType<typeof through>;
     let cost = spent(() => {
@@ -744,7 +979,8 @@ describe("the version a slice gives", () => {
     });
     expect([made.slice.from, made.slice.to, made.widenings]).toEqual([S, S + 1, 0]);
 
-    let parent = listed(storage, base), child = listed(storage, made.child);
+    let parent = listed(storage, base),
+      child = listed(storage, made.child);
     expect(child).toHaveLength(parent.length);
     expect(child.slice(0, S)).toEqual(parent.slice(0, S));
     expect(child.slice(S + 1)).toEqual(parent.slice(S + 1));
@@ -753,13 +989,15 @@ describe("the version a slice gives", () => {
     // No later run is keyed: after a paragraph outside a list the carry is the parent's again.
     expect(cost).toMatchObject({ runsDecoded: 1, runsRendered: 1, runsKeyed: 0 });
     // Every statement that reads the list is an aggregate, a page or a copy inside storage.
-    let reading = counted.ran().filter(statement => /\bdoc_seq\b/.test(statement));
+    let reading = counted.ran().filter((statement) => /\bdoc_seq\b/.test(statement));
     expect(reading.length).toBeGreaterThanOrEqual(5);
     for (let statement of reading) {
       expect(
-        /\b(COUNT|SUM)\(/.test(statement) || /LIMIT \?/.test(statement) ||
-        /^INSERT OR REPLACE INTO doc_seq [^]*\bSELECT\b/.test(statement),
-        statement).toBe(true);
+        /\b(COUNT|SUM)\(/.test(statement) ||
+          /LIMIT \?/.test(statement) ||
+          /^INSERT OR REPLACE INTO doc_seq [^]*\bSELECT\b/.test(statement),
+        statement,
+      ).toBe(true);
     }
     expectReadsAs(store, made.child, result, () => "one replacement");
   });
@@ -772,16 +1010,24 @@ describe("the version a slice gives", () => {
     // A model list in a later run, a Google list, and named styles the child's context must hold.
     let tab = asFetched({
       ...buildTab(
-        Array.from({ length: 14 }, (_, at) => at === 11 ? item(`Item ${at}.`, "model.1") : para(`Line ${at}.`)),
-        { "kix.one": BULLET_LIST.L1, "model.1": NUMBERED_LIST.N1 }),
+        Array.from({ length: 14 }, (_, at) =>
+          at === 11 ? item(`Item ${at}.`, "model.1") : para(`Line ${at}.`),
+        ),
+        { "kix.one": BULLET_LIST.L1, "model.1": NUMBERED_LIST.N1 },
+      ),
       namedStyles: { styles: [{ namedStyleType: "SUBTITLE", textStyle: { italic: true } }] },
     });
     let { storage, base } = kept(tab, RUNS_OF_THREE);
     // The content rows read whole, by id.
     let read: unknown[] = [];
-    let store = new DocStore(observing(storage, (query, bindings) => {
-      if (query.startsWith("SELECT json FROM doc_run")) read.push(bindings[0]);
-    }), undefined, undefined, RUNS_OF_THREE);
+    let store = new DocStore(
+      observing(storage, (query, bindings) => {
+        if (query.startsWith("SELECT json FROM doc_run")) read.push(bindings[0]);
+      }),
+      undefined,
+      undefined,
+      RUNS_OF_THREE,
+    );
     let context = contextOf(storage, base);
     let paragraph = applyDocsRequests(tab, []).body.content[6];
 
@@ -798,21 +1044,28 @@ describe("the version a slice gives", () => {
     expect(made.made.lists).toEqual(["model.2"]);
     let own = contextOf(storage, made.child);
     expect(own).not.toBe(context);
-    expect(read.filter(id => id === context)).toHaveLength(1);
+    expect(read.filter((id) => id === context)).toHaveLength(1);
     let stored = JSON.parse(contentOf(storage, own)) as { lists: object; namedStyles?: unknown };
     expect(Object.keys(stored.lists)).toEqual(["kix.one", "model.1", "model.2"]);
     expect(stored.namedStyles).toEqual(tab.namedStyles);
     // It is the row a cut of the whole tab's result writes.
     let other = fakeDocStorage();
-    let whole = new DocStore(other, undefined, undefined, RUNS_OF_THREE).putTab(DOC, result.tab, []);
+    let whole = new DocStore(other, undefined, undefined, RUNS_OF_THREE).putTab(
+      DOC,
+      result.tab,
+      [],
+    );
     expect(contextOf(other, whole)).toBe(own);
     expect(contentOf(other, own)).toBe(contentOf(storage, own));
     // No later run's context key moved.
-    let parent = listed(storage, base), child = listed(storage, made.child);
+    let parent = listed(storage, base),
+      child = listed(storage, made.child);
     let later = parent.length - made.slice.to;
     expect(later).toBeGreaterThan(1);
-    expect(child.slice(-later).map(row => row.context)).toEqual(parent.slice(-later).map(row => row.context));
-    expect(child.slice(-later).some(row => row.context !== "")).toBe(true);
+    expect(child.slice(-later).map((row) => row.context)).toEqual(
+      parent.slice(-later).map((row) => row.context),
+    );
+    expect(child.slice(-later).some((row) => row.context !== "")).toBe(true);
     expectReadsAs(store, made.child, result, () => "a list made");
   });
 
@@ -843,7 +1096,9 @@ describe("the version a slice gives", () => {
     before = tables();
     cost = spent(() => {
       let slice = store.slice(base, stretchReach(storage, base, S, S + 3, starts));
-      let step = applied(store, slice, [styleText(starts[S + 1] + 1, starts[S + 1] + 4, { bold: true }, "bold")]);
+      let step = applied(store, slice, [
+        styleText(starts[S + 1] + 1, starts[S + 1] + 4, { bold: true }, "bold"),
+      ]);
       if ("refused" in step) throw new Error(step.refused.message);
       made = { ...step, child: store.putSlice(step.slice, step.made) };
     });
@@ -851,26 +1106,40 @@ describe("the version a slice gives", () => {
     expect([child[S], child[S + 2]]).toEqual([parent[S], parent[S + 2]]);
     expect(child[S + 1].run).not.toBe(parent[S + 1].run);
     expect(cost).toMatchObject({
-      runsRendered: 3, runsDecoded: 3, runsKeyed: 0, rowsWritten: 1 + 1 + parent.length + 1,
+      runsRendered: 3,
+      runsDecoded: 3,
+      runsKeyed: 0,
+      rowsWritten: 1 + 1 + parent.length + 1,
     });
     expect(tables()).toEqual([before[0] + 1, before[1] + 1]);
   });
 
   const append = (tabId: string): QueuedDocRecord => ({
     id: 1,
-    action: { type: "appendText", markdown: "More", tabId, markdownVersion: MARKDOWN_RENDERING_VERSION },
+    action: {
+      type: "appendText",
+      markdown: "More",
+      tabId,
+      markdownVersion: MARKDOWN_RENDERING_VERSION,
+    },
   });
   /** What a replay refuses an append to `version` with, where it does. */
   const refusalOf = (store: DocStore, version: DocVersion) =>
-    createSimulationStore(docTabReducer(store)).fold(version.tabId, version, [append(version.tabId)])
+    createSimulationStore(docTabReducer(store))
+      .fold(version.tabId, version, [append(version.tabId)])
       .refused.map(({ refusal }) => refusal);
   const UNINDEXED = [{ reason: unindexedTabRefusal("appendText").message, unindexed: true }];
 
   // The precondition of the kept context keys, which no statement checks.
   describe("a list the batch makes is named by no run outside the slice", () => {
     /** Paragraphs whose last is an item of `model.1`, with the lists given. */
-    let named = (lists: GoogleDocsTab["lists"]) => asFetched(buildTab(
-      [...Array.from({ length: 8 }, (_, at) => para(`Line ${at}.`)), item("Last.", "model.1")], lists));
+    let named = (lists: GoogleDocsTab["lists"]) =>
+      asFetched(
+        buildTab(
+          [...Array.from({ length: 8 }, (_, at) => para(`Line ${at}.`)), item("Last.", "model.1")],
+          lists,
+        ),
+      );
     let numbered = (tab: GoogleDocsTab) => {
       let paragraph = applyDocsRequests(tab, []).body.content[1];
       return [bullets(paragraph.startIndex, paragraph.endIndex, NUMBERED)];
@@ -911,7 +1180,11 @@ describe("the version a slice gives", () => {
         let { storage, base } = kept(source, name.startsWith("a tab") ? undefined : RUNS_OF_THREE);
         let counted = countedStorage(storage);
         let store = new DocStore(
-          counted.storage, undefined, undefined, name.startsWith("a tab") ? undefined : RUNS_OF_THREE);
+          counted.storage,
+          undefined,
+          undefined,
+          name.startsWith("a tab") ? undefined : RUNS_OF_THREE,
+        );
         expect(store.unindexed(base), name).toBe(false);
         let result = wholeTab(source, requests);
         let made!: ReturnType<typeof through>;
@@ -922,11 +1195,17 @@ describe("the version a slice gives", () => {
         expectReadsAs(store, made.child, result, () => name);
         // Decoded: the slice's runs, once an attempt; no context key moved, no run's JSON stepped.
         expect(cost.runsDecoded, name).toBe(made.slice.to - made.slice.from);
-        let parent = listed(storage, base), child = listed(storage, made.child);
+        let parent = listed(storage, base),
+          child = listed(storage, made.child);
         let later = parent.length - made.slice.to;
-        expect(child.slice(-later).map(row => [row.run, row.context]), name)
-          .toEqual(parent.slice(-later).map(row => [row.run, row.context]));
-        expect(counted.ran().filter(statement => statement.includes("json_tree")), name).toEqual([]);
+        expect(
+          child.slice(-later).map((row) => [row.run, row.context]),
+          name,
+        ).toEqual(parent.slice(-later).map((row) => [row.run, row.context]));
+        expect(
+          counted.ran().filter((statement) => statement.includes("json_tree")),
+          name,
+        ).toEqual([]);
       }
     });
 
@@ -964,7 +1243,10 @@ describe("the version a slice gives", () => {
   });
 
   it("the child carries the identity and the write markers of the version it was made in", () => {
-    let markers = [{ writeId: "write-1", id: "kix.marker1" }, { writeId: "write-2", id: "kix.marker2" }];
+    let markers = [
+      { writeId: "write-1", id: "kix.marker1" },
+      { writeId: "write-2", id: "kix.marker2" },
+    ];
     let tab = asFetched(linesTab(12));
     let { store, base } = kept(tab, RUNS_OF_THREE, markers);
     expect(base.writeMarkers).toEqual(markers);
@@ -977,30 +1259,44 @@ describe("the version a slice gives", () => {
 
   it("a slice left empty lists no run", () => {
     // A table of one row, alone in its run: its only row deleted, the table goes.
-    let tab = asFetched(buildTab([
-      para("One."), para("Two."), { table: [["a\n", "b\n"]] }, para("Three."), para("Four."),
-    ]));
+    let tab = asFetched(
+      buildTab([
+        para("One."),
+        para("Two."),
+        { table: [["a\n", "b\n"]] },
+        para("Three."),
+        para("Four."),
+      ]),
+    );
     let { storage, store, base } = kept(tab, RUNS_OF_THREE);
     let exact = applyDocsRequests(tab, []).body.content;
-    let table = exact.find(element => element.table)!;
+    let table = exact.find((element) => element.table)!;
     let requests = [deleteRow(table.startIndex, 0)];
     let result = wholeTab(tab, requests);
     let made = through(store, base, requests);
     expect(made.slice.to - made.slice.from).toBe(1);
-    expect([made.widenings, made.slice.piece.content.length, made.made.moved])
-      .toEqual([0, 0, table.startIndex - table.endIndex]);
+    expect([made.widenings, made.slice.piece.content.length, made.made.moved]).toEqual([
+      0,
+      0,
+      table.startIndex - table.endIndex,
+    ]);
     expect(listed(storage, made.child)).toHaveLength(listed(storage, base).length - 1);
     expectReadsAs(store, made.child, result, () => "a table deleted");
   });
 
   it("a slice that is not of its version, and a child of no run, are faults", () => {
-    const NOT_OF_VERSION = "A slice does not fit the version it names: its places, its origin or its " +
+    const NOT_OF_VERSION =
+      "A slice does not fit the version it names: its places, its origin or its " +
       "length are not what the version's list of runs gives.";
     const NO_RUN = "An edit would leave its tab a version that lists no run.";
     expect(NO_RUN).not.toBe(NOT_OF_VERSION);
     /** Holds that `put` throws a fault of its caller, with `message`, and that nothing is stored. */
     let expectFault = (
-      storage: FakeDocStorage, store: DocStore, version: DocVersion, message: string, put: () => unknown,
+      storage: FakeDocStorage,
+      store: DocStore,
+      version: DocVersion,
+      message: string,
+      put: () => unknown,
       where: string,
     ) => {
       let rows = storage.rows();
@@ -1031,7 +1327,11 @@ describe("the version a slice gives", () => {
     const S = 4;
     /** A fresh slice of the middle run, and what the model answers for a text change in it. */
     let fresh = () => {
-      let made = applied(store, store.slice(base, stretchReach(storage, base, S, S + 1, starts)), typed(starts[S]));
+      let made = applied(
+        store,
+        store.slice(base, stretchReach(storage, base, S, S + 1, starts)),
+        typed(starts[S]),
+      );
       if ("refused" in made) throw new Error(made.refused.message);
       return made;
     };
@@ -1042,33 +1342,74 @@ describe("the version a slice gives", () => {
       ["its end alone one later", ({ slice, made }) => [{ ...slice, to: S + 2 }, made]],
       ["its end alone one earlier", ({ slice, made }) => [{ ...slice, to: S }, made]],
       ["moved by one more", ({ slice, made }) => [slice, { ...made, moved: made.moved + 1 }]],
-      ["its origin one more", ({ slice, made }) =>
-        [{ ...slice, piece: { ...slice.piece, origin: slice.piece.origin + 1 } }, made]],
-      ["its origin one less", ({ slice, made }) =>
-        [{ ...slice, piece: { ...slice.piece, origin: slice.piece.origin - 1 } }, made]],
+      [
+        "its origin one more",
+        ({ slice, made }) => [
+          { ...slice, piece: { ...slice.piece, origin: slice.piece.origin + 1 } },
+          made,
+        ],
+      ],
+      [
+        "its origin one less",
+        ({ slice, made }) => [
+          { ...slice, piece: { ...slice.piece, origin: slice.piece.origin - 1 } },
+          made,
+        ],
+      ],
     ];
     for (let [name, change] of cases) {
       let [slice, made] = change(fresh());
       // Asked before a row is written.
-      let cost = expectFault(storage, store, base, NOT_OF_VERSION, () => store.putSlice(slice, made), name);
+      let cost = expectFault(
+        storage,
+        store,
+        base,
+        NOT_OF_VERSION,
+        () => store.putSlice(slice, made),
+        name,
+      );
       expect(cost.rowsWritten, name).toBe(0);
     }
     // THE PLACES ALONE, where the origin and the length agree with the list.
-    let ofLast = applied(store, store.slice(base, stretchReach(storage, base, runs - 1, runs, starts)),
-      typed(starts[runs - 1])) as AppliedSlice;
+    let ofLast = applied(
+      store,
+      store.slice(base, stretchReach(storage, base, runs - 1, runs, starts)),
+      typed(starts[runs - 1]),
+    ) as AppliedSlice;
     let ofFirst = applied(store, store.slice(base), typed(1)) as AppliedSlice;
-    expect([ofLast.slice.from, ofLast.slice.to, ofFirst.slice.from, ofFirst.slice.to])
-      .toEqual([runs - 1, runs, 0, 1]);
+    expect([ofLast.slice.from, ofLast.slice.to, ofFirst.slice.from, ofFirst.slice.to]).toEqual([
+      runs - 1,
+      runs,
+      0,
+      1,
+    ]);
     let empty = fresh();
     let places: [string, DocSlice, AppliedSlice["made"]][] = [
-      ["of the last run, its end past the version's runs", { ...ofLast.slice, to: runs + 1 }, ofLast.made],
-      ["of the first run, its start before the version's runs", { ...ofFirst.slice, from: -1 }, ofFirst.made],
-      ["its start past its end",
+      [
+        "of the last run, its end past the version's runs",
+        { ...ofLast.slice, to: runs + 1 },
+        ofLast.made,
+      ],
+      [
+        "of the first run, its start before the version's runs",
+        { ...ofFirst.slice, from: -1 },
+        ofFirst.made,
+      ],
+      [
+        "its start past its end",
         { ...empty.slice, from: S + 1, to: S, piece: { ...empty.slice.piece, content: [] } },
-        { ...empty.made, moved: 0 }],
+        { ...empty.made, moved: 0 },
+      ],
     ];
     for (let [name, slice, made] of places) {
-      let cost = expectFault(storage, store, base, NOT_OF_VERSION, () => store.putSlice(slice, made), name);
+      let cost = expectFault(
+        storage,
+        store,
+        base,
+        NOT_OF_VERSION,
+        () => store.putSlice(slice, made),
+        name,
+      );
       expect(cost.rowsWritten, name).toBe(0);
     }
 
@@ -1083,12 +1424,20 @@ describe("the version a slice gives", () => {
     const E = 35;
     expect(new Set(evenSizes.slice(E - 1, E + 2)).size).toBe(1);
     for (let by of [1, -1]) {
-      let taken = applied(even.store,
+      let taken = applied(
+        even.store,
         even.store.slice(even.base, stretchReach(even.storage, even.base, E, E + 1, evenStarts)),
-        typed(evenStarts[E])) as AppliedSlice;
+        typed(evenStarts[E]),
+      ) as AppliedSlice;
       let moved = { ...taken.slice, from: E + by, to: E + 1 + by };
-      let cost = expectFault(even.storage, even.store, even.base, NOT_OF_VERSION,
-        () => even.store.putSlice(moved, taken.made), `places both moved by ${by} onto a run of the same size`);
+      let cost = expectFault(
+        even.storage,
+        even.store,
+        even.base,
+        NOT_OF_VERSION,
+        () => even.store.putSlice(moved, taken.made),
+        `places both moved by ${by} onto a run of the same size`,
+      );
       expect(cost.rowsWritten).toBe(0);
     }
 
@@ -1104,12 +1453,24 @@ describe("the version a slice gives", () => {
     };
     let emptied = only();
     expect(emptied.held).toBeGreaterThan(0);
-    expectFault(single.storage, single.store, single.base, NO_RUN,
-      () => single.store.putSlice(emptied.whole, { ...emptied.answered, moved: -emptied.held }), "no run");
+    expectFault(
+      single.storage,
+      single.store,
+      single.base,
+      NO_RUN,
+      () => single.store.putSlice(emptied.whole, { ...emptied.answered, moved: -emptied.held }),
+      "no run",
+    );
     // With `moved` as answered, the sizes refuse it first: the fault of no run is not shadowed.
     emptied = only();
-    expectFault(single.storage, single.store, single.base, NOT_OF_VERSION,
-      () => single.store.putSlice(emptied.whole, emptied.answered), "emptied, not moved");
+    expectFault(
+      single.storage,
+      single.store,
+      single.base,
+      NOT_OF_VERSION,
+      () => single.store.putSlice(emptied.whole, emptied.answered),
+      "emptied, not moved",
+    );
   });
 
   it("a version found stored is answered with nothing rendered", () => {
@@ -1136,19 +1497,31 @@ describe("the version a slice gives", () => {
     let theirs = through(other, base, requests).child;
     // 200 keys of the child's list as other code worked them out, each with its rendering.
     storage.sql.exec(
-      "UPDATE doc_seq SET carry = 'other ' || seq WHERE version = ? AND seq >= 100 AND seq < 300", theirs.id);
+      "UPDATE doc_seq SET carry = 'other ' || seq WHERE version = ? AND seq >= 100 AND seq < 300",
+      theirs.id,
+    );
     storage.sql.exec(
       `INSERT INTO doc_md (doc, run, context, carry, made, summary, md)
        SELECT ?2, run, context, carry, 'another', '{}', 'not this code''s' FROM doc_seq
-       WHERE version = ?1 AND seq >= 100 AND seq < 300`, theirs.id, theirs.doc);
-    let others = () => storage.sql.exec<{ rows: number }>(
-      "SELECT COUNT(*) AS rows FROM doc_md WHERE made = 'another'").one().rows;
+       WHERE version = ?1 AND seq >= 100 AND seq < 300`,
+      theirs.id,
+      theirs.doc,
+    );
+    let others = () =>
+      storage.sql
+        .exec<{ rows: number }>("SELECT COUNT(*) AS rows FROM doc_md WHERE made = 'another'")
+        .one().rows;
     expect(others()).toBeGreaterThanOrEqual(200);
 
     let deletes = 0;
-    let counting = new DocStore(observing(storage, query => {
-      if (query.startsWith("DELETE FROM doc_md")) deletes++;
-    }), undefined, undefined, ONE_EACH);
+    let counting = new DocStore(
+      observing(storage, (query) => {
+        if (query.startsWith("DELETE FROM doc_md")) deletes++;
+      }),
+      undefined,
+      undefined,
+      ONE_EACH,
+    );
     // This digest keys the base again (its first slice), then stores the child over the list.
     let slice = counting.slice(base, batchReach(requests));
     let made = applied(counting, slice, requests) as AppliedSlice;
@@ -1159,25 +1532,42 @@ describe("the version a slice gives", () => {
     expect(child.id).toBe(theirs.id);
     // The same runs under this code's keys; nothing of the other digest's is left under the list's
     // keys.
-    expect(listed(storage, child).map(({ run }) => run)).toEqual(
-      [...listed(storage, base).slice(0, 650).map(({ run }) => run), listed(storage, child)[650].run,
-        ...listed(storage, base).slice(651).map(({ run }) => run)]);
+    expect(listed(storage, child).map(({ run }) => run)).toEqual([
+      ...listed(storage, base)
+        .slice(0, 650)
+        .map(({ run }) => run),
+      listed(storage, child)[650].run,
+      ...listed(storage, base)
+        .slice(651)
+        .map(({ run }) => run),
+    ]);
     expect(listed(storage, child).every(({ carry }) => !carry.startsWith("other"))).toBe(true);
     expect(others()).toBe(0);
-    expect(storage.sql.exec<{ made: string }>(
-      `SELECT DISTINCT doc_md.made FROM doc_seq JOIN doc_md ON doc_md.doc = ?2 AND doc_md.run = doc_seq.run
+    expect(
+      storage.sql
+        .exec<{ made: string }>(
+          `SELECT DISTINCT doc_md.made FROM doc_seq JOIN doc_md ON doc_md.doc = ?2 AND doc_md.run = doc_seq.run
          AND doc_md.context = doc_seq.context AND doc_md.carry = doc_seq.carry
-       WHERE doc_seq.version = ?1`, child.id, child.doc).toArray()).toEqual([{ made: expect.not.stringMatching(/^another$/) }]);
+       WHERE doc_seq.version = ?1`,
+          child.id,
+          child.doc,
+        )
+        .toArray(),
+    ).toEqual([{ made: expect.not.stringMatching(/^another$/) }]);
     expectReadsAs(store, child, result, () => "keyed again");
   });
 
   it("a rendering another digest made under the key a later run comes to is not this digest's", () => {
     // A reference deleted in the first run: every later run comes to a key the parent lacks.
-    let tab = asFetched(buildTab(Array.from({ length: 30 }, (_, at) =>
-      ({ runs: [`Line ${at}`, footnote(at + 1), ".\n"] }))));
+    let tab = asFetched(
+      buildTab(
+        Array.from({ length: 30 }, (_, at) => ({ runs: [`Line ${at}`, footnote(at + 1), ".\n"] })),
+      ),
+    );
     let { storage, store, base } = kept(tab, RUNS_OF_THREE);
-    let reference = applyDocsRequests(tab, []).body.content[1].paragraph!.elements
-      .find(element => element.footnoteReference)!;
+    let reference = applyDocsRequests(tab, []).body.content[1].paragraph!.elements.find(
+      (element) => element.footnoteReference,
+    )!;
     let unnote = deleteRange(reference.startIndex, reference.endIndex);
     // The other digest's child: its renderings stand under the later runs' keys.
     let theirs = through(under(storage, "another", RUNS_OF_THREE), base, [unnote]).child;
@@ -1193,29 +1583,49 @@ describe("the version a slice gives", () => {
       child = store.putSlice(taken.slice, taken.made);
     });
     expect(child.id).not.toBe(theirs.id);
-    expect(listed(storage, child).slice(-later).map(({ run, context, carry }) => [run, context, carry]))
-      .toEqual(listed(storage, theirs).slice(-later).map(({ run, context, carry }) => [run, context, carry]));
+    expect(
+      listed(storage, child)
+        .slice(-later)
+        .map(({ run, context, carry }) => [run, context, carry]),
+    ).toEqual(
+      listed(storage, theirs)
+        .slice(-later)
+        .map(({ run, context, carry }) => [run, context, carry]),
+    );
     // Each later run is rendered again over the other digest's row; a read of the child renders
     // nothing.
     let cut = listed(storage, child).length - later;
     expect(cost).toMatchObject({ runsRendered: cut + later, runsKeyed: later });
-    let renderings = storage.sql.exec<{ made: string }>(
-      `SELECT doc_md.made FROM doc_seq JOIN doc_md ON doc_md.doc = ?2 AND doc_md.run = doc_seq.run
+    let renderings = storage.sql
+      .exec<{ made: string }>(
+        `SELECT doc_md.made FROM doc_seq JOIN doc_md ON doc_md.doc = ?2 AND doc_md.run = doc_seq.run
          AND doc_md.context = doc_seq.context AND doc_md.carry = doc_seq.carry
-       WHERE doc_seq.version = ?1`, child.id, child.doc).toArray();
+       WHERE doc_seq.version = ?1`,
+        child.id,
+        child.doc,
+      )
+      .toArray();
     expect(renderings).toHaveLength(cut + later);
     expect(renderings.filter(({ made }) => made === "another")).toEqual([]);
-    expect(spent(() => expectReadsAs(store, child, result, () => "rendered again")))
-      .toMatchObject({ runsRendered: 0 });
+    expect(spent(() => expectReadsAs(store, child, result, () => "rendered again"))).toMatchObject({
+      runsRendered: 0,
+    });
   });
 
   it("a version is named as its runs' names pass", () => {
     // `runId` of the document, its small data, its context's name and its runs' names.
     let named = (storage: FakeDocStorage, version: DocVersion) => {
-      let { context, meta } = storage.sql.exec<{ context: string; meta: string }>(
-        "SELECT context, meta FROM doc_version WHERE doc = ? AND id = ?", version.doc, version.id).one();
+      let { context, meta } = storage.sql
+        .exec<{ context: string; meta: string }>(
+          "SELECT context, meta FROM doc_version WHERE doc = ? AND id = ?",
+          version.doc,
+          version.id,
+        )
+        .one();
       let runs = listed(storage, version).map(({ run }) => run);
-      expect(version.id).toBe(runId(JSON.stringify([version.doc, JSON.parse(meta), context, runs])));
+      expect(version.id).toBe(
+        runId(JSON.stringify([version.doc, JSON.parse(meta), context, runs])),
+      );
       return runs.length;
     };
     let storage = fakeDocStorage();
@@ -1244,9 +1654,15 @@ describe("the version a slice gives", () => {
 function listed14() {
   let tab = asFetched({
     ...buildTab(
-      Array.from({ length: 14 }, (_, at) => at === 4 ? item(`Item ${at}.`, "kix.one")
-        : at === 11 ? item(`Item ${at}.`, "model.1") : para(`Line ${at}.`)),
-      { "kix.one": BULLET_LIST.L1, "model.1": NUMBERED_LIST.N1 }),
+      Array.from({ length: 14 }, (_, at) =>
+        at === 4
+          ? item(`Item ${at}.`, "kix.one")
+          : at === 11
+            ? item(`Item ${at}.`, "model.1")
+            : para(`Line ${at}.`),
+      ),
+      { "kix.one": BULLET_LIST.L1, "model.1": NUMBERED_LIST.N1 },
+    ),
     namedStyles: { styles: [{ namedStyleType: "SUBTITLE", textStyle: { italic: true } }] },
   });
   let all = kept(tab, RUNS_OF_THREE);
@@ -1257,8 +1673,13 @@ function listed14() {
   expect(place).toBeGreaterThan(0);
   expect(place).toBeLessThan(starts.length - 3);
   return {
-    ...all, tab, starts, place, context: contextOf(all.storage, all.base),
-    runs: listed(all.storage, all.base).map(({ run }) => run), edit: typed(first.startIndex),
+    ...all,
+    tab,
+    starts,
+    place,
+    context: contextOf(all.storage, all.base),
+    runs: listed(all.storage, all.base).map(({ run }) => run),
+    edit: typed(first.startIndex),
   };
 }
 type Kept = ReturnType<typeof listed14>;
@@ -1283,16 +1704,27 @@ const leavesOrphans = (name: string) => name.startsWith("the version's");
 const CONTEXTS: [string, (kept: Pick<Kept, "storage" | "context">) => void][] = [
   ["the context gone", ({ storage, context }) => lose(storage, context)],
   ["the context not JSON", ({ storage, context }) => rewrite(storage, context, "not JSON {")],
-  ["the context's lists not a record", ({ storage, context }) => rewrite(storage, context, '{"lists":5}')],
+  [
+    "the context's lists not a record",
+    ({ storage, context }) => rewrite(storage, context, '{"lists":5}'),
+  ],
   ["the context a list", ({ storage, context }) => rewrite(storage, context, "[1,2]")],
 ];
 
 /** Holds that `run` finds the copy unreadable, drops it, and leaves no row (but `orphans`). */
 function expectUnreadable(
-  storage: FakeDocStorage, store: DocStore, run: () => unknown, where: string, orphans = false,
+  storage: FakeDocStorage,
+  store: DocStore,
+  run: () => unknown,
+  where: string,
+  orphans = false,
 ) {
   expect(store.head(DOC), where).toBeDefined();
-  let before = new Set(Object.values(storage.rows()).flat().map(row => JSON.stringify(row)));
+  let before = new Set(
+    Object.values(storage.rows())
+      .flat()
+      .map((row) => JSON.stringify(row)),
+  );
   let thrown: unknown;
   try {
     run();
@@ -1304,7 +1736,10 @@ function expectUnreadable(
   expect(store.head(DOC), where).toBeUndefined();
   let { doc_format: _format, ...rows } = storage.rows();
   let left = Object.values(rows).flat();
-  expect(left.filter(row => !before.has(JSON.stringify(row))), where).toEqual([]);
+  expect(
+    left.filter((row) => !before.has(JSON.stringify(row))),
+    where,
+  ).toEqual([]);
   if (!orphans) expect(left, where).toEqual([]);
 }
 
@@ -1314,32 +1749,56 @@ describe("a row lost under a slice", () => {
   it("a run or a context lost under a slice or a widening is the copy unreadable", () => {
     let breaks: [string, (kept: Kept) => void][] = [
       ["the slice's run gone", ({ storage, runs, place }) => lose(storage, runs[place])],
-      ["the slice's run not a run", ({ storage, runs, place }) => rewrite(storage, runs[place], "not JSON {")],
-      ["the slice's run of no element", ({ storage, runs, place }) => rewrite(storage, runs[place], "[]")],
+      [
+        "the slice's run not a run",
+        ({ storage, runs, place }) => rewrite(storage, runs[place], "not JSON {"),
+      ],
+      [
+        "the slice's run of no element",
+        ({ storage, runs, place }) => rewrite(storage, runs[place], "[]"),
+      ],
       // The list stands and its record does not: nothing says what the version is keyed under.
       ["the version's record gone", loseRecord],
       ...CONTEXTS,
-      ["the named styles not a record", ({ storage, context, tab }) =>
-        rewrite(storage, context, JSON.stringify({ lists: tab.lists, namedStyles: 5 }))],
+      [
+        "the named styles not a record",
+        ({ storage, context, tab }) =>
+          rewrite(storage, context, JSON.stringify({ lists: tab.lists, namedStyles: 5 })),
+      ],
       // The slice's run names the list: its definition is asked for by id.
-      ["a definition of the slice's not a record", ({ storage, context }) =>
-        rewrite(storage, context, '{"lists":{"kix.one":5,"model.1":{}}}')],
+      [
+        "a definition of the slice's not a record",
+        ({ storage, context }) => rewrite(storage, context, '{"lists":{"kix.one":5,"model.1":{}}}'),
+      ],
     ];
     for (let [name, broken] of breaks) {
       let made = listed14();
       // Whole, the slice is read: the breakage is what the call fails on.
-      expect(Object.keys(made.store.slice(made.base, batchReach(made.edit)).piece.lists))
-        .toEqual(["kix.one", "model.1"]);
+      expect(Object.keys(made.store.slice(made.base, batchReach(made.edit)).piece.lists)).toEqual([
+        "kix.one",
+        "model.1",
+      ]);
       broken(made);
       expectUnreadable(
-        made.storage, made.store, () => made.store.slice(made.base, batchReach(made.edit)), `slice, ${name}`,
-        leavesOrphans(name));
+        made.storage,
+        made.store,
+        () => made.store.slice(made.base, batchReach(made.edit)),
+        `slice, ${name}`,
+        leavesOrphans(name),
+      );
     }
     // A widening reads the run it adds and the shared data, and nothing on the other side.
     let widened: [string, (kept: Kept) => void, ("before" | "after")?][] = [
       ["the run after gone", ({ storage, runs, place }) => lose(storage, runs[place + 1]), "after"],
-      ["the run before gone", ({ storage, runs, place }) => lose(storage, runs[place - 1]), "before"],
-      ["the slice's run of no element", ({ storage, runs, place }) => rewrite(storage, runs[place], "[]")],
+      [
+        "the run before gone",
+        ({ storage, runs, place }) => lose(storage, runs[place - 1]),
+        "before",
+      ],
+      [
+        "the slice's run of no element",
+        ({ storage, runs, place }) => rewrite(storage, runs[place], "[]"),
+      ],
       ["the version's record gone", loseRecord],
       ...CONTEXTS,
     ];
@@ -1347,16 +1806,26 @@ describe("a row lost under a slice", () => {
       for (let side of ["before", "after"] as const) {
         let made = listed14();
         let { place, starts } = made;
-        let edge = new SliceEdgeError(side, side === "before" ? starts[place] - 1 : starts[place + 1]);
+        let edge = new SliceEdgeError(
+          side,
+          side === "before" ? starts[place] - 1 : starts[place + 1],
+        );
         let { from, to } = made.store.slice(made.base, batchReach(made.edit));
         broken(made);
         let widen = () => made.store.widen(made.base, { from, to }, edge);
         if (only === undefined || only === side) {
-          expectUnreadable(made.storage, made.store, widen, `widen ${side}, ${name}`, leavesOrphans(name));
+          expectUnreadable(
+            made.storage,
+            made.store,
+            widen,
+            `widen ${side}, ${name}`,
+            leavesOrphans(name),
+          );
         } else {
           let wider = widen();
-          expect([wider.from, wider.to], `widen ${side}, ${name}`)
-            .toEqual(side === "before" ? [from - 1, to] : [from, to + 1]);
+          expect([wider.from, wider.to], `widen ${side}, ${name}`).toEqual(
+            side === "before" ? [from - 1, to] : [from, to + 1],
+          );
         }
       }
     }
@@ -1368,27 +1837,49 @@ describe("a row lost under a slice", () => {
       return [bullets(paragraph.startIndex, paragraph.endIndex, NUMBERED)];
     };
     let cases: [string, (made: Kept) => GoogleDocsRequest[], (kept: Kept) => void][] = [
-      ["the version's record gone", made => made.edit, loseRecord],
-      ["the version's list gone", made => made.edit, ({ storage, base }) => {
-        storage.sql.exec("DELETE FROM doc_seq WHERE version = ?", base.id);
-      }],
+      ["the version's record gone", (made) => made.edit, loseRecord],
+      [
+        "the version's list gone",
+        (made) => made.edit,
+        ({ storage, base }) => {
+          storage.sql.exec("DELETE FROM doc_seq WHERE version = ?", base.id);
+        },
+      ],
       // A batch that makes a list reads the context whole.
-      ...CONTEXTS.map(([name, broken]): [string, (made: Kept) => GoogleDocsRequest[], (kept: Kept) => void] =>
-        [`${name}, under a batch that makes a list`, numbered, broken]),
+      ...CONTEXTS.map(
+        ([name, broken]): [string, (made: Kept) => GoogleDocsRequest[], (kept: Kept) => void] => [
+          `${name}, under a batch that makes a list`,
+          numbered,
+          broken,
+        ],
+      ),
     ];
     for (let [name, requests, broken] of cases) {
       let made = listed14();
       let batch = requests(made);
-      let taken = applied(made.store, made.store.slice(made.base, batchReach(batch)), batch) as AppliedSlice;
+      let taken = applied(
+        made.store,
+        made.store.slice(made.base, batchReach(batch)),
+        batch,
+      ) as AppliedSlice;
       if (batch !== made.edit) expect(taken.made.lists, name).toEqual(["model.2"]);
       broken(made);
       expectUnreadable(
-        made.storage, made.store, () => made.store.putSlice(taken.slice, taken.made), name, leavesOrphans(name));
+        made.storage,
+        made.store,
+        () => made.store.putSlice(taken.slice, taken.made),
+        name,
+        leavesOrphans(name),
+      );
     }
     // Whole, each batch is stored.
     let made = listed14();
     for (let batch of [made.edit, numbered(made)]) {
-      let taken = applied(made.store, made.store.slice(made.base, batchReach(batch)), batch) as AppliedSlice;
+      let taken = applied(
+        made.store,
+        made.store.slice(made.base, batchReach(batch)),
+        batch,
+      ) as AppliedSlice;
       expect(made.store.putSlice(taken.slice, taken.made).exact).toBe(true);
     }
   });
@@ -1396,16 +1887,28 @@ describe("a row lost under a slice", () => {
   it("a later run or its context lost under the walk after a slice is the copy unreadable", () => {
     // A reference deleted in the first run: every later run is rendered again with its context.
     let noted = () => {
-      let tab = asFetched(buildTab(Array.from({ length: 12 }, (_, at) =>
-        ({ runs: [`Line ${at}`, footnote(at + 1), ".\n"] }))));
+      let tab = asFetched(
+        buildTab(
+          Array.from({ length: 12 }, (_, at) => ({
+            runs: [`Line ${at}`, footnote(at + 1), ".\n"],
+          })),
+        ),
+      );
       let all = kept(tab, RUNS_OF_THREE);
-      let reference = applyDocsRequests(tab, []).body.content[1].paragraph!.elements
-        .find(element => element.footnoteReference)!;
+      let reference = applyDocsRequests(tab, []).body.content[1].paragraph!.elements.find(
+        (element) => element.footnoteReference,
+      )!;
       let requests = [deleteRange(reference.startIndex, reference.endIndex)];
-      let taken = applied(all.store, all.store.slice(all.base, batchReach(requests)), requests) as AppliedSlice;
+      let taken = applied(
+        all.store,
+        all.store.slice(all.base, batchReach(requests)),
+        requests,
+      ) as AppliedSlice;
       expect([taken.slice.from, taken.slice.to, taken.made.footnotesMoved]).toEqual([0, 1, true]);
       return {
-        ...all, taken, context: contextOf(all.storage, all.base),
+        ...all,
+        taken,
+        context: contextOf(all.storage, all.base),
         runs: listed(all.storage, all.base).map(({ run }) => run),
       };
     };
@@ -1419,7 +1922,11 @@ describe("a row lost under a slice", () => {
       expect(made.runs.length).toBeGreaterThan(3);
       broken(made);
       expectUnreadable(
-        made.storage, made.store, () => made.store.putSlice(made.taken.slice, made.taken.made), name);
+        made.storage,
+        made.store,
+        () => made.store.putSlice(made.taken.slice, made.taken.made),
+        name,
+      );
     }
     let intact = noted();
     expect(intact.store.putSlice(intact.taken.slice, intact.taken.made).exact).toBe(true);
@@ -1431,7 +1938,11 @@ describe("a row lost under a slice", () => {
       let made = listed14();
       broken?.(made);
       let counted = countedStorage(made.storage);
-      return { ...made, counted, other: new DocStore(counted.storage, undefined, "another", RUNS_OF_THREE) };
+      return {
+        ...made,
+        counted,
+        other: new DocStore(counted.storage, undefined, "another", RUNS_OF_THREE),
+      };
     };
     let intact = asked();
     expect(intact.other.unindexed(intact.base)).toBe(false);
@@ -1454,7 +1965,12 @@ describe("a row lost under a slice", () => {
       storage.sql.exec("DELETE FROM doc_seq WHERE version = ?", base.id);
     });
     expectUnreadable(
-      unlisted.storage, unlisted.other, () => unlisted.other.unindexed(unlisted.base), "the list gone", true);
+      unlisted.storage,
+      unlisted.other,
+      () => unlisted.other.unindexed(unlisted.base),
+      "the list gone",
+      true,
+    );
     expect(unlisted.counted.counts()).toMatchObject({ styles: 0, lists: 0 });
   });
 });
@@ -1463,7 +1979,7 @@ describe("a row lost under a slice", () => {
 // storage.
 describe("the statements a slice and the version it gives run", () => {
   let memo: ReturnType<typeof scenario> | undefined;
-  const census = () => memo ??= scenario();
+  const census = () => (memo ??= scenario());
 
   /** A part of the scenario: a store over a counted storage of its own. */
   function part(storage: FakeDocStorage, digest?: string, sizes?: RunSizes) {
@@ -1487,18 +2003,23 @@ describe("the statements a slice and the version it gives run", () => {
 
     // EVERY RENDERING STORED, AND THE CARRY LEFT AS IT WAS: an edit's own part.
     let own = part(storage);
-    let middle = own.call("slice in the middle", store => store.slice(base, batchReach(cell)));
-    let last = own.call("slice in the last run", store =>
-      store.slice(base, stretchReach(storage, base, runs - 1, runs, starts)));
-    own.call("slice in the first run", store => store.slice(base));
-    let before = own.call("widen before", store =>
-      store.widen(base, { from: S, to: S + 1 }, new SliceEdgeError("before", starts[S] - 1)));
-    let after = own.call("widen after", store =>
-      store.widen(base, { from: S, to: S + 1 }, new SliceEdgeError("after", starts[S + 1])));
-    own.call("putSlice in the middle", store => change(store, middle, cell));
-    own.call("putSlice in the last run", store => change(store, last, typed(starts[runs - 1] - 1)));
-    own.call("putSlice of a slice widened before", store => change(store, before, cell));
-    own.call("putSlice of a slice widened after", store => change(store, after, cell));
+    let middle = own.call("slice in the middle", (store) => store.slice(base, batchReach(cell)));
+    let last = own.call("slice in the last run", (store) =>
+      store.slice(base, stretchReach(storage, base, runs - 1, runs, starts)),
+    );
+    own.call("slice in the first run", (store) => store.slice(base));
+    let before = own.call("widen before", (store) =>
+      store.widen(base, { from: S, to: S + 1 }, new SliceEdgeError("before", starts[S] - 1)),
+    );
+    let after = own.call("widen after", (store) =>
+      store.widen(base, { from: S, to: S + 1 }, new SliceEdgeError("after", starts[S + 1])),
+    );
+    own.call("putSlice in the middle", (store) => change(store, middle, cell));
+    own.call("putSlice in the last run", (store) =>
+      change(store, last, typed(starts[runs - 1] - 1)),
+    );
+    own.call("putSlice of a slice widened before", (store) => change(store, before, cell));
+    own.call("putSlice of a slice widened after", (store) => change(store, after, cell));
 
     // RUNS WITH NO STORED RENDERING, before a slice and in it.
     let lost = part(storage);
@@ -1506,45 +2027,72 @@ describe("the statements a slice and the version it gives run", () => {
       for (let place of places) {
         storage.sql.exec(
           `DELETE FROM doc_md WHERE (run, context, carry) IN
-             (SELECT run, context, carry FROM doc_seq WHERE version = ? AND seq = ?)`, base.id, place);
+             (SELECT run, context, carry FROM doc_seq WHERE version = ? AND seq = ?)`,
+          base.id,
+          place,
+        );
       }
     };
     lose(101, 303);
-    lost.call("slice past two lost renderings of one page", store => store.slice(base, batchReach(cell)));
+    lost.call("slice past two lost renderings of one page", (store) =>
+      store.slice(base, batchReach(cell)),
+    );
     lose(101, 303, S);
-    lost.call("slice past two, with its own run's lost", store => store.slice(base, batchReach(cell)));
+    lost.call("slice past two, with its own run's lost", (store) =>
+      store.slice(base, batchReach(cell)),
+    );
     lose(101, 303);
-    lost.call("widen past two lost renderings", store =>
-      store.widen(base, { from: S, to: S + 1 }, new SliceEdgeError("before", starts[S] - 1)));
+    lost.call("widen past two lost renderings", (store) =>
+      store.widen(base, { from: S, to: S + 1 }, new SliceEdgeError("before", starts[S] - 1)),
+    );
 
     // THE CARRY MOVES, OR A LIST IS MADE.
     let moves = part(storage);
-    moves.call("a batch that makes a list", store =>
-      change(store, store.slice(base, batchReach([bullets(1, 2, NUMBERED)])), [bullets(1, 2, NUMBERED)]));
+    moves.call("a batch that makes a list", (store) =>
+      change(store, store.slice(base, batchReach([bullets(1, 2, NUMBERED)])), [
+        bullets(1, 2, NUMBERED),
+      ]),
+    );
 
     // A reference deleted in the first run: every later run is rendered again, in three pages.
-    let noted = asFetched(buildTab(Array.from({ length: 1_100 }, (_, at) =>
-      ({ runs: [`Line ${at}`, footnote(at + 1), ".\n"] }))));
+    let noted = asFetched(
+      buildTab(
+        Array.from({ length: 1_100 }, (_, at) => ({
+          runs: [`Line ${at}`, footnote(at + 1), ".\n"],
+        })),
+      ),
+    );
     let notes = kept(noted, ONE_EACH);
-    let reference = applyDocsRequests(noted, []).body.content[1].paragraph!.elements
-      .find(element => element.footnoteReference)!;
+    let reference = applyDocsRequests(noted, []).body.content[1].paragraph!.elements.find(
+      (element) => element.footnoteReference,
+    )!;
     let unnote = [deleteRange(reference.startIndex, reference.endIndex)];
     let footnotes = part(notes.storage, undefined, ONE_EACH);
-    let unnoted = footnotes.call("slice in the first run", store => store.slice(notes.base, batchReach(unnote)));
-    footnotes.call("putSlice of a reference deleted", store => change(store, unnoted, unnote));
+    let unnoted = footnotes.call("slice in the first run", (store) =>
+      store.slice(notes.base, batchReach(unnote)),
+    );
+    footnotes.call("putSlice of a reference deleted", (store) => change(store, unnoted, unnote));
 
     // ANOTHER DIGEST keys the base and stores the child; this one asks again and puts it again.
     let other = part(storage, "another");
-    other.call("the child stored by another digest", store => change(store, store.slice(base, batchReach(cell)), cell));
+    other.call("the child stored by another digest", (store) =>
+      change(store, store.slice(base, batchReach(cell)), cell),
+    );
     let again = part(storage);
-    again.call("unindexed of a record of another digest", store => store.unindexed(base));
-    let rekeyed = again.call("slice of a version another digest keyed", store => store.slice(base, batchReach(cell)));
-    again.call("putSlice of a child another digest keyed", store => change(store, rekeyed, cell));
+    again.call("unindexed of a record of another digest", (store) => store.unindexed(base));
+    let rekeyed = again.call("slice of a version another digest keyed", (store) =>
+      store.slice(base, batchReach(cell)),
+    );
+    again.call("putSlice of a child another digest keyed", (store) => change(store, rekeyed, cell));
 
     return {
       storages: [storage, notes.storage],
-      own: own.done(), lost: lost.done(), moves: moves.done(), footnotes: footnotes.done(),
-      other: other.done(), again: again.done(),
+      own: own.done(),
+      lost: lost.done(),
+      moves: moves.done(),
+      footnotes: footnotes.done(),
+      other: other.done(),
+      again: again.done(),
     };
   }
 
@@ -1561,15 +2109,16 @@ describe("the statements a slice and the version it gives run", () => {
     // nothing.
     expect(tableScans(storage, statements)).toEqual({});
     let planOf = (holds: string) => {
-      let found = statements.filter(statement => statement.includes(holds));
+      let found = statements.filter((statement) => statement.includes(holds));
       expect(found, holds).toHaveLength(1);
       return storage.plan(found[0]).join("\n");
     };
     // Each by its key.
     expect(planOf("DELETE FROM doc_md WHERE made <> ?2")).toMatch(/SEARCH doc_md USING/);
     expect(planOf("SELECT ?1, seq + ?5")).toMatch(/SEARCH doc_seq USING PRIMARY KEY/);
-    expect(planOf("SELECT run FROM doc_seq WHERE version = ?1 AND seq >= ?2 AND seq < ?3"))
-      .toMatch(/SEARCH doc_seq USING PRIMARY KEY/);
+    expect(planOf("SELECT run FROM doc_seq WHERE version = ?1 AND seq >= ?2 AND seq < ?3")).toMatch(
+      /SEARCH doc_seq USING PRIMARY KEY/,
+    );
     expect(planOf("SUM(CASE WHEN seq < ?2")).toMatch(/SEARCH doc_seq USING PRIMARY KEY/);
     expect(planOf("json_tree")).toMatch(/SEARCH run USING/);
     expect(planOf("IN (SELECT value FROM json_each(?2))")).toMatch(/SEARCH doc_run USING/);
@@ -1585,19 +2134,31 @@ describe("the statements a slice and the version it gives run", () => {
       return last?.[1] ?? last?.[2];
     };
     let users = (name: string | RegExp) =>
-      [...new Set([...source.matchAll(new RegExp(name, "g"))].map(({ index }) => within(index)))].toSorted();
-    let writers: Record<string, string> = { doc_run: "#putContent", doc_md: "#putMarkdown", doc_seq: "#listWriter" };
+      [
+        ...new Set([...source.matchAll(new RegExp(name, "g"))].map(({ index }) => within(index))),
+      ].toSorted();
+    let writers: Record<string, string> = {
+      doc_run: "#putContent",
+      doc_md: "#putMarkdown",
+      doc_seq: "#listWriter",
+    };
     let texts: Record<string, string[]> = { doc_run: [], doc_md: [], doc_seq: [] };
-    let writes = /\b(?:INSERT(?: OR REPLACE)? INTO|REPLACE INTO|UPDATE)\s+(doc_run|doc_md|doc_seq)\b/g;
+    let writes =
+      /\b(?:INSERT(?: OR REPLACE)? INTO|REPLACE INTO|UPDATE)\s+(doc_run|doc_md|doc_seq)\b/g;
     for (let { 0: text, 1: table, index } of source.matchAll(writes)) {
       let line = source.slice(source.lastIndexOf("\n", index) + 1, index);
       let constant = /^const (\w+) = [`"]$/.exec(line)?.[1];
       texts[table].push(constant ?? text);
       if (constant) {
         // Used by name inside the one writer, and nowhere else but where it is declared.
-        expect([...source.matchAll(new RegExp(`\\b${constant}\\b`, "g"))]
-          .map(({ index: at }) => source.slice(source.lastIndexOf("\n", at) + 1, at).startsWith("const ")
-            ? "declared" : within(at)), constant).toEqual(["declared", writers[table]]);
+        expect(
+          [...source.matchAll(new RegExp(`\\b${constant}\\b`, "g"))].map(({ index: at }) =>
+            source.slice(source.lastIndexOf("\n", at) + 1, at).startsWith("const ")
+              ? "declared"
+              : within(at),
+          ),
+          constant,
+        ).toEqual(["declared", writers[table]]);
       } else {
         expect(within(index), text).toBe(writers[table]);
       }
@@ -1609,7 +2170,12 @@ describe("the statements a slice and the version it gives run", () => {
     });
     // Who calls each writer: a caller more is a line to add here, never a second writer.
     expect(users("this\\.#putContent\\(")).toEqual(["#put", "#putSliced", "#putVersion", "putTab"]);
-    expect(users("this\\.#listWriter\\(")).toEqual(["#putSliced", "#putVersion", "#rekey", "putTab"]);
+    expect(users("this\\.#listWriter\\(")).toEqual([
+      "#putSliced",
+      "#putVersion",
+      "#rekey",
+      "putTab",
+    ]);
     expect(users("this\\.#putMarkdown\\(")).toEqual(["#keyRun", "#renderAt"]);
   });
 });
@@ -1618,14 +2184,24 @@ describe("the statements a slice and the version it gives run", () => {
 describe("what an edit does to run boundaries", () => {
   /** The names of the runs `content` is cut into under `sizes`. */
   const cutNames = (content: Iterable<StructuralElement>, sizes: RunSizes, footnotes = 0) =>
-    [...cutRuns(content, sizes, footnotes)].map(run => runId(run.json));
+    [...cutRuns(content, sizes, footnotes)].map((run) => runId(run.json));
 
   // An untouched run is found again by the next fetch, by name; one the edit wrote into is not.
   it("what a fetch after approval finds: the recorded steps", () => {
     let sizes = RUN_SIZES;
     let tally = {
-      steps: 0, listed: 0, outsideFound: 0, outsideNot: 0, cutFound: 0, cutNot: 0, sameList: 0,
-      elementsGoogle: 0, elementsNot: 0, ownListed: 0, ownDiffer: 0, ownBefore: 0,
+      steps: 0,
+      listed: 0,
+      outsideFound: 0,
+      outsideNot: 0,
+      cutFound: 0,
+      cutNot: 0,
+      sameList: 0,
+      elementsGoogle: 0,
+      elementsNot: 0,
+      ownListed: 0,
+      ownDiffer: 0,
+      ownBefore: 0,
     };
     for (let { name } of readFixtures()) {
       for (let { where, tab, after, requests } of recordedSteps(name)) {
@@ -1637,7 +2213,8 @@ describe("what an edit does to run boundaries", () => {
         let child = store.putSlice(slice, made.made);
         let fetched = pruneTab(throughJson(after)).body.content;
         let fetch = new Set(cutNames(fetched, sizes));
-        let parent = listed(storage, base), rows = listed(storage, child);
+        let parent = listed(storage, base),
+          rows = listed(storage, child);
         let cut = rows.length - parent.length + slice.to - slice.from;
         tally.steps++;
         tally.listed += rows.length;
@@ -1656,16 +2233,20 @@ describe("what an edit does to run boundaries", () => {
         let settled = slice.from - 1;
         // An earlier run Google's answer holds unchanged at the same place is named in the fetch's
         // cut.
-        let before = cutNames(tab.body.content, ONE_EACH), now = cutNames(fetched, ONE_EACH);
+        let before = cutNames(tab.body.content, ONE_EACH),
+          now = cutNames(fetched, ONE_EACH);
         let lengths = runLengths(storage, base);
         for (let place = 0, element = 0; place < settled; element += lengths[place++]) {
-          let same = before.slice(element, element + lengths[place])
+          let same = before
+            .slice(element, element + lengths[place])
             .every((id, at) => id === now[element + at]);
           if (same) expect(fetch.has(parent[place].run), `${where}, run ${place}`).toBe(true);
         }
         // Against the model's own cut from the tab's start: the runs before are the same.
         let own = ownCut(storage, child, sizes, slice.from + cut);
-        expect(own.own.slice(0, Math.max(0, settled)), where).toEqual(own.listed.slice(0, Math.max(0, settled)));
+        expect(own.own.slice(0, Math.max(0, settled)), where).toEqual(
+          own.listed.slice(0, Math.max(0, settled)),
+        );
         if (settled >= 0 && own.own[settled]?.run !== own.listed[settled].run) tally.ownBefore++;
         tally.ownListed += rows.length;
         tally.ownDiffer += notAmong(own.listed, own.own);
@@ -1673,8 +2254,18 @@ describe("what an edit does to run boundaries", () => {
     }
     // 113 runs outside the slices, a fetch finds 112: not the run a table ended, where it is deleted.
     expect(tally).toEqual({
-      steps: 209, listed: 344, outsideFound: 112, outsideNot: 1, cutFound: 23, cutNot: 208,
-      sameList: 12, elementsGoogle: 877, elementsNot: 298, ownListed: 344, ownDiffer: 2, ownBefore: 1,
+      steps: 209,
+      listed: 344,
+      outsideFound: 112,
+      outsideNot: 1,
+      cutFound: 23,
+      cutNot: 208,
+      sameList: 12,
+      elementsGoogle: 877,
+      elementsNot: 298,
+      ownListed: 344,
+      ownDiffer: 2,
+      ownBefore: 1,
     });
   });
 
@@ -1689,10 +2280,19 @@ describe("what an edit does to run boundaries", () => {
     let tally = { replacements: 0, differ: 0, most: 0, cut: 0 };
     for (let turn = 0; turn < 200; turn++) {
       let start = tab.body.content[1 + below(20_000)].startIndex;
-      let made = through(store, base, [deleteRange(start + 5, start + 10), insertText(start + 5, "REPLACED")]);
+      let made = through(store, base, [
+        deleteRange(start + 5, start + 10),
+        insertText(start + 5, "REPLACED"),
+      ]);
       let cut = runSizes(storage, made.child).length - runs + made.slice.to - made.slice.from;
       let own = ownCut(
-        storage, made.child, RUN_SIZES, made.slice.from + cut, made.slice.from, made.slice.piece.footnotesBefore);
+        storage,
+        made.child,
+        RUN_SIZES,
+        made.slice.from + cut,
+        made.slice.from,
+        made.slice.piece.footnotesBefore,
+      );
       let differ = notAmong(own.listed, own.own);
       tally.replacements++;
       tally.cut += cut;
@@ -1711,7 +2311,10 @@ const teeth: Record<string, string> = {};
 describe("the teeth of the caller", () => {
   /** What a variant is handed: the store, a fresh slice, the batch, and the stored summaries by place. */
   type Handed = {
-    store: DocStore; slice: DocSlice; requests: GoogleDocsRequest[]; sizes: RunSizes;
+    store: DocStore;
+    slice: DocSlice;
+    requests: GoogleDocsRequest[];
+    sizes: RunSizes;
     summaries: RunSummary[];
   };
   type Variant = (handed: Handed) => DocVersion;
@@ -1733,10 +2336,12 @@ describe("the teeth of the caller", () => {
   const VARIANTS: Record<string, Variant> = {
     "the walk as it is": ({ store, slice, requests }) =>
       store.putSlice(slice, applyDocsRequestsToSlice(slice.piece, requests)),
-    "the pair made by the test as the store makes it": handed => {
+    "the pair made by the test as the store makes it": (handed) => {
       let { store, slice, requests } = handed;
       return store.putSlice(
-        { ...slice, carries: pairOf(handed) }, applyDocsRequestsToSlice(slice.piece, requests));
+        { ...slice, carries: pairOf(handed) },
+        applyDocsRequestsToSlice(slice.piece, requests),
+      );
     },
     "the model handed no footnote before the slice": ({ store, slice, requests }) => {
       let piece = { ...slice.piece, footnotesBefore: 0 };
@@ -1749,7 +2354,9 @@ describe("the teeth of the caller", () => {
     },
     "the slice handed only its own lists": ({ store, slice, requests }) => {
       let named = new Set(namedListIds(slice.piece.content));
-      let lists = Object.fromEntries(Object.entries(slice.piece.lists).filter(([id]) => named.has(id)));
+      let lists = Object.fromEntries(
+        Object.entries(slice.piece.lists).filter(([id]) => named.has(id)),
+      );
       let piece = { ...slice.piece, lists: lists as GoogleDocsTab["lists"] };
       return store.putSlice({ ...slice, piece }, applyDocsRequestsToSlice(piece, requests));
     },
@@ -1757,30 +2364,34 @@ describe("the teeth of the caller", () => {
       applyDocsRequestsToSlice(slice.piece, requests);
       return store.putSlice(slice, applyDocsRequestsToSlice(slice.piece, requests));
     },
-    "the slice's pair started from the carry of a tab's start": handed => {
+    "the slice's pair started from the carry of a tab's start": (handed) => {
       let { store, slice, requests } = handed;
       return store.putSlice(
-        { ...slice, carries: pairOf(handed, initialCarry()) }, applyDocsRequestsToSlice(slice.piece, requests));
+        { ...slice, carries: pairOf(handed, initialCarry()) },
+        applyDocsRequestsToSlice(slice.piece, requests),
+      );
     },
     "the slice's pair made after its stored runs": ({ store, slice, requests, summaries }) => {
       let carries = new CarryBeside(carryInto(summaries, slice.to), initialCarry());
       return store.putSlice({ ...slice, carries }, applyDocsRequestsToSlice(slice.piece, requests));
     },
-    "the pass's side moved outside the pair": handed => {
+    "the pass's side moved outside the pair": (handed) => {
       let { store, slice, requests, summaries } = handed;
       let ours = carryInto(summaries, slice.from);
       let carries = pairOf(handed, ours);
       advanceCarry(ours, summaries[slice.from]);
       return store.putSlice({ ...slice, carries }, applyDocsRequestsToSlice(slice.piece, requests));
     },
-    "the later runs listed without the walk": handed => {
+    "the later runs listed without the walk": (handed) => {
       let { store, slice, requests, summaries, sizes } = handed;
       let made = applyDocsRequestsToSlice(slice.piece, requests);
       // The other side moved over the runs that came out: both carries agree after the slice.
       let carries = new CarryBeside(carryInto(summaries, slice.from), initialCarry());
       if (slice.piece.content.length > 0) {
         for (let run of cutRuns(slice.piece.content, sizes, slice.piece.footnotesBefore)) {
-          carries.advanceTheirs(renderRun(run.elements, slice.piece, initialCarry(), { mdStart: 0 }).summary);
+          carries.advanceTheirs(
+            renderRun(run.elements, slice.piece, initialCarry(), { mdStart: 0 }).summary,
+          );
         }
       }
       return store.putSlice({ ...slice, carries }, made);
@@ -1788,21 +2399,35 @@ describe("the teeth of the caller", () => {
   };
 
   /** `variant` from every stretch that holds what the batch names: how many ran and mismatched. */
-  function mismatches(tab: GoogleDocsTab, requests: GoogleDocsRequest[], sizes: RunSizes, variant: Variant) {
+  function mismatches(
+    tab: GoogleDocsTab,
+    requests: GoogleDocsRequest[],
+    sizes: RunSizes,
+    variant: Variant,
+  ) {
     let want = wholeTab(tab, requests);
     let { storage, store, base } = kept(tab, sizes);
     let starts = runStarts(storage, base);
     let runs = starts.length - 1;
-    let summaries = storage.sql.exec<{ summary: string }>(
-      `SELECT doc_md.summary FROM doc_seq JOIN doc_md ON doc_md.doc = ?2 AND doc_md.run = doc_seq.run
+    let summaries = storage.sql
+      .exec<{ summary: string }>(
+        `SELECT doc_md.summary FROM doc_seq JOIN doc_md ON doc_md.doc = ?2 AND doc_md.run = doc_seq.run
          AND doc_md.context = doc_seq.context AND doc_md.carry = doc_seq.carry
-       WHERE doc_seq.version = ?1 ORDER BY doc_seq.seq`, base.id, base.doc,
-    ).toArray().map(({ summary }) => (JSON.parse(summary) as { run: RunSummary }).run);
+       WHERE doc_seq.version = ?1 ORDER BY doc_seq.seq`,
+        base.id,
+        base.doc,
+      )
+      .toArray()
+      .map(({ summary }) => (JSON.parse(summary) as { run: RunSummary }).run);
     expect(summaries).toHaveLength(runs);
     let reach = batchReach(requests)!;
     // The runs the batch reads, the run before a bulleted range and the run after a deletion's end included.
-    let [low, high] = [Math.max(0, placeOf(starts, reach.from) - 1), Math.min(runs - 1, placeOf(starts, reach.to) + 1)];
-    let ran = 0, mismatched = 0;
+    let [low, high] = [
+      Math.max(0, placeOf(starts, reach.from) - 1),
+      Math.min(runs - 1, placeOf(starts, reach.to) + 1),
+    ];
+    let ran = 0,
+      mismatched = 0;
     for (let from = 0; from <= low; from++) {
       for (let to = high + 1; to <= runs; to++) {
         ran++;
@@ -1811,8 +2436,12 @@ describe("the teeth of the caller", () => {
             let slice = store.slice(base, stretchReach(storage, base, from, to, starts));
             let child = variant({ store, slice, requests, sizes, summaries });
             let tab = store.tab(child);
-            if (JSON.stringify(tab.body.content) !== want.body || store.markdown(child) !== want.markdown ||
-                JSON.stringify(tab.lists) !== JSON.stringify(want.tab.lists)) mismatched++;
+            if (
+              JSON.stringify(tab.body.content) !== want.body ||
+              store.markdown(child) !== want.markdown ||
+              JSON.stringify(tab.lists) !== JSON.stringify(want.tab.lists)
+            )
+              mismatched++;
           });
         } catch {
           mismatched++;
@@ -1824,25 +2453,37 @@ describe("the teeth of the caller", () => {
 
   // Paragraphs with a footnote each; one deleted in the middle, the later renumbered.
   let noted = () => {
-    let tab = asFetched(buildTab(Array.from({ length: 10 }, (_, at) =>
-      ({ runs: [`Line ${at}`, footnote(at + 1), ".\n"] }))));
-    let reference = applyDocsRequests(tab, []).body.content[5].paragraph!.elements
-      .find(element => element.footnoteReference)!;
+    let tab = asFetched(
+      buildTab(
+        Array.from({ length: 10 }, (_, at) => ({ runs: [`Line ${at}`, footnote(at + 1), ".\n"] })),
+      ),
+    );
+    let reference = applyDocsRequests(tab, []).body.content[5].paragraph!.elements.find(
+      (element) => element.footnoteReference,
+    )!;
     return [tab, [deleteRange(reference.startIndex, reference.endIndex)]] as const;
   };
   // A list the model made, named in the last run; a paragraph of an earlier run bulleted.
   let listed = () => {
-    let tab = asFetched(buildTab(
-      [...Array.from({ length: 9 }, (_, at) => para(`Line ${at}.`)), item("Last.", "model.1")],
-      { "model.1": NUMBERED_LIST.N1 }));
+    let tab = asFetched(
+      buildTab(
+        [...Array.from({ length: 9 }, (_, at) => para(`Line ${at}.`)), item("Last.", "model.1")],
+        { "model.1": NUMBERED_LIST.N1 },
+      ),
+    );
     let paragraph = applyDocsRequests(tab, []).body.content[3];
     return [tab, [bullets(paragraph.startIndex, paragraph.endIndex, NUMBERED)]] as const;
   };
   // Items of one numbered list broken by a paragraph; the fourth taken out of the list.
   let numbered = () => {
-    let tab = asFetched(buildTab(
-      Array.from({ length: 13 }, (_, at) => at === 9 ? para("Between.") : item(`Item ${at}.`, "N1")),
-      NUMBERED_LIST));
+    let tab = asFetched(
+      buildTab(
+        Array.from({ length: 13 }, (_, at) =>
+          at === 9 ? para("Between.") : item(`Item ${at}.`, "N1"),
+        ),
+        NUMBERED_LIST,
+      ),
+    );
     let paragraph = applyDocsRequests(tab, []).body.content[4];
     return [tab, [deleteBullets(paragraph.startIndex, paragraph.endIndex)]] as const;
   };
@@ -1896,11 +2537,18 @@ describe("nothing is kept", () => {
     let refs = (() => {
       let made = through(store, base, typed(runStarts(storage, base)[4]));
       let { slice } = made;
-      return [slice, slice.piece, slice.piece.content, slice.piece.content[0], slice.carries]
-        .map(held => new WeakRef<object>(held));
+      return [slice, slice.piece, slice.piece.content, slice.piece.content[0], slice.carries].map(
+        (held) => new WeakRef<object>(held),
+      );
     })();
-    await new Promise(resolve => setImmediate(resolve));
+    await new Promise((resolve) => setImmediate(resolve));
     collect();
-    expect(refs.map(ref => ref.deref())).toEqual([undefined, undefined, undefined, undefined, undefined]);
+    expect(refs.map((ref) => ref.deref())).toEqual([
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+    ]);
   });
 });

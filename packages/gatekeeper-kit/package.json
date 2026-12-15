@@ -3,10 +3,10 @@
   "version": "1.0.0",
   "private": true,
   "description": "Building blocks for gatekeepers: connect-flow, credential, action, observation, and simulation primitives. Not a deployable Worker.",
-  "type": "module",
   "bin": {
     "gatekeeper-openapi-schema": "./bin/openapi-schema.ts"
   },
+  "type": "module",
   "exports": {
     "./action-description": "./src/action-description.ts",
     "./action-files": "./src/action-files.ts",
@@ -43,9 +43,9 @@
     "./testing": "./src/testing.ts"
   },
   "scripts": {
-    "test:run": "vitest run && vitest run -c vitest.worker.config.ts",
-    "test:watch:node": "vitest",
-    "test:watch:workerd": "vitest -c vitest.worker.config.ts"
+    "test:run": "vp test run && vp test run -c vitest.worker.config.ts",
+    "test:watch:node": "vp test",
+    "test:watch:workerd": "vp test -c vitest.worker.config.ts"
   },
   "dependencies": {
     "@gadgets/observability": "workspace:*",
@@ -61,6 +61,7 @@
     "fast-check": "catalog:",
     "playwright": "catalog:",
     "typescript": "catalog:",
+    "vite": "catalog:",
     "vitest": "catalog:",
     "yaml": "^2.9.1"
   }

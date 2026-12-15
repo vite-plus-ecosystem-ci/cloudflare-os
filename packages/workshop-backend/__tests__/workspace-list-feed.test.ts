@@ -6,8 +6,12 @@
 import { env, RpcStub as NativeRpcStub } from "cloudflare:workers";
 import { runInDurableObject } from "cloudflare:test";
 import { RpcStub, RpcTarget } from "capnweb";
-import { expect, it, vi } from "vitest";
-import type { AiChatAuthorInfo, WorkspaceMetadataWithTimestamps, WorkspacesSubscriber } from "@gadgets/workshop-shared/api";
+import { expect, it, vi } from "vite-plus/test";
+import type {
+  AiChatAuthorInfo,
+  WorkspaceMetadataWithTimestamps,
+  WorkspacesSubscriber,
+} from "@gadgets/workshop-shared/api";
 import { UserDurableObject } from "../src/user.js";
 import { OverseerDurableObject } from "../src/overseer.js";
 import { makeUserStorage } from "../src/storage-schema/user-storage.js";
@@ -20,41 +24,48 @@ declare module "cloudflare:workers" {
   }
 }
 
-const withImpl = <T>(stub: DurableObjectStub<OverseerDurableObject>,
-    fn: (impl: OverseerDurableObject["impl"]) => Promise<T> | T) =>
-  runInDurableObject(env.TEST_OVERSEER.get(stub.id), instance => fn(instance.impl));
+const withImpl = <T>(
+  stub: DurableObjectStub<OverseerDurableObject>,
+  fn: (impl: OverseerDurableObject["impl"]) => Promise<T> | T,
+) => runInDurableObject(env.TEST_OVERSEER.get(stub.id), (instance) => fn(instance.impl));
 
 const newUser = async (name: string) => {
-  const profile: AiChatAuthorInfo = {type: "user", id: `${name}-${crypto.randomUUID()}`, name};
+  const profile: AiChatAuthorInfo = { type: "user", id: `${name}-${crypto.randomUUID()}`, name };
   const user = env.TEST_USER.getByName(profile.id);
-  await runInDurableObject(user, (_instance, ctx) => makeUserStorage(ctx.storage).profile.put(profile));
-  return {user, profile};
+  await runInDurableObject(user, (_instance, ctx) =>
+    makeUserStorage(ctx.storage).profile.put(profile),
+  );
+  return { user, profile };
 };
 
 // An owner's workspace, listed (no longer provisional), and shared with a builder who has opened it.
 const setup = async () => {
-  const {user: owner, profile: ownerProfile} = await newUser("owner");
-  const {user: reader, profile: readerProfile} = await newUser("reader");
+  const { user: owner, profile: ownerProfile } = await newUser("owner");
+  const { user: reader, profile: readerProfile } = await newUser("reader");
   const workspace = env.TEST_OVERSEER.getByName(crypto.randomUUID());
   const workspaceId = workspace.id.toString();
   await owner.newWorkspace(workspaceId, "Plans");
   await owner.setWorkspaceLastActive(workspaceId, new Date(), undefined);
-  await withImpl(workspace, impl => {
+  await withImpl(workspace, (impl) => {
     impl.storage.version.put(OVERSEER_STORAGE_VERSION);
     impl.storage.ownerId.put(owner.id.toString());
     impl.ownerId = owner.id.toString();
     impl.storage.title.put("Plans");
-    impl.storage.collaborators.put({profile: readerProfile,
-      addedBy: [{type: "user", sharer: ownerProfile.id, role: "build", created: new Date()}]});
+    impl.storage.collaborators.put({
+      profile: readerProfile,
+      addedBy: [{ type: "user", sharer: ownerProfile.id, role: "build", created: new Date() }],
+    });
   });
   await reader.recordSharedWorkspaceOpen(workspaceId, "Plans", ownerProfile, "build", []);
-  return {owner, reader, workspace, workspaceId};
+  return { owner, reader, workspace, workspaceId };
 };
 
 class ListUpdates extends RpcTarget implements WorkspacesSubscriber {
   readonly snapshots: WorkspaceMetadataWithTimestamps[][] = [];
   readonly updates: [string, WorkspaceMetadataWithTimestamps | null][] = [];
-  async snapshot(workspaces: WorkspaceMetadataWithTimestamps[]) { this.snapshots.push(workspaces); }
+  async snapshot(workspaces: WorkspaceMetadataWithTimestamps[]) {
+    this.snapshots.push(workspaces);
+  }
   async updated(workspaceId: string, workspace: WorkspaceMetadataWithTimestamps | null) {
     this.updates.push([workspaceId, workspace]);
   }
@@ -65,150 +76,215 @@ const subscribed = async (user: DurableObjectStub<UserDurableObject>) => {
   const callback = new RpcStub(updates);
   const subscription = await user.subscribeToWorkspaces(callback);
   await vi.waitFor(() => expect(updates.snapshots).toHaveLength(1));
-  return {updates, [Symbol.dispose]: () => { subscription[Symbol.dispose](); callback[Symbol.dispose](); }};
+  return {
+    updates,
+    [Symbol.dispose]: () => {
+      subscription[Symbol.dispose]();
+      callback[Symbol.dispose]();
+    },
+  };
 };
 
 it("lists a workspace once it is no longer provisional, and mirrors the owner's rename to a collaborator", async () => {
-  const {owner, reader, workspace, workspaceId} = await setup();
+  const { owner, reader, workspace, workspaceId } = await setup();
   using ownerFeed = await subscribed(owner);
   using readerFeed = await subscribed(reader);
-  expect(readerFeed.updates.snapshots[0]).toMatchObject([{id: workspaceId, title: "Plans", role: "build"}]);
+  expect(readerFeed.updates.snapshots[0]).toMatchObject([
+    { id: workspaceId, title: "Plans", role: "build" },
+  ]);
 
   const fresh = crypto.randomUUID();
   await owner.newWorkspace(fresh, "Untitled Workspace");
   expect(ownerFeed.updates.updates).toEqual([]);
   await owner.setWorkspaceLastActive(fresh, new Date(), undefined);
-  await vi.waitFor(() => expect(ownerFeed.updates.updates).toMatchObject([[fresh, {id: fresh}]]));
+  await vi.waitFor(() => expect(ownerFeed.updates.updates).toMatchObject([[fresh, { id: fresh }]]));
 
-  await withImpl(workspace, impl => impl.storage.title.put("Roadmap"));
-  await vi.waitFor(() => expect(readerFeed.updates.updates.at(-1))
-    .toMatchObject([workspaceId, {id: workspaceId, title: "Roadmap"}]));
+  await withImpl(workspace, (impl) => impl.storage.title.put("Roadmap"));
+  await vi.waitFor(() =>
+    expect(readerFeed.updates.updates.at(-1)).toMatchObject([
+      workspaceId,
+      { id: workspaceId, title: "Roadmap" },
+    ]),
+  );
 });
 
 it("mirrors the workspace's rename and activity to its owner", async () => {
-  const {owner, workspace, workspaceId} = await setup();
+  const { owner, workspace, workspaceId } = await setup();
   using ownerFeed = await subscribed(owner);
   const lastActive = new Date(Date.now() + 60_000);
-  await withImpl(workspace, impl => {
+  await withImpl(workspace, (impl) => {
     impl.storage.totalCost.put(2.5);
     impl.storage.title.put("Roadmap");
     impl.bumpLastActive(lastActive);
   });
-  await vi.waitFor(() => expect(ownerFeed.updates.updates.at(-1))
-    .toMatchObject([workspaceId, {id: workspaceId, title: "Roadmap"}]));
-  await vi.waitFor(async () => expect(await owner.getWorkspace(workspaceId))
-    .toMatchObject({title: "Roadmap", lastActive, totalCost: 2.5}));
+  await vi.waitFor(() =>
+    expect(ownerFeed.updates.updates.at(-1)).toMatchObject([
+      workspaceId,
+      { id: workspaceId, title: "Roadmap" },
+    ]),
+  );
+  await vi.waitFor(async () =>
+    expect(await owner.getWorkspace(workspaceId)).toMatchObject({
+      title: "Roadmap",
+      lastActive,
+      totalCost: 2.5,
+    }),
+  );
 });
 
 it("ignores activity from a listing older than one already taken", async () => {
-  const {owner, workspaceId} = await setup();
-  const newer = new Date(Date.now() + 60_000), older = new Date(Date.now() + 30_000);
+  const { owner, workspaceId } = await setup();
+  const newer = new Date(Date.now() + 60_000),
+    older = new Date(Date.now() + 30_000);
   const rev = Number.MAX_SAFE_INTEGER;
-  await owner.syncWorkspaceListing(workspaceId, {listingRev: rev, activity: {lastActive: newer, totalCost: 2}});
-  await owner.syncWorkspaceListing(workspaceId, {listingRev: rev - 1, activity: {lastActive: older, totalCost: 1}});
-  expect(await owner.getWorkspace(workspaceId)).toMatchObject({lastActive: newer, totalCost: 2});
+  await owner.syncWorkspaceListing(workspaceId, {
+    listingRev: rev,
+    activity: { lastActive: newer, totalCost: 2 },
+  });
+  await owner.syncWorkspaceListing(workspaceId, {
+    listingRev: rev - 1,
+    activity: { lastActive: older, totalCost: 1 },
+  });
+  expect(await owner.getWorkspace(workspaceId)).toMatchObject({ lastActive: newer, totalCost: 2 });
 });
 
 it("keeps the owner's newer title when an older listing's arrives late", async () => {
-  const {owner, workspaceId} = await setup();
+  const { owner, workspaceId } = await setup();
   const rev = Number.MAX_SAFE_INTEGER;
-  await owner.syncWorkspaceListing(workspaceId, {listingRev: rev, title: "Timeline"});
-  await owner.syncWorkspaceListing(workspaceId, {listingRev: rev - 1, title: "Roadmap"});
-  expect(await owner.listWorkspaces()).toMatchObject([{id: workspaceId, title: "Timeline"}]);
+  await owner.syncWorkspaceListing(workspaceId, { listingRev: rev, title: "Timeline" });
+  await owner.syncWorkspaceListing(workspaceId, { listingRev: rev - 1, title: "Roadmap" });
+  expect(await owner.listWorkspaces()).toMatchObject([{ id: workspaceId, title: "Timeline" }]);
 });
 
 it("keeps a newer mirrored title when a shared-open write arrives late", async () => {
-  const {owner, reader, workspace, workspaceId} = await setup();
+  const { owner, reader, workspace, workspaceId } = await setup();
   using readerFeed = await subscribed(reader);
-  const olderRevision = await withImpl(workspace, impl => impl.storage.listingRev.get());
-  await withImpl(workspace, impl => impl.storage.title.put("Roadmap"));
-  await vi.waitFor(() => expect(readerFeed.updates.updates.at(-1))
-    .toMatchObject([workspaceId, {title: "Roadmap"}]));
+  const olderRevision = await withImpl(workspace, (impl) => impl.storage.listingRev.get());
+  await withImpl(workspace, (impl) => impl.storage.title.put("Roadmap"));
+  await vi.waitFor(() =>
+    expect(readerFeed.updates.updates.at(-1)).toMatchObject([workspaceId, { title: "Roadmap" }]),
+  );
 
-  await reader.recordSharedWorkspaceOpen(workspaceId, "Plans", await owner.whoami(), "build", [], olderRevision);
+  await reader.recordSharedWorkspaceOpen(
+    workspaceId,
+    "Plans",
+    await owner.whoami(),
+    "build",
+    [],
+    olderRevision,
+  );
   // A delayed push of the older title is taken as already there.
-  await reader.syncWorkspaceListing(workspaceId, {listingRev: 1, title: "Plans"});
+  await reader.syncWorkspaceListing(workspaceId, { listingRev: 1, title: "Plans" });
   const [listing] = await reader.listWorkspaces();
-  expect(listing).toMatchObject({id: workspaceId, title: "Roadmap"});
+  expect(listing).toMatchObject({ id: workspaceId, title: "Roadmap" });
 });
 
 it("returns from a rename once the owner's list has the new title", async () => {
-  const {owner, workspace} = await setup();
-  const ownerId = owner.id.toString(), ownerProfileId = (await owner.whoami()).id;
-  await runInDurableObject(env.TEST_OVERSEER.get(workspace.id), async (instance: OverseerDurableObject) => {
-    const impl = instance["impl"];
-    impl.ensureAmbientCapsules = async () => {};
-    impl.syncDirectory = () => {};
-    // The owner's User DO takes the new title only when let.
-    const offered = Promise.withResolvers<void>(), taken = Promise.withResolvers<void>();
-    const users = impl.users;
-    impl.users = {
-      idFromName: (name: string) => users.idFromName(name),
-      idFromString: (id: string) => users.idFromString(id),
-      get: (id: DurableObjectId) => id.toString() !== ownerId ? users.get(id) : new Proxy(users.get(id), {
-        get: (target, key) => key !== "syncWorkspaceListing" ? Reflect.get(target, key)
-          : async (...args: Parameters<UserDurableObject["syncWorkspaceListing"]>) => {
-            if (args[1].title === "Roadmap") {
-              offered.resolve();
-              await taken.promise;
-            }
-            return target.syncWorkspaceListing(...args);
-          },
-      }),
-    } as unknown as typeof users;
-    using notifyClosed = new NativeRpcStub<() => void>(() => {});
-    using client = await instance.open(ownerId, ownerProfileId, notifyClosed);
-    let returned = false;
-    const renaming = client.setTitle("Roadmap").then(() => { returned = true; });
-    await offered.promise;
-    expect(returned).toBe(false);
-    taken.resolve();
-    await renaming;
-  });
-  expect(await owner.listWorkspaces()).toMatchObject([{title: "Roadmap"}]);
+  const { owner, workspace } = await setup();
+  const ownerId = owner.id.toString(),
+    ownerProfileId = (await owner.whoami()).id;
+  await runInDurableObject(
+    env.TEST_OVERSEER.get(workspace.id),
+    async (instance: OverseerDurableObject) => {
+      const impl = instance["impl"];
+      impl.ensureAmbientCapsules = async () => {};
+      impl.syncDirectory = () => {};
+      // The owner's User DO takes the new title only when let.
+      const offered = Promise.withResolvers<void>(),
+        taken = Promise.withResolvers<void>();
+      const users = impl.users;
+      impl.users = {
+        idFromName: (name: string) => users.idFromName(name),
+        idFromString: (id: string) => users.idFromString(id),
+        get: (id: DurableObjectId) =>
+          id.toString() !== ownerId
+            ? users.get(id)
+            : new Proxy(users.get(id), {
+                get: (target, key) =>
+                  key !== "syncWorkspaceListing"
+                    ? Reflect.get(target, key)
+                    : async (...args: Parameters<UserDurableObject["syncWorkspaceListing"]>) => {
+                        if (args[1].title === "Roadmap") {
+                          offered.resolve();
+                          await taken.promise;
+                        }
+                        return target.syncWorkspaceListing(...args);
+                      },
+              }),
+      } as unknown as typeof users;
+      using notifyClosed = new NativeRpcStub<() => void>(() => {});
+      using client = await instance.open(ownerId, ownerProfileId, notifyClosed);
+      let returned = false;
+      const renaming = client.setTitle("Roadmap").then(() => {
+        returned = true;
+      });
+      await offered.promise;
+      expect(returned).toBe(false);
+      taken.resolve();
+      await renaming;
+    },
+  );
+  expect(await owner.listWorkspaces()).toMatchObject([{ title: "Roadmap" }]);
 });
 
 it("returns from a rename without waiting on a collaborator whose account never answers", async () => {
-  const {owner, reader, workspace} = await setup();
-  const ownerId = owner.id.toString(), ownerProfileId = (await owner.whoami()).id;
+  const { owner, reader, workspace } = await setup();
+  const ownerId = owner.id.toString(),
+    ownerProfileId = (await owner.whoami()).id;
   const readerId = reader.id.toString();
-  await runInDurableObject(env.TEST_OVERSEER.get(workspace.id), async (instance: OverseerDurableObject) => {
-    const impl = instance["impl"];
-    impl.ensureAmbientCapsules = async () => {};
-    impl.syncDirectory = () => {};
-    const asked = Promise.withResolvers<void>();
-    const users = impl.users;
-    impl.users = {
-      idFromName: (name: string) => users.idFromName(name),
-      idFromString: (id: string) => users.idFromString(id),
-      get: (id: DurableObjectId) => id.toString() !== readerId ? users.get(id) : new Proxy(users.get(id), {
-        get: (target, key) => key !== "syncWorkspaceListing" ? Reflect.get(target, key)
-          : () => { asked.resolve(); return new Promise(() => {}); },
-      }),
-    } as unknown as typeof users;
-    using notifyClosed = new NativeRpcStub<() => void>(() => {});
-    using client = await instance.open(ownerId, ownerProfileId, notifyClosed);
-    await client.setTitle("Roadmap");
-    await asked.promise;
-    // The collaborator's send of "Roadmap" is still waiting when the owner renames again.
-    const second = client.setTitle("Timeline").then(() => "returned");
-    expect(await Promise.race([second, scheduler.wait(1_000).then(() => "waiting")])).toBe("returned");
-  });
-  expect(await owner.listWorkspaces()).toMatchObject([{title: "Timeline"}]);
+  await runInDurableObject(
+    env.TEST_OVERSEER.get(workspace.id),
+    async (instance: OverseerDurableObject) => {
+      const impl = instance["impl"];
+      impl.ensureAmbientCapsules = async () => {};
+      impl.syncDirectory = () => {};
+      const asked = Promise.withResolvers<void>();
+      const users = impl.users;
+      impl.users = {
+        idFromName: (name: string) => users.idFromName(name),
+        idFromString: (id: string) => users.idFromString(id),
+        get: (id: DurableObjectId) =>
+          id.toString() !== readerId
+            ? users.get(id)
+            : new Proxy(users.get(id), {
+                get: (target, key) =>
+                  key !== "syncWorkspaceListing"
+                    ? Reflect.get(target, key)
+                    : () => {
+                        asked.resolve();
+                        return new Promise(() => {});
+                      },
+              }),
+      } as unknown as typeof users;
+      using notifyClosed = new NativeRpcStub<() => void>(() => {});
+      using client = await instance.open(ownerId, ownerProfileId, notifyClosed);
+      await client.setTitle("Roadmap");
+      await asked.promise;
+      // The collaborator's send of "Roadmap" is still waiting when the owner renames again.
+      const second = client.setTitle("Timeline").then(() => "returned");
+      expect(await Promise.race([second, scheduler.wait(1_000).then(() => "waiting")])).toBe(
+        "returned",
+      );
+    },
+  );
+  expect(await owner.listWorkspaces()).toMatchObject([{ title: "Timeline" }]);
 });
 
 it("sends the user's own pin and mute to their feed alone", async () => {
-  const {owner, reader, workspaceId} = await setup();
+  const { owner, reader, workspaceId } = await setup();
   using ownerFeed = await subscribed(owner);
   using readerFeed = await subscribed(reader);
-  const latest = () => ownerFeed.updates.updates.findLast(([updated]) => updated === workspaceId)?.[1];
+  const latest = () =>
+    ownerFeed.updates.updates.findLast(([updated]) => updated === workspaceId)?.[1];
 
   await owner.updatePinned(workspaceId, true);
-  await owner.setWorkspaceNotificationMute(workspaceId, {indefinite: true});
-  await vi.waitFor(() => expect(latest()).toMatchObject({pinned: true, notificationMute: {indefinite: true}}));
+  await owner.setWorkspaceNotificationMute(workspaceId, { indefinite: true });
+  await vi.waitFor(() =>
+    expect(latest()).toMatchObject({ pinned: true, notificationMute: { indefinite: true } }),
+  );
 
   await owner.updatePinned(workspaceId, false);
-  await vi.waitFor(() => expect(latest()).toMatchObject({pinned: false}));
+  await vi.waitFor(() => expect(latest()).toMatchObject({ pinned: false }));
 
   // None of it is the collaborator's.
   expect(readerFeed.updates.updates).toEqual([]);
@@ -216,7 +292,7 @@ it("sends the user's own pin and mute to their feed alone", async () => {
 });
 
 it("says a workspace left the list when it is dismissed or deleted", async () => {
-  const {owner, reader, workspaceId} = await setup();
+  const { owner, reader, workspaceId } = await setup();
   using ownerFeed = await subscribed(owner);
   using readerFeed = await subscribed(reader);
 

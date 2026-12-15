@@ -1,9 +1,13 @@
 import { env } from "cloudflare:workers";
 import {
-  COMMON_SLOTS, SUBSERVICE_V1_SLOTS, subserviceTally, type BlobSlot, type DoubleSlot,
+  COMMON_SLOTS,
+  SUBSERVICE_V1_SLOTS,
+  subserviceTally,
+  type BlobSlot,
+  type DoubleSlot,
   type SubserviceTally,
 } from "@gadgets/observability/metrics";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { AccessTokenCache, fetchWithAuthRetry, type AccessTokenRequest } from "../src/auth-retry";
 import { GOOGLE_API_SOURCE, summedInto } from "../src/call-metrics";
 import { ChatApi } from "../src/chat-api";
@@ -14,7 +18,7 @@ import { getGoogleAccountProfile } from "../src/google-api";
 function authority(initial: string) {
   let requests: (AccessTokenRequest | undefined)[] = [];
   let stored = initial;
-  let cache = new AccessTokenCache(async opts => {
+  let cache = new AccessTokenCache(async (opts) => {
     requests.push(opts);
     return { token: stored, expires: new Date(Date.now() + 3600_000) };
   });
@@ -22,7 +26,9 @@ function authority(initial: string) {
     cache,
     requests,
     /** What a reconnect does: replace the stored token, telling no gatekeeper about it. */
-    restore(token: string) { stored = token; },
+    restore(token: string) {
+      stored = token;
+    },
   };
 }
 
@@ -95,21 +101,40 @@ describe("fetchWithAuthRetry", () => {
     vi.stubGlobal("fetch", async () => {
       events.push("send");
       return new Response("{}", {
-        status: events.filter(event => event === "send").length === 1 ? 401 : 429,
+        status: events.filter((event) => event === "send").length === 1 ? 401 : 429,
         headers: { "Retry-After": "0" },
       });
     });
     let minted = 0;
-    await expect(fetchWithAuthRetry("https://chat.googleapis.com/v1/spaces/AAAA/messages",
-      { method: "POST", body: "{}" }, async () => { events.push("token"); return `token-${++minted}`; },
-      { idempotent: true, beforeSend: async afterUncertainAttempt => {
-        events.push(`check ${afterUncertainAttempt ? "after unknown outcome" : "nothing landed"}`);
-        if (events.filter(event => event.startsWith("check")).length === 3) throw new Error("Someone joined.");
-      } })).rejects.toThrow("Someone joined.");
+    await expect(
+      fetchWithAuthRetry(
+        "https://chat.googleapis.com/v1/spaces/AAAA/messages",
+        { method: "POST", body: "{}" },
+        async () => {
+          events.push("token");
+          return `token-${++minted}`;
+        },
+        {
+          idempotent: true,
+          beforeSend: async (afterUncertainAttempt) => {
+            events.push(
+              `check ${afterUncertainAttempt ? "after unknown outcome" : "nothing landed"}`,
+            );
+            if (events.filter((event) => event.startsWith("check")).length === 3)
+              throw new Error("Someone joined.");
+          },
+        },
+      ),
+    ).rejects.toThrow("Someone joined.");
     // The 401 replay was checked with its fresh token and sent; the retry after the 429 was refused.
     // Only the 429 left an outcome unknown: a refused token shows nothing landed.
     expect(events).toEqual([
-      "token", "check nothing landed", "send", "token", "check nothing landed", "send",
+      "token",
+      "check nothing landed",
+      "send",
+      "token",
+      "check nothing landed",
+      "send",
       "check after unknown outcome",
     ]);
   });
@@ -120,9 +145,17 @@ describe("fetchWithAuthRetry", () => {
     vi.stubGlobal("fetch", async () => new Response("{}", { status: statuses.shift() }));
     let uncertain = 0;
     let minted = 0;
-    let response = await fetchWithAuthRetry("https://chat.googleapis.com/v1/spaces/AAAA/messages",
-      { method: "POST", body: "{}" }, async () => `token-${++minted}`,
-      { idempotent: true, onUncertainRetry: () => { uncertain++; } });
+    let response = await fetchWithAuthRetry(
+      "https://chat.googleapis.com/v1/spaces/AAAA/messages",
+      { method: "POST", body: "{}" },
+      async () => `token-${++minted}`,
+      {
+        idempotent: true,
+        onUncertainRetry: () => {
+          uncertain++;
+        },
+      },
+    );
     expect(response.status).toBe(200);
     expect(uncertain).toBe(1);
   });
@@ -134,8 +167,12 @@ describe("fetchWithAuthRetry", () => {
       sentAt.push(Date.now());
       return new Response("{}", { status: sentAt.length === 1 ? 429 : 200 });
     });
-    let response = await fetchWithAuthRetry("https://chat.googleapis.com/v1/spaces/AAAA",
-      {}, async () => "token", { rateLimitDelayMs: 200 });
+    let response = await fetchWithAuthRetry(
+      "https://chat.googleapis.com/v1/spaces/AAAA",
+      {},
+      async () => "token",
+      { rateLimitDelayMs: 200 },
+    );
     expect(response.status).toBe(200);
     expect(sentAt[1] - sentAt[0]).toBeGreaterThanOrEqual(200);
   });
@@ -151,8 +188,10 @@ describe("fetchWithAuthRetry", () => {
     });
     let caller = new AbortController();
     let response = fetchWithAuthRetry(
-      "https://www.googleapis.com/drive/v3/files/file-1", { signal: caller.signal },
-      async () => "token");
+      "https://www.googleapis.com/drive/v3/files/file-1",
+      { signal: caller.signal },
+      async () => "token",
+    );
     let outcome = expect(response).rejects.toThrow("stop");
     await vi.waitFor(() => expect(requests).toBe(1));
 
@@ -170,8 +209,10 @@ describe("fetchWithAuthRetry", () => {
     });
 
     let response = await fetchWithAuthRetry(
-      "https://www.googleapis.com/drive/v3/files/file-1", { signal: new AbortController().signal },
-      async () => "token");
+      "https://www.googleapis.com/drive/v3/files/file-1",
+      { signal: new AbortController().signal },
+      async () => "token",
+    );
 
     expect(response.status).toBe(200);
     expect(requests).toBe(2);
@@ -181,19 +222,31 @@ describe("fetchWithAuthRetry", () => {
   it("ends a retry's pause once its caller's signal aborts, sending nothing more", async () => {
     let answers: [string, () => Response][] = [
       ["a 503", () => new Response(null, { status: 503, headers: { "Retry-After": "10" } })],
-      ["a network failure", () => { throw new TypeError("network down"); }],
+      [
+        "a network failure",
+        () => {
+          throw new TypeError("network down");
+        },
+      ],
     ];
     // Half the longest first pause, so that the abort always comes during it.
     vi.spyOn(Math, "random").mockReturnValue(0.5);
     for (let [what, answer] of answers) {
       vi.useFakeTimers();
       let requests = 0;
-      vi.stubGlobal("fetch", async () => { requests++; return answer(); });
+      vi.stubGlobal("fetch", async () => {
+        requests++;
+        return answer();
+      });
       let caller = new AbortController();
       let failed: unknown;
       fetchWithAuthRetry(
-        "https://www.googleapis.com/drive/v3/files/file-1", { signal: caller.signal },
-        async () => "token").catch((error: unknown) => { failed = error; });
+        "https://www.googleapis.com/drive/v3/files/file-1",
+        { signal: caller.signal },
+        async () => "token",
+      ).catch((error: unknown) => {
+        failed = error;
+      });
       await vi.advanceTimersByTimeAsync(0);
       expect(requests, what).toBe(1);
 
@@ -214,18 +267,25 @@ describe("fetchWithAuthRetry", () => {
     let never = new Promise<string>(() => {});
     let cases: [string, number, (opts?: AccessTokenRequest) => Promise<string>][] = [
       ["the first token", 200, async () => never],
-      ["a refreshed token", 401, async opts => opts?.forceRefresh ? never : "stale"],
-      ["a reloaded token", 403, async opts => opts?.reloadStored ? never : "token"],
+      ["a refreshed token", 401, async (opts) => (opts?.forceRefresh ? never : "stale")],
+      ["a reloaded token", 403, async (opts) => (opts?.reloadStored ? never : "token")],
     ];
     for (let [what, status, provider] of cases) {
       let asked = vi.fn(provider);
       let requests = 0;
-      vi.stubGlobal("fetch", async () => { requests++; return new Response("{}", { status }); });
+      vi.stubGlobal("fetch", async () => {
+        requests++;
+        return new Response("{}", { status });
+      });
       let caller = new AbortController();
       let failed: unknown;
       fetchWithAuthRetry(
-        "https://www.googleapis.com/drive/v3/files/file-1", { signal: caller.signal }, asked,
-      ).catch((error: unknown) => { failed = error; });
+        "https://www.googleapis.com/drive/v3/files/file-1",
+        { signal: caller.signal },
+        asked,
+      ).catch((error: unknown) => {
+        failed = error;
+      });
       await vi.waitFor(() => expect(asked, what).toHaveBeenCalledTimes(status === 200 ? 1 : 2));
 
       let reason = new Error("stop");
@@ -241,18 +301,29 @@ describe("fetchWithAuthRetry", () => {
   it("rejects with the abort's reason whatever letting go of the refused answer does", async () => {
     let never = new Promise<string>(() => {});
     let providers: [number, (opts?: AccessTokenRequest) => Promise<string>][] = [
-      [401, async opts => opts?.forceRefresh ? never : "stale"],
-      [403, async opts => opts?.reloadStored ? never : "token"],
+      [401, async (opts) => (opts?.forceRefresh ? never : "stale")],
+      [403, async (opts) => (opts?.reloadStored ? never : "token")],
     ];
     for (let [status, provider] of providers) {
       let cancels = 0;
       let bodies: [string, () => ReadableStream<Uint8Array>][] = [
-        ["a cancel that stalls", () => new ReadableStream<Uint8Array>({
-          cancel: () => { cancels++; return new Promise<void>(() => {}); },
-        })],
-        ["a body that has failed", () => new ReadableStream<Uint8Array>({
-          start: controller => controller.error(new Error("body failed")),
-        })],
+        [
+          "a cancel that stalls",
+          () =>
+            new ReadableStream<Uint8Array>({
+              cancel: () => {
+                cancels++;
+                return new Promise<void>(() => {});
+              },
+            }),
+        ],
+        [
+          "a body that has failed",
+          () =>
+            new ReadableStream<Uint8Array>({
+              start: (controller) => controller.error(new Error("body failed")),
+            }),
+        ],
       ];
       for (let [body, stream] of bodies) {
         let what = `${status}, ${body}`;
@@ -261,8 +332,12 @@ describe("fetchWithAuthRetry", () => {
         let caller = new AbortController();
         let failed: unknown;
         fetchWithAuthRetry(
-          "https://www.googleapis.com/drive/v3/files/file-1", { signal: caller.signal }, asked,
-        ).catch((error: unknown) => { failed = error; });
+          "https://www.googleapis.com/drive/v3/files/file-1",
+          { signal: caller.signal },
+          asked,
+        ).catch((error: unknown) => {
+          failed = error;
+        });
         await vi.waitFor(() => expect(asked, what).toHaveBeenCalledTimes(2));
 
         let reason = new Error("stop");
@@ -276,22 +351,37 @@ describe("fetchWithAuthRetry", () => {
 
   // Letting go of a refused answer is never waited on, so a cancel that stalls holds up nothing.
   it("sends its retry or replay without waiting to let go of the refused answer", async () => {
-    let stalled = () => new ReadableStream<Uint8Array>({ cancel: () => new Promise<void>(() => {}) });
+    let stalled = () =>
+      new ReadableStream<Uint8Array>({ cancel: () => new Promise<void>(() => {}) });
     let cases: [string, () => Response, (opts?: AccessTokenRequest) => Promise<string>][] = [
-      ["a 503's retry", () => new Response(stalled(), { status: 503, headers: { "Retry-After": "1" } }),
-        async () => "token"],
-      ["a 401's replay", () => new Response(stalled(), { status: 401 }),
-        async opts => opts?.forceRefresh ? "fresh" : "stale"],
-      ["a 403's replay", () => new Response(stalled(), { status: 403 }),
-        async opts => opts?.reloadStored ? "granted" : "token"],
+      [
+        "a 503's retry",
+        () => new Response(stalled(), { status: 503, headers: { "Retry-After": "1" } }),
+        async () => "token",
+      ],
+      [
+        "a 401's replay",
+        () => new Response(stalled(), { status: 401 }),
+        async (opts) => (opts?.forceRefresh ? "fresh" : "stale"),
+      ],
+      [
+        "a 403's replay",
+        () => new Response(stalled(), { status: 403 }),
+        async (opts) => (opts?.reloadStored ? "granted" : "token"),
+      ],
     ];
     for (let [what, refused, provider] of cases) {
       vi.useFakeTimers();
       let requests = 0;
-      vi.stubGlobal("fetch", async () => requests++ === 0 ? refused() : new Response("{}"));
+      vi.stubGlobal("fetch", async () => (requests++ === 0 ? refused() : new Response("{}")));
       let answered: number | undefined;
-      void fetchWithAuthRetry("https://www.googleapis.com/drive/v3/files/file-1", {}, provider)
-        .then(response => { answered = response.status; });
+      void fetchWithAuthRetry(
+        "https://www.googleapis.com/drive/v3/files/file-1",
+        {},
+        provider,
+      ).then((response) => {
+        answered = response.status;
+      });
       // The 503's pause is the second its Retry-After asks for.
       await vi.advanceTimersByTimeAsync(1000);
       expect(requests, what).toBe(2);
@@ -302,25 +392,41 @@ describe("fetchWithAuthRetry", () => {
 
   it("does not replay a 401 when the provider cannot refresh its token", async () => {
     let requests = 0;
-    vi.stubGlobal("fetch", async () => { requests++; return new Response(null, { status: 401 }); });
-    let response = await fetchWithAuthRetry("https://chat.googleapis.com/v1/spaces", {}, async () => "fixed");
+    vi.stubGlobal("fetch", async () => {
+      requests++;
+      return new Response(null, { status: 401 });
+    });
+    let response = await fetchWithAuthRetry(
+      "https://chat.googleapis.com/v1/spaces",
+      {},
+      async () => "fixed",
+    );
     expect(response.status).toBe(401);
     expect(requests).toBe(1);
   });
 
   it("refreshes an invalidated profile token before checking the account subject", async () => {
-    const provider = vi.fn(async (opts?: AccessTokenRequest) => opts?.forceRefresh ? "fresh" : "stale");
+    const provider = vi.fn(async (opts?: AccessTokenRequest) =>
+      opts?.forceRefresh ? "fresh" : "stale",
+    );
     vi.stubGlobal("fetch", async (_input: string, init: RequestInit) =>
       new Headers(init.headers).get("Authorization") === "Bearer fresh"
-        ? Response.json({sub: "original-account"}) : new Response(null, {status: 401}));
-    expect(await getGoogleAccountProfile(provider)).toEqual({sub: "original-account"});
-    expect(provider).toHaveBeenLastCalledWith({forceRefresh: true, staleToken: "stale"});
+        ? Response.json({ sub: "original-account" })
+        : new Response(null, { status: 401 }),
+    );
+    expect(await getGoogleAccountProfile(provider)).toEqual({ sub: "original-account" });
+    expect(provider).toHaveBeenLastCalledWith({ forceRefresh: true, staleToken: "stale" });
   });
 
   it("keeps a malformed profile body out of the error", async () => {
-    vi.stubGlobal("fetch", async () => new Response("{\"sub\": SECRET_PROFILE_BODY", {status: 200}));
+    vi.stubGlobal(
+      "fetch",
+      async () => new Response('{"sub": SECRET_PROFILE_BODY', { status: 200 }),
+    );
     const error = await getGoogleAccountProfile(async () => "token").then(
-      () => { throw new Error("expected a rejection"); },
+      () => {
+        throw new Error("expected a rejection");
+      },
       (e: unknown) => e as Error,
     );
     expect(error.message).toMatch(/invalid JSON/);
@@ -334,7 +440,11 @@ describe("fetchWithAuthRetry metrics", () => {
   let points: AnalyticsEngineDataPoint[];
   beforeEach(() => {
     points = [];
-    ambient.METRICS = { writeDataPoint: point => { points.push(point!); } };
+    ambient.METRICS = {
+      writeDataPoint: (point) => {
+        points.push(point!);
+      },
+    };
     ambient.SUBSERVICE_METRICS = "true";
   });
   afterEach(() => {
@@ -353,24 +463,34 @@ describe("fetchWithAuthRetry metrics", () => {
 
   // Each point written, as its service, operation, outcome, reason and HTTP status.
   function calls() {
-    return points.map(point => [
-      SUBSERVICE_V1_SLOTS.service, SUBSERVICE_V1_SLOTS.operation, COMMON_SLOTS.outcome,
-      SUBSERVICE_V1_SLOTS.reason, SUBSERVICE_V1_SLOTS.httpStatus,
-    ].map(slot => column(point, slot)));
+    return points.map((point) =>
+      [
+        SUBSERVICE_V1_SLOTS.service,
+        SUBSERVICE_V1_SLOTS.operation,
+        COMMON_SLOTS.outcome,
+        SUBSERVICE_V1_SLOTS.reason,
+        SUBSERVICE_V1_SLOTS.httpStatus,
+      ].map((slot) => column(point, slot)),
+    );
   }
 
   // A fetch that answers with each of `statuses` in turn, asking for no wait before a retry.
   function answering(...statuses: number[]) {
-    vi.stubGlobal("fetch", async () =>
-      new Response("{}", { status: statuses.shift()!, headers: { "Retry-After": "0" } }));
+    vi.stubGlobal(
+      "fetch",
+      async () =>
+        new Response("{}", { status: statuses.shift()!, headers: { "Retry-After": "0" } }),
+    );
   }
 
   // A fetch that is never answered, and fails with its signal's reason once that aborts.
   function unanswered() {
-    let fetch = vi.fn((_url: string, init: RequestInit = {}) =>
-      new Promise<Response>((_resolve, reject) => {
-        init.signal!.addEventListener("abort", () => reject(init.signal!.reason));
-      }));
+    let fetch = vi.fn(
+      (_url: string, init: RequestInit = {}) =>
+        new Promise<Response>((_resolve, reject) => {
+          init.signal!.addEventListener("abort", () => reject(init.signal!.reason));
+        }),
+    );
     vi.stubGlobal("fetch", fetch);
     return fetch;
   }
@@ -384,17 +504,20 @@ describe("fetchWithAuthRetry metrics", () => {
       return new Response("{}", { status: statuses.shift()!, headers: { "Retry-After": "0" } });
     });
 
-    let response = await fetchWithAuthRetry(
-      FILE_URL, {}, async () => "token", { operation: "files.get" });
+    let response = await fetchWithAuthRetry(FILE_URL, {}, async () => "token", {
+      operation: "files.get",
+    });
 
     expect(response.status).toBe(200);
     expect(calls()).toEqual([
       ["google-drive", "files.get", "refused", "rate", 429],
       ["google-drive", "files.get", "success", "", 200],
     ]);
-    expect(points.map(point => column(point, SUBSERVICE_V1_SLOTS.source)))
-        .toEqual([GOOGLE_API_SOURCE, GOOGLE_API_SOURCE]);
-    expect(points.map(point => column(point, COMMON_SLOTS.durationMs))).toEqual([250, 250]);
+    expect(points.map((point) => column(point, SUBSERVICE_V1_SLOTS.source))).toEqual([
+      GOOGLE_API_SOURCE,
+      GOOGLE_API_SOURCE,
+    ]);
+    expect(points.map((point) => column(point, COMMON_SLOTS.durationMs))).toEqual([250, 250]);
   });
 
   it("counts a request given no operation under its HTTP method", async () => {
@@ -415,7 +538,10 @@ describe("fetchWithAuthRetry metrics", () => {
     let minted = 0;
 
     let response = await fetchWithAuthRetry(
-      FILE_URL, { method: "POST", body: "{}" }, async () => `token-${++minted}`);
+      FILE_URL,
+      { method: "POST", body: "{}" },
+      async () => `token-${++minted}`,
+    );
 
     expect(response.status).toBe(200);
     expect(calls()).toEqual([
@@ -458,14 +584,15 @@ describe("fetchWithAuthRetry metrics", () => {
       ["google-drive", "GET", "error", "network", 0],
       ["google-drive", "GET", "success", "", 200],
     ]);
-    expect(points.map(point => column(point, COMMON_SLOTS.durationMs))).toEqual([250, 250]);
+    expect(points.map((point) => column(point, COMMON_SLOTS.durationMs))).toEqual([250, 250]);
   });
 
   it("does not count a request its caller's own signal aborted", async () => {
     let fetch = unanswered();
     let caller = new AbortController();
-    let response = fetchWithAuthRetry(
-      FILE_URL, { signal: caller.signal }, async () => "token", { timeoutMs: 60_000 });
+    let response = fetchWithAuthRetry(FILE_URL, { signal: caller.signal }, async () => "token", {
+      timeoutMs: 60_000,
+    });
     let outcome = expect(response).rejects.toThrow("stop");
     await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
 
@@ -525,10 +652,12 @@ describe("fetchWithAuthRetry metrics", () => {
     expect(calls()).toEqual([["google-drive", "GET", "error", "http", 503]]);
 
     let minting = new AbortController();
-    await expect(fetchWithAuthRetry(FILE_URL, { signal: minting.signal }, async () => {
-      minting.abort(new DOMException("too slow", "TimeoutError"));
-      return "token";
-    })).rejects.toThrow("too slow");
+    await expect(
+      fetchWithAuthRetry(FILE_URL, { signal: minting.signal }, async () => {
+        minting.abort(new DOMException("too slow", "TimeoutError"));
+        return "token";
+      }),
+    ).rejects.toThrow("too slow");
     expect(sent).toBe(1);
     expect(calls()).toHaveLength(1);
   });
@@ -536,13 +665,19 @@ describe("fetchWithAuthRetry metrics", () => {
   it("counts a request that threw by whether its own timeout fired", async () => {
     let unaborted = new AbortController().signal;
     unanswered();
-    await expect(fetchWithAuthRetry(
-      FILE_URL, { method: "POST", signal: unaborted }, async () => "token", { timeoutMs: 5 },
-    )).rejects.toThrow();
-    vi.stubGlobal("fetch", async () => { throw new TypeError("network down"); });
-    await expect(fetchWithAuthRetry(
-      FILE_URL, { method: "POST", signal: unaborted }, async () => "token", { timeoutMs: 60_000 },
-    )).rejects.toThrow("network down");
+    await expect(
+      fetchWithAuthRetry(FILE_URL, { method: "POST", signal: unaborted }, async () => "token", {
+        timeoutMs: 5,
+      }),
+    ).rejects.toThrow();
+    vi.stubGlobal("fetch", async () => {
+      throw new TypeError("network down");
+    });
+    await expect(
+      fetchWithAuthRetry(FILE_URL, { method: "POST", signal: unaborted }, async () => "token", {
+        timeoutMs: 60_000,
+      }),
+    ).rejects.toThrow("network down");
 
     expect(calls()).toEqual([
       ["google-drive", "POST", "error", "timeout", 0],
@@ -586,16 +721,26 @@ describe("fetchWithAuthRetry metrics", () => {
   });
 
   it("answers, or fails as it would have, a request that could not be counted", async () => {
-    let broken: SubserviceTally = { add() { throw new Error("no room"); }, flush() {} };
+    let broken: SubserviceTally = {
+      add() {
+        throw new Error("no room");
+      },
+      flush() {},
+    };
     answering(200);
     let response = await summedInto(broken, () =>
-      fetchWithAuthRetry(FILE_URL, {}, async () => "token"));
+      fetchWithAuthRetry(FILE_URL, {}, async () => "token"),
+    );
     expect(response.status).toBe(200);
 
-    vi.stubGlobal("fetch", async () => { throw new TypeError("network down"); });
-    await expect(summedInto(broken, () =>
-      fetchWithAuthRetry(FILE_URL, { method: "POST" }, async () => "token"),
-    )).rejects.toThrow("network down");
+    vi.stubGlobal("fetch", async () => {
+      throw new TypeError("network down");
+    });
+    await expect(
+      summedInto(broken, () =>
+        fetchWithAuthRetry(FILE_URL, { method: "POST" }, async () => "token"),
+      ),
+    ).rejects.toThrow("network down");
   });
 
   it("counts a Chat request under the name its helper holds", async () => {

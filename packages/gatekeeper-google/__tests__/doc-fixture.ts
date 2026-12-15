@@ -1,8 +1,14 @@
-import { expect } from "vitest";
+import { expect } from "vite-plus/test";
 import type { GoogleDocSnapshot } from "../src/doc-actions";
 import type {
-  GoogleDocsDocument, GoogleDocsRequest, GoogleDocsTab, NestingLevel, ParagraphElement,
-  StructuralElement, TableCellStyle, TextStyle,
+  GoogleDocsDocument,
+  GoogleDocsRequest,
+  GoogleDocsTab,
+  NestingLevel,
+  ParagraphElement,
+  StructuralElement,
+  TableCellStyle,
+  TextStyle,
 } from "../src/docs-api";
 import { storedDocCopy } from "../src/docs-copy";
 import { applyDocsRequests } from "../src/docs-model";
@@ -67,10 +73,7 @@ export type Lists = GoogleDocsTab["lists"];
  *
  * Every paragraph's last run must end in "\n", as Google's own responses do.
  */
-export function buildTab(
-  blocks: BlockSpec[],
-  lists: Lists = {},
-): GoogleDocsTab {
+export function buildTab(blocks: BlockSpec[], lists: Lists = {}): GoogleDocsTab {
   let index = 1;
   let content: StructuralElement[] = [{ startIndex: 0, endIndex: 1, sectionBreak: {} }];
 
@@ -83,9 +86,11 @@ export function buildTab(
     }
     if ("structure" in spec) {
       let endIndex = index + (spec.length ?? 1);
-      content.push(spec.structure === "sectionBreak"
-        ? { startIndex: index, endIndex, sectionBreak: {} }
-        : { startIndex: index, endIndex, tableOfContents: {} });
+      content.push(
+        spec.structure === "sectionBreak"
+          ? { startIndex: index, endIndex, sectionBreak: {} }
+          : { startIndex: index, endIndex, tableOfContents: {} },
+      );
       index = endIndex;
       continue;
     }
@@ -107,7 +112,7 @@ export function buildTab(
 
 function buildParagraph(startIndex: number, spec: ParagraphSpec): StructuralElement {
   let index = startIndex;
-  let elements: ParagraphElement[] = spec.runs.map(run => {
+  let elements: ParagraphElement[] = spec.runs.map((run) => {
     if (typeof run === "string" || "text" in run) {
       let { text, style, suggested } = typeof run === "string" ? { text: run } : run;
       let runStart = index;
@@ -116,40 +121,53 @@ function buildParagraph(startIndex: number, spec: ParagraphSpec): StructuralElem
         startIndex: runStart,
         endIndex: index,
         textRun: {
-          content: text, textStyle: style ?? {},
-          ...suggested === "style"
-            ? { suggestedTextStyleChanges: { "suggest.fixture": {} } } : suggestionIds(suggested),
+          content: text,
+          textStyle: style ?? {},
+          ...(suggested === "style"
+            ? { suggestedTextStyleChanges: { "suggest.fixture": {} } }
+            : suggestionIds(suggested)),
         },
       };
     }
     let runStart = index++;
     if ("person" in run) {
       return {
-        startIndex: runStart, endIndex: index,
+        startIndex: runStart,
+        endIndex: index,
         person: { personProperties: run.person, textStyle: run.style ?? {} },
       };
     }
     if ("richLink" in run) {
       return {
-        startIndex: runStart, endIndex: index,
+        startIndex: runStart,
+        endIndex: index,
         richLink: { richLinkProperties: run.richLink, textStyle: run.style ?? {} },
       };
     }
     if ("date" in run) {
       return {
-        startIndex: runStart, endIndex: index,
-        dateElement: { dateElementProperties: { displayText: run.date }, textStyle: run.style ?? {} },
+        startIndex: runStart,
+        endIndex: index,
+        dateElement: {
+          dateElementProperties: { displayText: run.date },
+          textStyle: run.style ?? {},
+        },
       };
     }
     if ("dropdown" in run) {
       return {
-        startIndex: runStart, endIndex: index,
-        dropdown: { dropdownProperties: { displayValue: run.dropdown }, textStyle: run.style ?? {} },
+        startIndex: runStart,
+        endIndex: index,
+        dropdown: {
+          dropdownProperties: { displayValue: run.dropdown },
+          textStyle: run.style ?? {},
+        },
       };
     }
     if ("footnote" in run) {
       return {
-        startIndex: runStart, endIndex: index,
+        startIndex: runStart,
+        endIndex: index,
         footnoteReference: {
           footnoteId: run.footnote.id,
           footnoteNumber: run.footnote.number,
@@ -159,7 +177,8 @@ function buildParagraph(startIndex: number, spec: ParagraphSpec): StructuralElem
     }
     if ("autoText" in run) {
       return {
-        startIndex: runStart, endIndex: index,
+        startIndex: runStart,
+        endIndex: index,
         autoText: { type: run.autoText, textStyle: run.style ?? {} },
       };
     }
@@ -172,10 +191,12 @@ function buildParagraph(startIndex: number, spec: ParagraphSpec): StructuralElem
       elements,
       paragraphStyle: { namedStyleType: spec.namedStyleType ?? "NORMAL_TEXT" },
       bullet: spec.bullet,
-      ...spec.suggestedChange === "style"
-        ? { suggestedParagraphStyleChanges: { "suggest.fixture": {} } } : {},
-      ...spec.suggestedChange === "bullet"
-        ? { suggestedBulletChanges: { "suggest.fixture": {} } } : {},
+      ...(spec.suggestedChange === "style"
+        ? { suggestedParagraphStyleChanges: { "suggest.fixture": {} } }
+        : {}),
+      ...(spec.suggestedChange === "bullet"
+        ? { suggestedBulletChanges: { "suggest.fixture": {} } }
+        : {}),
     },
   };
 }
@@ -200,11 +221,11 @@ function buildTable(startIndex: number, spec: TableSpec): StructuralElement {
   let tableRows = spec.table.map((row, rowIndex) => {
     let rowStart = index++;
     let suggestedRow = suggestionIds(spec.suggestedRows?.[rowIndex]);
-    let tableCells = row.map(cell => {
+    let tableCells = row.map((cell) => {
       let cellStart = index++;
       let { paragraphs, tableCellStyle, suggested }: TableCellContent =
         typeof cell === "string" ? { paragraphs: [{ runs: [cell] }] } : cell;
-      let content = paragraphs.map(part => {
+      let content = paragraphs.map((part) => {
         let element = "table" in part ? buildTable(index, part) : buildParagraph(index, part);
         index = element.endIndex;
         return element;
@@ -226,11 +247,11 @@ function buildTable(startIndex: number, spec: TableSpec): StructuralElement {
       tableCells,
       ...(header || height > 0
         ? {
-          tableRowStyle: {
-            ...(header ? { tableHeader: true } : {}),
-            ...(height > 0 ? { minRowHeight: { magnitude: height, unit: "PT" } } : {}),
-          },
-        }
+            tableRowStyle: {
+              ...(header ? { tableHeader: true } : {}),
+              ...(height > 0 ? { minRowHeight: { magnitude: height, unit: "PT" } } : {}),
+            },
+          }
         : {}),
       ...suggestedRow,
     };
@@ -243,22 +264,21 @@ function buildTable(startIndex: number, spec: TableSpec): StructuralElement {
       tableRows,
       ...(spec.columns
         ? {
-          tableStyle: {
-            tableColumnProperties: spec.columns.map(width => width === null
-              ? { widthType: "EVENLY_DISTRIBUTED" }
-              : { widthType: "FIXED_WIDTH", width: { magnitude: width, unit: "PT" } }),
-          },
-        }
+            tableStyle: {
+              tableColumnProperties: spec.columns.map((width) =>
+                width === null
+                  ? { widthType: "EVENLY_DISTRIBUTED" }
+                  : { widthType: "FIXED_WIDTH", width: { magnitude: width, unit: "PT" } },
+              ),
+            },
+          }
         : {}),
     },
   };
 }
 
 /** A tab holding one single-cell table, which is all most table rendering tests need. */
-export function cellTab(
-  paragraphs: ParagraphSpec[],
-  lists?: Lists,
-): GoogleDocsTab {
+export function cellTab(paragraphs: ParagraphSpec[], lists?: Lists): GoogleDocsTab {
   return buildTab([{ table: [[{ paragraphs }]] }], lists);
 }
 
@@ -267,8 +287,9 @@ export function cellTab(
  * text starting a paragraph of its cell: the renderer's own output for such a table.
  */
 export function tableHtml(cells: readonly (readonly string[])[]): string {
-  let table = cells.map(row => row.map(text =>
-    ({ paragraphs: text.split("\n").map(line => ({ runs: [`${line}\n`] })) })));
+  let table = cells.map((row) =>
+    row.map((text) => ({ paragraphs: text.split("\n").map((line) => ({ runs: [`${line}\n`] })) })),
+  );
   let { markdown, sourceMap } = docTabToMarkdown(buildTab([{ table }, { runs: ["\n"] }]));
   let [{ mdStart, mdEnd }] = sourceMap.tables;
   return markdown.slice(mdStart, mdEnd);
@@ -278,31 +299,40 @@ export function tableHtml(cells: readonly (readonly string[])[]): string {
 export const para = (text: string): ParagraphSpec => ({ runs: [`${text}\n`] });
 
 /** A heading holding `text`, of level 2 unless `level` says otherwise. */
-export const heading = (text: string, level = 2): ParagraphSpec =>
-  ({ runs: [`${text}\n`], namedStyleType: `HEADING_${level}` });
+export const heading = (text: string, level = 2): ParagraphSpec => ({
+  runs: [`${text}\n`],
+  namedStyleType: `HEADING_${level}`,
+});
 
 /**
  * An item of the list `listId` (`L1`, the list of `BULLET_LIST`, unless given) holding `text`,
  * at `nestingLevel` when one is given.
  */
-export const item = (text: string, listId = "L1", nestingLevel?: number): ParagraphSpec =>
-  ({ runs: [`${text}\n`], bullet: { listId, ...(nestingLevel ? { nestingLevel } : {}) } });
+export const item = (text: string, listId = "L1", nestingLevel?: number): ParagraphSpec => ({
+  runs: [`${text}\n`],
+  bullet: { listId, ...(nestingLevel ? { nestingLevel } : {}) },
+});
 
 /** A table whose cells each hold one paragraph of the text given for it. */
-export const grid = (...rows: string[][]): TableSpec =>
-  ({ table: rows.map(row => row.map(text => `${text}\n`)) });
+export const grid = (...rows: string[][]): TableSpec => ({
+  table: rows.map((row) => row.map((text) => `${text}\n`)),
+});
 
 /** A cell holding these paragraphs and nested tables, in order. */
 export const cellOf = (...paragraphs: (ParagraphSpec | TableSpec)[]): CellSpec => ({ paragraphs });
 
 /** A table of `rows` by `columns` cells, each holding its place as text: `<label><row>c<column>`. */
-export const sized = (rows: number, columns: number, label = "r"): TableSpec => grid(
-  ...Array.from({ length: rows }, (_, row) =>
-    Array.from({ length: columns }, (__, column) => `${label}${row}c${column}`)));
+export const sized = (rows: number, columns: number, label = "r"): TableSpec =>
+  grid(
+    ...Array.from({ length: rows }, (_, row) =>
+      Array.from({ length: columns }, (__, column) => `${label}${row}c${column}`),
+    ),
+  );
 
 /** A footnote reference numbered `number`, as a run of a paragraph. */
-export const footnote = (number: number) =>
-  ({ footnote: { id: `f${number}`, number: String(number) } });
+export const footnote = (number: number) => ({
+  footnote: { id: `f${number}`, number: String(number) },
+});
 
 /** The HTML a rendering holds for its `table`-th table. */
 export function tableAt(render: DocTabSnapshot, table: number): string {
@@ -336,9 +366,11 @@ export const QUIET_LIST: Lists = {
  * be what supplies them.
  */
 export function presetLevels(numbered = false): NestingLevel[] {
-  return Array.from({ length: 9 }, (_, level) => numbered
-    ? { glyphType: ["DECIMAL", "ALPHA", "ROMAN"][level % 3], startNumber: 1 }
-    : { glyphSymbol: ["●", "○", "■"][level % 3], startNumber: 1 });
+  return Array.from({ length: 9 }, (_, level) =>
+    numbered
+      ? { glyphType: ["DECIMAL", "ALPHA", "ROMAN"][level % 3], startNumber: 1 }
+      : { glyphSymbol: ["●", "○", "■"][level % 3], startNumber: 1 },
+  );
 }
 
 /**
@@ -356,8 +388,9 @@ export function thrownMessage(run: () => unknown): string {
 }
 
 /** Both of Google's behaviours, where two are on record, for each of the model's two options. */
-export const MODELS: readonly ModelOptions[] = [false, true].flatMap(copyStyles =>
-  [false, true].map(unlinkRestyles => ({ copyStyles, unlinkRestyles })));
+export const MODELS: readonly ModelOptions[] = [false, true].flatMap((copyStyles) =>
+  [false, true].map((unlinkRestyles) => ({ copyStyles, unlinkRestyles })),
+);
 
 /**
  * The tab the model leaves once `requests` are applied to `tab`, under the last of `MODELS`;
@@ -366,11 +399,12 @@ export const MODELS: readonly ModelOptions[] = [false, true].flatMap(copyStyles 
  * neutralises Google's two behaviours gives.
  */
 export function appliedOneWay(
-  tab: GoogleDocsTab, requests: readonly GoogleDocsRequest[],
+  tab: GoogleDocsTab,
+  requests: readonly GoogleDocsRequest[],
 ): GoogleDocsTab {
   if (requests.length === 0) return tab;
-  let results = MODELS.map(options => applyDocsRequests(tab, requests, options));
-  let [first, ...others] = results.map(result => docTabToMarkdown(result));
+  let results = MODELS.map((options) => applyDocsRequests(tab, requests, options));
+  let [first, ...others] = results.map((result) => docTabToMarkdown(result));
   for (let other of others) {
     expect(other.markdown).toBe(first.markdown);
     expect(other.sourceMap.protectedRanges).toEqual(first.sourceMap.protectedRanges);
@@ -380,17 +414,21 @@ export function appliedOneWay(
 }
 
 /** A text field of an approval card, as the approval queue receives it. */
-export const cardField = (label: string, value: string, syntax: "html" | "markdown") =>
-  ({ label, kind: "text", value, syntax });
+export const cardField = (label: string, value: string, syntax: "html" | "markdown") => ({
+  label,
+  kind: "text",
+  value,
+  syntax,
+});
 
 /** A seeded generator of numbers in [0, 1), so that a random test runs the same every time. */
 export function seeded(seed: number): () => number {
   let state = seed;
   return () => {
-    state = state + 0x6d2b79f5 | 0;
-    let mixed = Math.imul(state ^ state >>> 15, 1 | state);
-    mixed = mixed + Math.imul(mixed ^ mixed >>> 7, 61 | mixed) ^ mixed;
-    return ((mixed ^ mixed >>> 14) >>> 0) / 4294967296;
+    state = (state + 0x6d2b79f5) | 0;
+    let mixed = Math.imul(state ^ (state >>> 15), 1 | state);
+    mixed = (mixed + Math.imul(mixed ^ (mixed >>> 7), 61 | mixed)) ^ mixed;
+    return ((mixed ^ (mixed >>> 14)) >>> 0) / 4294967296;
   };
 }
 
@@ -408,7 +446,7 @@ export type Dice = {
 export function diceOf(seed: number): Dice {
   let random = seeded(seed);
   let below = (limit: number) => Math.floor(random() * limit);
-  return { random, below, pick: values => values[below(values.length)] };
+  return { random, below, pick: (values) => values[below(values.length)] };
 }
 
 /**
@@ -416,11 +454,13 @@ export function diceOf(seed: number): Dice {
  * revision, fetched at `Date.now()`.
  */
 export function keptSnapshot(
-  store: DocStore, document: GoogleDocsDocument, doc = "doc",
+  store: DocStore,
+  document: GoogleDocsDocument,
+  doc = "doc",
 ): GoogleDocSnapshot {
   // The store empties the document it is handed as it stores it: it is handed a copy, each
   // tab its own, and `document` stays the caller's to read.
-  const copy = { ...document, tabs: document.tabs.map(tab => structuredClone(tab)) };
+  const copy = { ...document, tabs: document.tabs.map((tab) => structuredClone(tab)) };
   const head = store.keep(doc, store.fetched(copy, Date.now()), { edits: [], roots: [] });
   return {
     revisionId: document.revisionId,

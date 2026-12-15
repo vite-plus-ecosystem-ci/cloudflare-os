@@ -1,26 +1,52 @@
 import type { RpcStub } from "capnweb";
-import { afterAll, beforeAll, expect, it } from "vitest";
+import { afterAll, beforeAll, expect, it } from "vite-plus/test";
 import {
-  ADMIN_ACCESS_ERROR_CODES, ADMIN_CONTENT_REQUEST_LIFETIME_SECONDS,
-  ADMIN_GRANT_ACCOUNT_CACHE_SECONDS, ADMIN_GRANT_ERROR_CODES, ADMIN_GRANT_LIFETIME_SECONDS,
-  getAdminAccessErrorCode, getAdminGrantErrorCode, MAX_ADMIN_AUDIT_ARG_LENGTH,
-  type ActionLogEntry, type ActionsSubscriber, type AdminAccessRecord,
-  type AdminApi, type AdminAuditQuery, type AdminAuditRecord, type AdminGrantRecord,
-  type AdminWorkspaceView, type AuthenticatedApi,
-  type NotificationSubscriber, type Overseer, type UserNotification, type WorkpieceId,
+  ADMIN_ACCESS_ERROR_CODES,
+  ADMIN_CONTENT_REQUEST_LIFETIME_SECONDS,
+  ADMIN_GRANT_ACCOUNT_CACHE_SECONDS,
+  ADMIN_GRANT_ERROR_CODES,
+  ADMIN_GRANT_LIFETIME_SECONDS,
+  getAdminAccessErrorCode,
+  getAdminGrantErrorCode,
+  MAX_ADMIN_AUDIT_ARG_LENGTH,
+  type ActionLogEntry,
+  type ActionsSubscriber,
+  type AdminAccessRecord,
+  type AdminApi,
+  type AdminAuditQuery,
+  type AdminAuditRecord,
+  type AdminGrantRecord,
+  type AdminWorkspaceView,
+  type AuthenticatedApi,
+  type NotificationSubscriber,
+  type Overseer,
+  type UserNotification,
+  type WorkpieceId,
 } from "@gadgets/workshop-shared/api";
 import { diffFiles } from "@gadgets/workshop-shared/code-change";
 import { MAX_BUFFERED_BLOB_SIZE } from "@gadgets/workshop-shared/gatekeeper";
 import type { TestSession } from "../fixtures/gatekeeper-test/src/test-gatekeeper.js";
 import {
-  ADMIN_USERNAME, startHarness, TEST_GATEKEEPER_BINDING, TEST_GATEKEEPER_DIR, TEST_VENDOR_ID,
+  ADMIN_USERNAME,
+  startHarness,
+  TEST_GATEKEEPER_BINDING,
+  TEST_GATEKEEPER_DIR,
+  TEST_VENDOR_ID,
   type Harness,
 } from "../src/harness.js";
 import { SCRIPTED_MODEL_ID, scriptedModelRouter } from "../src/mock-model.js";
 import { NetworkInterceptor } from "../src/network-interceptor.js";
 import {
-  connect, listConnectedAccounts, logIn, nextUsernames, RpcTarget, signUp, stubFor, waitFor,
-  waitForIdleChat, WorkpieceRecorder,
+  connect,
+  listConnectedAccounts,
+  logIn,
+  nextUsernames,
+  RpcTarget,
+  signUp,
+  stubFor,
+  waitFor,
+  waitForIdleChat,
+  WorkpieceRecorder,
 } from "../src/rpc-client.js";
 
 // A second deployment admin, the one super admin (SUPER_ADMINS), whom the redeploy that ends this
@@ -39,10 +65,13 @@ const ATTACHMENT = "Agenda for the grants review.\n";
 const LARGE_PATH = "large.txt";
 const LARGE_TEXT = `é${"a".repeat(MAX_BUFFERED_BLOB_SIZE)}`;
 const OBSERVATION_DESCRIPTION =
-    "Read the deterministic value exposed by the integration-test gatekeeper.";
+  "Read the deterministic value exposed by the integration-test gatekeeper.";
 // A PNG of one pixel: small enough for a chat page to carry its bytes for a member.
-const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA" +
-    "60e6kgAAAABJRU5ErkJggg==", "base64");
+const PNG = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA" +
+    "60e6kgAAAABJRU5ErkJggg==",
+  "base64",
+);
 const { contentNotRequested, contentOff, grantRequired } = ADMIN_ACCESS_ERROR_CODES;
 const { requestNotPending, requestPending, superAdminRequired } = ADMIN_GRANT_ERROR_CODES;
 
@@ -70,9 +99,12 @@ beforeAll(async () => {
   harness = await startHarness({
     // The test connection, whose observation's description is content a mixed method withholds.
     gatekeepers: [{ binding: TEST_GATEKEEPER_BINDING, dir: TEST_GATEKEEPER_DIR }],
-    patchWorkshop: config => {
+    patchWorkshop: (config) => {
       config.vars = {
-        ...config.vars, ...VARS, ADMINS: [ADMIN_USERNAME, SECOND_ADMIN], SUPER_ADMINS: [SECOND_ADMIN],
+        ...config.vars,
+        ...VARS,
+        ADMINS: [ADMIN_USERNAME, SECOND_ADMIN],
+        SUPER_ADMINS: [SECOND_ADMIN],
       };
     },
   });
@@ -110,10 +142,12 @@ async function codeOf(call: PromiseLike<unknown>): Promise<string | undefined> {
 /** How many records the deployment-wide audit log holds, and the number of its newest. */
 async function auditRows(): Promise<{ total: number; newest: number | null }> {
   // Addresses the deployment-wide log, which is always getByName("").
-  const storage = await harness.server.getWorker("workshop-backend")
-      .getDurableObjectStorage("AdminAuditDurableObject", { name: "" });
+  const storage = await harness.server
+    .getWorker("workshop-backend")
+    .getDurableObjectStorage("AdminAuditDurableObject", { name: "" });
   const [row] = await storage.exec<{ total: number; newest: number | null }>(
-      "SELECT COUNT(*) AS total, MAX(seq) AS newest FROM admin_audit");
+    "SELECT COUNT(*) AS total, MAX(seq) AS newest FROM admin_audit",
+  );
   return row!;
 }
 
@@ -126,15 +160,18 @@ async function unrecorded<T>(calls: () => Promise<T>): Promise<T> {
 }
 
 /** The newest record of the deployment-wide audit log matching `query`, as `api` lists it. */
-async function newestRecord(query: Omit<AdminAuditQuery, "limit"> = {},
-                            api: RpcStub<AdminApi> = admin)
-    : Promise<AdminAuditRecord | undefined> {
+async function newestRecord(
+  query: Omit<AdminAuditQuery, "limit"> = {},
+  api: RpcStub<AdminApi> = admin,
+): Promise<AdminAuditRecord | undefined> {
   return (await api.listAdminAudit({ ...query, limit: 1 })).records[0];
 }
 
 /** Every record of the deployment-wide audit log about workspace `id`, newest first. */
-async function workspaceRecords(id: string, api: RpcStub<AdminApi> = admin)
-    : Promise<AdminAuditRecord[]> {
+async function workspaceRecords(
+  id: string,
+  api: RpcStub<AdminApi> = admin,
+): Promise<AdminAuditRecord[]> {
   return (await api.listAdminAudit({ workspace: id, limit: 200 })).records;
 }
 
@@ -150,25 +187,33 @@ async function newestCall(id: string, api: RpcStub<AdminApi> = admin): Promise<A
 }
 
 /** The records the audit log holds of content access request `requestId`, oldest first. */
-async function grantRecords(id: string, requestId: string, api: RpcStub<AdminApi> = admin)
-    : Promise<AdminGrantRecord[]> {
+async function grantRecords(
+  id: string,
+  requestId: string,
+  api: RpcStub<AdminApi> = admin,
+): Promise<AdminGrantRecord[]> {
   const records = (await api.listAdminAudit({ workspace: id, kind: "grant", limit: 200 })).records;
   return records
-      .flatMap(record => record.kind === "grant" && record.requestId === requestId ? [record] : [])
-      .toReversed();
+    .flatMap((record) =>
+      record.kind === "grant" && record.requestId === requestId ? [record] : [],
+    )
+    .toReversed();
 }
 
 /** A view of workspace `id` opened for content, which each call still needs a grant for. */
-function contentView(id: string, api: RpcStub<AdminApi> = admin)
-    : Promise<RpcStub<AdminWorkspaceView>> {
-  return api.inspectWorkspace(id, REASON, { access: "content" }) as
-      unknown as Promise<RpcStub<AdminWorkspaceView>>;
+function contentView(
+  id: string,
+  api: RpcStub<AdminApi> = admin,
+): Promise<RpcStub<AdminWorkspaceView>> {
+  return api.inspectWorkspace(id, REASON, { access: "content" }) as unknown as Promise<
+    RpcStub<AdminWorkspaceView>
+  >;
 }
 
 const bytesOf = async (stream: ReadableStream<Uint8Array>) =>
   Buffer.from(await new Response(stream).arrayBuffer());
 
-const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 type Member = { api: RpcStub<AuthenticatedApi>; name: string };
 
@@ -191,24 +236,35 @@ type Seeded = {
  * directory lists it under that title: content access can be requested only for a workspace the
  * directory lists. `api` is the admin capability that reads the directory.
  */
-async function newWorkspace(stack: DisposableStack, prefix: string, owner?: Member,
-                            api: RpcStub<AdminApi> = admin): Promise<Seeded> {
-  const { api: ownerApi, name } = owner ?? await newUser(stack, prefix);
+async function newWorkspace(
+  stack: DisposableStack,
+  prefix: string,
+  owner?: Member,
+  api: RpcStub<AdminApi> = admin,
+): Promise<Seeded> {
+  const { api: ownerApi, name } = owner ?? (await newUser(stack, prefix));
   const ws = stack.use(await ownerApi.newWorkspace());
   const id = (await ws.getMetadata()).id;
   const title = `Workspace ${id.slice(0, 8)} of ${name}`;
   await ws.setTitle(title);
-  await waitFor(`${title} to be listed`, async () =>
-    (await api.listWorkspaces({ owner: name })).workspaces
-        .some(workspace => workspace.id === id && workspace.title === title) || null);
+  await waitFor(
+    `${title} to be listed`,
+    async () =>
+      (await api.listWorkspaces({ owner: name })).workspaces.some(
+        (workspace) => workspace.id === id && workspace.title === title,
+      ) || null,
+  );
   return { owner: ownerApi, ownerName: name, ws, id, title };
 }
 
 const headOf = (workpieces: WorkpieceRecorder, gadgetId: WorkpieceId, after?: string) =>
   waitFor(`a new head for gadget ${gadgetId}`, async () => {
     const summary = workpieces.summaries.get(gadgetId);
-    return summary?.type === "gadget" && summary.commitId !== undefined &&
-        summary.commitId !== after ? summary.commitId : null;
+    return summary?.type === "gadget" &&
+      summary.commitId !== undefined &&
+      summary.commitId !== after
+      ? summary.commitId
+      : null;
   });
 
 type Populated = Seeded & {
@@ -232,21 +288,27 @@ type Populated = Seeded & {
  * attachment, and a chat whose changes to the gadget are not accepted, a file over
  * MAX_BUFFERED_BLOB_SIZE among them.
  */
-async function populatedWorkspace(stack: DisposableStack, prefix: string, owner?: Member)
-    : Promise<Populated> {
+async function populatedWorkspace(
+  stack: DisposableStack,
+  prefix: string,
+  owner?: Member,
+): Promise<Populated> {
   const seeded = await newWorkspace(stack, prefix, owner);
   const { owner: api, ws } = seeded;
   // The fake vendor mints the account with no sign-in. Its one observation is described in the
   // action log, which is content.
   await api.provisionAmbientAccount(TEST_VENDOR_ID);
-  const account = (await listConnectedAccounts(api))
-      .find(candidate => candidate.vendorId === TEST_VENDOR_ID);
+  const account = (await listConnectedAccounts(api)).find(
+    (candidate) => candidate.vendorId === TEST_VENDOR_ID,
+  );
   if (account === undefined) throw new Error("The test account was not provisioned");
   const connection = await ws.newGatekeeper(
-      account.id, `https://gadgets-test.example/things/${seeded.id.slice(0, 8)}`);
+    account.id,
+    `https://gadgets-test.example/things/${seeded.id.slice(0, 8)}`,
+  );
   if (connection === null) throw new Error("The test connection was not created");
   stack.use(connection);
-  const session = stack.use(await connection.openSession() as RpcStub<TestSession>);
+  const session = stack.use((await connection.openSession()) as RpcStub<TestSession>);
   expect(await session.readValue()).toBe(42);
 
   let chatId: number;
@@ -271,41 +333,64 @@ async function populatedWorkspace(stack: DisposableStack, prefix: string, owner?
   const empty = await headOf(workpieces, gadgetId);
   const seedChatId = await ws.newChat("Seed", null, "auto");
   await ws.submitCodeChange(seedChatId, {
-    generation: 0, revision: 0, clientId: "seed", seq: 1,
+    generation: 0,
+    revision: 0,
+    clientId: "seed",
+    seq: 1,
     pins: [{ gadgetId, baseCommit: empty }],
-    change: diffFiles(new Map([[gadgetId, new Map()]]),
-        new Map([[gadgetId, new Map([["notes.txt", NOTES]])]])),
+    change: diffFiles(
+      new Map([[gadgetId, new Map()]]),
+      new Map([[gadgetId, new Map([["notes.txt", NOTES]])]]),
+    ),
   });
   expect(await ws.mergeChanges(seedChatId)).toEqual({ outcome: "merged" });
   const head = await headOf(workpieces, gadgetId, empty);
 
   const oid = await ws.uploadBlob(new TextEncoder().encode(ATTACHMENT));
-  const attachmentChatId = await ws.newChat(
-      "With attachment", null, "auto", { attachments: [{ oid, mimeType: "text/plain", name: "a.txt" }] });
+  const attachmentChatId = await ws.newChat("With attachment", null, "auto", {
+    attachments: [{ oid, mimeType: "text/plain", name: "a.txt" }],
+  });
   const attachmentId = await firstAttachmentId(ws, attachmentChatId);
 
   const draftChatId = await ws.newChat("Draft", null, "auto");
   await ws.submitCodeChange(draftChatId, {
-    generation: 0, revision: 0, clientId: "draft", seq: 1,
+    generation: 0,
+    revision: 0,
+    clientId: "draft",
+    seq: 1,
     pins: [{ gadgetId, baseCommit: head }],
-    change: diffFiles(new Map([[gadgetId, new Map([["notes.txt", NOTES]])]]),
-        new Map([[gadgetId, new Map([["notes.txt", DRAFT_NOTES], [LARGE_PATH, LARGE_TEXT]])]])),
+    change: diffFiles(
+      new Map([[gadgetId, new Map([["notes.txt", NOTES]])]]),
+      new Map([
+        [
+          gadgetId,
+          new Map([
+            ["notes.txt", DRAFT_NOTES],
+            [LARGE_PATH, LARGE_TEXT],
+          ]),
+        ],
+      ]),
+    ),
   });
   return { ...seeded, chatId, gadgetId, head, attachmentChatId, attachmentId, draftChatId };
 }
 
 /** The id of the one attachment the first message of chat `chatId` carries. */
 async function firstAttachmentId(ws: RpcStub<Overseer>, chatId: number): Promise<string> {
-  const sent = (await ws.getChatHistory(chatId)).messages
-      .find(message => message.type === "message");
+  const sent = (await ws.getChatHistory(chatId)).messages.find(
+    (message) => message.type === "message",
+  );
   if (sent?.type !== "message" || !sent.attachments?.length) {
     throw new Error("The attachment was not sent");
   }
   return sent.attachments[0]!.id;
 }
 
-type ContentRead =
-    [AdminAccessRecord["method"], AdminAccessRecord["args"], () => PromiseLike<unknown>];
+type ContentRead = [
+  AdminAccessRecord["method"],
+  AdminAccessRecord["args"],
+  () => PromiseLike<unknown>,
+];
 
 /** One call of each of the five methods that answer with content alone, each naming something
  * the workspace holds, with the arguments its record keeps. */
@@ -313,13 +398,22 @@ function contentReads(view: RpcStub<AdminWorkspaceView>, populated: Populated): 
   const { chatId, gadgetId, head, attachmentChatId, attachmentId, draftChatId } = populated;
   return [
     ["getChat", { chatId }, () => view.getChat(chatId)],
-    ["readChatAttachment", { chatId: attachmentChatId, id: attachmentId },
-     async () => bytesOf(await view.readChatAttachment(attachmentChatId, attachmentId))],
+    [
+      "readChatAttachment",
+      { chatId: attachmentChatId, id: attachmentId },
+      async () => bytesOf(await view.readChatAttachment(attachmentChatId, attachmentId)),
+    ],
     ["readFile", { gadgetId, path: "notes.txt" }, () => view.readFile(gadgetId, "notes.txt")],
-    ["readFileAtCommit", { commitId: head, path: "notes.txt" },
-     () => view.readFileAtCommit(head, "notes.txt")],
-    ["readPendingFile", { chatId: draftChatId, gadgetId, path: "notes.txt" },
-     () => view.readPendingFile(draftChatId, gadgetId, "notes.txt")],
+    [
+      "readFileAtCommit",
+      { commitId: head, path: "notes.txt" },
+      () => view.readFileAtCommit(head, "notes.txt"),
+    ],
+    [
+      "readPendingFile",
+      { chatId: draftChatId, gadgetId, path: "notes.txt" },
+      () => view.readPendingFile(draftChatId, gadgetId, "notes.txt"),
+    ],
   ];
 }
 
@@ -328,9 +422,12 @@ function contentReads(view: RpcStub<AdminWorkspaceView>, populated: Populated): 
  * refusal to be recorded as one: what the view was opened for, the level in force, nothing
  * exposed and no grant.
  */
-async function expectRefused(view: RpcStub<AdminWorkspaceView>, populated: Populated,
-    refused: NonNullable<AdminAccessRecord["refused"]>,
-    recorded: Pick<AdminAccessRecord, "requested" | "access">): Promise<void> {
+async function expectRefused(
+  view: RpcStub<AdminWorkspaceView>,
+  populated: Populated,
+  refused: NonNullable<AdminAccessRecord["refused"]>,
+  recorded: Pick<AdminAccessRecord, "requested" | "access">,
+): Promise<void> {
   for (const [method, args, call] of contentReads(view, populated)) {
     expect(await codeOf(call()), method).toBe(refused);
     const record = await newestCall(populated.id);
@@ -342,7 +439,9 @@ async function expectRefused(view: RpcStub<AdminWorkspaceView>, populated: Popul
 
 class ActionsRecorder extends RpcTarget implements ActionsSubscriber {
   readonly entries: ActionLogEntry[] = [];
-  entry(record: ActionLogEntry): void { this.entries.push(record); }
+  entry(record: ActionLogEntry): void {
+    this.entries.push(record);
+  }
   ready(): void {}
 }
 
@@ -353,86 +452,97 @@ class NotificationRecorder extends RpcTarget implements NotificationSubscriber {
   }
 }
 
-it("lets a workspace's owner, and a collaborator who can edit it, give, renew, read and end its " +
-    "grant, none of it in the audit log", async () => {
-  using stack = new DisposableStack();
-  const { ws, id, ownerName } = await newWorkspace(stack, "grantowner");
-  const member = await newUser(stack, "grantmember");
-  expect(await ws.addCollaborator(member.name, "workspace")).not.toBeNull();
-  const shared = stack.use(await member.api.openWorkspace(id));
-  using view = await admin.inspectWorkspace(id, REASON);
-  const listed = async () => (await view.describe()).grants;
-  expect(await listed()).toEqual([]);
-
-  // An owner's grant is the owner's own record: the audit log records what admins do.
-  const renewed = await unrecorded(async () => {
-    expect(await ws.getAdminGrant()).toBeNull();
-    const grant = await ws.grantAdminAccess();
-    expect(grant).toEqual({
-      id: expect.any(String), level: "content", source: "owner", scope: "workspace",
-      grantedBy: { id: ownerName, name: ownerName }, grantedAt: expect.any(Date),
-      expiresAt: expect.any(Date),
-    });
-    expect(grant.expiresAt.getTime() - grant.grantedAt.getTime())
-        .toBe(ADMIN_GRANT_LIFETIME_SECONDS * 1000);
-
-    // Any number of times: giving it again moves the end of the same grant, and none is counted.
-    let latest = grant;
-    for (let round = 0; round < 6; round++) {
-      await sleep(2);
-      const next = await ws.grantAdminAccess();
-      expect(next).toEqual({ ...grant, expiresAt: expect.any(Date) });
-      expect(next.expiresAt.getTime()).toBeGreaterThan(latest.expiresAt.getTime());
-      latest = next;
-    }
-    expect(await ws.getAdminGrant()).toEqual(latest);
-
-    // A collaborator who can edit the workspace reads the same grant, and a renewal names them.
-    expect(await shared.getAdminGrant()).toEqual(latest);
-    await sleep(2);
-    const theirs = await shared.grantAdminAccess();
-    expect(theirs).toEqual({
-      ...latest, grantedBy: { id: member.name, name: member.name }, expiresAt: expect.any(Date),
-    });
-    expect(theirs.expiresAt.getTime()).toBeGreaterThan(latest.expiresAt.getTime());
-    expect(await ws.getAdminGrant()).toEqual(theirs);
-    return theirs;
-  });
-  // Where an admin learns of it: among the live grants of the workspace they inspect.
-  expect(await listed()).toEqual([renewed]);
-
-  try {
-    // Below "content" nothing is given or renewed, and what was given can still be ended.
-    await admin.setAdminWorkspaceAccess("metadata");
-    const ended = await unrecorded(async () => {
-      expect(await codeOf(ws.grantAdminAccess())).toBe(contentOff);
-      expect(await ws.getAdminGrant()).toEqual(renewed);
-      await ws.revokeAdminAccess();
-      return await ws.getAdminGrant();
-    });
-    expect(ended).toEqual({
-      ...renewed, revokedAt: expect.any(Date), revokedBy: { id: ownerName, name: ownerName },
-    });
+it(
+  "lets a workspace's owner, and a collaborator who can edit it, give, renew, read and end its " +
+    "grant, none of it in the audit log",
+  async () => {
+    using stack = new DisposableStack();
+    const { ws, id, ownerName } = await newWorkspace(stack, "grantowner");
+    const member = await newUser(stack, "grantmember");
+    expect(await ws.addCollaborator(member.name, "workspace")).not.toBeNull();
+    const shared = stack.use(await member.api.openWorkspace(id));
+    using view = await admin.inspectWorkspace(id, REASON);
+    const listed = async () => (await view.describe()).grants;
     expect(await listed()).toEqual([]);
 
-    await unrecorded(async () => {
-      // Ending an ended grant changes nothing.
-      await ws.revokeAdminAccess();
-      expect(await ws.getAdminGrant()).toEqual(ended);
+    // An owner's grant is the owner's own record: the audit log records what admins do.
+    const renewed = await unrecorded(async () => {
+      expect(await ws.getAdminGrant()).toBeNull();
+      const grant = await ws.grantAdminAccess();
+      expect(grant).toEqual({
+        id: expect.any(String),
+        level: "content",
+        source: "owner",
+        scope: "workspace",
+        grantedBy: { id: ownerName, name: ownerName },
+        grantedAt: expect.any(Date),
+        expiresAt: expect.any(Date),
+      });
+      expect(grant.expiresAt.getTime() - grant.grantedAt.getTime()).toBe(
+        ADMIN_GRANT_LIFETIME_SECONDS * 1000,
+      );
+
+      // Any number of times: giving it again moves the end of the same grant, and none is counted.
+      let latest = grant;
+      for (let round = 0; round < 6; round++) {
+        await sleep(2);
+        const next = await ws.grantAdminAccess();
+        expect(next).toEqual({ ...grant, expiresAt: expect.any(Date) });
+        expect(next.expiresAt.getTime()).toBeGreaterThan(latest.expiresAt.getTime());
+        latest = next;
+      }
+      expect(await ws.getAdminGrant()).toEqual(latest);
+
+      // A collaborator who can edit the workspace reads the same grant, and a renewal names them.
+      expect(await shared.getAdminGrant()).toEqual(latest);
+      await sleep(2);
+      const theirs = await shared.grantAdminAccess();
+      expect(theirs).toEqual({
+        ...latest,
+        grantedBy: { id: member.name, name: member.name },
+        expiresAt: expect.any(Date),
+      });
+      expect(theirs.expiresAt.getTime()).toBeGreaterThan(latest.expiresAt.getTime());
+      expect(await ws.getAdminGrant()).toEqual(theirs);
+      return theirs;
     });
-  } finally {
-    await admin.setAdminWorkspaceAccess("content");
-  }
+    // Where an admin learns of it: among the live grants of the workspace they inspect.
+    expect(await listed()).toEqual([renewed]);
 
-  // Given after its end, it is a new grant, and the only one the workspace keeps.
-  const next = await unrecorded(() => ws.grantAdminAccess());
-  expect(next.id).not.toBe(renewed.id);
-  expect(await ws.getAdminGrant()).toEqual(next);
-  expect(await listed()).toEqual([next]);
-});
+    try {
+      // Below "content" nothing is given or renewed, and what was given can still be ended.
+      await admin.setAdminWorkspaceAccess("metadata");
+      const ended = await unrecorded(async () => {
+        expect(await codeOf(ws.grantAdminAccess())).toBe(contentOff);
+        expect(await ws.getAdminGrant()).toEqual(renewed);
+        await ws.revokeAdminAccess();
+        return await ws.getAdminGrant();
+      });
+      expect(ended).toEqual({
+        ...renewed,
+        revokedAt: expect.any(Date),
+        revokedBy: { id: ownerName, name: ownerName },
+      });
+      expect(await listed()).toEqual([]);
 
-it("keeps one grant, with a bounded name, for an owner with a very long name who gives it often",
-    async () => {
+      await unrecorded(async () => {
+        // Ending an ended grant changes nothing.
+        await ws.revokeAdminAccess();
+        expect(await ws.getAdminGrant()).toEqual(ended);
+      });
+    } finally {
+      await admin.setAdminWorkspaceAccess("content");
+    }
+
+    // Given after its end, it is a new grant, and the only one the workspace keeps.
+    const next = await unrecorded(() => ws.grantAdminAccess());
+    expect(next.id).not.toBe(renewed.id);
+    expect(await ws.getAdminGrant()).toEqual(next);
+    expect(await listed()).toEqual([next]);
+  },
+);
+
+it("keeps one grant, with a bounded name, for an owner with a very long name who gives it often", async () => {
   using stack = new DisposableStack();
   // A display name has no bound of its own, and an owner gives the grant without limit. The name
   // is set first: a session keeps the profile its user had when it opened the workspace.
@@ -452,22 +562,23 @@ it("keeps one grant, with a bounded name, for an owner with a very long name who
 
   const page = await view.getChat(chatId);
   expect(page.messages).toContainEqual(expect.objectContaining({ message: "hello" }));
-  expect(await newestCall(id))
-      .toMatchObject({ method: "getChat", exposed: "content", grantId: grant.id });
+  expect(await newestCall(id)).toMatchObject({
+    method: "getChat",
+    exposed: "content",
+    grantId: grant.id,
+  });
 });
 
-it("reads content only through a view opened for it, under a live grant, recording each read",
-    async () => {
+it("reads content only through a view opened for it, under a live grant, recording each read", async () => {
   using stack = new DisposableStack();
   const populated = await populatedWorkspace(stack, "grantcontent");
-  const {
-    ws, id, chatId, gadgetId, head, attachmentChatId, attachmentId, draftChatId,
-  } = populated;
+  const { ws, id, chatId, gadgetId, head, attachmentChatId, attachmentId, draftChatId } = populated;
   // What the owner reads of the chat: their question and the model's answer.
   const ownerPage = await ws.getChatHistory(chatId);
   for (const message of [QUESTION, ANSWER]) {
-    expect(ownerPage.messages)
-        .toContainEqual(expect.objectContaining({ type: "message", message }));
+    expect(ownerPage.messages).toContainEqual(
+      expect.objectContaining({ type: "message", message }),
+    );
   }
 
   // Opening for content needs the level, and no grant yet: each call looks for one.
@@ -479,48 +590,77 @@ it("reads content only through a view opened for it, under a live grant, recordi
 
   const grant = await ws.grantAdminAccess();
   // A view opened to look at metadata reads nothing more because a grant happens to be live.
-  await expectRefused(metadata, populated, contentNotRequested,
-      { requested: "metadata", access: "content" });
+  await expectRefused(metadata, populated, contentNotRequested, {
+    requested: "metadata",
+    access: "content",
+  });
 
   // Each call that checks its answer does so before its record is read.
   const reads: [AdminAccessRecord["method"], () => Promise<void>][] = [
     // An admin's page is the owner's: this chat carries no image.
     ["getChat", async () => expect(await content.getChat(chatId)).toEqual(ownerPage)],
-    ["readChatAttachment", async () => {
-      const stream = await content.readChatAttachment(attachmentChatId, attachmentId);
-      expect((await bytesOf(stream)).toString()).toBe(ATTACHMENT);
-    }],
-    ["readFile", async () =>
-      expect(await content.readFile(gadgetId, "notes.txt")).toEqual({ kind: "text", text: NOTES })],
-    ["readFileAtCommit", async () =>
-      expect(await content.readFileAtCommit(head, "notes.txt"))
-          .toEqual({ kind: "text", text: NOTES })],
+    [
+      "readChatAttachment",
+      async () => {
+        const stream = await content.readChatAttachment(attachmentChatId, attachmentId);
+        expect((await bytesOf(stream)).toString()).toBe(ATTACHMENT);
+      },
+    ],
+    [
+      "readFile",
+      async () =>
+        expect(await content.readFile(gadgetId, "notes.txt")).toEqual({
+          kind: "text",
+          text: NOTES,
+        }),
+    ],
+    [
+      "readFileAtCommit",
+      async () =>
+        expect(await content.readFileAtCommit(head, "notes.txt")).toEqual({
+          kind: "text",
+          text: NOTES,
+        }),
+    ],
     // The draft's text, not the committed one.
-    ["readPendingFile", async () =>
-      expect(await content.readPendingFile(draftChatId, gadgetId, "notes.txt"))
-          .toEqual({ kind: "text", text: DRAFT_NOTES })],
+    [
+      "readPendingFile",
+      async () =>
+        expect(await content.readPendingFile(draftChatId, gadgetId, "notes.txt")).toEqual({
+          kind: "text",
+          text: DRAFT_NOTES,
+        }),
+    ],
     // A file over MAX_BUFFERED_BLOB_SIZE arrives as a stream of its bytes, read here to its end.
-    ["readPendingFile", async () => {
-      const file = await content.readPendingFile(draftChatId, gadgetId, LARGE_PATH);
-      if (file.kind !== "stream") throw new Error(`Expected a stream, not ${file.kind}`);
-      const expected = Buffer.from(LARGE_TEXT);
-      expect(file.byteLength).toBe(expected.byteLength);
-      expect(file.byteLength).toBeGreaterThan(LARGE_TEXT.length);
-      // Compared outside the matcher, whose failure would print both texts whole.
-      expect((await bytesOf(file.content)).equals(expected)).toBe(true);
-    }],
+    [
+      "readPendingFile",
+      async () => {
+        const file = await content.readPendingFile(draftChatId, gadgetId, LARGE_PATH);
+        if (file.kind !== "stream") throw new Error(`Expected a stream, not ${file.kind}`);
+        const expected = Buffer.from(LARGE_TEXT);
+        expect(file.byteLength).toBe(expected.byteLength);
+        expect(file.byteLength).toBeGreaterThan(LARGE_TEXT.length);
+        // Compared outside the matcher, whose failure would print both texts whole.
+        expect((await bytesOf(file.content)).equals(expected)).toBe(true);
+      },
+    ],
   ];
   for (const [method, read] of reads) {
     await read();
     const record = await newestCall(id);
-    expect(record, method)
-        .toMatchObject({ method, ...asked, exposed: "content", grantId: grant.id });
+    expect(record, method).toMatchObject({
+      method,
+      ...asked,
+      exposed: "content",
+      grantId: grant.id,
+    });
     expect(record.refused, method).toBeUndefined();
   }
   // The content reads are listed apart, newest first.
   const exposed = (await admin.listAdminAudit({ workspace: id, exposed: "content" })).records;
-  expect(exposed.map(record => accessRecord(record).method))
-      .toEqual(reads.map(([method]) => method).toReversed());
+  expect(exposed.map((record) => accessRecord(record).method)).toEqual(
+    reads.map(([method]) => method).toReversed(),
+  );
 
   // A grant its owner ends is seen by the very next call of a view that is still open.
   await ws.revokeAdminAccess();
@@ -533,12 +673,17 @@ it("reads content only through a view opened for it, under a live grant, recordi
     // A grant never widens the level: lowered, it withholds on the next call although the grant
     // is live, and no view is opened for content.
     await admin.setAdminWorkspaceAccess("metadata");
-    await expectRefused(content, populated, contentOff,
-        { requested: "content", access: "metadata" });
+    await expectRefused(content, populated, contentOff, {
+      requested: "content",
+      access: "metadata",
+    });
     expect(await codeOf(contentView(id))).toBe(contentOff);
     const refusedOpen = await newestCall(id);
     expect(refusedOpen).toMatchObject({
-      method: "inspectWorkspace", refused: contentOff, access: "metadata", exposed: "metadata",
+      method: "inspectWorkspace",
+      refused: contentOff,
+      access: "metadata",
+      exposed: "metadata",
     });
     expect(refusedOpen).not.toHaveProperty("grantId");
   } finally {
@@ -546,16 +691,23 @@ it("reads content only through a view opened for it, under a live grant, recordi
   }
   // The grant was live throughout, and reads again once the level is back.
   expect(await readNotes()).toEqual({ kind: "text", text: NOTES });
-  expect(await newestCall(id))
-      .toMatchObject({ method: "readFile", exposed: "content", grantId: regranted.id });
+  expect(await newestCall(id)).toMatchObject({
+    method: "readFile",
+    exposed: "content",
+    grantId: regranted.id,
+  });
 
   // Every refusal above is in the log, as a record that says so: four rounds of the five
   // methods, and the open.
-  const refusals = (await workspaceRecords(id)).map(accessRecord)
-      .flatMap(record => record.refused === undefined ? [] : [record.refused]);
+  const refusals = (await workspaceRecords(id))
+    .map(accessRecord)
+    .flatMap((record) => (record.refused === undefined ? [] : [record.refused]));
   expect(refusals.toReversed()).toEqual([
-    ...Array<string>(5).fill(grantRequired), ...Array<string>(5).fill(contentNotRequested),
-    ...Array<string>(5).fill(grantRequired), ...Array<string>(5).fill(contentOff), contentOff,
+    ...Array<string>(5).fill(grantRequired),
+    ...Array<string>(5).fill(contentNotRequested),
+    ...Array<string>(5).fill(grantRequired),
+    ...Array<string>(5).fill(contentOff),
+    contentOff,
   ]);
 });
 
@@ -573,9 +725,9 @@ async function mixedAnswers(view: RpcStub<AdminWorkspaceView>, populated: Popula
   const description = await recorded(await view.describe());
   const files = await recorded(await view.listFiles(gadgetId));
   return {
-    observation: actions.entries.find(entry => entry.type === "observation"),
+    observation: actions.entries.find((entry) => entry.type === "observation"),
     log,
-    gadget: description.workpieces.find(workpiece => workpiece.id === gadgetId),
+    gadget: description.workpieces.find((workpiece) => workpiece.id === gadgetId),
     files,
     records,
   };
@@ -593,16 +745,25 @@ it("answers a mixed method as metadata without a grant, and with content under o
   // the "metadata" level does, and its record says nothing was exposed.
   using view = await contentView(id);
   const withheld = await mixedAnswers(view, populated);
-  expect(withheld.observation?.description)
-      .toEqual({ title: "Read the test value", description: "" });
-  expect(withheld.log).toEqual(ownerLog.map(commit => ({ ...commit, message: "" })));
+  expect(withheld.observation?.description).toEqual({
+    title: "Read the test value",
+    description: "",
+  });
+  expect(withheld.log).toEqual(ownerLog.map((commit) => ({ ...commit, message: "" })));
   expect(withheld.gadget).not.toHaveProperty("upstream");
   expect(withheld.files).toEqual([{ name: "notes.txt", kind: "file" }]);
-  expect(withheld.records.map(record => record.method))
-      .toEqual(["listActions", "getCommitLog", "describe", "listFiles"]);
+  expect(withheld.records.map((record) => record.method)).toEqual([
+    "listActions",
+    "getCommitLog",
+    "describe",
+    "listFiles",
+  ]);
   for (const record of withheld.records) {
-    expect(record, record.method)
-        .toMatchObject({ requested: "content", access: "content", exposed: "metadata" });
+    expect(record, record.method).toMatchObject({
+      requested: "content",
+      access: "content",
+      exposed: "metadata",
+    });
     expect(record, record.method).not.toHaveProperty("grantId");
     expect(record.refused, record.method).toBeUndefined();
   }
@@ -611,7 +772,8 @@ it("answers a mixed method as metadata without a grant, and with content under o
   const grant = await ws.grantAdminAccess();
   const shown = await mixedAnswers(view, populated);
   expect(shown.observation?.description).toMatchObject({
-    title: "Read the test value", description: OBSERVATION_DESCRIPTION,
+    title: "Read the test value",
+    description: OBSERVATION_DESCRIPTION,
   });
   expect(shown.log).toEqual(ownerLog);
   // A gadget built from scratch follows no blueprint, which its `upstream` says with no id.
@@ -619,17 +781,17 @@ it("answers a mixed method as metadata without a grant, and with content under o
   expect(shown.files).toEqual(withheld.files);
   // A record carries the grant when the call was allowed content, whether or not its answer held
   // any. A method that answers with metadata alone never looks for one.
-  expect(shown.records.map(({ method, exposed, grantId }) => ({ method, exposed, grantId })))
-      .toEqual([
-        { method: "listActions", exposed: "content", grantId: grant.id },
-        { method: "getCommitLog", exposed: "content", grantId: grant.id },
-        { method: "describe", exposed: "metadata", grantId: grant.id },
-        { method: "listFiles", exposed: "metadata", grantId: undefined },
-      ]);
+  expect(
+    shown.records.map(({ method, exposed, grantId }) => ({ method, exposed, grantId })),
+  ).toEqual([
+    { method: "listActions", exposed: "content", grantId: grant.id },
+    { method: "getCommitLog", exposed: "content", grantId: grant.id },
+    { method: "describe", exposed: "metadata", grantId: grant.id },
+    { method: "listFiles", exposed: "metadata", grantId: undefined },
+  ]);
 });
 
-it("reads content under the owner's account-wide grant, which is never copied into a workspace",
-    async () => {
+it("reads content under the owner's account-wide grant, which is never copied into a workspace", async () => {
   using stack = new DisposableStack();
   const older = await populatedWorkspace(stack, "grantaccount");
   const user: Member = { api: older.owner, name: older.ownerName };
@@ -641,8 +803,12 @@ it("reads content under the owner's account-wide grant, which is never copied in
   const grant = await unrecorded(async () => {
     const given = await user.api.grantAccountAdminAccess();
     expect(given).toEqual({
-      id: expect.any(String), level: "content", source: "owner", scope: "account",
-      grantedBy: { id: user.name, name: user.name }, grantedAt: expect.any(Date),
+      id: expect.any(String),
+      level: "content",
+      source: "owner",
+      scope: "account",
+      grantedBy: { id: user.name, name: user.name },
+      grantedAt: expect.any(Date),
       expiresAt: expect.any(Date),
     });
     await sleep(2);
@@ -658,24 +824,35 @@ it("reads content under the owner's account-wide grant, which is never copied in
   // grant, so there is no minute to wait.
   const page = await olderView.getChat(older.chatId);
   expect(page.messages).toContainEqual(expect.objectContaining({ message: ANSWER }));
-  expect(await newestCall(older.id))
-      .toMatchObject({ method: "getChat", exposed: "content", grantId: grant.id });
+  expect(await newestCall(older.id)).toMatchObject({
+    method: "getChat",
+    exposed: "content",
+    grantId: grant.id,
+  });
 
   // It covers a workspace made after it was given.
   const newer = await populatedWorkspace(stack, "grantaccount", user);
   using newerView = await contentView(newer.id);
-  const views: [Populated, RpcStub<AdminWorkspaceView>][] =
-      [[older, olderView], [newer, newerView]];
+  const views: [Populated, RpcStub<AdminWorkspaceView>][] = [
+    [older, olderView],
+    [newer, newerView],
+  ];
   for (const [workspace, view] of views) {
     for (const [method, , read] of contentReads(view, workspace)) {
       await read();
-      expect(await newestCall(workspace.id), method)
-          .toMatchObject({ method, exposed: "content", grantId: grant.id });
+      expect(await newestCall(workspace.id), method).toMatchObject({
+        method,
+        exposed: "content",
+        grantId: grant.id,
+      });
     }
     const mixed = await mixedAnswers(view, workspace);
     expect(mixed.observation?.description.description).toBe(OBSERVATION_DESCRIPTION);
-    expect(mixed.records[0])
-        .toMatchObject({ method: "listActions", exposed: "content", grantId: grant.id });
+    expect(mixed.records[0]).toMatchObject({
+      method: "listActions",
+      exposed: "content",
+      grantId: grant.id,
+    });
 
     // The grant is never copied into a workspace. A workspace keeps its grants in its object's
     // key-value storage, which the harness cannot read, so this is what its two readers show:
@@ -700,8 +877,12 @@ it("reads content under the owner's account-wide grant, which is never copied in
   for (const [method, call] of calls) {
     await call();
     const record = await newestCall(newer.id);
-    expect(record, method)
-        .toMatchObject({ method, requested: "metadata", access: "content", exposed: "metadata" });
+    expect(record, method).toMatchObject({
+      method,
+      requested: "metadata",
+      access: "content",
+      exposed: "metadata",
+    });
     expect(record, method).not.toHaveProperty("grantId");
     expect(record.refused, method).toBeUndefined();
   }
@@ -721,16 +902,22 @@ it("stops reading under the account-wide grant within a minute of its revocation
   await unrecorded(() => owner.revokeAccountAdminAccess());
   const revoked = Date.now();
   expect(await owner.getAccountAdminGrant()).toEqual({
-    ...grant, revokedAt: expect.any(Date), revokedBy: grant.grantedBy,
+    ...grant,
+    revokedAt: expect.any(Date),
+    revokedBy: grant.grantedBy,
   });
 
   // No timer ends it: the first call made once the answer is too old asks again. The harness
   // runs on real time, so this waits the bound out, asking as seldom as shows it was kept.
   const bound = ADMIN_GRANT_ACCOUNT_CACHE_SECONDS * 1000;
-  const refused = await waitFor("content to stop after the revocation", async () => {
-    await sleep(2_000);
-    return await read() ?? null;
-  }, bound + 15_000);
+  const refused = await waitFor(
+    "content to stop after the revocation",
+    async () => {
+      await sleep(2_000);
+      return (await read()) ?? null;
+    },
+    bound + 15_000,
+  );
   expect(refused).toBe(grantRequired);
   expect(Date.now() - revoked).toBeLessThan(bound + 5_000);
   const record = await newestCall(id);
@@ -746,15 +933,17 @@ it("stops reading under the account-wide grant within a minute of its revocation
 
 /** The attachments the messages of a chat page carry, in order. */
 const attachmentsOf = (page: Awaited<ReturnType<Overseer["getChatHistory"]>>) =>
-  page.messages.flatMap(message => message.type === "message" ? message.attachments ?? [] : []);
+  page.messages.flatMap((message) =>
+    message.type === "message" ? (message.attachments ?? []) : [],
+  );
 
-it("gives an admin a chat page with no inline image, and the image's bytes as a stream",
-    async () => {
+it("gives an admin a chat page with no inline image, and the image's bytes as a stream", async () => {
   using stack = new DisposableStack();
   const { ws, id } = await newWorkspace(stack, "grantimage");
   const oid = await ws.uploadBlob(new Uint8Array(PNG));
-  const chatId = await ws.newChat(
-      "With image", null, "auto", { attachments: [{ oid, mimeType: "image/png", name: "shot.png" }] });
+  const chatId = await ws.newChat("With image", null, "auto", {
+    attachments: [{ oid, mimeType: "image/png", name: "shot.png" }],
+  });
   const attachmentId = await firstAttachmentId(ws, chatId);
   await ws.grantAdminAccess();
 
@@ -770,10 +959,13 @@ it("gives an admin a chat page with no inline image, and the image's bytes as a 
   const { content: _content, ...reference } = ownerCopy!;
   expect(adminCopy).toEqual(reference);
   expect(adminCopy).not.toHaveProperty("content");
-  expect((await bytesOf(await view.readChatAttachment(chatId, attachmentId))).equals(PNG))
-      .toBe(true);
+  expect((await bytesOf(await view.readChatAttachment(chatId, attachmentId))).equals(PNG)).toBe(
+    true,
+  );
   expect(await newestCall(id)).toMatchObject({
-    method: "readChatAttachment", args: { chatId, id: attachmentId }, exposed: "content",
+    method: "readChatAttachment",
+    args: { chatId, id: attachmentId },
+    exposed: "content",
   });
 });
 
@@ -788,44 +980,67 @@ it("gives a grant by a super admin's approval, which only an admin ends", async 
   // Any admin asks, with no argument but the reason, and every admin sees it pending.
   const request = await admin.requestContentAccess(id, REASON);
   expect(request).toMatchObject({
-    workspaceId: id, workspaceTitle: title, workspaceOwner: ownerName, reason: REASON,
-    requestedBy: ADMIN_USERNAME, via: "api", state: "pending",
+    workspaceId: id,
+    workspaceTitle: title,
+    workspaceOwner: ownerName,
+    reason: REASON,
+    requestedBy: ADMIN_USERNAME,
+    via: "api",
+    state: "pending",
   });
-  expect(request.expiresAt.getTime() - request.requestedAt.getTime())
-      .toBe(ADMIN_CONTENT_REQUEST_LIFETIME_SECONDS * 1000);
-  expect((await second.listContentAccessRequests()).find(listed => listed.id === request.id))
-      .toEqual(request);
+  expect(request.expiresAt.getTime() - request.requestedAt.getTime()).toBe(
+    ADMIN_CONTENT_REQUEST_LIFETIME_SECONDS * 1000,
+  );
+  expect(
+    (await second.listContentAccessRequests()).find((listed) => listed.id === request.id),
+  ).toEqual(request);
   // One request for a workspace is pending at a time.
   expect(await codeOf(second.requestContentAccess(id, REASON))).toBe(requestPending);
   // The Pending filter lists the request's own record while it waits.
   const pendingRecords = async () =>
-      (await second.listAdminAudit({ pending: true, workspace: id })).records;
-  expect(await pendingRecords()).toEqual([expect.objectContaining(
-      { kind: "grant", method: "requestContentAccess", requestId: request.id })]);
+    (await second.listAdminAudit({ pending: true, workspace: id })).records;
+  expect(await pendingRecords()).toEqual([
+    expect.objectContaining({
+      kind: "grant",
+      method: "requestContentAccess",
+      requestId: request.id,
+    }),
+  ]);
 
   // Only a super admin approves: the requester, who is not one, is refused, recorded nowhere,
   // and the request stays pending.
   await unrecorded(async () =>
-    expect(await codeOf(admin.approveContentAccess(request.id))).toBe(superAdminRequired));
+    expect(await codeOf(admin.approveContentAccess(request.id))).toBe(superAdminRequired),
+  );
   expect((await admin.getContentAccessRequest(request.id)).state).toBe("pending");
   expect(await codeOf(read())).toBe(grantRequired);
 
   const approved = await second.approveContentAccess(request.id);
   expect(approved).toMatchObject({
-    id: request.id, state: "approved", resolvedBy: SECOND_ADMIN, grantId: expect.any(String),
+    id: request.id,
+    state: "approved",
+    resolvedBy: SECOND_ADMIN,
+    grantId: expect.any(String),
   });
   const grantId = approved.grantId!;
   // Where an admin sees it: among the live grants of the workspace, with who asked and why.
   const [grant, ...others] = (await view.describe()).grants;
   expect(others).toEqual([]);
   expect(grant).toEqual({
-    id: grantId, level: "content", source: "admins", scope: "workspace",
-    grantedBy: { id: SECOND_ADMIN, name: SECOND_ADMIN }, requestedBy: ADMIN_USERNAME,
-    requestId: request.id, reason: REASON, grantedAt: expect.any(Date),
+    id: grantId,
+    level: "content",
+    source: "admins",
+    scope: "workspace",
+    grantedBy: { id: SECOND_ADMIN, name: SECOND_ADMIN },
+    requestedBy: ADMIN_USERNAME,
+    requestId: request.id,
+    reason: REASON,
+    grantedAt: expect.any(Date),
     expiresAt: expect.any(Date),
   });
-  expect(grant!.expiresAt.getTime() - grant!.grantedAt.getTime())
-      .toBe(ADMIN_GRANT_LIFETIME_SECONDS * 1000);
+  expect(grant!.expiresAt.getTime() - grant!.grantedAt.getTime()).toBe(
+    ADMIN_GRANT_LIFETIME_SECONDS * 1000,
+  );
   // A request is approved once, and is no longer listed as pending.
   expect(await codeOf(second.approveContentAccess(request.id))).toBe(requestNotPending);
   expect(await pendingRecords()).toEqual([]);
@@ -833,10 +1048,16 @@ it("gives a grant by a super admin's approval, which only an admin ends", async 
   expect((await read()).messages).toContainEqual(expect.objectContaining({ message: "hello" }));
   expect(await newestCall(id)).toMatchObject({ method: "getChat", exposed: "content", grantId });
   const steps = await grantRecords(id, request.id);
-  expect(steps.map(step => step.method)).toEqual(["requestContentAccess", "approveContentAccess"]);
+  expect(steps.map((step) => step.method)).toEqual([
+    "requestContentAccess",
+    "approveContentAccess",
+  ]);
   // The workspace's own record of the approval names the grant the reads carry.
   expect(steps.at(-1)).toMatchObject({
-    admin: SECOND_ADMIN, requestedBy: ADMIN_USERNAME, workspaceOwner: ownerName, grantId,
+    admin: SECOND_ADMIN,
+    requestedBy: ADMIN_USERNAME,
+    workspaceOwner: ownerName,
+    grantId,
   });
 
   // An owner's grant is the owner's to end, and an approval's an admin's: never renewed, it is
@@ -855,22 +1076,35 @@ it("gives a grant by a super admin's approval, which only an admin ends", async 
   }
   const ended = (await grantRecords(id, request.id)).at(-1)!;
   expect(ended).toMatchObject({
-    kind: "grant", method: "endWorkspaceGrant", admin: ADMIN_USERNAME, via: "api",
-    requestId: request.id, workspaceId: id, workspaceOwner: ownerName, workspaceTitle: title,
-    reason: REASON, requestedBy: ADMIN_USERNAME, grantId, endReason: END_REASON,
+    kind: "grant",
+    method: "endWorkspaceGrant",
+    admin: ADMIN_USERNAME,
+    via: "api",
+    requestId: request.id,
+    workspaceId: id,
+    workspaceOwner: ownerName,
+    workspaceTitle: title,
+    reason: REASON,
+    requestedBy: ADMIN_USERNAME,
+    grantId,
+    endReason: END_REASON,
   });
   expect(await codeOf(read())).toBe(grantRequired);
   expect((await view.describe()).grants).toEqual([]);
   // An ended grant is not ended twice, and the refusal records nothing.
   await unrecorded(async () =>
-    expect(await codeOf(second.endWorkspaceGrant(id, grantId, END_REASON))).toBe(notFound));
+    expect(await codeOf(second.endWorkspaceGrant(id, grantId, END_REASON))).toBe(notFound),
+  );
 
   // What the log holds of the request is its steps, each a grant record: of the workspace's
   // records, those that are no call of a view are these three.
-  const recorded = (await workspaceRecords(id)).filter(record => record.kind !== "workspace");
+  const recorded = (await workspaceRecords(id)).filter((record) => record.kind !== "workspace");
   expect(recorded.toReversed()).toEqual(await grantRecords(id, request.id));
-  expect(recorded.toReversed().map(record => record.method))
-      .toEqual(["requestContentAccess", "approveContentAccess", "endWorkspaceGrant"]);
+  expect(recorded.toReversed().map((record) => record.method)).toEqual([
+    "requestContentAccess",
+    "approveContentAccess",
+    "endWorkspaceGrant",
+  ]);
 });
 
 it("denies a request, by any admin, recorded, and refuses one below level content", async () => {
@@ -879,27 +1113,36 @@ it("denies a request, by any admin, recorded, and refuses one below level conten
   const withdrawn = await admin.requestContentAccess(id, REASON);
   // Its requester may withdraw it.
   await admin.denyContentAccess(withdrawn.id);
-  expect(await admin.getContentAccessRequest(withdrawn.id))
-      .toMatchObject({ state: "denied", resolvedBy: ADMIN_USERNAME });
+  expect(await admin.getContentAccessRequest(withdrawn.id)).toMatchObject({
+    state: "denied",
+    resolvedBy: ADMIN_USERNAME,
+  });
   expect(await codeOf(second.approveContentAccess(withdrawn.id))).toBe(requestNotPending);
 
   const denied = await admin.requestContentAccess(id, REASON);
   const pendingRecords = async () =>
-      (await second.listAdminAudit({ pending: true, workspace: id })).records;
-  expect((await pendingRecords()).map(record => record.kind === "grant" && record.requestId))
-      .toEqual([denied.id]);
+    (await second.listAdminAudit({ pending: true, workspace: id })).records;
+  expect(
+    (await pendingRecords()).map((record) => record.kind === "grant" && record.requestId),
+  ).toEqual([denied.id]);
   await second.denyContentAccess(denied.id);
   expect(await pendingRecords()).toEqual([]);
   expect(await codeOf(second.denyContentAccess(denied.id))).toBe(requestNotPending);
-  expect((await grantRecords(id, denied.id)).map(step => [step.method, step.admin]))
-      .toEqual([["requestContentAccess", ADMIN_USERNAME], ["denyContentAccess", SECOND_ADMIN]]);
-  expect((await second.listContentAccessRequests()).filter(listed => listed.workspaceId === id)
-      .map(listed => listed.state)).toEqual(["denied", "denied"]);
+  expect((await grantRecords(id, denied.id)).map((step) => [step.method, step.admin])).toEqual([
+    ["requestContentAccess", ADMIN_USERNAME],
+    ["denyContentAccess", SECOND_ADMIN],
+  ]);
+  expect(
+    (await second.listContentAccessRequests())
+      .filter((listed) => listed.workspaceId === id)
+      .map((listed) => listed.state),
+  ).toEqual(["denied", "denied"]);
 
   try {
     await admin.setAdminWorkspaceAccess("metadata");
     await unrecorded(async () =>
-      expect(await codeOf(admin.requestContentAccess(id, REASON))).toBe(contentOff));
+      expect(await codeOf(admin.requestContentAccess(id, REASON))).toBe(contentOff),
+    );
   } finally {
     await admin.setAdminWorkspaceAccess("content");
   }
@@ -916,8 +1159,10 @@ it("shows a workspace's owner nothing of an approval's grant", async () => {
   stack.use(await owner.subscribeToNotifications(stack.use(stubFor(notifications))));
   // What the owner can read that a write to their workspace, or a grant on it, could change.
   const seen = async () => ({
-    actions: await ws.listActions(), grant: await ws.getAdminGrant(),
-    metadata: await ws.getMetadata(), unread: await owner.getUnreadSummary(),
+    actions: await ws.listActions(),
+    grant: await ws.getAdminGrant(),
+    metadata: await ws.getMetadata(),
+    unread: await owner.getUnreadSummary(),
     account: await owner.getAccountAdminGrant(),
   });
   let before: Record<string, unknown> = await seen();
@@ -943,15 +1188,16 @@ it("shows a workspace's owner nothing of an approval's grant", async () => {
   // change the owner's own grant alone, and record nothing. An end with no live grant of the
   // owner's ends nothing, and a grant is a fresh one, never the approval's renewed.
   const { notFound } = ADMIN_GRANT_ERROR_CODES;
-  const ownCalls = (step: string) => unrecorded(async () => {
-    await ws.revokeAdminAccess();
-    const own = await ws.grantAdminAccess();
-    expect(own, step).toMatchObject({ source: "owner" });
-    expect(own.id, step).not.toBe(grantId);
-    expect((await ws.grantAdminAccess()).id, step).toBe(own.id);
-    expect(await ws.getAdminGrant(), step).toMatchObject({ id: own.id, source: "owner" });
-    await ws.revokeAdminAccess();
-  });
+  const ownCalls = (step: string) =>
+    unrecorded(async () => {
+      await ws.revokeAdminAccess();
+      const own = await ws.grantAdminAccess();
+      expect(own, step).toMatchObject({ source: "owner" });
+      expect(own.id, step).not.toBe(grantId);
+      expect((await ws.grantAdminAccess()).id, step).toBe(own.id);
+      expect(await ws.getAdminGrant(), step).toMatchObject({ id: own.id, source: "owner" });
+      await ws.revokeAdminAccess();
+    });
 
   await ownCalls("while the grant is live");
   // The approval's stored record is as it was: the view lists it whole while it is live. (The
@@ -965,8 +1211,11 @@ it("shows a workspace's owner nothing of an approval's grant", async () => {
   await second.endWorkspaceGrant(id, grantId, END_REASON);
   await unseen("the ending");
   const steps = await grantRecords(id, request.id);
-  expect(steps.map(step => step.method))
-      .toEqual(["requestContentAccess", "approveContentAccess", "endWorkspaceGrant"]);
+  expect(steps.map((step) => step.method)).toEqual([
+    "requestContentAccess",
+    "approveContentAccess",
+    "endWorkspaceGrant",
+  ]);
 
   // Once it is ended its record is in no listing, so what shows it untouched is what an admin
   // can still ask of it: it stays ended, and its steps in the log are the same three.
@@ -976,16 +1225,17 @@ it("shows a workspace's owner nothing of an approval's grant", async () => {
   expect((await view.describe()).grants).toEqual([]);
   expect(actions.entries).toEqual([]);
   expect(notifications.notifications).toEqual([]);
-
 });
 
-it("keeps the grants approvals gave when an admin is removed, and approves nothing with one left",
-    async () => {
+it("keeps the grants approvals gave when an admin is removed, and approves nothing with one left", async () => {
   // Before the redeploy, the super admin approves a request of the first admin's, and their own
   // request approves itself.
   using approvals = new DisposableStack();
-  const approvedOn = async (prefix: string, requester: RpcStub<AdminApi>,
-                            approver?: RpcStub<AdminApi>) => {
+  const approvedOn = async (
+    prefix: string,
+    requester: RpcStub<AdminApi>,
+    approver?: RpcStub<AdminApi>,
+  ) => {
     const { ws, id } = await newWorkspace(approvals, prefix);
     const chatId = await ws.newChat("hello", null, "auto");
     const request = await requester.requestContentAccess(id, REASON);
@@ -997,35 +1247,43 @@ it("keeps the grants approvals gave when an admin is removed, and approves nothi
   const requestedBySecond = await approvedOn("grantkeptrequester", second);
 
   // SUPER_ADMINS still names the second admin, who is no longer in ADMINS, so names no one.
-  await harness.redeployWorkshop(config => {
+  await harness.redeployWorkshop((config) => {
     config.vars = {
-      ...config.vars, ...VARS, ADMINS: [ADMIN_USERNAME], SUPER_ADMINS: [SECOND_ADMIN],
+      ...config.vars,
+      ...VARS,
+      ADMINS: [ADMIN_USERNAME],
+      SUPER_ADMINS: [SECOND_ADMIN],
     };
   });
 
   // The redeploy restarts every Worker, ending every session open at the time.
   using stack = new DisposableStack();
-  const logInAfresh = (username: string) => waitFor(`${username} to log in again`, async () => {
-    try {
-      return stack.use(await logIn(stack.use(connect(harness.url)), username));
-    } catch {
-      return null;
-    }
-  });
+  const logInAfresh = (username: string) =>
+    waitFor(`${username} to log in again`, async () => {
+      try {
+        return stack.use(await logIn(stack.use(connect(harness.url)), username));
+      } catch {
+        return null;
+      }
+    });
   // The former second admin has no admin API, so no approval method is within their reach.
   expect(await (await logInAfresh(SECOND_ADMIN)).getAdminApi()).toBeNull();
   const lone = await (await logInAfresh(ADMIN_USERNAME)).getAdminApi();
   if (lone === null) throw new Error("The admin API was unavailable after the redeploy");
   stack.use(lone);
-  expect((await lone.getSettings()).adminWorkspaceAccess)
-      .toEqual({ effective: "content", chosen: "content", max: "content" });
+  expect((await lone.getSettings()).adminWorkspaceAccess).toEqual({
+    effective: "content",
+    chosen: "content",
+    max: "content",
+  });
 
   // Removing the admin who approved a grant, or the one who asked for it, does not end it: the
   // admin left reads under each, and each read names the grant the approval gave.
   for (const { id, chatId, grantId } of [approvedBySecond, requestedBySecond]) {
     using kept = await contentView(id, lone);
-    expect((await kept.getChat(chatId)).messages)
-        .toContainEqual(expect.objectContaining({ message: "hello" }));
+    expect((await kept.getChat(chatId)).messages).toContainEqual(
+      expect.objectContaining({ message: "hello" }),
+    );
     expect(await newestCall(id, lone)).toMatchObject({ exposed: "content", grantId });
   }
 
@@ -1037,15 +1295,17 @@ it("keeps the grants approvals gave when an admin is removed, and approves nothi
   expect(request.state).toBe("pending");
   expect(await codeOf(lone.approveContentAccess(request.id))).toBe(superAdminRequired);
   expect((await lone.getContentAccessRequest(request.id)).state).toBe("pending");
-  expect((await grantRecords(id, request.id, lone)).map(step => step.method))
-      .toEqual(["requestContentAccess"]);
+  expect((await grantRecords(id, request.id, lone)).map((step) => step.method)).toEqual([
+    "requestContentAccess",
+  ]);
 
   using view = await contentView(id, lone);
   expect((await view.describe()).grants).toEqual([]);
   expect(await codeOf(view.getChat(chatId))).toBe(grantRequired);
   // What is left is the owner's grant.
   const grant = await ws.grantAdminAccess();
-  expect((await view.getChat(chatId)).messages)
-      .toContainEqual(expect.objectContaining({ message: "hello" }));
+  expect((await view.getChat(chatId)).messages).toContainEqual(
+    expect.objectContaining({ message: "hello" }),
+  );
   expect(await newestCall(id, lone)).toMatchObject({ exposed: "content", grantId: grant.id });
 });

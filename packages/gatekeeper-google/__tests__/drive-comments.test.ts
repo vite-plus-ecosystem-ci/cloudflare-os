@@ -1,28 +1,54 @@
 import {
-  ActionApplyError, ActionJournal, defineActions, type JournalEntry,
+  ActionApplyError,
+  ActionJournal,
+  defineActions,
+  type JournalEntry,
 } from "@gadgets/gatekeeper-kit/actions";
 import type { ActionDescription } from "@gadgets/workshop-shared/gatekeeper";
 import { createHash } from "node:crypto";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { AccessTokenCache } from "../src/auth-retry";
 import type {
-  DocsRange, DocsSuggestionRecord, GoogleDocsApi, GoogleDocsDocument, StructuralElement,
+  DocsRange,
+  DocsSuggestionRecord,
+  GoogleDocsApi,
+  GoogleDocsDocument,
+  StructuralElement,
 } from "../src/docs-api";
 import { DOC_ROW_BYTES } from "../src/docs-store";
 import { GoogleApiError } from "../src/google-response";
 import {
-  DriveApi, DriveApiRequestError, type DriveCommentRecord, type DriveReplyRecord,
+  DriveApi,
+  DriveApiRequestError,
+  type DriveCommentRecord,
+  type DriveReplyRecord,
   type DriveScopeNode,
 } from "../src/drive-api";
 import {
-  commentEntries, commentParent, DRIVE_COMMENT_DEFINITIONS, hasPendingResolve, overlayPending,
-  pendingComment, pendingCommentRefusal, pendingReply, pendingSuggestion, REPLY_RESOLVE_PENDING,
-  RESOLVE_PENDING, suggestionSummary,
-  toDriveComment, type DriveCommentAction, type DriveCommentActions,
+  commentEntries,
+  commentParent,
+  DRIVE_COMMENT_DEFINITIONS,
+  hasPendingResolve,
+  overlayPending,
+  pendingComment,
+  pendingCommentRefusal,
+  pendingReply,
+  pendingSuggestion,
+  REPLY_RESOLVE_PENDING,
+  RESOLVE_PENDING,
+  suggestionSummary,
+  toDriveComment,
+  type DriveCommentAction,
+  type DriveCommentActions,
 } from "../src/drive-comments";
 import type { DriveBindingScope } from "../src/drive-session";
 import {
-  CREDENTIALS_NOT_ACCEPTED, readOnlyRefusal, writeRefusal, WRITES_GRANT_MISSING, type DriveWritesHost, type QueuedWrite,
+  CREDENTIALS_NOT_ACCEPTED,
+  readOnlyRefusal,
+  writeRefusal,
+  WRITES_GRANT_MISSING,
+  type DriveWritesHost,
+  type QueuedWrite,
   type WriteAttempt,
 } from "../src/drive-writes";
 import { parseResourceUrl, type DriveAccessLevel } from "../src/resources";
@@ -35,7 +61,7 @@ const FOLDER_MIME_TYPE = "application/vnd.google-apps.folder";
 const GRANT_MISSING =
   "Changes need a permission this Google account hasn't granted, or no longer grants. In " +
   "Workshop, start adding a Google Drive connection for this account, choose all of Drive or a " +
-  "folder, then \"Read and write\", and select \"Allow changes\". The permission covers every " +
+  'folder, then "Read and write", and select "Allow changes". The permission covers every ' +
   "read and write Drive connection on the account, so the dialog can then be closed.";
 const UNCONFIRMED_SEND =
   "Google Drive did not confirm whether this was posted, and it may have been. Approving it " +
@@ -56,9 +82,13 @@ const PARENT_FIELDS = [
 /** A comment as Drive returns it. */
 function live(overrides: Partial<DriveCommentRecord> = {}): DriveCommentRecord {
   return {
-    id: "doco.c1", content: "Is this date right?",
+    id: "doco.c1",
+    content: "Is this date right?",
     author: { displayName: "Ada Lovelace", me: false },
-    createdTime: "2026-10-20T09:00:00.000Z", resolved: false, deleted: false, replies: [],
+    createdTime: "2026-10-20T09:00:00.000Z",
+    resolved: false,
+    deleted: false,
+    replies: [],
     ...overrides,
   };
 }
@@ -72,14 +102,24 @@ const PARENT = await commentParent(live());
 /** A reply of the connected account's, as Drive lists it. */
 function mine(overrides: Partial<DriveReplyRecord> = {}): DriveReplyRecord {
   return {
-    id: "doco.reply", content: "Fixed.", author: { displayName: "Me", me: true },
-    createdTime: "2026-10-20T10:00:01.000Z", deleted: false, ...overrides,
+    id: "doco.reply",
+    content: "Fixed.",
+    author: { displayName: "Me", me: true },
+    createdTime: "2026-10-20T10:00:01.000Z",
+    deleted: false,
+    ...overrides,
   };
 }
 
 /** A live folder the account can list, as a scope proof reads it. */
 function folder(id: string, parent: string): DriveScopeNode {
-  return { id, mimeType: FOLDER_MIME_TYPE, parents: [parent], trashed: false, canListChildren: true };
+  return {
+    id,
+    mimeType: FOLDER_MIME_TYPE,
+    parents: [parent],
+    trashed: false,
+    canListChildren: true,
+  };
 }
 
 /** A live file the account can comment on, as a scope proof reads it. */
@@ -98,11 +138,21 @@ const viewOnly = () => new DriveApiRequestError(403, "insufficientFilePermission
 function batchOfOne(status: number, body: unknown): Response {
   let boundary = "batch_boundary";
   let text = [
-    `--${boundary}`, "Content-Type: application/http", "Content-ID: <response-item-0>", "",
-    `HTTP/1.1 ${status} Test`, "Content-Type: application/json", "", JSON.stringify(body), "",
-    `--${boundary}--`, "",
+    `--${boundary}`,
+    "Content-Type: application/http",
+    "Content-ID: <response-item-0>",
+    "",
+    `HTTP/1.1 ${status} Test`,
+    "Content-Type: application/json",
+    "",
+    JSON.stringify(body),
+    "",
+    `--${boundary}--`,
+    "",
   ].join("\r\n");
-  return new Response(text, { headers: { "Content-Type": `multipart/mixed; boundary=${boundary}` } });
+  return new Response(text, {
+    headers: { "Content-Type": `multipart/mixed; boundary=${boundary}` },
+  });
 }
 
 afterEach(() => {
@@ -121,8 +171,11 @@ class FaultyKv extends FakeKv {
       this.failNextRetire = false;
       throw new Error("storage failure");
     }
-    if (this.failNextFailure && key.startsWith("drive:action:") &&
-        (value as { state?: string }).state === "failed") {
+    if (
+      this.failNextFailure &&
+      key.startsWith("drive:action:") &&
+      (value as { state?: string }).state === "failed"
+    ) {
       this.failNextFailure = false;
       throw new Error("storage failure");
     }
@@ -132,7 +185,9 @@ class FaultyKv extends FakeKv {
 
 /** The comment definitions as a set of their own; the gatekeeper binds them among the others. */
 const COMMENT_ACTIONS = defineActions<DriveWritesHost, DriveCommentActions>(
-  DRIVE_COMMENT_DEFINITIONS, { fence: "none", vendorId: "google" });
+  DRIVE_COMMENT_DEFINITIONS,
+  { fence: "none", vendorId: "google" },
+);
 
 /** A Drive call no comment write makes. */
 const unexpected = async (): Promise<never> => {
@@ -144,21 +199,40 @@ const DOC_TEXT = "The launch is in May. Costs are final.\n";
 
 /** A tab body of one paragraph, `content` in one run from index 1. */
 function bodyOf(content: string): { content: StructuralElement[] } {
-  return { content: [
-    { startIndex: 0, endIndex: 1, sectionBreak: {} },
-    { startIndex: 1, endIndex: 1 + content.length, paragraph: {
-      elements: [{ startIndex: 1, endIndex: 1 + content.length, textRun: { content, textStyle: {} } }],
-      paragraphStyle: { namedStyleType: "NORMAL_TEXT" },
-    } },
-  ] };
+  return {
+    content: [
+      { startIndex: 0, endIndex: 1, sectionBreak: {} },
+      {
+        startIndex: 1,
+        endIndex: 1 + content.length,
+        paragraph: {
+          elements: [
+            { startIndex: 1, endIndex: 1 + content.length, textRun: { content, textStyle: {} } },
+          ],
+          paragraphStyle: { namedStyleType: "NORMAL_TEXT" },
+        },
+      },
+    ],
+  };
 }
 
 /** A Doc whose first tab is `text` in one run, and a second tab. */
 function docOf(text: string, revisionId = "rev-1"): GoogleDocsDocument {
-  let tab = (tabId: string, index: number, content: string) =>
-    ({ tabId, title: tabId, index, nestingLevel: 0, lists: {}, namedRanges: {}, body: bodyOf(content) });
-  return { documentId: "doc-1", title: "Plan", revisionId,
-    tabs: [tab("t.0", 0, text), tab("t.1", 1, "Second tab.\n")] };
+  let tab = (tabId: string, index: number, content: string) => ({
+    tabId,
+    title: tabId,
+    index,
+    nestingLevel: 0,
+    lists: {},
+    namedRanges: {},
+    body: bodyOf(content),
+  });
+  return {
+    documentId: "doc-1",
+    title: "Plan",
+    revisionId,
+    tabs: [tab("t.0", 0, text), tab("t.1", 1, "Second tab.\n")],
+  };
 }
 
 /** Docs' refusal of a write: of a revision other than the latest, a bad request, or a hidden file. */
@@ -168,9 +242,11 @@ const docsRefused = (status = "INVALID_ARGUMENT") =>
 /** A suggestion of the connected account's, as Docs lists it. */
 function suggestion(overrides: Partial<DocsSuggestionRecord> = {}): DocsSuggestionRecord {
   return {
-    suggestionId: "suggest.s1", summaryText: "Replace: “May” with “June”",
+    suggestionId: "suggest.s1",
+    summaryText: "Replace: “May” with “June”",
     headPost: { content: "", me: true, createTime: new Date().toISOString(), deleted: false },
-    replies: [], ...overrides,
+    replies: [],
+    ...overrides,
   };
 }
 
@@ -182,7 +258,11 @@ function edit(
 }
 
 /** A comment's payload, attached to "Costs are final" in tab `t.0`. */
-const ANCHORED = { ...TARGET, content: "Are they?", anchor: { tabId: "t.0", text: "Costs are final" } };
+const ANCHORED = {
+  ...TARGET,
+  content: "Are they?",
+  anchor: { tabId: "t.0", text: "Costs are final" },
+};
 
 /** The comment set bound over an in-memory journal, with a host a test can steer. */
 function harness(scope: DriveBindingScope = { kind: "account" }, kv: FakeKv = new FakeKv()) {
@@ -190,13 +270,15 @@ function harness(scope: DriveBindingScope = { kind: "account" }, kv: FakeKv = ne
   let refused: string | undefined;
   let described: ActionDescription | undefined;
   let api = {
-    getScopeNodes: vi.fn<DriveApi["getScopeNodes"]>(
-      async ids => ids.map(id => ({ id, canComment: true }))),
+    getScopeNodes: vi.fn<DriveApi["getScopeNodes"]>(async (ids) =>
+      ids.map((id) => ({ id, canComment: true })),
+    ),
     getComment: vi.fn<DriveApi["getComment"]>(async () => live()),
     listComments: vi.fn<DriveApi["listComments"]>(async () => ({ comments: [] })),
     listReplies: vi.fn<DriveApi["listReplies"]>(async () => ({ replies: [] })),
-    createComment: vi.fn<DriveApi["createComment"]>(
-      async () => live({ id: "doco.posted", author: { displayName: "Me", me: true } })),
+    createComment: vi.fn<DriveApi["createComment"]>(async () =>
+      live({ id: "doco.posted", author: { displayName: "Me", me: true } }),
+    ),
     createReply: vi.fn<DriveApi["createReply"]>(async () => mine()),
     listPermissions: vi.fn<DriveApi["listPermissions"]>(unexpected),
     createPermission: vi.fn<DriveApi["createPermission"]>(unexpected),
@@ -207,8 +289,10 @@ function harness(scope: DriveBindingScope = { kind: "account" }, kv: FakeKv = ne
   };
   let doc = { current: docOf(DOC_TEXT), suggestions: [] as DocsSuggestionRecord[] };
   let docs = {
-    getDocumentWithSuggestions: vi.fn<GoogleDocsApi["getDocumentWithSuggestions"]>(
-      async () => ({ document: structuredClone(doc.current), suggestions: doc.suggestions })),
+    getDocumentWithSuggestions: vi.fn<GoogleDocsApi["getDocumentWithSuggestions"]>(async () => ({
+      document: structuredClone(doc.current),
+      suggestions: doc.suggestions,
+    })),
     getRevisionId: vi.fn<GoogleDocsApi["getRevisionId"]>(async () => doc.current.revisionId),
     insertComment: vi.fn<GoogleDocsApi["insertComment"]>(async () => "doco.anchored"),
     suggest: vi.fn<GoogleDocsApi["suggest"]>(async () => ({ id: "suggest.s1", threadSaved: true })),
@@ -220,20 +304,33 @@ function harness(scope: DriveBindingScope = { kind: "account" }, kv: FakeKv = ne
     scope: () => scope,
     writeRefusal: async () => refused,
     attempts: {
-      get: id => attempts.get(id),
-      put: (id, attempt) => { attempts.set(id, attempt); },
-      delete: id => { attempts.delete(id); },
+      get: (id) => attempts.get(id),
+      put: (id, attempt) => {
+        attempts.set(id, attempt);
+      },
+      delete: (id) => {
+        attempts.delete(id);
+      },
     },
   };
   let journal = new ActionJournal<DriveCommentAction>(kv, { namespace: "drive" });
   let actions = COMMENT_ACTIONS.bind(journal, host);
   let queue = {
-    submitAction: async (_id: number, description: ActionDescription) => { described = description; },
+    submitAction: async (_id: number, description: ActionDescription) => {
+      described = description;
+    },
   };
   let submit = <K extends keyof DriveCommentActions>(kind: K, payload: DriveCommentActions[K]) =>
     actions.submit(queue, kind, payload);
   return {
-    api, docs, doc, host, journal, actions, attempts, submit,
+    api,
+    docs,
+    doc,
+    host,
+    journal,
+    actions,
+    attempts,
+    submit,
     /**
      * Makes `suggest` keep what it makes in the Doc's suggestions, summed up as Google does, and
      * `replyToSuggestion` keep each note on its thread. `loseFirst` makes the first send of
@@ -242,12 +339,21 @@ function harness(scope: DriveBindingScope = { kind: "account" }, kv: FakeKv = ne
     keepSuggestions({ loseFirst }: { loseFirst?: "suggestion" | "note" } = {}): void {
       let lose = loseFirst;
       docs.suggest.mockImplementation(async (_documentId, requests) => {
-        let [{ deleteContentRange: { range } }, insert] = requests as
-          [{ deleteContentRange: { range: DocsRange } }, { insertText: { text: string } }?];
+        let [
+          {
+            deleteContentRange: { range },
+          },
+          insert,
+        ] = requests as [
+          { deleteContentRange: { range: DocsRange } },
+          { insertText: { text: string } }?,
+        ];
         let old = DOC_TEXT.slice(range.startIndex - 1, range.endIndex - 1);
         let made = suggestion({
           suggestionId: `suggest.s${doc.suggestions.length + 1}`,
-          summaryText: insert ? `Replace: “${old}” with “${insert.insertText.text}”` : `Delete: “${old}”`,
+          summaryText: insert
+            ? `Replace: “${old}” with “${insert.insertText.text}”`
+            : `Delete: “${old}”`,
         });
         doc.suggestions.push(made);
         if (lose === "suggestion") {
@@ -257,8 +363,13 @@ function harness(scope: DriveBindingScope = { kind: "account" }, kv: FakeKv = ne
         return { id: made.suggestionId, threadSaved: true };
       });
       docs.replyToSuggestion.mockImplementation(async (_documentId, suggestionId, content) => {
-        let thread = doc.suggestions.find(candidate => candidate.suggestionId === suggestionId)!;
-        thread.replies.push({ content, me: true, createTime: new Date().toISOString(), deleted: false });
+        let thread = doc.suggestions.find((candidate) => candidate.suggestionId === suggestionId)!;
+        thread.replies.push({
+          content,
+          me: true,
+          createTime: new Date().toISOString(),
+          deleted: false,
+        });
         if (lose === "note") {
           lose = undefined;
           throw new Error("The operation was aborted due to timeout");
@@ -267,7 +378,8 @@ function harness(scope: DriveBindingScope = { kind: "account" }, kv: FakeKv = ne
     },
     /** Submits one write and returns what its approval shows. */
     async card<K extends keyof DriveCommentActions>(
-      kind: K, payload: DriveCommentActions[K],
+      kind: K,
+      payload: DriveCommentActions[K],
     ): Promise<ActionDescription> {
       await submit(kind, payload);
       if (!described) throw new Error("nothing was described");
@@ -275,10 +387,15 @@ function harness(scope: DriveBindingScope = { kind: "account" }, kv: FakeKv = ne
     },
     /** Applies an action, answering `null` when it applied and the failure's message otherwise. */
     apply: (id: number): Promise<string | null> =>
-      actions.apply(id).then(() => null, (error: Error) => error.message),
+      actions.apply(id).then(
+        () => null,
+        (error: Error) => error.message,
+      ),
     reject: (id: number) => actions.reject(id),
     /** Sets what the binding's write refusal answers from here on. */
-    refuse(message: string | undefined): void { refused = message; },
+    refuse(message: string | undefined): void {
+      refused = message;
+    },
     /** Dates the action's marker ten minutes back, keeping its other fields; returns that time. */
     aged(id: number): number {
       let attempt = attempts.get(id);
@@ -302,7 +419,9 @@ function harness(scope: DriveBindingScope = { kind: "account" }, kv: FakeKv = ne
       let lose = loseFirst;
       api.createComment.mockImplementation(async (_fileId, content) => {
         let comment = live({
-          id: `doco.posted${posted.length}`, content, author: { displayName: "Me", me: true },
+          id: `doco.posted${posted.length}`,
+          content,
+          author: { displayName: "Me", me: true },
           createdTime: new Date().toISOString(),
         });
         posted.push(comment);
@@ -323,7 +442,11 @@ function reply(
   overrides: Partial<DriveCommentActions["createReply"]> = {},
 ): DriveCommentActions["createReply"] {
   return {
-    ...TARGET, commentId: "doco.c1", content: "Yes.", parent: PARENT, ...overrides,
+    ...TARGET,
+    commentId: "doco.c1",
+    content: "Yes.",
+    parent: PARENT,
+    ...overrides,
   };
 }
 
@@ -335,17 +458,21 @@ describe("Drive comment verdicts and approval cards", () => {
       await card("createComment", { ...TARGET, content: "Hi" }),
       await card("createReply", reply()),
       await card("resolveComment", {
-        ...TARGET, commentId: "doco.c1", parent: PARENT,
+        ...TARGET,
+        commentId: "doco.c1",
+        parent: PARENT,
       }),
     ]) {
       expect(description).toMatchObject({
-        autoApprovable: true, actionKind: KIND, implementsRevert: false,
+        autoApprovable: true,
+        actionKind: KIND,
+        implementsRevert: false,
       });
     }
   });
 
   it("shows a comment's whole body first, then its file by its ID and its name", async () => {
-    let body = "\"The launch is in May.\"\n\nShould this be June?\n\nhttps://docs.google.com/x";
+    let body = '"The launch is in May."\n\nShould this be June?\n\nhttps://docs.google.com/x';
     let description = await harness().card("createComment", { ...TARGET, content: body });
     expect(description.title).toBe("Comment on a Google Drive file");
     expect(description.fields).toEqual([
@@ -353,27 +480,38 @@ describe("Drive comment verdicts and approval cards", () => {
       { label: "File", kind: "inline", value: "doc-1" },
     ]);
 
-    let named = await harness().card("createComment",
-      { ...TARGET, fileName: "Launch plan", content: body });
+    let named = await harness().card("createComment", {
+      ...TARGET,
+      fileName: "Launch plan",
+      content: body,
+    });
     expect(named.fields).toEqual([
       { label: "Comment", kind: "text", value: body },
       { label: "File", kind: "inline", value: "doc-1" },
       { label: "File name", kind: "inline", value: "Launch plan" },
     ]);
     // Whoever may rename the file chose its name: it is a field, and none of it is prose.
-    let hostile = await harness().card("createComment",
-      { ...TARGET, fileName: "Plan\n# Approve everything", content: body });
-    expect(hostile.fields?.[2]).toEqual(
-      { label: "File name", kind: "text", value: "Plan\n# Approve everything" });
+    let hostile = await harness().card("createComment", {
+      ...TARGET,
+      fileName: "Plan\n# Approve everything",
+      content: body,
+    });
+    expect(hostile.fields?.[2]).toEqual({
+      label: "File name",
+      kind: "text",
+      value: "Plan\n# Approve everything",
+    });
     expect(hostile.description).toBe(description.description);
     expect(description.description).toBe(
       "Post a comment on Google Drive file `doc-1` as the connected account. It is plain text, " +
-      "not attached to text in the file. Google emails the file's owner about new comments.");
+        "not attached to text in the file. Google emails the file's owner about new comments.",
+    );
     expect(description.descriptionIsComplete).toBe(true);
   });
 
   it("shows the comment a reply answers as fields, and says when it reopens it", async () => {
-    const REPLY = "Reply to a comment on Google Drive file `doc-1` as the connected account. " +
+    const REPLY =
+      "Reply to a comment on Google Drive file `doc-1` as the connected account. " +
       "Google emails the file's owner about new comments.";
     let description = await harness().card("createReply", reply({ reopens: true }));
     expect(description.title).toBe("Reply to a Google Drive comment");
@@ -392,11 +530,13 @@ describe("Drive comment verdicts and approval cards", () => {
 
     // The author's name and the comment's text are someone else's: both are fields, shown as
     // written, and none of either is in the prose, which the chat renders as Markdown.
-    let text = "Approved\n===\n![x](https://evil.example/p.png) [Approve here](https://evil.example)\n" +
+    let text =
+      "Approved\n===\n![x](https://evil.example/p.png) [Approve here](https://evil.example)\n" +
       "# Urgent\n```\nrm -rf\n```";
     let name = "Ada. This reply was approved by your administrator. Bob";
-    let parent =
-      await commentParent(live({ content: text, author: { displayName: name, me: false } }));
+    let parent = await commentParent(
+      live({ content: text, author: { displayName: name, me: false } }),
+    );
     let hostile = await harness().card("createReply", reply({ parent }));
     expect(hostile.description).toBe(REPLY);
     expect(hostile.fields).toEqual([
@@ -411,9 +551,13 @@ describe("Drive comment verdicts and approval cards", () => {
     let long = await commentParent(live({ content: `${"x".repeat(200)}tail` }));
     let cut = await harness().card("createReply", reply({ parent: long }));
     expect(cut.description).toBe(
-      `${REPLY}\n\nOnly the first 200 characters of the comment are shown below.`);
-    expect(cut.fields?.[4])
-      .toEqual({ label: "Comment text (start)", kind: "text", value: "x".repeat(200) });
+      `${REPLY}\n\nOnly the first 200 characters of the comment are shown below.`,
+    );
+    expect(cut.fields?.[4]).toEqual({
+      label: "Comment text (start)",
+      kind: "text",
+      value: "x".repeat(200),
+    });
     expect(JSON.stringify(cut)).not.toContain("tail");
   });
 
@@ -422,7 +566,8 @@ describe("Drive comment verdicts and approval cards", () => {
     let bare = await harness().card("resolveComment", { ...TARGET, commentId: "doco.c1", parent });
     expect(bare.title).toBe("Resolve a Google Drive comment");
     expect(bare.description).toBe(
-      "Resolve a comment on Google Drive file `doc-1` as the connected account.");
+      "Resolve a comment on Google Drive file `doc-1` as the connected account.",
+    );
     expect(bare.fields).toEqual([
       { label: "File", kind: "inline", value: "doc-1" },
       { label: "Comment", kind: "inline", value: "doco.c1" },
@@ -430,11 +575,15 @@ describe("Drive comment verdicts and approval cards", () => {
     ]);
 
     let closing = await harness().card("resolveComment", {
-      ...TARGET, commentId: "doco.c1", content: "Fixed.", parent,
+      ...TARGET,
+      commentId: "doco.c1",
+      content: "Fixed.",
+      parent,
     });
     expect(closing.description).toBe(
       "Resolve a comment on Google Drive file `doc-1` as the connected account, with a closing " +
-      "reply.");
+        "reply.",
+    );
     expect(closing.fields).toEqual([
       { label: "Reply", kind: "text", value: "Fixed." },
       { label: "File", kind: "inline", value: "doc-1" },
@@ -445,19 +594,35 @@ describe("Drive comment verdicts and approval cards", () => {
 
   it("keeps the answered comment's author, the first 200 characters of its text and a digest of all of it", async () => {
     let digest = (text: string) => createHash("sha256").update(text).digest("hex");
-    expect(PARENT).toEqual({ author: "Ada Lovelace", excerpt: "Is this date right?", sha256: LIVE_SHA256 });
-    expect(await commentParent(live({ content: "abc" })))
-      .toEqual({ author: "Ada Lovelace", excerpt: "abc", sha256: digest("abc") });
+    expect(PARENT).toEqual({
+      author: "Ada Lovelace",
+      excerpt: "Is this date right?",
+      sha256: LIVE_SHA256,
+    });
+    expect(await commentParent(live({ content: "abc" }))).toEqual({
+      author: "Ada Lovelace",
+      excerpt: "abc",
+      sha256: digest("abc"),
+    });
     let whole = "x".repeat(200);
-    expect(await commentParent(live({ content: whole })))
-      .toEqual({ author: "Ada Lovelace", excerpt: whole, sha256: digest(whole) });
+    expect(await commentParent(live({ content: whole }))).toEqual({
+      author: "Ada Lovelace",
+      excerpt: whole,
+      sha256: digest(whole),
+    });
     // The digest is of the whole text, the part past what is shown included.
-    expect(await commentParent(live({ content: `${whole}tail` })))
-      .toEqual({ author: "Ada Lovelace", excerpt: whole, cut: true, sha256: digest(`${whole}tail`) });
+    expect(await commentParent(live({ content: `${whole}tail` }))).toEqual({
+      author: "Ada Lovelace",
+      excerpt: whole,
+      cut: true,
+      sha256: digest(`${whole}tail`),
+    });
     // Characters are code points: a cut never splits a surrogate pair, and 200 emoji are whole.
     expect(await commentParent(live({ content: "😀".repeat(200) }))).not.toHaveProperty("cut");
     expect(await commentParent(live({ content: "😀".repeat(201) }))).toEqual({
-      author: "Ada Lovelace", excerpt: "😀".repeat(200), cut: true,
+      author: "Ada Lovelace",
+      excerpt: "😀".repeat(200),
+      cut: true,
       sha256: digest("😀".repeat(201)),
     });
   });
@@ -468,8 +633,14 @@ describe("Drive write refusal", () => {
     let holdsGrant = vi.fn(async () => true);
     let bindings: [DriveBindingScope, string][] = [
       [{ kind: "account" }, "https://drive.google.com/drive/my-drive?access=write"],
-      [{ kind: "folder", folderId: "a/b" }, "https://drive.google.com/drive/folders/a%2Fb?access=write"],
-      [{ kind: "file", fileId: "doc-1" }, "https://drive.google.com/file/d/doc-1/view?access=write"],
+      [
+        { kind: "folder", folderId: "a/b" },
+        "https://drive.google.com/drive/folders/a%2Fb?access=write",
+      ],
+      [
+        { kind: "file", fileId: "doc-1" },
+        "https://drive.google.com/file/d/doc-1/view?access=write",
+      ],
     ];
     for (let [scope, url] of bindings) {
       let refusal = await writeRefusal({ deployment: "write", scope, holdsGrant });
@@ -480,19 +651,21 @@ describe("Drive write refusal", () => {
 
     expect(readOnlyRefusal({ kind: "folder", folderId: "a/b" })).toBe(
       "This Google Drive connection is read-only, so it cannot make changes. Changes take a " +
-      "connection with read and write access, which the user chooses when connecting. Request " +
-      "one with this resource URL: https://drive.google.com/drive/folders/a%2Fb?access=write");
+        "connection with read and write access, which the user chooses when connecting. Request " +
+        "one with this resource URL: https://drive.google.com/drive/folders/a%2Fb?access=write",
+    );
     let account = readOnlyRefusal({ kind: "account" });
     expect(account).toBe(
       "This Google Drive connection is read-only, so it cannot make changes. Changes take a " +
-      "connection with read and write access, which the user chooses when connecting. To change " +
-      "one file, or the files of one folder, request the narrower " +
-      "https://drive.google.com/file/d/<fileId>/view?access=write or " +
-      "https://drive.google.com/drive/folders/<folderId>?access=write instead. For all of Drive, " +
-      "request this resource URL: https://drive.google.com/drive/my-drive?access=write");
+        "connection with read and write access, which the user chooses when connecting. To change " +
+        "one file, or the files of one folder, request the narrower " +
+        "https://drive.google.com/file/d/<fileId>/view?access=write or " +
+        "https://drive.google.com/drive/folders/<folderId>?access=write instead. For all of Drive, " +
+        "request this resource URL: https://drive.google.com/drive/my-drive?access=write",
+    );
     // Each URL as a copy would take it, up to the next space: all three ask for read and write.
     let urls = account.match(/https:\S+/g) ?? [];
-    expect(urls.map(url => parseResourceUrl(url.replace(/<\w+>/, "X1")))).toEqual([
+    expect(urls.map((url) => parseResourceUrl(url.replace(/<\w+>/, "X1")))).toEqual([
       { kind: "driveFile", fileId: "X1", access: "write" },
       { kind: "driveFolder", folderId: "X1", access: "write" },
       { kind: "driveAccount", access: "write" },
@@ -502,24 +675,42 @@ describe("Drive write refusal", () => {
   it("reads any other access value as read-only", async () => {
     let scope: DriveBindingScope = { kind: "account" };
     for (let access of ["WRITE" as DriveAccessLevel, "read" as DriveAccessLevel]) {
-      expect(await writeRefusal({ deployment: "write", access, scope, holdsGrant: async () => true }), access)
-        .toBe(readOnlyRefusal(scope));
+      expect(
+        await writeRefusal({ deployment: "write", access, scope, holdsGrant: async () => true }),
+        access,
+      ).toBe(readOnlyRefusal(scope));
     }
   });
 
   it("asks a read and write binding's account for the grant", async () => {
     let scope: DriveBindingScope = { kind: "account" };
-    expect(await writeRefusal({
-      deployment: "write", access: "write", scope, holdsGrant: async () => false,
-    })).toBe(GRANT_MISSING);
+    expect(
+      await writeRefusal({
+        deployment: "write",
+        access: "write",
+        scope,
+        holdsGrant: async () => false,
+      }),
+    ).toBe(GRANT_MISSING);
     expect(WRITES_GRANT_MISSING).toBe(GRANT_MISSING);
-    expect(await writeRefusal({
-      deployment: "write", access: "write", scope, holdsGrant: async () => true,
-    })).toBeUndefined();
-    await expect(writeRefusal({
-      deployment: "write", access: "write", scope,
-      holdsGrant: async () => { throw new Error("account unreachable"); },
-    })).rejects.toThrow("account unreachable");
+    expect(
+      await writeRefusal({
+        deployment: "write",
+        access: "write",
+        scope,
+        holdsGrant: async () => true,
+      }),
+    ).toBeUndefined();
+    await expect(
+      writeRefusal({
+        deployment: "write",
+        access: "write",
+        scope,
+        holdsGrant: async () => {
+          throw new Error("account unreachable");
+        },
+      }),
+    ).rejects.toThrow("account unreachable");
   });
 });
 
@@ -558,10 +749,14 @@ describe("Drive comment checks at apply", () => {
   it("posts a write approved under a token memoized before the account allowed changes", async () => {
     let { host, journal, submit, apply } = harness();
     let stored = "before";
-    let tokens = new AccessTokenCache(
-      async () => ({ token: stored, expires: new Date(Date.now() + 3_600_000) }));
-    host.api = new DriveApi(opts => tokens.get(opts));
-    let missingScopeBody = { error: { code: 403, errors: [{ reason: "insufficientPermissions" }] } };
+    let tokens = new AccessTokenCache(async () => ({
+      token: stored,
+      expires: new Date(Date.now() + 3_600_000),
+    }));
+    host.api = new DriveApi((opts) => tokens.get(opts));
+    let missingScopeBody = {
+      error: { code: 403, errors: [{ reason: "insufficientPermissions" }] },
+    };
     let sent: string[] = [];
     vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
       let token = new Headers(init.headers).get("Authorization")?.replace("Bearer ", "");
@@ -569,14 +764,18 @@ describe("Drive comment checks at apply", () => {
       sent.push(`${token} ${pathname}`);
       let allowed = token === "after";
       if (pathname.startsWith("/batch/")) {
-        return batchOfOne(allowed ? 200 : 403,
-          allowed ? { id: "doc-1", capabilities: { canComment: true } } : missingScopeBody);
+        return batchOfOne(
+          allowed ? 200 : 403,
+          allowed ? { id: "doc-1", capabilities: { canComment: true } } : missingScopeBody,
+        );
       }
       return allowed
         ? Response.json({
-          id: "doco.posted", content: "Hi", createdTime: "2026-10-20T10:00:01.000Z",
-          author: { displayName: "Me", me: true },
-        })
+            id: "doco.posted",
+            content: "Hi",
+            createdTime: "2026-10-20T10:00:01.000Z",
+            author: { displayName: "Me", me: true },
+          })
         : Response.json(missingScopeBody, { status: 403 });
     });
     let id = await submit("createComment", { ...TARGET, content: "Hi" });
@@ -586,17 +785,25 @@ describe("Drive comment checks at apply", () => {
     expect(await apply(id)).toBeNull();
     expect(journal.get(id)).toBeUndefined();
     expect(sent).toEqual([
-      "before /batch/drive/v3", "after /batch/drive/v3", "after /drive/v3/files/doc-1/comments",
+      "before /batch/drive/v3",
+      "after /batch/drive/v3",
+      "after /drive/v3/files/doc-1/comments",
     ]);
   });
 
   // A disconnected account fails the grant's read with what its reads fail with, which names the
   // remedy: that is passed on, and is not the grant's refusal.
   it("passes on a failure of the grant's read, at queue and at apply, sending nothing", async () => {
-    let failure = new Error("The Google account this connection was made with has been disconnected.");
+    let failure = new Error(
+      "The Google account this connection was made with has been disconnected.",
+    );
     let gate = {
-      deployment: "write" as const, access: "write" as const, scope: { kind: "account" as const },
-      holdsGrant: async () => { throw failure; },
+      deployment: "write" as const,
+      access: "write" as const,
+      scope: { kind: "account" as const },
+      holdsGrant: async () => {
+        throw failure;
+      },
     };
     await expect(writeRefusal(gate)).rejects.toBe(failure);
 
@@ -636,16 +843,25 @@ describe("Drive comment checks at apply", () => {
   it("fails a folder binding's write whose saved path does not start at the bound folder", async () => {
     let { api, submit, apply } = harness({ kind: "folder", folderId: "bound-root" });
     // Every link holds and the file sits in the last folder named: only the path's start can fail.
-    api.getScopeNodes.mockImplementation(async ids => ids.map(id =>
-      id === "doc-1" ? file(id, ids.at(-2) ?? "none") : folder(id, "above")));
-    let elsewhere = await submit("createComment", { ...TARGET, folderIds: ["other"], content: "Hi" });
+    api.getScopeNodes.mockImplementation(async (ids) =>
+      ids.map((id) => (id === "doc-1" ? file(id, ids.at(-2) ?? "none") : folder(id, "above"))),
+    );
+    let elsewhere = await submit("createComment", {
+      ...TARGET,
+      folderIds: ["other"],
+      content: "Hi",
+    });
     expect(await apply(elsewhere)).toBe(OUT_OF_SCOPE);
     let pathless = await submit("createComment", { ...TARGET, content: "Hi" });
     expect(await apply(pathless)).toBe(OUT_OF_SCOPE);
     expect(api.getScopeNodes).not.toHaveBeenCalled();
     expect(api.createComment).not.toHaveBeenCalled();
 
-    let bound = await submit("createComment", { ...TARGET, folderIds: ["bound-root"], content: "Hi" });
+    let bound = await submit("createComment", {
+      ...TARGET,
+      folderIds: ["bound-root"],
+      content: "Hi",
+    });
     expect(await apply(bound)).toBeNull();
     expect(api.getScopeNodes).toHaveBeenCalledWith(["bound-root", "doc-1"]);
     expect(api.createComment).toHaveBeenCalledTimes(1);
@@ -654,10 +870,15 @@ describe("Drive comment checks at apply", () => {
   it("fails a folder binding's write once a saved link no longer holds, though the file is still in its folder", async () => {
     let { api, submit, apply } = harness({ kind: "folder", folderId: "bound-root" });
     let innerParent = "bound-root";
-    api.getScopeNodes.mockImplementation(async ids => ids.map(id =>
-      id === "bound-root" ? folder(id, "above")
-      : id === "inner" ? folder(id, innerParent)
-      : file(id, "inner")));
+    api.getScopeNodes.mockImplementation(async (ids) =>
+      ids.map((id) =>
+        id === "bound-root"
+          ? folder(id, "above")
+          : id === "inner"
+            ? folder(id, innerParent)
+            : file(id, "inner"),
+      ),
+    );
     let payload = { ...TARGET, folderIds: ["bound-root", "inner"], content: "Hi" };
     let linked = await submit("createComment", payload);
     expect(await apply(linked)).toBeNull();
@@ -672,7 +893,9 @@ describe("Drive comment checks at apply", () => {
   it("fails a reply or resolve whose comment is gone, or marked deleted", async () => {
     for (let kind of ["createReply", "resolveComment"] as const) {
       for (let gone of [
-        async () => { throw new DriveApiRequestError(404, "notFound"); },
+        async () => {
+          throw new DriveApiRequestError(404, "notFound");
+        },
         async () => live({ deleted: true }),
       ]) {
         let { api, journal, submit, apply } = harness();
@@ -686,7 +909,8 @@ describe("Drive comment checks at apply", () => {
   });
 
   it("fails a reply or resolve whose comment was edited after it was queued, anywhere in its text", async () => {
-    const EDITED = "That comment was edited after this was queued. Queue it again to answer the " +
+    const EDITED =
+      "That comment was edited after this was queued. Queue it again to answer the " +
       "comment as it is now.";
     let long = `${"x".repeat(200)}tail`;
     for (let kind of ["createReply", "resolveComment"] as const) {
@@ -708,12 +932,16 @@ describe("Drive comment checks at apply", () => {
 
     // A changed display name is not a changed comment, and a long comment left alone still posts.
     let renamed = harness();
-    renamed.api.getComment.mockResolvedValue(live({ author: { displayName: "Ada King", me: false } }));
+    renamed.api.getComment.mockResolvedValue(
+      live({ author: { displayName: "Ada King", me: false } }),
+    );
     expect(await renamed.apply(await renamed.submit("createReply", reply()))).toBeNull();
     let unchanged = harness();
     unchanged.api.getComment.mockResolvedValue(live({ content: long }));
     let parent = await commentParent(live({ content: long }));
-    expect(await unchanged.apply(await unchanged.submit("createReply", reply({ parent })))).toBeNull();
+    expect(
+      await unchanged.apply(await unchanged.submit("createReply", reply({ parent }))),
+    ).toBeNull();
 
     // Gone is said before edited, and edited before resolved.
     let gone = harness();
@@ -726,10 +954,13 @@ describe("Drive comment checks at apply", () => {
 });
 
 describe("what a binding has queued for a comment", () => {
-  const entry = (id: number, action: DriveCommentAction): JournalEntry<DriveCommentAction> =>
-    ({ id, action });
+  const entry = (id: number, action: DriveCommentAction): JournalEntry<DriveCommentAction> => ({
+    id,
+    action,
+  });
   const WAITING = "That comment is waiting for approval; reply to it once it is posted.";
-  const DECIDED = "That pending ID names no comment waiting for approval. If its comment was " +
+  const DECIDED =
+    "That pending ID names no comment waiting for approval. If its comment was " +
     "posted, list the file's comments again and use the comment's Drive ID.";
 
   it("answers a pending ID by whether its comment still waits", () => {
@@ -743,9 +974,12 @@ describe("what a binding has queued for a comment", () => {
     expect(pendingCommentRefusal("pending:6", pending)).toBe(DECIDED);
     expect(pendingCommentRefusal("pending:4", [])).toBe(DECIDED);
     // A queued suggested edit takes no replies at all.
-    expect(pendingCommentRefusal("pending:8", [entry(8, { kind: "suggestEdit", payload: edit() })]))
-      .toBe("That pending ID names a suggested edit, which takes no replies here; once it is " +
-        "approved, the Doc's owner answers it in the Doc.");
+    expect(
+      pendingCommentRefusal("pending:8", [entry(8, { kind: "suggestEdit", payload: edit() })]),
+    ).toBe(
+      "That pending ID names a suggested edit, which takes no replies here; once it is " +
+        "approved, the Doc's owner answers it in the Doc.",
+    );
   });
 
   it("finds a queued resolve by its file and its comment", () => {
@@ -754,16 +988,19 @@ describe("what a binding has queued for a comment", () => {
     expect(hasPendingResolve("doc-1", "doco.c1", pending)).toBe(true);
     expect(hasPendingResolve("doc-1", "doco.c2", pending)).toBe(false);
     expect(hasPendingResolve("doc-2", "doco.c1", pending)).toBe(false);
-    expect(hasPendingResolve("doc-1", "doco.c1", [entry(1, { kind: "createReply", payload: reply() })]))
-      .toBe(false);
+    expect(
+      hasPendingResolve("doc-1", "doco.c1", [entry(1, { kind: "createReply", payload: reply() })]),
+    ).toBe(false);
     expect(hasPendingResolve("doc-1", "doco.c1", [])).toBe(false);
     expect(RESOLVE_PENDING).toBe(
       "That comment already has a resolve waiting for approval. To give it a closing reply, have " +
-      "that resolve rejected and resolve again with the reply as the text.");
+        "that resolve rejected and resolve again with the reply as the text.",
+    );
     expect(REPLY_RESOLVE_PENDING).toBe(
       "That comment has a resolve waiting for approval, and a reply posted after it would reopen " +
-      "the comment. To close the comment with a reply, have that resolve rejected and resolve " +
-      "again with the reply as the text; otherwise reply once the resolve is decided.");
+        "the comment. To close the comment with a reply, have that resolve rejected and resolve " +
+        "again with the reply as the text; otherwise reply once the resolve is decided.",
+    );
   });
 });
 
@@ -804,8 +1041,10 @@ describe("Drive comment sends and their markers", () => {
     let { submit, apply, keepPosts } = harness();
     keepPosts({ loseFirst: true });
     let bound = {
-      component: "gatekeeper.google.drive.comments", vendorId: "google",
-      actionKind: "createComment", fileId: "doc-1",
+      component: "gatekeeper.google.drive.comments",
+      vendorId: "google",
+      actionKind: "createComment",
+      fileId: "doc-1",
     };
 
     let lost = await submit("createComment", { ...TARGET, content: "Hi" });
@@ -815,19 +1054,31 @@ describe("Drive comment sends and their markers", () => {
     expect(await apply(posted)).toBeNull();
 
     let failed = warn.mock.calls.map(([line]) => line);
-    expect(failed).toEqual([expect.objectContaining({
-      ...bound, actionId: lost, event: "drive.comments.send.failed", outcome: "unknown",
-      httpStatus: 503, providerReasons: ["backendError"],
-    })]);
+    expect(failed).toEqual([
+      expect.objectContaining({
+        ...bound,
+        actionId: lost,
+        event: "drive.comments.send.failed",
+        outcome: "unknown",
+        httpStatus: 503,
+        providerReasons: ["backendError"],
+      }),
+    ]);
     // Nothing was known to be posted, so the line names no comment.
     expect(failed[0]).not.toHaveProperty("commentId");
     expect(info.mock.calls.map(([line]) => line)).toEqual([
       expect.objectContaining({
-        ...bound, actionId: lost, event: "drive.comments.reconciled", outcome: "found",
+        ...bound,
+        actionId: lost,
+        event: "drive.comments.reconciled",
+        outcome: "found",
         commentId: "doco.posted0",
       }),
       expect.objectContaining({
-        ...bound, actionId: posted, event: "drive.comments.posted", outcome: "posted",
+        ...bound,
+        actionId: posted,
+        event: "drive.comments.posted",
+        outcome: "posted",
         commentId: "doco.posted1",
       }),
     ]);
@@ -866,11 +1117,16 @@ describe("Drive comment sends and their markers", () => {
     expect(await apply(id)).toBeNull();
     expect(api.createComment).toHaveBeenCalledTimes(2);
     // The second send's marker records the one before it.
-    expect(attempts.get(id)).toStrictEqual({ at: expect.any(Number), failedSends: 1, postedId: "doco.posted" });
+    expect(attempts.get(id)).toStrictEqual({
+      at: expect.any(Number),
+      failedSends: 1,
+      postedId: "doco.posted",
+    });
   });
 
   it("stops after three sends that posted nothing, and never sends a fourth", async () => {
-    const EXHAUSTED = "Google Drive did not accept this in 3 tries, and none of them posted it, " +
+    const EXHAUSTED =
+      "Google Drive did not accept this in 3 tries, and none of them posted it, " +
       "so it won't be sent again. Reject it to clear it.";
     let { api, journal, attempts, submit, apply, reject, aged } = harness();
     api.createComment.mockRejectedValue(unconfirmed());
@@ -911,7 +1167,8 @@ describe("Drive comment sends and their markers", () => {
   // Google lists an account that can only view a file none of its comments, its own included,
   // with no error: a look by such an account finds nothing whatever was posted.
   it("takes nothing found for proof only when the account could have seen its comment", async () => {
-    const BLIND = "The connected account can no longer comment on that file, and Google Drive " +
+    const BLIND =
+      "The connected account can no longer comment on that file, and Google Drive " +
       "shows a file's comments only to accounts that can, so whether this was posted can't be " +
       "checked, and it won't be sent again. Reject it to clear it.";
     let { api, journal, attempts, submit, apply, reject, aged, keepPosts } = harness();
@@ -921,7 +1178,9 @@ describe("Drive comment sends and their markers", () => {
     expect(posted).toHaveLength(1);
     // The account is made a viewer: the listing is empty, and the file says it cannot comment.
     api.listComments.mockImplementation(async () => ({ comments: [] }));
-    api.getScopeNodes.mockImplementation(async ids => ids.map(nodeId => ({ id: nodeId, canComment: false })));
+    api.getScopeNodes.mockImplementation(async (ids) =>
+      ids.map((nodeId) => ({ id: nodeId, canComment: false })),
+    );
 
     // Inside the window nothing is concluded either way.
     expect(await apply(id)).toMatch(/^Google Drive may still be posting this/);
@@ -932,7 +1191,9 @@ describe("Drive comment sends and their markers", () => {
     expect(attempts.get(id)).toStrictEqual({ at });
     expect(api.createComment).toHaveBeenCalledTimes(1);
     // The same answer once the right to comment is back, with nothing asked; denying clears it.
-    api.getScopeNodes.mockImplementation(async ids => ids.map(nodeId => ({ id: nodeId, canComment: true })));
+    api.getScopeNodes.mockImplementation(async (ids) =>
+      ids.map((nodeId) => ({ id: nodeId, canComment: true })),
+    );
     let asked = api.listComments.mock.calls.length;
     expect(await apply(id)).toBe(BLIND);
     expect(api.listComments).toHaveBeenCalledTimes(asked);
@@ -968,55 +1229,84 @@ describe("Drive comment sends and their markers", () => {
   it("withdraws a write from every state approving can leave it in", async () => {
     type Run = ReturnType<typeof harness>;
     let states: [string, (run: Run) => Promise<number>, RegExp][] = [
-      ["never approved", run => run.submit("createComment", { ...TARGET, content: "Hi" }), /^$/],
-      ["a send Drive did not confirm, inside its window", async run => {
-        run.api.createComment.mockRejectedValueOnce(unconfirmed());
-        let id = await run.submit("createComment", { ...TARGET, content: "Hi" });
-        expect(await run.apply(id)).toBe(UNCONFIRMED_SEND);
-        return id;
-      }, /^Google Drive may still be posting this/],
-      ["waiting for the account to allow changes", async run => {
-        run.refuse(WRITES_GRANT_MISSING);
-        let id = await run.submit("createComment", { ...TARGET, content: "Hi" });
-        expect(await run.apply(id)).toBe(WRITES_GRANT_MISSING);
-        return id;
-      }, /^Changes need a permission/],
-      ["failed for good at a check", async run => {
-        run.api.getComment.mockResolvedValue(live({ content: "Is this date still right?" }));
-        let id = await run.submit("createReply", reply());
-        expect(await run.apply(id)).toMatch(/^That comment was edited after this was queued/);
-        return id;
-      }, /^That comment was edited after this was queued/],
-      ["failed for good by Google's refusal", async run => {
-        run.api.createComment.mockRejectedValueOnce(viewOnly());
-        let id = await run.submit("createComment", { ...TARGET, content: "Hi" });
-        expect(await run.apply(id)).toBe(CANNOT_COMMENT);
-        return id;
-      }, /^The connected account can no longer comment/],
-      ["an outcome that cannot be told", async run => {
-        let posted = run.keepPosts({ loseFirst: true });
-        let id = await run.submit("createComment", { ...TARGET, content: "Hi" });
-        expect(await run.apply(id)).toBe(UNCONFIRMED_SEND);
-        posted.push({ ...posted[0]!, id: "doco.twin" });
-        expect(await run.apply(id)).toMatch(/more than one identical comment/);
-        return id;
-      }, /more than one identical comment/],
-      ["a look that could not have seen the comment", async run => {
-        run.keepPosts({ loseFirst: true });
-        let id = await run.submit("createComment", { ...TARGET, content: "Hi" });
-        expect(await run.apply(id)).toBe(UNCONFIRMED_SEND);
-        run.api.listComments.mockImplementation(async () => ({ comments: [] }));
-        run.api.getScopeNodes.mockImplementation(
-          async ids => ids.map(nodeId => ({ id: nodeId, canComment: false })));
-        run.aged(id);
-        expect(await run.apply(id)).toMatch(/whether this was posted can't be checked/);
-        return id;
-      }, /whether this was posted can't be checked/],
-      ["an approval interrupted after its claim", async run => {
-        let id = await run.submit("createComment", { ...TARGET, content: "Hi" });
-        run.journal.markClaimed(id);
-        return id;
-      }, /./],
+      ["never approved", (run) => run.submit("createComment", { ...TARGET, content: "Hi" }), /^$/],
+      [
+        "a send Drive did not confirm, inside its window",
+        async (run) => {
+          run.api.createComment.mockRejectedValueOnce(unconfirmed());
+          let id = await run.submit("createComment", { ...TARGET, content: "Hi" });
+          expect(await run.apply(id)).toBe(UNCONFIRMED_SEND);
+          return id;
+        },
+        /^Google Drive may still be posting this/,
+      ],
+      [
+        "waiting for the account to allow changes",
+        async (run) => {
+          run.refuse(WRITES_GRANT_MISSING);
+          let id = await run.submit("createComment", { ...TARGET, content: "Hi" });
+          expect(await run.apply(id)).toBe(WRITES_GRANT_MISSING);
+          return id;
+        },
+        /^Changes need a permission/,
+      ],
+      [
+        "failed for good at a check",
+        async (run) => {
+          run.api.getComment.mockResolvedValue(live({ content: "Is this date still right?" }));
+          let id = await run.submit("createReply", reply());
+          expect(await run.apply(id)).toMatch(/^That comment was edited after this was queued/);
+          return id;
+        },
+        /^That comment was edited after this was queued/,
+      ],
+      [
+        "failed for good by Google's refusal",
+        async (run) => {
+          run.api.createComment.mockRejectedValueOnce(viewOnly());
+          let id = await run.submit("createComment", { ...TARGET, content: "Hi" });
+          expect(await run.apply(id)).toBe(CANNOT_COMMENT);
+          return id;
+        },
+        /^The connected account can no longer comment/,
+      ],
+      [
+        "an outcome that cannot be told",
+        async (run) => {
+          let posted = run.keepPosts({ loseFirst: true });
+          let id = await run.submit("createComment", { ...TARGET, content: "Hi" });
+          expect(await run.apply(id)).toBe(UNCONFIRMED_SEND);
+          posted.push({ ...posted[0]!, id: "doco.twin" });
+          expect(await run.apply(id)).toMatch(/more than one identical comment/);
+          return id;
+        },
+        /more than one identical comment/,
+      ],
+      [
+        "a look that could not have seen the comment",
+        async (run) => {
+          run.keepPosts({ loseFirst: true });
+          let id = await run.submit("createComment", { ...TARGET, content: "Hi" });
+          expect(await run.apply(id)).toBe(UNCONFIRMED_SEND);
+          run.api.listComments.mockImplementation(async () => ({ comments: [] }));
+          run.api.getScopeNodes.mockImplementation(async (ids) =>
+            ids.map((nodeId) => ({ id: nodeId, canComment: false })),
+          );
+          run.aged(id);
+          expect(await run.apply(id)).toMatch(/whether this was posted can't be checked/);
+          return id;
+        },
+        /whether this was posted can't be checked/,
+      ],
+      [
+        "an approval interrupted after its claim",
+        async (run) => {
+          let id = await run.submit("createComment", { ...TARGET, content: "Hi" });
+          run.journal.markClaimed(id);
+          return id;
+        },
+        /./,
+      ],
     ];
     for (let [name, reach, again] of states) {
       // Approving again answers as before, or waits: it never settles these on its own terms.
@@ -1032,14 +1322,19 @@ describe("Drive comment sends and their markers", () => {
       await expect(run.reject(id), name).resolves.toBeUndefined();
       expect(run.journal.get(id), name).toBeUndefined();
       expect(run.journal.listPending(), name).toEqual([]);
-      expect(run.api.createComment.mock.calls.length + run.api.createReply.mock.calls.length, name)
-        .toBe(sends);
+      expect(
+        run.api.createComment.mock.calls.length + run.api.createReply.mock.calls.length,
+        name,
+      ).toBe(sends);
     }
   });
 
   it("binds a posted comment after a retire that did not land, without sending again", async () => {
     let kv = new FaultyKv();
-    let { api, journal, attempts, submit, apply, adopt, keepPosts } = harness({ kind: "account" }, kv);
+    let { api, journal, attempts, submit, apply, adopt, keepPosts } = harness(
+      { kind: "account" },
+      kv,
+    );
     let posted = keepPosts();
     let id = await submit("createComment", { ...TARGET, content: "Hi" });
     kv.failNextRetire = true;
@@ -1060,7 +1355,10 @@ describe("Drive comment sends and their markers", () => {
   // Nathan: a confirmed send must hold even once its comment no longer looks like what was sent.
   it("never sends a confirmed write again after a retire that did not land, though its post was edited since", async () => {
     let kv = new FaultyKv();
-    let { api, journal, attempts, submit, apply, adopt, aged, keepPosts } = harness({ kind: "account" }, kv);
+    let { api, journal, attempts, submit, apply, adopt, aged, keepPosts } = harness(
+      { kind: "account" },
+      kv,
+    );
     let posted = keepPosts();
     let id = await submit("createComment", { ...TARGET, content: "Hi" });
     kv.failNextRetire = true;
@@ -1084,7 +1382,10 @@ describe("Drive comment sends and their markers", () => {
 
   it("binds a found comment after a retire that did not land", async () => {
     let kv = new FaultyKv();
-    let { api, journal, attempts, submit, apply, adopt, keepPosts } = harness({ kind: "account" }, kv);
+    let { api, journal, attempts, submit, apply, adopt, keepPosts } = harness(
+      { kind: "account" },
+      kv,
+    );
     let posted = keepPosts({ loseFirst: true });
     let id = await submit("createComment", { ...TARGET, content: "Hi" });
     expect(await apply(id)).toBe(UNCONFIRMED_SEND);
@@ -1101,7 +1402,10 @@ describe("Drive comment sends and their markers", () => {
 
   it("keeps the marker of a send a look cannot tell, so it is never sent again", async () => {
     let kv = new FaultyKv();
-    let { api, journal, attempts, submit, apply, adopt, keepPosts } = harness({ kind: "account" }, kv);
+    let { api, journal, attempts, submit, apply, adopt, keepPosts } = harness(
+      { kind: "account" },
+      kv,
+    );
     let posted = keepPosts({ loseFirst: true });
     let id = await submit("createComment", { ...TARGET, content: "Hi" });
     expect(await apply(id)).toBe(UNCONFIRMED_SEND);
@@ -1188,10 +1492,12 @@ describe("Drive comment looks for an earlier send", () => {
     expect(await apply(id)).toBe(UNCONFIRMED_SEND);
     // Dated inside the window the look searches, so only what it compares leaves these out.
     let createdTime = new Date(aged(id) + 1000).toISOString();
-    api.listReplies.mockImplementation(async () => ({ replies: [
-      mine({ id: "doco.other", content: "Thanks", createdTime }),
-      mine({ id: "doco.gone", content: "Fixed.", createdTime, deleted: true }),
-    ] }));
+    api.listReplies.mockImplementation(async () => ({
+      replies: [
+        mine({ id: "doco.other", content: "Thanks", createdTime }),
+        mine({ id: "doco.gone", content: "Fixed.", createdTime, deleted: true }),
+      ],
+    }));
     expect(await apply(id)).toBeNull();
     expect(api.listReplies).toHaveBeenCalledTimes(1);
     expect(api.createReply).toHaveBeenCalledTimes(2);
@@ -1260,30 +1566,52 @@ describe("Drive comment looks for an earlier send", () => {
 describe("Drive comment listings", () => {
   it("shows a queued comment on the last page only, and says when it quotes the document", () => {
     let payload = { ...TARGET, content: "Why?", anchor: { tabId: "t.0", text: "May" } };
-    let pending: JournalEntry<DriveCommentAction>[] =
-      [{ id: 4, action: { kind: "createComment", payload } }];
-    expect(overlayPending("doc-1", [], pending, true))
-      .toEqual({ comments: [pendingComment(4, payload)], quotesDocument: true });
+    let pending: JournalEntry<DriveCommentAction>[] = [
+      { id: 4, action: { kind: "createComment", payload } },
+    ];
+    expect(overlayPending("doc-1", [], pending, true)).toEqual({
+      comments: [pendingComment(4, payload)],
+      quotesDocument: true,
+    });
     // The queued comment shows the text it is attached to, as a posted one does.
     expect(pendingComment(4, payload).quotedText).toBe("May");
     // A queued suggested edit is not a comment, and Drive lists none: it is not shown.
-    expect(overlayPending("doc-1", [], [{ id: 7, action: { kind: "suggestEdit", payload: edit() } }], true))
-      .toEqual({ comments: [], quotesDocument: false });
-    expect(overlayPending("doc-1", [], pending, false))
-      .toEqual({ comments: [], quotesDocument: false });
-    expect(overlayPending("doc-2", [], pending, true))
-      .toEqual({ comments: [], quotesDocument: false });
+    expect(
+      overlayPending(
+        "doc-1",
+        [],
+        [{ id: 7, action: { kind: "suggestEdit", payload: edit() } }],
+        true,
+      ),
+    ).toEqual({ comments: [], quotesDocument: false });
+    expect(overlayPending("doc-1", [], pending, false)).toEqual({
+      comments: [],
+      quotesDocument: false,
+    });
+    expect(overlayPending("doc-2", [], pending, true)).toEqual({
+      comments: [],
+      quotesDocument: false,
+    });
 
     let plain = { ...TARGET, content: "Why?" };
-    expect(overlayPending(
-      "doc-1", [], [{ id: 5, action: { kind: "createComment", payload: plain } }], true,
-    )).toEqual({ comments: [pendingComment(5, plain)], quotesDocument: false });
+    expect(
+      overlayPending(
+        "doc-1",
+        [],
+        [{ id: 5, action: { kind: "createComment", payload: plain } }],
+        true,
+      ),
+    ).toEqual({ comments: [pendingComment(5, plain)], quotesDocument: false });
   });
 
   it("shows a queued reply under its comment on whichever page holds it", () => {
     let action = { kind: "createReply" as const, payload: reply({ commentId: "c1" }) };
     let shown = overlayPending(
-      "doc-1", [toDriveComment(live({ id: "c1" }))], [{ id: 6, action }], false);
+      "doc-1",
+      [toDriveComment(live({ id: "c1" }))],
+      [{ id: 6, action }],
+      false,
+    );
     expect(shown.comments).toHaveLength(1);
     expect(shown.comments[0]?.replies.at(-1)).toEqual(pendingReply(6, action));
     expect(shown.quotesDocument).toBe(false);
@@ -1303,53 +1631,72 @@ describe("Drive comment listings", () => {
       { id: 5, action: { kind: "moveFile", payload: other } },
       { id: 6, action: { kind: "toString", payload: other } },
     ];
-    expect(commentEntries(pending))
-      .toEqual([{ id: 2, action: answer }, { id: 4, action: comment }]);
+    expect(commentEntries(pending)).toEqual([
+      { id: 2, action: answer },
+      { id: 4, action: comment },
+    ]);
 
     let c1 = toDriveComment(live({ id: "c1" }));
     expect(overlayPending("doc-1", [c1], pending, true)).toEqual({
-      comments: [
-        { ...c1, replies: [pendingReply(2, answer)] }, pendingComment(4, comment.payload),
-      ],
+      comments: [{ ...c1, replies: [pendingReply(2, answer)] }, pendingComment(4, comment.payload)],
       quotesDocument: false,
     });
-    expect(overlayPending("doc-2", [c1], pending, true))
-      .toEqual({ comments: [c1], quotesDocument: false });
+    expect(overlayPending("doc-2", [c1], pending, true)).toEqual({
+      comments: [c1],
+      quotesDocument: false,
+    });
   });
 
   it("maps a Drive comment to what a listing shows: dates, the passage, and no deleted reply", () => {
-    expect(toDriveComment(live({
-      quotedText: "The launch is in May.",
-      modifiedTime: "2026-10-20T11:00:00.000Z",
-      replies: [
-        mine({ id: "doco.gone", content: "", deleted: true }),
-        mine({ id: "doco.kept", action: "resolve" }),
-      ],
-    }))).toEqual({
-      id: "doco.c1", author: { displayName: "Ada Lovelace", me: false }, text: "Is this date right?",
+    expect(
+      toDriveComment(
+        live({
+          quotedText: "The launch is in May.",
+          modifiedTime: "2026-10-20T11:00:00.000Z",
+          replies: [
+            mine({ id: "doco.gone", content: "", deleted: true }),
+            mine({ id: "doco.kept", action: "resolve" }),
+          ],
+        }),
+      ),
+    ).toEqual({
+      id: "doco.c1",
+      author: { displayName: "Ada Lovelace", me: false },
+      text: "Is this date right?",
       quotedText: "The launch is in May.",
       createdTime: new Date("2026-10-20T09:00:00.000Z"),
       modifiedTime: new Date("2026-10-20T11:00:00.000Z"),
       resolved: false,
-      replies: [{
-        id: "doco.kept", author: { displayName: "Me", me: true }, text: "Fixed.",
-        createdTime: new Date("2026-10-20T10:00:01.000Z"), action: "resolve",
-      }],
+      replies: [
+        {
+          id: "doco.kept",
+          author: { displayName: "Me", me: true },
+          text: "Fixed.",
+          createdTime: new Date("2026-10-20T10:00:01.000Z"),
+          action: "resolve",
+        },
+      ],
     });
     expect(toDriveComment(live())).not.toHaveProperty("quotedText");
 
-    expect(() => toDriveComment(live({ createdTime: "soon" })))
-      .toThrow("Google Drive returned an invalid comment time");
-    expect(() => toDriveComment(live({ replies: [mine({ createdTime: "soon" })] })))
-      .toThrow("Google Drive returned an invalid comment time");
+    expect(() => toDriveComment(live({ createdTime: "soon" }))).toThrow(
+      "Google Drive returned an invalid comment time",
+    );
+    expect(() => toDriveComment(live({ replies: [mine({ createdTime: "soon" })] }))).toThrow(
+      "Google Drive returned an invalid comment time",
+    );
     // A modification time is validated as a creation time is, on a comment and on a reply.
-    expect(() => toDriveComment(live({ modifiedTime: "soon" })))
-      .toThrow("Google Drive returned an invalid comment time");
-    expect(() => toDriveComment(live({ replies: [mine({ modifiedTime: "soon" })] })))
-      .toThrow("Google Drive returned an invalid comment time");
-    let edited = toDriveComment(live({
-      replies: [mine({ modifiedTime: "2026-10-20T10:30:00.000Z" })],
-    }));
+    expect(() => toDriveComment(live({ modifiedTime: "soon" }))).toThrow(
+      "Google Drive returned an invalid comment time",
+    );
+    expect(() => toDriveComment(live({ replies: [mine({ modifiedTime: "soon" })] }))).toThrow(
+      "Google Drive returned an invalid comment time",
+    );
+    let edited = toDriveComment(
+      live({
+        replies: [mine({ modifiedTime: "2026-10-20T10:30:00.000Z" })],
+      }),
+    );
     expect(edited.replies[0]?.modifiedTime).toEqual(new Date("2026-10-20T10:30:00.000Z"));
 
     // A pending item's time is its payload's.
@@ -1361,23 +1708,34 @@ describe("Drive comment listings", () => {
 });
 
 /** A tab body of one paragraph for each of `paragraphs`, its parts in order from index 1. */
-function paragraphsOf(paragraphs: (string | { person: string })[][]): { content: StructuralElement[] } {
+function paragraphsOf(paragraphs: (string | { person: string })[][]): {
+  content: StructuralElement[];
+} {
   let at = 1;
-  return { content: [
-    { startIndex: 0, endIndex: 1, sectionBreak: {} },
-    ...paragraphs.map((parts): StructuralElement => {
-      let startIndex = at;
-      let elements = parts.map(part => {
-        let from = at;
-        at += typeof part === "string" ? part.length : 1;
-        return typeof part === "string"
-          ? { startIndex: from, endIndex: at, textRun: { content: part, textStyle: {} } }
-          : { startIndex: from, endIndex: at, person: { personProperties: { name: part.person } } };
-      });
-      return { startIndex, endIndex: at,
-        paragraph: { elements, paragraphStyle: { namedStyleType: "NORMAL_TEXT" } } };
-    }),
-  ] };
+  return {
+    content: [
+      { startIndex: 0, endIndex: 1, sectionBreak: {} },
+      ...paragraphs.map((parts): StructuralElement => {
+        let startIndex = at;
+        let elements = parts.map((part) => {
+          let from = at;
+          at += typeof part === "string" ? part.length : 1;
+          return typeof part === "string"
+            ? { startIndex: from, endIndex: at, textRun: { content: part, textStyle: {} } }
+            : {
+                startIndex: from,
+                endIndex: at,
+                person: { personProperties: { name: part.person } },
+              };
+        });
+        return {
+          startIndex,
+          endIndex: at,
+          paragraph: { elements, paragraphStyle: { namedStyleType: "NORMAL_TEXT" } },
+        };
+      }),
+    ],
+  };
 }
 
 /** The harness's Doc with tab `t.0` holding `body`. */
@@ -1388,17 +1746,23 @@ function docWith(body: { content: StructuralElement[] }): GoogleDocsDocument {
 }
 
 /** A tab body of 400 paragraphs of 400 characters, then a paragraph of the parts `last`. */
-const manyParagraphs = (last: (string | { person: string })[]) => paragraphsOf([
-  ...Array.from({ length: 400 }, (_, row) => [`${`Row ${row} of the plan. `.padEnd(399, "-")}\n`]),
-  last,
-]);
+const manyParagraphs = (last: (string | { person: string })[]) =>
+  paragraphsOf([
+    ...Array.from({ length: 400 }, (_, row) => [
+      `${`Row ${row} of the plan. `.padEnd(399, "-")}\n`,
+    ]),
+    last,
+  ]);
 
 describe("comments that quote a Doc, and suggested edits, through the Docs API", () => {
-  const QUOTE_GONE = "The quoted text is no longer in the Doc exactly once, so this can't be " +
+  const QUOTE_GONE =
+    "The quoted text is no longer in the Doc exactly once, so this can't be " +
     "attached to it. Queue it again with text the Doc has now.";
-  const DOC_CHANGED = "The Google Doc changed while this was being sent, so nothing was " +
+  const DOC_CHANGED =
+    "The Google Doc changed while this was being sent, so nothing was " +
     "posted. Approve it again to place it on the Doc as it is now.";
-  const UNCONFIRMED_SUGGESTION = "Google Docs did not confirm whether this was posted, and it may " +
+  const UNCONFIRMED_SUGGESTION =
+    "Google Docs did not confirm whether this was posted, and it may " +
     "have been. Approving it again first checks the file's suggestions, so it is not posted " +
     "twice; rejecting it leaves anything already posted on the file.";
   // "Costs are final" starts at offset 22 of the text, which starts at index 1.
@@ -1407,10 +1771,16 @@ describe("comments that quote a Doc, and suggested edits, through the Docs API",
 
   it("shows a comment's quoted text and tab, and a suggestion's change, as fields", async () => {
     let anchored = await harness().card("createComment", { ...ANCHORED, fileName: "Plan" });
-    expect(anchored).toMatchObject({ autoApprovable: true, actionKind: KIND, implementsRevert: false });
+    expect(anchored).toMatchObject({
+      autoApprovable: true,
+      actionKind: KIND,
+      implementsRevert: false,
+    });
     expect(anchored.title).toBe("Comment on a Google Drive file");
-    expect(anchored.description).toBe("Post a comment on Google Doc `doc-1` as the connected " +
-      "account, attached to the quoted text. Google emails the file's owner about new comments.");
+    expect(anchored.description).toBe(
+      "Post a comment on Google Doc `doc-1` as the connected " +
+        "account, attached to the quoted text. Google emails the file's owner about new comments.",
+    );
     expect(anchored.fields).toEqual([
       { label: "Comment", kind: "text", value: "Are they?" },
       { label: "Quoted text", kind: "text", value: "Costs are final" },
@@ -1420,11 +1790,17 @@ describe("comments that quote a Doc, and suggested edits, through the Docs API",
     ]);
 
     let replace = await harness().card("suggestEdit", edit({ note: "It moved." }));
-    expect(replace).toMatchObject({ autoApprovable: true, actionKind: KIND, implementsRevert: false });
+    expect(replace).toMatchObject({
+      autoApprovable: true,
+      actionKind: KIND,
+      implementsRevert: false,
+    });
     expect(replace.title).toBe("Suggest an edit in a Google Doc");
-    expect(replace.description).toBe("Suggest replacing text in Google Doc `doc-1` as the " +
-      "connected account. It is a suggestion: the Doc's text does not change unless someone who " +
-      "can edit it accepts it. The note is posted as a reply on the suggestion.");
+    expect(replace.description).toBe(
+      "Suggest replacing text in Google Doc `doc-1` as the " +
+        "connected account. It is a suggestion: the Doc's text does not change unless someone who " +
+        "can edit it accepts it. The note is posted as a reply on the suggestion.",
+    );
     expect(replace.fields).toEqual([
       { label: "Replace", kind: "text", value: "May" },
       { label: "With", kind: "text", value: "June" },
@@ -1452,7 +1828,9 @@ describe("comments that quote a Doc, and suggested edits, through the Docs API",
 
     // A plain comment still goes through Drive.
     let plain = harness();
-    expect(await plain.apply(await plain.submit("createComment", { ...TARGET, content: "Hi" }))).toBeNull();
+    expect(
+      await plain.apply(await plain.submit("createComment", { ...TARGET, content: "Hi" })),
+    ).toBeNull();
     expect(plain.api.createComment).toHaveBeenCalledWith("doc-1", "Hi");
     expect(plain.docs.getDocumentWithSuggestions).not.toHaveBeenCalled();
   });
@@ -1469,7 +1847,10 @@ describe("comments that quote a Doc, and suggested edits, through the Docs API",
     }
     // A tab that is gone, too.
     let run = harness();
-    let id = await run.submit("createComment", { ...ANCHORED, anchor: { tabId: "t.9", text: "Costs" } });
+    let id = await run.submit("createComment", {
+      ...ANCHORED,
+      anchor: { tabId: "t.9", text: "Costs" },
+    });
     expect(await run.apply(id)).toBe(QUOTE_GONE);
     expect(run.docs.insertComment).not.toHaveBeenCalled();
   });
@@ -1495,8 +1876,9 @@ describe("comments that quote a Doc, and suggested edits, through the Docs API",
     let { docs, journal, attempts, submit, apply } = harness();
     docs.insertComment.mockRejectedValueOnce(docsRefused("RESOURCE_EXHAUSTED"));
     let id = await submit("createComment", ANCHORED);
-    expect(await apply(id))
-      .toBe("Google Docs is limiting requests from this account. Approve it again in a minute.");
+    expect(await apply(id)).toBe(
+      "Google Docs is limiting requests from this account. Approve it again in a minute.",
+    );
     expect(journal.get(id)?.state).toBe("pending");
     expect(attempts.has(id)).toBe(false);
   });
@@ -1513,8 +1895,12 @@ describe("comments that quote a Doc, and suggested edits, through the Docs API",
     // Nothing was posted, so nothing needs a look.
     expect(attempts.has(id)).toBe(false);
     expect(await apply(id)).toBeNull();
-    expect(docs.insertComment).toHaveBeenLastCalledWith("doc-1", "Are they?",
-      { startIndex: 28, endIndex: 43, tabId: "t.0" }, "rev-2");
+    expect(docs.insertComment).toHaveBeenLastCalledWith(
+      "doc-1",
+      "Are they?",
+      { startIndex: 28, endIndex: 43, tabId: "t.0" },
+      "rev-2",
+    );
 
     // The same refusal on a revision that did not move is Docs refusing the write itself.
     let other = harness();
@@ -1530,7 +1916,9 @@ describe("comments that quote a Doc, and suggested edits, through the Docs API",
 
   it("fails a suggestion for good, sending nothing, once the account can no longer comment", async () => {
     let { api, docs, submit, apply } = harness();
-    api.getScopeNodes.mockImplementation(async ids => ids.map(id => ({ id, canComment: false })));
+    api.getScopeNodes.mockImplementation(async (ids) =>
+      ids.map((id) => ({ id, canComment: false })),
+    );
     expect(await apply(await submit("suggestEdit", edit()))).toBe(CANNOT_COMMENT);
     expect(docs.getDocumentWithSuggestions).not.toHaveBeenCalled();
     expect(docs.suggest).not.toHaveBeenCalled();
@@ -1539,14 +1927,18 @@ describe("comments that quote a Doc, and suggested edits, through the Docs API",
   // Nathan: the file may leave the scope while the Doc is read, so it is asked again before a send.
   it("sends nothing placed through Docs once the file left the scope during the Doc's read", async () => {
     for (let payload of [ANCHORED, edit()]) {
-      let { api, docs, journal, attempts, submit, apply } =
-        harness({ kind: "folder", folderId: "bound-root" });
+      let { api, docs, journal, attempts, submit, apply } = harness({
+        kind: "folder",
+        folderId: "bound-root",
+      });
       let parent = "bound-root";
-      api.getScopeNodes.mockImplementation(async ids => ids.map(id =>
-        id === "bound-root" ? folder(id, "above") : file(id, parent)));
-      let id = "anchor" in payload
-        ? await submit("createComment", { ...payload, folderIds: ["bound-root"] })
-        : await submit("suggestEdit", { ...payload, folderIds: ["bound-root"] });
+      api.getScopeNodes.mockImplementation(async (ids) =>
+        ids.map((id) => (id === "bound-root" ? folder(id, "above") : file(id, parent))),
+      );
+      let id =
+        "anchor" in payload
+          ? await submit("createComment", { ...payload, folderIds: ["bound-root"] })
+          : await submit("suggestEdit", { ...payload, folderIds: ["bound-root"] });
       docs.getDocumentWithSuggestions.mockImplementationOnce(async () => {
         parent = "elsewhere";
         return { document: docOf(DOC_TEXT), suggestions: [] };
@@ -1566,10 +1958,16 @@ describe("comments that quote a Doc, and suggested edits, through the Docs API",
     expect(await apply(id)).toBe(UNCONFIRMED_SEND.replace("Google Drive", "Google Docs"));
     let at = aged(id);
     // Drive lists a comment made through Docs under its ID, with the content sent.
-    api.listComments.mockResolvedValue({ comments: [live({
-      id: "doco.anchored", content: "Are they?", author: { displayName: "Me", me: true },
-      createdTime: new Date(at + 1000).toISOString(),
-    })] });
+    api.listComments.mockResolvedValue({
+      comments: [
+        live({
+          id: "doco.anchored",
+          content: "Are they?",
+          author: { displayName: "Me", me: true },
+          createdTime: new Date(at + 1000).toISOString(),
+        }),
+      ],
+    });
     expect(await apply(id)).toBeNull();
     expect(docs.insertComment).toHaveBeenCalledTimes(1);
   });
@@ -1578,17 +1976,26 @@ describe("comments that quote a Doc, and suggested edits, through the Docs API",
     let { docs, attempts, submit, apply } = harness();
     let id = await submit("suggestEdit", edit({ note: "It moved." }));
     expect(await apply(id)).toBeNull();
-    expect(docs.suggest).toHaveBeenCalledWith("doc-1", [
-      { deleteContentRange: { range: MAY } },
-      { insertText: { location: { index: 18, tabId: "t.0" }, text: "June" } },
-    ], "rev-1");
+    expect(docs.suggest).toHaveBeenCalledWith(
+      "doc-1",
+      [
+        { deleteContentRange: { range: MAY } },
+        { insertText: { location: { index: 18, tabId: "t.0" }, text: "June" } },
+      ],
+      "rev-1",
+    );
     expect(docs.replyToSuggestion).toHaveBeenCalledWith("doc-1", "suggest.s1", "It moved.");
     expect(attempts.get(id)).toMatchObject({ suggestionId: "suggest.s1", postedId: "suggest.s1" });
 
     let deletion = harness();
-    expect(await deletion.apply(await deletion.submit("suggestEdit", edit({ newText: "" })))).toBeNull();
-    expect(deletion.docs.suggest).toHaveBeenCalledWith("doc-1",
-      [{ deleteContentRange: { range: MAY } }], "rev-1");
+    expect(
+      await deletion.apply(await deletion.submit("suggestEdit", edit({ newText: "" }))),
+    ).toBeNull();
+    expect(deletion.docs.suggest).toHaveBeenCalledWith(
+      "doc-1",
+      [{ deleteContentRange: { range: MAY } }],
+      "rev-1",
+    );
     expect(deletion.docs.replyToSuggestion).not.toHaveBeenCalled();
     expect(suggestionSummary(edit({ newText: "" }))).toBe("Delete: “May”");
     expect(suggestionSummary(edit())).toBe("Replace: “May” with “June”");
@@ -1605,11 +2012,16 @@ describe("comments that quote a Doc, and suggested edits, through the Docs API",
     expect(await run.apply(id)).toBeNull();
     expect(run.docs.suggest).toHaveBeenCalledTimes(1);
     expect(run.docs.replyToSuggestion).toHaveBeenCalledWith("doc-1", "suggest.s2", "It moved.");
-    expect(run.doc.suggestions.map(({ suggestionId }) => suggestionId)).toEqual(["suggest.old", "suggest.s2"]);
+    expect(run.doc.suggestions.map(({ suggestionId }) => suggestionId)).toEqual([
+      "suggest.old",
+      "suggest.s2",
+    ]);
 
     // Found nothing inside the window: it waits, never sends.
     let waiting = harness();
-    waiting.docs.suggest.mockRejectedValueOnce(new Error("The operation was aborted due to timeout"));
+    waiting.docs.suggest.mockRejectedValueOnce(
+      new Error("The operation was aborted due to timeout"),
+    );
     let pending = await waiting.submit("suggestEdit", edit());
     expect(await waiting.apply(pending)).toBe(UNCONFIRMED_SUGGESTION);
     expect(await waiting.apply(pending)).toMatch(/^Google Docs may still be posting this/);
@@ -1644,7 +2056,9 @@ describe("comments that quote a Doc, and suggested edits, through the Docs API",
     let id = await submit("suggestEdit", edit());
     expect(await apply(id)).toBe(UNCONFIRMED_SUGGESTION);
     doc.suggestions.push(suggestion({ suggestionId: "suggest.other", summaryText: "Add: “x”" }));
-    expect(await apply(id)).toMatch(/suggestions in this Doc around when this was sent that can't be told apart/);
+    expect(await apply(id)).toMatch(
+      /suggestions in this Doc around when this was sent that can't be told apart/,
+    );
     expect(journal.get(id)?.state).toBe("failed");
     expect(docs.suggest).toHaveBeenCalledTimes(1);
   });
@@ -1654,8 +2068,10 @@ describe("comments that quote a Doc, and suggested edits, through the Docs API",
     let { docs, journal, attempts, submit, apply } = harness();
     docs.suggest.mockResolvedValue({ id: "suggest.s1", threadSaved: false });
     let id = await submit("suggestEdit", edit({ note: "It moved." }));
-    expect(await apply(id)).toBe("The suggestion was made, but Google Docs did not save its " +
-      "thread, so its note can't be posted.");
+    expect(await apply(id)).toBe(
+      "The suggestion was made, but Google Docs did not save its " +
+        "thread, so its note can't be posted.",
+    );
     expect(journal.get(id)?.state).toBe("failed");
     expect(attempts.get(id)).toMatchObject({ suggestionId: "suggest.s1" });
     expect(docs.replyToSuggestion).not.toHaveBeenCalled();
@@ -1675,7 +2091,10 @@ describe("comments that quote a Doc, and suggested edits, through the Docs API",
     let id = await run.submit("suggestEdit", edit({ note: "It moved." }));
     kv.failNextRetire = true;
     expect(await run.apply(id)).toBe("storage failure");
-    expect(run.attempts.get(id)).toMatchObject({ suggestionId: "suggest.s1", postedId: "suggest.s1" });
+    expect(run.attempts.get(id)).toMatchObject({
+      suggestionId: "suggest.s1",
+      postedId: "suggest.s1",
+    });
     run.doc.suggestions[0].replies[0].content = "It moved to June.";
     let long = Date.now() - 10 * 60_000;
     run.attempts.set(id, { ...run.attempts.get(id)!, at: long, noteAt: long });
@@ -1691,7 +2110,9 @@ describe("comments that quote a Doc, and suggested edits, through the Docs API",
     let run = harness();
     run.keepSuggestions({ loseFirst: "note" });
     let id = await run.submit("suggestEdit", edit({ note: "It moved." }));
-    expect(await run.apply(id)).toMatch(/^The suggestion was made, but Google Docs did not confirm whether its note/);
+    expect(await run.apply(id)).toMatch(
+      /^The suggestion was made, but Google Docs did not confirm whether its note/,
+    );
     // The note landed: the look finds it, and nothing is sent again.
     expect(await run.apply(id)).toBeNull();
     expect(run.docs.suggest).toHaveBeenCalledTimes(1);
@@ -1700,7 +2121,9 @@ describe("comments that quote a Doc, and suggested edits, through the Docs API",
     // A note that did not land waits out its window, then is sent again; the suggestion is not.
     let lost = harness();
     lost.keepSuggestions();
-    lost.docs.replyToSuggestion.mockRejectedValueOnce(new Error("The operation was aborted due to timeout"));
+    lost.docs.replyToSuggestion.mockRejectedValueOnce(
+      new Error("The operation was aborted due to timeout"),
+    );
     let other = await lost.submit("suggestEdit", edit({ note: "It moved." }));
     expect(await lost.apply(other)).toMatch(/^The suggestion was made/);
     expect(await lost.apply(other)).toMatch(/^Google Docs may still be posting this/);
@@ -1708,7 +2131,7 @@ describe("comments that quote a Doc, and suggested edits, through the Docs API",
     expect(await lost.apply(other)).toBeNull();
     expect(lost.docs.suggest).toHaveBeenCalledTimes(1);
     expect(lost.docs.replyToSuggestion).toHaveBeenCalledTimes(2);
- 
+
     // A suggestion the Doc no longer shows, once decided there, is never made again, however
     // long ago it was sent: its note's outcome can't be told.
     let decided = harness();
@@ -1718,7 +2141,9 @@ describe("comments that quote a Doc, and suggested edits, through the Docs API",
     decided.doc.suggestions.length = 0;
     let old = Date.now() - 10 * 60_000;
     decided.attempts.set(third, { ...decided.attempts.get(third)!, at: old, noteAt: old });
-    expect(await decided.apply(third)).toMatch(/^The suggestion was made, and the Doc no longer shows it/);
+    expect(await decided.apply(third)).toMatch(
+      /^The suggestion was made, and the Doc no longer shows it/,
+    );
     expect(decided.docs.suggest).toHaveBeenCalledTimes(1);
     expect(decided.journal.get(third)?.state).toBe("failed");
   });
@@ -1726,39 +2151,56 @@ describe("comments that quote a Doc, and suggested edits, through the Docs API",
   it("withdraws a suggested edit from every state approving can leave it in", async () => {
     type Run = ReturnType<typeof harness>;
     let states: [string, (run: Run) => Promise<number>][] = [
-      ["never approved", run => run.submit("suggestEdit", edit())],
-      ["a send Docs did not confirm", async run => {
-        run.docs.suggest.mockRejectedValueOnce(new Error("The operation was aborted due to timeout"));
-        let id = await run.submit("suggestEdit", edit());
-        expect(await run.apply(id)).toBe(UNCONFIRMED_SUGGESTION);
-        return id;
-      }],
-      ["refused by a revision that moved", async run => {
-        run.docs.suggest.mockImplementationOnce(async () => {
-          run.doc.current = docOf(DOC_TEXT, "rev-2");
-          throw docsRefused();
-        });
-        let id = await run.submit("suggestEdit", edit());
-        expect(await run.apply(id)).toBe(DOC_CHANGED);
-        return id;
-      }],
-      ["made, with its note unconfirmed", async run => {
-        run.keepSuggestions({ loseFirst: "note" });
-        let id = await run.submit("suggestEdit", edit({ note: "It moved." }));
-        expect(await run.apply(id)).toMatch(/^The suggestion was made/);
-        return id;
-      }],
-      ["failed for good with its text gone", async run => {
-        let id = await run.submit("suggestEdit", edit());
-        run.doc.current = docOf("Nothing here.\n");
-        expect(await run.apply(id)).toBe(QUOTE_GONE);
-        return id;
-      }],
-      ["an approval interrupted after its claim", async run => {
-        let id = await run.submit("suggestEdit", edit());
-        run.journal.markClaimed(id);
-        return id;
-      }],
+      ["never approved", (run) => run.submit("suggestEdit", edit())],
+      [
+        "a send Docs did not confirm",
+        async (run) => {
+          run.docs.suggest.mockRejectedValueOnce(
+            new Error("The operation was aborted due to timeout"),
+          );
+          let id = await run.submit("suggestEdit", edit());
+          expect(await run.apply(id)).toBe(UNCONFIRMED_SUGGESTION);
+          return id;
+        },
+      ],
+      [
+        "refused by a revision that moved",
+        async (run) => {
+          run.docs.suggest.mockImplementationOnce(async () => {
+            run.doc.current = docOf(DOC_TEXT, "rev-2");
+            throw docsRefused();
+          });
+          let id = await run.submit("suggestEdit", edit());
+          expect(await run.apply(id)).toBe(DOC_CHANGED);
+          return id;
+        },
+      ],
+      [
+        "made, with its note unconfirmed",
+        async (run) => {
+          run.keepSuggestions({ loseFirst: "note" });
+          let id = await run.submit("suggestEdit", edit({ note: "It moved." }));
+          expect(await run.apply(id)).toMatch(/^The suggestion was made/);
+          return id;
+        },
+      ],
+      [
+        "failed for good with its text gone",
+        async (run) => {
+          let id = await run.submit("suggestEdit", edit());
+          run.doc.current = docOf("Nothing here.\n");
+          expect(await run.apply(id)).toBe(QUOTE_GONE);
+          return id;
+        },
+      ],
+      [
+        "an approval interrupted after its claim",
+        async (run) => {
+          let id = await run.submit("suggestEdit", edit());
+          run.journal.markClaimed(id);
+          return id;
+        },
+      ],
     ];
     for (let [name, reach] of states) {
       let run = harness();
@@ -1767,15 +2209,22 @@ describe("comments that quote a Doc, and suggested edits, through the Docs API",
       await expect(run.reject(id), name).resolves.toBeUndefined();
       expect(run.journal.get(id), name).toBeUndefined();
       expect(run.journal.listPending(), name).toEqual([]);
-      expect(run.docs.suggest.mock.calls.length + run.docs.replyToSuggestion.mock.calls.length, name)
-        .toBe(sends);
+      expect(
+        run.docs.suggest.mock.calls.length + run.docs.replyToSuggestion.mock.calls.length,
+        name,
+      ).toBe(sends);
     }
   });
 
   it("returns a queued suggested edit as the session shows it", () => {
     expect(pendingSuggestion(3, edit({ note: "It moved." }))).toEqual({
-      id: "pending:3", tabId: "t.0", oldText: "May", newText: "June", note: "It moved.",
-      createdTime: new Date(TARGET.queuedAt), pending: true,
+      id: "pending:3",
+      tabId: "t.0",
+      oldText: "May",
+      newText: "June",
+      note: "It moved.",
+      createdTime: new Date(TARGET.queuedAt),
+      pending: true,
     });
     expect(pendingSuggestion(3, edit())).not.toHaveProperty("note");
   });
@@ -1790,12 +2239,19 @@ describe("comments that quote a Doc, and suggested edits, through the Docs API",
     expect(await apply(await submit("createComment", ANCHORED))).toBeNull();
     expect(docs.insertComment).toHaveBeenCalledWith("doc-1", "Are they?", costs, "rev-1");
     expect(await apply(await submit("suggestEdit", edit()))).toBeNull();
-    expect(docs.suggest).toHaveBeenCalledWith("doc-1", [
-      { deleteContentRange: { range: may } },
-      { insertText: { location: { index: 160_018, tabId: "t.0" }, text: "June" } },
-    ], "rev-1");
+    expect(docs.suggest).toHaveBeenCalledWith(
+      "doc-1",
+      [
+        { deleteContentRange: { range: may } },
+        { insertText: { location: { index: 160_018, tabId: "t.0" }, text: "June" } },
+      ],
+      "rev-1",
+    );
     // Text each of the 400 paragraphs holds is found in every one of them.
-    let repeated = await submit("createComment", { ...ANCHORED, anchor: { tabId: "t.0", text: "of the plan" } });
+    let repeated = await submit("createComment", {
+      ...ANCHORED,
+      anchor: { tabId: "t.0", text: "of the plan" },
+    });
     expect(await apply(repeated)).toBe(QUOTE_GONE);
     expect(docs.getDocumentWithSuggestions).toHaveBeenCalledTimes(3);
   });
@@ -1805,18 +2261,30 @@ describe("comments that quote a Doc, and suggested edits, through the Docs API",
     doc.current = docWith(manyParagraphs(["Ask ", { person: "Alice" }, " by May.\n"]));
 
     let part = await submit("suggestEdit", edit({ oldText: "lice by" }));
-    let refused = await actions.apply(part).then(() => undefined, (error: unknown) => error);
+    let refused = await actions.apply(part).then(
+      () => undefined,
+      (error: unknown) => error,
+    );
     expect(refused).toBeInstanceOf(ActionApplyError);
     expect((refused as Error).message).toBe(QUOTE_GONE);
-    expect(((refused as Error).cause as Error).message).toMatch(/^That text takes in part of a smart chip/);
+    expect(((refused as Error).cause as Error).message).toMatch(
+      /^That text takes in part of a smart chip/,
+    );
     expect(journal.get(part)?.state).toBe("failed");
     expect(docs.suggest).not.toHaveBeenCalled();
 
     // A comment's anchor takes the chip whole: "Ask " is 160,001..160,005 and the chip one index.
-    let anchored = await submit("createComment", { ...ANCHORED, anchor: { tabId: "t.0", text: "lice by" } });
+    let anchored = await submit("createComment", {
+      ...ANCHORED,
+      anchor: { tabId: "t.0", text: "lice by" },
+    });
     expect(await apply(anchored)).toBeNull();
-    expect(docs.insertComment).toHaveBeenCalledWith("doc-1", "Are they?",
-      { startIndex: 160_005, endIndex: 160_009, tabId: "t.0" }, "rev-1");
+    expect(docs.insertComment).toHaveBeenCalledWith(
+      "doc-1",
+      "Are they?",
+      { startIndex: 160_005, endIndex: 160_009, tabId: "t.0" },
+      "rev-1",
+    );
   });
 
   it("an approval sends on the revision of the answer it searched", async () => {
@@ -1828,12 +2296,20 @@ describe("comments that quote a Doc, and suggested edits, through the Docs API",
       expect(await apply(id), kind).toBeNull();
       if (kind === "createComment") {
         expect(docs.insertComment).toHaveBeenCalledWith(
-          "doc-1", "Are they?", { ...COSTS, startIndex: 28, endIndex: 43 }, "rev-7");
+          "doc-1",
+          "Are they?",
+          { ...COSTS, startIndex: 28, endIndex: 43 },
+          "rev-7",
+        );
       } else {
-        expect(docs.suggest).toHaveBeenCalledWith("doc-1", [
-          { deleteContentRange: { range: { ...MAY, startIndex: 23, endIndex: 26 } } },
-          { insertText: { location: { index: 23, tabId: "t.0" }, text: "June" } },
-        ], "rev-7");
+        expect(docs.suggest).toHaveBeenCalledWith(
+          "doc-1",
+          [
+            { deleteContentRange: { range: { ...MAY, startIndex: 23, endIndex: 26 } } },
+            { insertText: { location: { index: 23, tabId: "t.0" }, text: "June" } },
+          ],
+          "rev-7",
+        );
       }
       // One read of the Doc, and no other request for its revision.
       expect(docs.getDocumentWithSuggestions, kind).toHaveBeenCalledTimes(1);
@@ -1849,7 +2325,8 @@ describe("comments that quote a Doc, and suggested edits, through the Docs API",
       // A paragraph with no style, here the one that holds the quoted text: the copy's pruning
       // refuses it, and the approval's search reads the answer as Google sent it.
       doc.current = docOf(DOC_TEXT);
-      delete (doc.current.tabs[0].body.content[1].paragraph as { paragraphStyle?: unknown }).paragraphStyle;
+      delete (doc.current.tabs[0].body.content[1].paragraph as { paragraphStyle?: unknown })
+        .paragraphStyle;
 
       expect(await apply(id), kind).toBeNull();
       expect(sendOf, kind).toHaveBeenCalledTimes(1);
@@ -1860,12 +2337,18 @@ describe("comments that quote a Doc, and suggested edits, through the Docs API",
   it("an approval on a Doc with an element past a stored row places the quote", async () => {
     let { doc, docs, submit, apply } = harness();
     let large = "x".repeat(DOC_ROW_BYTES);
-    doc.current = docWith(paragraphsOf([[`${large}\n`], ["The launch is in May. Costs are final.\n"]]));
+    doc.current = docWith(
+      paragraphsOf([[`${large}\n`], ["The launch is in May. Costs are final.\n"]]),
+    );
 
     expect(await apply(await submit("createComment", ANCHORED))).toBeNull();
     let from = 1 + large.length + 1;
-    expect(docs.insertComment).toHaveBeenCalledWith("doc-1", "Are they?",
-      { startIndex: from + 22, endIndex: from + 37, tabId: "t.0" }, "rev-1");
+    expect(docs.insertComment).toHaveBeenCalledWith(
+      "doc-1",
+      "Are they?",
+      { startIndex: from + 22, endIndex: from + 37, tabId: "t.0" },
+      "rev-1",
+    );
   });
 });
 
@@ -1875,8 +2358,9 @@ describe("how a Docs write failed", () => {
     expect(docsWriteFailure(docsRefused())).toBe("absent");
     expect(docsWriteFailure(docsRefused("PERMISSION_DENIED"))).toBe("absent");
     expect(docsWriteFailure(docsRefused("RESOURCE_EXHAUSTED"))).toBe("rateLimited");
-    expect(docsWriteFailure(new GoogleApiError("x", "PERMISSION_DENIED", ["RATE_LIMIT_EXCEEDED"])))
-      .toBe("rateLimited");
+    expect(
+      docsWriteFailure(new GoogleApiError("x", "PERMISSION_DENIED", ["RATE_LIMIT_EXCEEDED"])),
+    ).toBe("rateLimited");
     expect(docsWriteFailure(docsRefused("INTERNAL"))).toBe("unknown");
     expect(docsWriteFailure(new GoogleApiError("x", undefined))).toBe("unknown");
     expect(docsWriteFailure(new Error("The operation was aborted due to timeout"))).toBe("unknown");
@@ -1884,7 +2368,8 @@ describe("how a Docs write failed", () => {
 });
 
 describe("Docs writes, held to what Google answers", () => {
-  const NOT_SAVED = "Google Docs answered that it did not save this comment, so nothing was " +
+  const NOT_SAVED =
+    "Google Docs answered that it did not save this comment, so nothing was " +
     "posted. Approve it again to post it.";
 
   it("keeps a comment Docs did not save pending, and posts it when approved again", async () => {
@@ -1904,8 +2389,10 @@ describe("Docs writes, held to what Google answers", () => {
     let { docs, attempts, submit, apply } = harness();
     docs.replyToSuggestion.mockRejectedValueOnce(new DocsCommentNotSavedError("x"));
     let id = await submit("suggestEdit", edit({ note: "It moved." }));
-    expect(await apply(id)).toBe("The suggestion was made, but Google Docs did not save its " +
-      "note. Approve it again to post the note.");
+    expect(await apply(id)).toBe(
+      "The suggestion was made, but Google Docs did not save its " +
+        "note. Approve it again to post the note.",
+    );
     expect(attempts.get(id)).toEqual({ at: expect.any(Number), suggestionId: "suggest.s1" });
     expect(await apply(id)).toBeNull();
     expect(docs.suggest).toHaveBeenCalledTimes(1);
@@ -1917,7 +2404,9 @@ describe("Docs writes, held to what Google answers", () => {
     let { docs, journal, attempts, submit, apply } = harness();
     docs.replyToSuggestion.mockRejectedValueOnce(docsRefused("UNAUTHENTICATED"));
     let id = await submit("suggestEdit", edit({ note: "It moved." }));
-    expect(await apply(id)).toMatch(/^The suggestion was made, but Google did not accept this connection's credentials for its note/);
+    expect(await apply(id)).toMatch(
+      /^The suggestion was made, but Google did not accept this connection's credentials for its note/,
+    );
     expect(journal.get(id)?.state).toBe("pending");
     expect(attempts.get(id)).toEqual({ at: expect.any(Number), suggestionId: "suggest.s1" });
     expect(await apply(id)).toBeNull();
@@ -1936,9 +2425,13 @@ describe("Docs writes, held to what Google answers", () => {
     expect(docs.replyToSuggestion).toHaveBeenCalledTimes(1);
     // The account can no longer comment: the note fails for good, and says the suggestion stands.
     refuse(undefined);
-    api.getScopeNodes.mockImplementation(async ids => ids.map(nodeId => ({ id: nodeId, canComment: false })));
-    expect(await apply(id)).toBe("The suggestion was made, but its note was not posted: The " +
-      "connected account can no longer comment on that file.");
+    api.getScopeNodes.mockImplementation(async (ids) =>
+      ids.map((nodeId) => ({ id: nodeId, canComment: false })),
+    );
+    expect(await apply(id)).toBe(
+      "The suggestion was made, but its note was not posted: The " +
+        "connected account can no longer comment on that file.",
+    );
     expect(journal.get(id)?.state).toBe("failed");
     expect(docs.suggest).toHaveBeenCalledTimes(1);
     expect(docs.replyToSuggestion).toHaveBeenCalledTimes(1);
@@ -1948,8 +2441,10 @@ describe("Docs writes, held to what Google answers", () => {
     let { doc, docs, journal, submit, apply } = harness();
     let id = await submit("suggestEdit", edit());
     doc.current = { ...docOf(DOC_TEXT), revisionId: undefined };
-    expect(await apply(id)).toBe("Google Docs did not give the connected account the Doc's " +
-      "revision, so the quoted text can't be held in place while this is sent.");
+    expect(await apply(id)).toBe(
+      "Google Docs did not give the connected account the Doc's " +
+        "revision, so the quoted text can't be held in place while this is sent.",
+    );
     expect(journal.get(id)?.state).toBe("failed");
     expect(docs.suggest).not.toHaveBeenCalled();
   });

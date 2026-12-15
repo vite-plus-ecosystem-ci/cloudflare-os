@@ -2,7 +2,7 @@
 // nothing for every run, nothing of its piece's rendering while the model runs, one slice at a
 // time while widening. The file replaces the renderer's `initialCarry` to count carry entries.
 
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { googleDocDisplayLimit } from "../src/doc-actions";
 import type { GoogleDocsRequest, GoogleDocsTab } from "../src/docs-api";
 import { SliceEdgeError, applyDocsRequestsToSlice, batchReach } from "../src/docs-model";
@@ -10,7 +10,11 @@ import { storedTabReading, type StoredTabReading } from "../src/docs-reading";
 import { docEditResult, editedSlice, type DocEdit } from "../src/docs-replay";
 import type { RunSizes } from "../src/docs-runs";
 import { DocStore, docStoreCost, type DocSlice, type DocVersion } from "../src/docs-store";
-import { prepareTableChange, prepareTextReplacement, type TableCall } from "../src/docs-table-actions";
+import {
+  prepareTableChange,
+  prepareTextReplacement,
+  type TableCall,
+} from "../src/docs-table-actions";
 import type { OwnRange } from "../src/markdown-converter";
 import { counted } from "./carry-count";
 import type { FakeDocStorage } from "./doc-store-fake";
@@ -22,7 +26,7 @@ import { buildTab, para } from "./doc-fixture";
 import { collect, HEAP_MEASURED, heapHeld, inUse } from "./heap-held";
 
 // Each carry made counts its numbers' reads and writes; no spy, which would pin every carry.
-vi.mock("../src/markdown-converter", async importOriginal => {
+vi.mock("../src/markdown-converter", async (importOriginal) => {
   let converter = await importOriginal<typeof import("../src/markdown-converter")>();
   let { countedCarry } = await import("./carry-count");
   let initialCarry: typeof converter.initialCarry = () => countedCarry(converter.initialCarry());
@@ -37,7 +41,7 @@ const putsResult = (query: string) => query.startsWith("INSERT INTO doc_result")
 /** True at the `nth` statement `is` chooses, counted from 1, and at no other. */
 function nth(n: number, is: (query: string) => boolean): (query: string) => boolean {
   let seen = 0;
-  return query => is(query) && ++seen === n;
+  return (query) => is(query) && ++seen === n;
 }
 
 /**
@@ -45,7 +49,8 @@ function nth(n: number, is: (query: string) => boolean): (query: string) => bool
  * 8,000 after: two tabs are then measured at the same moments of each walk.
  */
 function atPages(): (query: string, bindings: readonly unknown[]) => boolean {
-  return (query, bindings) => putsResult(query) ||
+  return (query, bindings) =>
+    putsResult(query) ||
     (isPage(query) && query.includes("LEFT JOIN doc_md") && Number(bindings[2]) % 8_000 === 500);
 }
 
@@ -58,8 +63,9 @@ function shapeKept(name: string, tab: () => GoogleDocsTab): Shape {
   let known = shapes.get(name);
   if (known) return known;
   let { storage, store, base } = kept(tab());
-  let { runs } = storage.sql.exec<{ runs: number }>(
-    "SELECT COUNT(*) AS runs FROM doc_seq WHERE version = ?", base.id).one();
+  let { runs } = storage.sql
+    .exec<{ runs: number }>("SELECT COUNT(*) AS runs FROM doc_seq WHERE version = ?", base.id)
+    .one();
   undone(store, () => {
     let { slice, made } = editedSlice(store, base, "warm", [insertText(1, "X")]);
     store.putSlice(slice, made);
@@ -83,7 +89,7 @@ describe("what an edit holds on the shapes that hurt", HEAP_MEASURED, () => {
   it("an edit holds nothing for every run", () => {
     let own = (of: Shape) => {
       let before = { ...docStoreCost };
-      let cost = heapHeld(of.storage, atPages(), observed => {
+      let cost = heapHeld(of.storage, atPages(), (observed) => {
         let store = new DocStore(observed);
         undone(store, () => void docEditResult(store, of.base, APPEND));
       });
@@ -96,13 +102,18 @@ describe("what an edit holds on the shapes that hurt", HEAP_MEASURED, () => {
       return cost.bytes;
     };
     // NOTHING FOR EVERY RUN: under two mebibytes and sixteen bytes a run, and by the slope.
-    let byRun = PAIRS.map(pairs => {
+    let byRun = PAIRS.map((pairs) => {
       let of = tables(pairs);
       let bytes = own(of);
       expect(bytes, `${of.runs} runs`).toBeLessThanOrEqual(2 * MIB + 16 * of.runs);
       return bytes;
     });
-    expect(slope(byRun, PAIRS.map(pairs => 2 * pairs + 1))).toBeLessThanOrEqual(16);
+    expect(
+      slope(
+        byRun,
+        PAIRS.map((pairs) => 2 * pairs + 1),
+      ),
+    ).toBeLessThanOrEqual(16);
   });
 
   // PINNED BY A COUNT, never a clock: the entries of carries' numbers a call reads or writes.
@@ -114,7 +125,10 @@ describe("what an edit holds on the shapes that hurt", HEAP_MEASURED, () => {
       // read and write one number a list, 6 * 2 entries a list.
       let store = new DocStore(of.storage);
       let edit: DocEdit = {
-        type: "replaceText", oldMarkdown: `cell ${lists - 1}`, newMarkdown: "cell changed", inTable: true,
+        type: "replaceText",
+        oldMarkdown: `cell ${lists - 1}`,
+        newMarkdown: "cell changed",
+        inTable: true,
       };
       let whole = counted(() => undone(store, () => void docEditResult(store, of.base, edit)));
       expect(whole.touched).toBeLessThanOrEqual(13 * lists);
@@ -147,22 +161,33 @@ describe("what the widening loop holds", HEAP_MEASURED, () => {
     // Made once first: what the first edge thrown allocates for good is not measured.
     void editedSlice(new DocStore(storage), base, "byHand", requests);
     // A slice of every run alone, at the read of its last run: what the widened attempt holds.
-    let whole = heapHeld(storage, nth(runs, readsRun), observed =>
-      void new DocStore(observed).slice(base, { from: starts[0], to: base.bodyEndIndex - 1, behind: [] }));
+    let whole = heapHeld(
+      storage,
+      nth(runs, readsRun),
+      (observed) =>
+        void new DocStore(observed).slice(base, {
+          from: starts[0],
+          to: base.bodyEndIndex - 1,
+          behind: [],
+        }),
+    );
     expect(whole.seen).toBe(1);
     expect(whole.bytes).toBeGreaterThan(MIB);
 
     // Through the loop the source uses, at the read of the last run of the second attempt.
     let before = { ...docStoreCost };
-    let held = heapHeld(storage, nth(runs - 1 + runs, readsRun), observed =>
-      void editedSlice(new DocStore(observed), base, "byHand", requests));
+    let held = heapHeld(
+      storage,
+      nth(runs - 1 + runs, readsRun),
+      (observed) => void editedSlice(new DocStore(observed), base, "byHand", requests),
+    );
     expect(held.seen).toBe(1);
     expect(docStoreCost.viewWidenings - before.viewWidenings).toBe(1);
     expect(docStoreCost.runsDecoded - before.runsDecoded).toBe(runs - 1 + runs);
     expect(held.bytes).toBeLessThanOrEqual(1.4 * whole.bytes);
 
     // THE TEETH: a loop that keeps the failed slice while the wider one is decoded holds both.
-    let both = heapHeld(storage, nth(runs - 1 + runs, readsRun), observed => {
+    let both = heapHeld(storage, nth(runs - 1 + runs, readsRun), (observed) => {
       let store = new DocStore(observed);
       let slice: DocSlice = store.slice(base, batchReach(requests));
       for (;;) {
@@ -189,7 +214,7 @@ describe("what an edit holds of its piece while the model runs", HEAP_MEASURED, 
   /** The text of line `at`, whole. */
   const textOf = (at: number) =>
     `Line ${String(at).padStart(5, "0")}: ${"what a paragraph of a document says. ".repeat(4)}`.trimEnd();
-  const laterJob = () => new Promise(resolve => setImmediate(resolve));
+  const laterJob = () => new Promise((resolve) => setImmediate(resolve));
   afterEach(() => vi.restoreAllMocks());
 
   /**
@@ -204,11 +229,14 @@ describe("what an edit holds of its piece while the model runs", HEAP_MEASURED, 
     let of = lines();
     let middle = 9_000;
     let cases: [string, DocEdit, (reading: StoredTabReading) => OwnRange][] = [
-      ["a replacement", { type: "replaceText", oldMarkdown: textOf(middle), newMarkdown: "Changed." },
-        reading => {
+      [
+        "a replacement",
+        { type: "replaceText", oldMarkdown: textOf(middle), newMarkdown: "Changed." },
+        (reading) => {
           let at = reading.find(textOf(middle)) as number;
           return { markdown: { mdStart: at, mdEnd: at + textOf(middle).length } };
-        }],
+        },
+      ],
       ["an append", APPEND, () => "end"],
     ];
     let held: number[] = [];
@@ -227,7 +255,8 @@ describe("what an edit holds of its piece while the model runs", HEAP_MEASURED, 
       expect(rendering.deref(), name).toBeDefined();
       await laterJob();
 
-      let collected: boolean | undefined, bytes = 0;
+      let collected: boolean | undefined,
+        bytes = 0;
       let slice = DocStore.prototype.slice;
       vi.spyOn(DocStore.prototype, "slice").mockImplementation(function (this: DocStore, ...given) {
         // At the model's first slice: the rendering is unreachable; in use are the runs
@@ -257,12 +286,24 @@ describe("what an edit holds of its piece while the model runs", HEAP_MEASURED, 
   describe("a table change prepared", () => {
     const WEIGHT = 8 * MIB;
     const text = (at: number) => `Line ${String(at).padStart(5, "0")}.`;
-    const tabled = () => shapeKept("20,000 lines and three tables", () => asFetched(linesWithTablesTab(
-      TAB, Array.from({ length: PARAGRAPHS }, (_, at) => text(at)), [5_000, 10_000, 15_000])));
+    const tabled = () =>
+      shapeKept("20,000 lines and three tables", () =>
+        asFetched(
+          linesWithTablesTab(
+            TAB,
+            Array.from({ length: PARAGRAPHS }, (_, at) => text(at)),
+            [5_000, 10_000, 15_000],
+          ),
+        ),
+      );
     const CALLS: [name: string, call: TableCall, pieces: number][] = [
       ["a row added", { method: "insertTableRows", lines: { table: 1, cells: [["added"]] } }, 1],
       // The piece around the new table's place is made once more, for its number.
-      ["a table added", { method: "insertTable", table: { rows: 1, columns: 1, after: text(7_030) } }, 2],
+      [
+        "a table added",
+        { method: "insertTable", table: { rows: 1, columns: 1, after: text(7_030) } },
+        2,
+      ],
     ];
 
     /**
@@ -272,7 +313,9 @@ describe("what an edit holds of its piece while the model runs", HEAP_MEASURED, 
     function prepared(call: TableCall): { pieces: number; atSlice: number; atCard: number } {
       let of = tabled();
       let store = new DocStore(of.storage);
-      let pieces = 0, atSlice: number | undefined, atCard: number | undefined;
+      let pieces = 0,
+        atSlice: number | undefined,
+        atCard: number | undefined;
       // Replaced by hand: a spy would keep `piece`'s answer, which must be let go.
       let { piece, slice, changed } = DocStore.prototype;
       let before = Math.min(inUse(), inUse());
@@ -298,14 +341,17 @@ describe("what an edit holds of its piece while the model runs", HEAP_MEASURED, 
       return { pieces, atSlice: atSlice!, atCard: atCard! };
     }
 
-    it.each(CALLS)("no rendering of the tab before is in hand while the model runs: %s", (_name, call, pieces) => {
-      // Made once before anything is measured.
-      prepared(call);
-      let held = prepared(call);
-      expect(held.pieces).toBe(pieces);
-      // The weight is collected by the model's first slice.
-      expect(held.atSlice).toBeLessThan(WEIGHT / 2);
-    });
+    it.each(CALLS)(
+      "no rendering of the tab before is in hand while the model runs: %s",
+      (_name, call, pieces) => {
+        // Made once before anything is measured.
+        prepared(call);
+        let held = prepared(call);
+        expect(held.pieces).toBe(pieces);
+        // The weight is collected by the model's first slice.
+        expect(held.atSlice).toBeLessThan(WEIGHT / 2);
+      },
+    );
 
     it("the piece a new table's number is read from is let go before the card's reads", () => {
       let [, call] = CALLS[1];
@@ -328,7 +374,11 @@ describe("what an edit holds of its piece while the model runs", HEAP_MEASURED, 
     let store = new DocStore(of.storage);
     let before: WeakRef<object> | undefined, held: boolean | undefined;
     let piece = DocStore.prototype.piece;
-    vi.spyOn(DocStore.prototype, "piece").mockImplementation(function (this: DocStore, version, at) {
+    vi.spyOn(DocStore.prototype, "piece").mockImplementation(function (
+      this: DocStore,
+      version,
+      at,
+    ) {
       let made = piece.call(this, version, at);
       // One element of the run before the piece's place, and nothing else of the piece.
       held = made.decoded.has(at.place - 1) && made.decoded.has(at.place);
@@ -346,14 +396,28 @@ describe("what an edit holds of its piece while the model runs", HEAP_MEASURED, 
 
     let collected: boolean | undefined;
     let putSlice = DocStore.prototype.putSlice;
-    vi.spyOn(DocStore.prototype, "putSlice").mockImplementation(function (this: DocStore, ...given) {
+    vi.spyOn(DocStore.prototype, "putSlice").mockImplementation(function (
+      this: DocStore,
+      ...given
+    ) {
       collect();
       collected ??= before!.deref() === undefined;
       return putSlice.apply(this, given);
     });
-    undone(store, () => void docEditResult(store, of.base, {
-      type: "replaceText", oldMarkdown: text.slice(5, 10), newMarkdown: "first",
-    }, reading));
+    undone(
+      store,
+      () =>
+        void docEditResult(
+          store,
+          of.base,
+          {
+            type: "replaceText",
+            oldMarkdown: text.slice(5, 10),
+            newMarkdown: "first",
+          },
+          reading,
+        ),
+    );
 
     // Let go with the caller's reading still held.
     expect(collected).toBe(true);
@@ -362,22 +426,44 @@ describe("what an edit holds of its piece while the model runs", HEAP_MEASURED, 
 
   it("a result found stored lets go of the piece too", () => {
     // Paragraphs of 200,000 characters, each a run: a piece still in hand shows in the heap.
-    let wide = shapeKept("12 wide paragraphs", () => asFetched(buildTab(
-      Array.from({ length: 12 }, (_, at) => para(`P${at} ${String(at).repeat(200_000)}`)))));
+    let wide = shapeKept("12 wide paragraphs", () =>
+      asFetched(
+        buildTab(
+          Array.from({ length: 12 }, (_, at) => para(`P${at} ${String(at).repeat(200_000)}`)),
+        ),
+      ),
+    );
     let store = new DocStore(wide.storage);
     undone(store, () => {
       // Made once, and found stored after.
-      prepareTextReplacement(store, wide.base, "P6 ", "Q6 ", "Tab", googleDocDisplayLimit("replaceText"));
+      prepareTextReplacement(
+        store,
+        wide.base,
+        "P6 ",
+        "Q6 ",
+        "Tab",
+        googleDocDisplayLimit("replaceText"),
+      );
       let before = Math.min(inUse(), inUse());
       let bytes: number | undefined;
       let changed = DocStore.prototype.changed;
-      vi.spyOn(DocStore.prototype, "changed").mockImplementation(function (this: DocStore, ...versions) {
+      vi.spyOn(DocStore.prototype, "changed").mockImplementation(function (
+        this: DocStore,
+        ...versions
+      ) {
         // The card's first read after the edit was found: where the two lists differ.
         bytes ??= Math.min(inUse(), inUse()) - before;
         return changed.apply(this, versions);
       });
       let decoded = docStoreCost.runsDecoded;
-      prepareTextReplacement(store, wide.base, "P6 ", "Q6 ", "Tab", googleDocDisplayLimit("replaceText"));
+      prepareTextReplacement(
+        store,
+        wide.base,
+        "P6 ",
+        "Q6 ",
+        "Tab",
+        googleDocDisplayLimit("replaceText"),
+      );
       vi.restoreAllMocks();
 
       // The piece alone, nothing for the stored edit: tried from its run (1) and the one before

@@ -1,8 +1,8 @@
 /* eslint-disable react/react-in-jsx-scope */
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, expect, it, vi } from "vitest";
-import { page, userEvent } from "vitest/browser";
+import { afterEach, expect, it, vi } from "vite-plus/test";
+import { page, userEvent } from "vite-plus/test/browser";
 import { Toasty } from "@cloudflare/kumo";
 import type { RpcStub } from "capnweb";
 import type { ActionLogEntry, AiChatMetadata, Overseer } from "@gadgets/workshop-shared/api";
@@ -17,7 +17,12 @@ const NOW = new Date();
 const RUN_TITLE = "INV-2291 · email ap@acme.com";
 
 const run: AiChatMetadata = {
-  id: 1, title: RUN_TITLE, spawnerName: "Invoice watcher", mode: "auto", started: NOW, lastActive: NOW,
+  id: 1,
+  title: RUN_TITLE,
+  spawnerName: "Invoice watcher",
+  mode: "auto",
+  started: NOW,
+  lastActive: NOW,
 };
 
 const BODY = [
@@ -39,19 +44,22 @@ const request = {
     implementsRevert: false,
     autoApprovable: false,
     descriptionIsComplete: true,
-    fields: [{kind: "text", label: "Body", value: BODY}],
+    fields: [{ kind: "text", label: "Body", value: BODY }],
   },
 } as ActionLogEntry;
 
 let host: HTMLDivElement | undefined, root: Root | undefined;
-afterEach(async () => { await act(async () => root?.unmount()); host?.remove(); });
+afterEach(async () => {
+  await act(async () => root?.unmount());
+  host?.remove();
+});
 
 async function renderList(
   onOpenRun: (chatId: number) => void = () => {},
   records: ActionLogEntry[] = [request],
 ) {
   const approveAction = vi.fn<(id: number, approval?: unknown) => Promise<void>>(async () => {});
-  const overseer = {approveAction} as unknown as RpcStub<Overseer>;
+  const overseer = { approveAction } as unknown as RpcStub<Overseer>;
 
   host = document.body.appendChild(document.createElement("div"));
   root = createRoot(host);
@@ -62,12 +70,20 @@ async function renderList(
     await act(async () => {
       root!.render(
         <Toasty>
-          <div className="bg-kumo-base p-3" style={{width: LIST_WIDTH}}>
+          <div className="bg-kumo-base p-3" style={{ width: LIST_WIDTH }}>
             <AgentListRow
-              agent={agent} now={NOW} expanded onToggle={() => {}} onOpenAgent={() => {}}
-              workspaceId="workspace" overseer={overseer}
-              pendingForRun={pendingForRun} restricted={false}
-              selectedChatId={null} onOpenRun={onOpenRun} activityLineOf={() => undefined}
+              agent={agent}
+              now={NOW}
+              expanded
+              onToggle={() => {}}
+              onOpenAgent={() => {}}
+              workspaceId="workspace"
+              overseer={overseer}
+              pendingForRun={pendingForRun}
+              restricted={false}
+              selectedChatId={null}
+              onOpenRun={onOpenRun}
+              activityLineOf={() => undefined}
             />
           </div>
         </Toasty>,
@@ -75,18 +91,19 @@ async function renderList(
     });
   };
   await show(records);
-  return {approveAction, show};
+  return { approveAction, show };
 }
 
 /** The run's Review button, the one control on its row that opens the approval. */
-const reviewButton = () => page.getByRole("button", {name: `Review ${RUN_TITLE}`});
+const reviewButton = () => page.getByRole("button", { name: `Review ${RUN_TITLE}` });
 
 /** The open popup, once base-ui has placed it. */
-const popup = () => vi.waitFor(() => {
-  const found = document.querySelector<HTMLElement>(".themed-floating-shadow");
-  if (!found) throw new Error("The approval popover did not open");
-  return found;
-});
+const popup = () =>
+  vi.waitFor(() => {
+    const found = document.querySelector<HTMLElement>(".themed-floating-shadow");
+    if (!found) throw new Error("The approval popover did not open");
+    return found;
+  });
 
 it("opens the request beside the list, at a width it can be read at", async () => {
   await renderList();
@@ -106,7 +123,7 @@ it("opens the request beside the list, at a width it can be read at", async () =
 
 it("opens the run from anywhere on its row but Review", async () => {
   const opened: number[] = [];
-  await renderList(chatId => opened.push(chatId));
+  await renderList((chatId) => opened.push(chatId));
 
   await userEvent.click(page.getByText(RUN_TITLE));
 
@@ -116,7 +133,7 @@ it("opens the run from anywhere on its row but Review", async () => {
 
 it("hands over to the run for whoever wants the whole thread", async () => {
   const opened: number[] = [];
-  await renderList(chatId => opened.push(chatId));
+  await renderList((chatId) => opened.push(chatId));
 
   await userEvent.click(reviewButton());
   await popup();
@@ -135,7 +152,7 @@ it("scrolls multiple long requests without clipping their decision controls", as
     description: {
       ...request.description,
       title: "Send a follow-up email",
-      fields: [{kind: "text", label: "Body", value: BODY.repeat(8)}],
+      fields: [{ kind: "text", label: "Body", value: BODY.repeat(8) }],
     },
   } as ActionLogEntry;
   await renderList(() => {}, [request, second]);
@@ -143,22 +160,26 @@ it("scrolls multiple long requests without clipping their decision controls", as
   await userEvent.click(reviewButton());
   const panel = await popup();
   const requestList = [...panel.children].find(
-    child => child instanceof HTMLElement && child.classList.contains("overflow-y-auto"),
+    (child) => child instanceof HTMLElement && child.classList.contains("overflow-y-auto"),
   ) as HTMLElement;
 
   expect(requestList.scrollHeight).toBeGreaterThan(requestList.clientHeight);
   expect(panel.querySelectorAll("article")).toHaveLength(2);
-  expect([...panel.querySelectorAll("button")]
-    .filter(button => button.textContent?.trim() === "Approve")).toHaveLength(2);
+  expect(
+    [...panel.querySelectorAll("button")].filter(
+      (button) => button.textContent?.trim() === "Approve",
+    ),
+  ).toHaveLength(2);
 });
 
 it("gives the run back its focus once its last request is decided", async () => {
-  const {approveAction, show} = await renderList();
+  const { approveAction, show } = await renderList();
 
   await userEvent.click(reviewButton());
   const panel = await popup();
-  const approve = [...panel.querySelectorAll("button")]
-    .find(button => button.textContent?.trim() === "Approve")!;
+  const approve = [...panel.querySelectorAll("button")].find(
+    (button) => button.textContent?.trim() === "Approve",
+  )!;
   await userEvent.click(approve);
   expect(approveAction.mock.calls.map(([id]) => id)).toEqual([10]);
   // The decided request leaves the action log, and the popover holding focus goes with it.
@@ -170,7 +191,7 @@ it("gives the run back its focus once its last request is decided", async () => 
 });
 
 it("leaves focus alone when a request it was not showing is decided elsewhere", async () => {
-  const {show} = await renderList();
+  const { show } = await renderList();
 
   await show([]);
 

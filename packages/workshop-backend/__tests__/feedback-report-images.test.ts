@@ -1,15 +1,23 @@
 import { env } from "cloudflare:workers";
 import { runInDurableObject } from "cloudflare:test";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import {
-  FEEDBACK_REPORT_ERROR_CODES, MAX_FEEDBACK_REPORT_IMAGES, MAX_FEEDBACK_REPORT_IMAGE_BYTES,
-  MAX_FEEDBACK_REPORT_IMAGE_BYTES_PER_USER, MAX_FEEDBACK_REPORT_IMAGE_UPLOADS_PER_USER,
-  MAX_FEEDBACK_REPORTS_PER_DAY, createFeedbackReportError, getFeedbackReportErrorCode,
-  type AiChatAuthorInfo, type FeedbackReportErrorCode, type FeedbackReportImage,
+  FEEDBACK_REPORT_ERROR_CODES,
+  MAX_FEEDBACK_REPORT_IMAGES,
+  MAX_FEEDBACK_REPORT_IMAGE_BYTES,
+  MAX_FEEDBACK_REPORT_IMAGE_BYTES_PER_USER,
+  MAX_FEEDBACK_REPORT_IMAGE_UPLOADS_PER_USER,
+  MAX_FEEDBACK_REPORTS_PER_DAY,
+  createFeedbackReportError,
+  getFeedbackReportErrorCode,
+  type AiChatAuthorInfo,
+  type FeedbackReportErrorCode,
+  type FeedbackReportImage,
 } from "@gadgets/workshop-shared/api";
 import { FeedbackReportsDurableObject } from "../src/feedback-reports.js";
 import {
-  DEFAULT_ADMIN_CONFIG, type AdminConfig,
+  DEFAULT_ADMIN_CONFIG,
+  type AdminConfig,
 } from "../src/storage-schema/admin-settings-storage.js";
 // Load the whole backend (the pool's `main`) up front, so its slow load does not count against the
 // first test's timeout.
@@ -43,8 +51,9 @@ const FEWER_BYTES = "The image holds fewer bytes than its byteLength.";
 
 // A code's message: an error that crossed the store's binding keeps its message and not its
 // code.
-const CODE_OF_MESSAGE = new Map(Object.values(CODES).map(
-    code => [createFeedbackReportError(code).message, code] as const));
+const CODE_OF_MESSAGE = new Map(
+  Object.values(CODES).map((code) => [createFeedbackReportError(code).message, code] as const),
+);
 
 // What a call threw: the refusal's code, or the message of any other error.
 async function refusal(call: () => unknown): Promise<FeedbackReportErrorCode | string> {
@@ -57,15 +66,15 @@ async function refusal(call: () => unknown): Promise<FeedbackReportErrorCode | s
   throw new Error("Expected a refusal.");
 }
 
-const PNG = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
-const JPEG = [0xFF, 0xD8, 0xFF, 0xE0];
+const PNG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+const JPEG = [0xff, 0xd8, 0xff, 0xe0];
 const WEBP = [0x52, 0x49, 0x46, 0x46, 0x24, 0x10, 0, 0, 0x57, 0x45, 0x42, 0x50];
 
 // `length` bytes that start with `signature` and differ from place to place after it, so that a
 // byte that is missing, moved or repeated shows when they are compared.
 function imageBytes(length: number, signature: number[] = PNG): Uint8Array {
   let bytes = new Uint8Array(length);
-  for (let i = 0; i < length; i++) bytes[i] = (i * 31 + (i >>> 8) * 7) & 0xFF;
+  for (let i = 0; i < length; i++) bytes[i] = (i * 31 + (i >>> 8) * 7) & 0xff;
   bytes.set(signature.slice(0, length));
   return bytes;
 }
@@ -91,23 +100,28 @@ function feed(...first: Uint8Array[]) {
   let source = {
     pulls: 0,
     cancelled: false,
-    stream: new ReadableStream<Uint8Array>({
-      async pull(controller) {
-        source.pulls++;
-        // Whatever wakes it has given it something to do.
-        if (queue.length === 0 && !ended && failure === undefined) {
-          await new Promise<void>(resolve => { wake = resolve; });
-        }
-        if (source.cancelled) return;
-        if (queue.length > 0) controller.enqueue(queue.shift()!);
-        else if (failure !== undefined) controller.error(failure);
-        else controller.close();
+    stream: new ReadableStream<Uint8Array>(
+      {
+        async pull(controller) {
+          source.pulls++;
+          // Whatever wakes it has given it something to do.
+          if (queue.length === 0 && !ended && failure === undefined) {
+            await new Promise<void>((resolve) => {
+              wake = resolve;
+            });
+          }
+          if (source.cancelled) return;
+          if (queue.length > 0) controller.enqueue(queue.shift()!);
+          else if (failure !== undefined) controller.error(failure);
+          else controller.close();
+        },
+        cancel() {
+          source.cancelled = true;
+          wake?.();
+        },
       },
-      cancel() {
-        source.cancelled = true;
-        wake?.();
-      },
-    }, { highWaterMark: 0 }),
+      { highWaterMark: 0 },
+    ),
     send(...pieces: Uint8Array[]) {
       queue.push(...pieces);
       wake?.();
@@ -150,8 +164,10 @@ async function bytesOf(stream: ReadableStream<Uint8Array>): Promise<Uint8Array> 
 
 // Whether two byte arrays are equal, compared here: a megabyte takes the matcher seconds.
 function sameBytes(actual: Uint8Array, expected: Uint8Array): boolean {
-  return actual.byteLength === expected.byteLength &&
-      actual.every((byte, index) => byte === expected[index]);
+  return (
+    actual.byteLength === expected.byteLength &&
+    actual.every((byte, index) => byte === expected[index])
+  );
 }
 
 type BucketCall = "put" | "get" | "delete";
@@ -161,11 +177,13 @@ type BucketCall = "put" | "get" | "delete";
 // delete, how many puts were still in flight when it was sent: a delete sent then can be
 // answered before the put lands. `wrap` replaces a method: it is handed the pool's bucket to
 // call through to.
-function wrappedBucket(wrap: {
-  put?: (real: R2Bucket, key: string, body: ReadableStream) => Promise<unknown>;
-  get?: (real: R2Bucket, key: string) => Promise<R2ObjectBody | null>;
-  delete?: (real: R2Bucket, keys: string | string[]) => Promise<void>;
-} = {}) {
+function wrappedBucket(
+  wrap: {
+    put?: (real: R2Bucket, key: string, body: ReadableStream) => Promise<unknown>;
+    get?: (real: R2Bucket, key: string) => Promise<R2ObjectBody | null>;
+    delete?: (real: R2Bucket, keys: string | string[]) => Promise<void>;
+  } = {},
+) {
   let real = env.FEEDBACK_IMAGES;
   let seen = {
     calls: { put: 0, get: 0, delete: 0 } as Record<BucketCall, number>,
@@ -182,7 +200,9 @@ function wrappedBucket(wrap: {
         let put = wrap.put ? wrap.put(real, key, body) : real.put(key, body);
         seen.puts.push(put);
         seen.putsInFlight++;
-        let landed = () => { seen.putsInFlight--; };
+        let landed = () => {
+          seen.putsInFlight--;
+        };
         put.then(landed, landed);
         return put;
       },
@@ -247,28 +267,50 @@ async function unreachable(): Promise<never> {
 function newStore(bucket?: object) {
   let stub = env.TEST_FEEDBACK_REPORTS.getByName(crypto.randomUUID());
   let run = <T>(
-      f: (reports: FeedbackReportsDurableObject, state: DurableObjectState) => T | Promise<T>) =>
-      runInDurableObject(stub, (host, state) => f(bucket === undefined ? host
-          : new FeedbackReportsDurableObject(
-              state, { ...env, FEEDBACK_IMAGES: bucket } as unknown as Cloudflare.Env), state));
-  let sql = <T extends Record<string, SqlStorageValue>>(query: string,
-      ...params: SqlStorageValue[]) =>
-      runInDurableObject(stub,
-          (_host, state) => state.storage.sql.exec<T>(query, ...params).toArray());
+    f: (reports: FeedbackReportsDurableObject, state: DurableObjectState) => T | Promise<T>,
+  ) =>
+    runInDurableObject(stub, (host, state) =>
+      f(
+        bucket === undefined
+          ? host
+          : new FeedbackReportsDurableObject(state, {
+              ...env,
+              FEEDBACK_IMAGES: bucket,
+            } as unknown as Cloudflare.Env),
+        state,
+      ),
+    );
+  let sql = <T extends Record<string, SqlStorageValue>>(
+    query: string,
+    ...params: SqlStorageValue[]
+  ) =>
+    runInDurableObject(stub, (_host, state) =>
+      state.storage.sql.exec<T>(query, ...params).toArray(),
+    );
   let count = async (table: string, where = "1") =>
-      (await sql<{ count: number }>(
-          `SELECT COUNT(*) AS count FROM ${table} WHERE ${where}`))[0].count;
-  let file = (reporter: Person = ADA) => run(reports => reports.submit(
-      reporter, { text: "The export button does nothing." }, false));
+    (await sql<{ count: number }>(`SELECT COUNT(*) AS count FROM ${table} WHERE ${where}`))[0]
+      .count;
+  let file = (reporter: Person = ADA) =>
+    run((reports) => reports.submit(reporter, { text: "The export button does nothing." }, false));
   // The bytes a reporter's image rows hold, pending ones included.
-  let heldBytes = async (reporter: Person) => (await sql<{ bytes: number }>(
-      "SELECT COALESCE(SUM(byte_length), 0) AS bytes FROM images WHERE reporter_id = ?",
-      reporter.id))[0].bytes;
+  let heldBytes = async (reporter: Person) =>
+    (
+      await sql<{ bytes: number }>(
+        "SELECT COALESCE(SUM(byte_length), 0) AS bytes FROM images WHERE reporter_id = ?",
+        reporter.id,
+      )
+    )[0].bytes;
   // An image row as an upload or the test leaves it, inserted without an upload.
-  let insertImage = async (reportId: string, row: {
-    id?: string; reporter?: Person; state?: "pending" | "stored"; byteLength?: number;
-    startedAt?: number;
-  } = {}) => {
+  let insertImage = async (
+    reportId: string,
+    row: {
+      id?: string;
+      reporter?: Person;
+      state?: "pending" | "stored";
+      byteLength?: number;
+      startedAt?: number;
+    } = {},
+  ) => {
     let id = row.id ?? crypto.randomUUID();
     let state = row.state ?? "pending";
     await sql(
@@ -276,26 +318,50 @@ function newStore(bucket?: object) {
        SELECT seq, ?, ?, ?, ?, ?, ?,
          (SELECT COALESCE(MAX(n), 0) + 1 FROM images WHERE report_seq = reports.seq)
        FROM reports WHERE id = ?`,
-      id, (row.reporter ?? ADA).id, state, state === "stored" ? "image/png" : null,
-      row.byteLength ?? 100, row.startedAt ?? Date.now(), reportId);
+      id,
+      (row.reporter ?? ADA).id,
+      state,
+      state === "stored" ? "image/png" : null,
+      row.byteLength ?? 100,
+      row.startedAt ?? Date.now(),
+      reportId,
+    );
     return { id, key: `${reportId}/${id}` };
   };
   // Uploads a stream on the store's instance: for a stream whose pieces the store must see as
   // the test made them, and for a store built over a bucket of the test's own.
-  let uploadLocal = (reporter: Person, reportId: string, stream: ReadableStream<Uint8Array>,
-      byteLength: number) =>
-      run(reports => reports.addImage(reporter.id, reportId, stream, byteLength));
+  let uploadLocal = (
+    reporter: Person,
+    reportId: string,
+    stream: ReadableStream<Uint8Array>,
+    byteLength: number,
+  ) => run((reports) => reports.addImage(reporter.id, reportId, stream, byteLength));
   // Uploads a stream as a caller's arrives, through the binding, unless the store is one the
   // test built.
-  let upload = (reporter: Person, reportId: string, stream: ReadableStream<Uint8Array>,
-      byteLength: number): Promise<FeedbackReportImage> => bucket === undefined
+  let upload = (
+    reporter: Person,
+    reportId: string,
+    stream: ReadableStream<Uint8Array>,
+    byteLength: number,
+  ): Promise<FeedbackReportImage> =>
+    bucket === undefined
       ? stub.addImage(reporter.id, reportId, stream, byteLength)
       : uploadLocal(reporter, reportId, stream, byteLength);
   let pending = () => count("images", "state = 'pending'");
   let ownImages = async (reporter: Person, reportId: string) =>
-      (await run(reports => reports.getOwn(reporter.id, reportId))).images;
+    (await run((reports) => reports.getOwn(reporter.id, reportId))).images;
   return {
-    stub, run, sql, count, file, heldBytes, insertImage, upload, uploadLocal, pending, ownImages,
+    stub,
+    run,
+    sql,
+    count,
+    file,
+    heldBytes,
+    insertImage,
+    upload,
+    uploadLocal,
+    pending,
+    ownImages,
   };
 }
 
@@ -304,23 +370,33 @@ type Store = ReturnType<typeof newStore>;
 // The keys the bucket holds for a report.
 async function objectsOf(reportId: string): Promise<string[]> {
   let listing = await env.FEEDBACK_IMAGES.list({ prefix: `${reportId}/` });
-  return listing.objects.map(object => object.key);
+  return listing.objects.map((object) => object.key);
 }
 
 // The objects of `reportIds` that no row names: there is never one.
 async function orphans(reports: Store, ...reportIds: string[]): Promise<string[]> {
   let rows = await reports.sql<{ key: string }>(
-    `SELECT r.id || '/' || i.id AS key FROM images i JOIN reports r ON r.seq = i.report_seq`);
-  let named = new Set(rows.map(row => row.key));
+    `SELECT r.id || '/' || i.id AS key FROM images i JOIN reports r ON r.seq = i.report_seq`,
+  );
+  let named = new Set(rows.map((row) => row.key));
   let keys = (await Promise.all(reportIds.map(objectsOf))).flat();
-  return keys.filter(key => !named.has(key));
+  return keys.filter((key) => !named.has(key));
 }
 
 // Uploads `bytes` as one image, sent in pieces of `pieceLength`.
-function add(reports: Store, reporter: Person, reportId: string, bytes: Uint8Array,
-    pieceLength = 64 * KIB): Promise<FeedbackReportImage> {
+function add(
+  reports: Store,
+  reporter: Person,
+  reportId: string,
+  bytes: Uint8Array,
+  pieceLength = 64 * KIB,
+): Promise<FeedbackReportImage> {
   return reports.upload(
-      reporter, reportId, streamOf(...piecesOf(bytes, pieceLength)).stream, bytes.byteLength);
+    reporter,
+    reportId,
+    streamOf(...piecesOf(bytes, pieceLength)).stream,
+    bytes.byteLength,
+  );
 }
 
 // The clock the store reads and the timer of its cut-off, moved by hand. It starts in the
@@ -328,12 +404,18 @@ function add(reports: Store, reporter: Person, reportId: string, bytes: Uint8Arr
 function fakeClock(): { advance(ms: number): void } {
   let noon = (Math.floor(Date.now() / DAY_MS) + 2) * DAY_MS + 12 * HOUR_MS;
   vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"], now: noon });
-  return { advance: ms => { vi.advanceTimersByTime(ms); } };
+  return {
+    advance: (ms) => {
+      vi.advanceTimersByTime(ms);
+    },
+  };
 }
 
 // Stands in for the deployment's AdminSettings, which the store asks for its retention.
-function answerRetention(state: DurableObjectState,
-    committedAdminConfig: () => Promise<Partial<AdminConfig>>): void {
+function answerRetention(
+  state: DurableObjectState,
+  committedAdminConfig: () => Promise<Partial<AdminConfig>>,
+): void {
   Object.defineProperty(state, "exports", {
     configurable: true,
     value: { AdminSettings: { getByName: () => ({ committedAdminConfig }) } },
@@ -371,15 +453,20 @@ describe("a feedback report's image", () => {
     let bytes = imageBytes(3000, [...signature]);
     let image = await add(reports, ADA, report.id, bytes);
     expect(image).toStrictEqual({
-      id: expect.stringMatching(/^[0-9a-f-]{36}$/), type, byteLength: 3000,
+      id: expect.stringMatching(/^[0-9a-f-]{36}$/),
+      type,
+      byteLength: 3000,
     });
-    expect((await reports.run(store => store.getOwn("ada", report.id))).images)
-        .toStrictEqual([image]);
-    expect((await reports.run(store => store.get(report.id))).images).toStrictEqual([image]);
-    expect((await reports.run(store => store.listOwn("ada"))).reports[0].images)
-        .toStrictEqual([image]);
-    expect((await reports.run(store => store.list({ limit: 10 }))).reports[0].images)
-        .toStrictEqual([image]);
+    expect((await reports.run((store) => store.getOwn("ada", report.id))).images).toStrictEqual([
+      image,
+    ]);
+    expect((await reports.run((store) => store.get(report.id))).images).toStrictEqual([image]);
+    expect((await reports.run((store) => store.listOwn("ada"))).reports[0].images).toStrictEqual([
+      image,
+    ]);
+    expect(
+      (await reports.run((store) => store.list({ limit: 10 }))).reports[0].images,
+    ).toStrictEqual([image]);
     // The object is the bytes and nothing else: no metadata says what they are.
     let object = await env.FEEDBACK_IMAGES.get(`${report.id}/${image.id}`);
     expect(object!.httpMetadata).toEqual({});
@@ -394,14 +481,16 @@ describe("a feedback report's image", () => {
     for (let length of [500, 400, 300, 200, 100]) {
       added.push(await add(reports, ADA, report.id, imageBytes(length)));
     }
-    expect((await reports.run(store => store.getOwn("ada", report.id))).images)
-        .toStrictEqual(added);
+    expect((await reports.run((store) => store.getOwn("ada", report.id))).images).toStrictEqual(
+      added,
+    );
     // A sixth is refused, and so is one for a closed report.
     expect(MAX_FEEDBACK_REPORT_IMAGES).toBe(5);
-    expect(await refusal(() => add(reports, ADA, report.id, imageBytes(100))))
-        .toBe(CODES.tooManyImages);
+    expect(await refusal(() => add(reports, ADA, report.id, imageBytes(100)))).toBe(
+      CODES.tooManyImages,
+    );
     let closed = await reports.file();
-    await reports.run(store => store.setStatus(ADA, "api", closed.id, "closed"));
+    await reports.run((store) => store.setStatus(ADA, "api", closed.id, "closed"));
     expect(await refusal(() => add(reports, ADA, closed.id, imageBytes(100)))).toBe(CODES.closed);
     expect(await reports.count("images")).toBe(5);
     expect(await objectsOf(closed.id)).toStrictEqual([]);
@@ -413,12 +502,13 @@ describe("a feedback report's image", () => {
     let bytes = imageBytes(MAX_FEEDBACK_REPORT_IMAGE_BYTES);
     let image = await add(reports, ADA, report.id, bytes);
     expect(image.byteLength).toBe(5 * MIB);
-    expect(sameBytes(await bytesOf(await reports.stub.readImage(report.id, image.id)), bytes))
-        .toBe(true);
+    expect(sameBytes(await bytesOf(await reports.stub.readImage(report.id, image.id)), bytes)).toBe(
+      true,
+    );
   });
 
   it.each([
-    ["an SVG", "<svg xmlns=\"http://www.w3.org/2000/svg\"><script>alert(1)</script></svg>"],
+    ["an SVG", '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>'],
     ["an HTML page", "<html><body><script>alert(1)</script></body></html>"],
     ["a GIF", "GIF89a\x01\0\x01\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0"],
   ])("is not recognised when its bytes are %s", async (_name, text) => {
@@ -426,8 +516,7 @@ describe("a feedback report's image", () => {
     let reports = newStore(bucket.bucket);
     let report = await reports.file();
     let bytes = new TextEncoder().encode(text);
-    expect(await refusal(() => add(reports, ADA, report.id, bytes)))
-        .toBe(CODES.imageNotRecognised);
+    expect(await refusal(() => add(reports, ADA, report.id, bytes))).toBe(CODES.imageNotRecognised);
     expect(bucket.calls.put).toBe(0);
     expect(await reports.count("images")).toBe(0);
     expect(await objectsOf(report.id)).toStrictEqual([]);
@@ -447,8 +536,9 @@ describe("a feedback report's image", () => {
     // Through the binding, as a caller's stream arrives: the binding itself pulls the source
     // once before the store is called, and the store reads nothing.
     let source = streamOf(...piecesOf(imageBytes(64 * KIB), 4 * KIB));
-    expect(await refusal(() => reports.stub.addImage("ada", report.id, source.stream, length)))
-        .toBe(code);
+    expect(
+      await refusal(() => reports.stub.addImage("ada", report.id, source.stream, length)),
+    ).toBe(code);
     await until(() => source.cancelled);
     expect(source.pulls).toBeLessThanOrEqual(1);
     expect(await reports.count("images")).toBe(0);
@@ -470,14 +560,15 @@ describe("a feedback report's image", () => {
     // That it is closed, before its images are counted.
     let closed = await reports.file();
     await fill(closed.id);
-    await reports.run(store => store.setStatus(ADA, "api", closed.id, "closed"));
+    await reports.run((store) => store.setStatus(ADA, "api", closed.id, "closed"));
     expect(await refusal(() => add(reports, ADA, closed.id, image))).toBe(CODES.closed);
 
     // The reporter's uploads in flight, before the bytes they hold: two that fill the quota.
     let [one, two, full] = [await reports.file(), await reports.file(), await reports.file()];
     for (let report of [one, two]) {
-      await reports.insertImage(
-          report.id, { byteLength: MAX_FEEDBACK_REPORT_IMAGE_BYTES_PER_USER / 2 });
+      await reports.insertImage(report.id, {
+        byteLength: MAX_FEEDBACK_REPORT_IMAGE_BYTES_PER_USER / 2,
+      });
     }
     expect(await refusal(() => add(reports, ADA, one.id, image))).toBe(CODES.tooManyUploads);
 
@@ -503,8 +594,9 @@ describe("an image's declared length", () => {
     let held = await reports.heldBytes(ADA);
 
     let source = streamOf(...piecesOf(imageBytes(sent), 1000));
-    expect(await refusal(() => reports.upload(ADA, report.id, source.stream, declared)))
-        .toBe(message);
+    expect(await refusal(() => reports.upload(ADA, report.id, source.stream, declared))).toBe(
+      message,
+    );
     expect(await reports.ownImages(ADA, report.id)).toStrictEqual([kept]);
     expect(await reports.pending()).toBe(0);
     expect(await objectsOf(report.id)).toStrictEqual([`${report.id}/${kept.id}`]);
@@ -520,16 +612,20 @@ describe("an image's declared length", () => {
     let piece = imageBytes(64 * KIB);
     let pulls = 0;
     let cancelled = false;
-    let endless = new ReadableStream<Uint8Array>({
-      pull(controller) {
-        pulls++;
-        controller.enqueue(piece);
+    let endless = new ReadableStream<Uint8Array>(
+      {
+        pull(controller) {
+          pulls++;
+          controller.enqueue(piece);
+        },
+        cancel() {
+          cancelled = true;
+        },
       },
-      cancel() { cancelled = true; },
-    }, { highWaterMark: 0 });
+      { highWaterMark: 0 },
+    );
     // A megabyte is sixteen of its pieces: the store reads one more, and no further.
-    expect(await refusal(() => reports.uploadLocal(ADA, report.id, endless, MIB)))
-        .toBe(MORE_BYTES);
+    expect(await refusal(() => reports.uploadLocal(ADA, report.id, endless, MIB))).toBe(MORE_BYTES);
     expect(pulls).toBe(17);
     expect(cancelled).toBe(true);
     expect(await reports.count("images")).toBe(0);
@@ -573,7 +669,14 @@ describe("an image's declared length", () => {
     // Before the first byte, inside the signature, between two pieces, and after the byte that
     // completes the length: taken for that byte, the last would leave the object a byte short.
     let source = streamOf(
-        none, bytes.slice(0, 5), none, bytes.slice(5, 20), none, bytes.slice(20), none);
+      none,
+      bytes.slice(0, 5),
+      none,
+      bytes.slice(5, 20),
+      none,
+      bytes.slice(20),
+      none,
+    );
     let image = await reports.uploadLocal(ADA, report.id, source.stream, 40);
     expect(image.byteLength).toBe(40);
     expect(await reports.ownImages(ADA, report.id)).toStrictEqual([image]);
@@ -586,13 +689,21 @@ describe("an image's declared length", () => {
   // object once its body is complete, and a delete sent before the put settles does not remove
   // it.
   describe.each([
-    ["holds one byte more", (source: ReturnType<typeof feed>) => {
-      source.send(Uint8Array.of(7));
-      source.end();
-    }, MORE_BYTES],
-    ["fails after its last byte", (source: ReturnType<typeof feed>) => {
-      source.fail(new Error("The connection dropped."));
-    }, "The connection dropped."],
+    [
+      "holds one byte more",
+      (source: ReturnType<typeof feed>) => {
+        source.send(Uint8Array.of(7));
+        source.end();
+      },
+      MORE_BYTES,
+    ],
+    [
+      "fails after its last byte",
+      (source: ReturnType<typeof feed>) => {
+        source.fail(new Error("The connection dropped."));
+      },
+      "The connection dropped.",
+    ],
   ])("when the stream %s", (_name, finish, message) => {
     let attempt = async (bucket: ReturnType<typeof wrappedBucket>) => {
       let reports = newStore(bucket.bucket);
@@ -601,8 +712,9 @@ describe("an image's declared length", () => {
       // it was told of when it reads on, and cleans up at once.
       let source = feed(...piecesOf(imageBytes(8192), 4096));
       finish(source);
-      expect(await refusal(() => reports.uploadLocal(ADA, report.id, source.stream, 8192)))
-          .toBe(message);
+      expect(await refusal(() => reports.uploadLocal(ADA, report.id, source.stream, 8192))).toBe(
+        message,
+      );
       expect(source.pulls).toBe(3);
       expect(bucket.puts).toHaveLength(1);
       // Its one delete was sent after its put had settled.
@@ -638,12 +750,18 @@ describe("an image's declared length", () => {
 
 describe("an upload that does not finish", () => {
   it.each([
-    ["the reporter's next upload, on any report", async (reports: Store, otherId: string) => {
-      await add(reports, ADA, otherId, imageBytes(200));
-    }],
-    ["the alarm", async (reports: Store) => {
-      await reports.run(store => store.alarm());
-    }],
+    [
+      "the reporter's next upload, on any report",
+      async (reports: Store, otherId: string) => {
+        await add(reports, ADA, otherId, imageBytes(200));
+      },
+    ],
+    [
+      "the alarm",
+      async (reports: Store) => {
+        await reports.run((store) => store.alarm());
+      },
+    ],
   ])("is cleared away, row and object, by %s", async (_name, sweep) => {
     let reports = newStore();
     let report = await reports.file();
@@ -654,23 +772,27 @@ describe("an upload that does not finish", () => {
     await env.FEEDBACK_IMAGES.put(landed.key, imageBytes(4000));
     let unsent = await reports.insertImage(report.id, { startedAt: old, byteLength: 500 });
     // And one that is still being received.
-    let young = await reports.insertImage(
-        report.id, { startedAt: Date.now() - 9 * MINUTE_MS, byteLength: 60 });
+    let young = await reports.insertImage(report.id, {
+      startedAt: Date.now() - 9 * MINUTE_MS,
+      byteLength: 60,
+    });
     await env.FEEDBACK_IMAGES.put(young.key, imageBytes(60));
 
     // None is listed or read, and each holds its slot and its bytes.
     expect(await reports.ownImages(ADA, report.id)).toStrictEqual([]);
-    expect((await reports.run(store => store.get(report.id))).images).toStrictEqual([]);
+    expect((await reports.run((store) => store.get(report.id))).images).toStrictEqual([]);
     for (let { id } of [landed, unsent, young]) {
-      expect(await refusal(() => reports.stub.readOwnImage("ada", report.id, id)))
-          .toBe(CODES.notFound);
+      expect(await refusal(() => reports.stub.readOwnImage("ada", report.id, id))).toBe(
+        CODES.notFound,
+      );
       expect(await refusal(() => reports.stub.readImage(report.id, id))).toBe(CODES.notFound);
     }
     expect(await reports.heldBytes(ADA)).toBe(4560);
 
     await sweep(reports, other.id);
-    expect(await reports.sql("SELECT id FROM images WHERE state = 'pending'"))
-        .toStrictEqual([{ id: young.id }]);
+    expect(await reports.sql("SELECT id FROM images WHERE state = 'pending'")).toStrictEqual([
+      { id: young.id },
+    ]);
     expect(await env.FEEDBACK_IMAGES.head(landed.key)).toBeNull();
     expect(await env.FEEDBACK_IMAGES.head(unsent.key)).toBeNull();
     expect(await env.FEEDBACK_IMAGES.head(young.key)).not.toBeNull();
@@ -689,7 +811,7 @@ describe("an upload that does not finish", () => {
     // 100 bytes of the 3000 it declared, and then nothing.
     let source = feed(imageBytes(100));
     let call = refusal(() => uploadOf(reports)(ADA, report.id, source.stream, 3000));
-    await until(async () => await reports.pending() === 1 && source.pulls >= 2);
+    await until(async () => (await reports.pending()) === 1 && source.pulls >= 2);
     await pause(50);
 
     await reports.run(() => clock.advance(IMAGE_UPLOAD_MS - 1000));
@@ -708,27 +830,29 @@ describe("an upload that does not finish", () => {
   it.each([
     ["and its end", undefined],
     ["and before its body has closed", 3000],
-  ])("is cut off after its last byte %s, and deletes only once its put has settled",
-      async (_name, bodyLength) => {
-    let clock = fakeClock();
-    let bucket = gatedPutBucket(bodyLength);
-    let reports = newStore(bucket.bucket);
-    let report = await reports.file();
-    let call = refusal(() => add(reports, ADA, report.id, imageBytes(3000)));
-    await until(bucket.bodyWasRead);
-    await reports.run(() => clock.advance(IMAGE_UPLOAD_MS));
-    await pause(50);
-    // The cut-off deleted nothing and settled nothing: the put is still in flight.
-    expect(bucket.calls.delete).toBe(0);
-    expect(await reports.pending()).toBe(1);
+  ])(
+    "is cut off after its last byte %s, and deletes only once its put has settled",
+    async (_name, bodyLength) => {
+      let clock = fakeClock();
+      let bucket = gatedPutBucket(bodyLength);
+      let reports = newStore(bucket.bucket);
+      let report = await reports.file();
+      let call = refusal(() => add(reports, ADA, report.id, imageBytes(3000)));
+      await until(bucket.bodyWasRead);
+      await reports.run(() => clock.advance(IMAGE_UPLOAD_MS));
+      await pause(50);
+      // The cut-off deleted nothing and settled nothing: the put is still in flight.
+      expect(bucket.calls.delete).toBe(0);
+      expect(await reports.pending()).toBe(1);
 
-    await reports.run(() => bucket.open());
-    await bucket.settled();
-    expect(await call).toBe(TOO_LONG);
-    expect(bucket.putsInFlightAtDelete).toStrictEqual([0]);
-    expect(await objectsOf(report.id)).toStrictEqual([]);
-    expect(await reports.count("images")).toBe(0);
-  });
+      await reports.run(() => bucket.open());
+      await bucket.settled();
+      expect(await call).toBe(TOO_LONG);
+      expect(bucket.putsInFlightAtDelete).toStrictEqual([0]);
+      expect(await objectsOf(report.id)).toStrictEqual([]);
+      expect(await reports.count("images")).toBe(0);
+    },
+  );
 
   it("is cut off while the bucket is taking its bytes, and hands it no more", async () => {
     let clock = fakeClock();
@@ -743,8 +867,9 @@ describe("an upload that does not finish", () => {
         took = true;
         await held.opened;
         readOn = await reader.read().then(
-            ({ done, value }) => done ? "the end" : `${value.byteLength} bytes`,
-            () => "an error");
+          ({ done, value }) => (done ? "the end" : `${value.byteLength} bytes`),
+          () => "an error",
+        );
         throw new Error("The put did not store its body.");
       },
     });
@@ -778,8 +903,9 @@ describe("an upload that does not finish", () => {
     let report = await reports.file();
     await reports.uploadLocal(ADA, report.id, streamOf(imageBytes(300)).stream, 300);
     let over = streamOf(imageBytes(301));
-    expect(await refusal(() => reports.uploadLocal(ADA, report.id, over.stream, 300)))
-        .toBe(MORE_BYTES);
+    expect(await refusal(() => reports.uploadLocal(ADA, report.id, over.stream, 300))).toBe(
+      MORE_BYTES,
+    );
     expect(await reports.run(() => vi.getTimerCount())).toBe(0);
   });
 
@@ -795,7 +921,7 @@ describe("an upload that does not finish", () => {
     await bucket.settled();
     expect(await call).toBe(TOO_LONG);
     expect(await reports.ownImages(ADA, report.id)).toStrictEqual([]);
-    expect((await reports.run(store => store.get(report.id))).images).toStrictEqual([]);
+    expect((await reports.run((store) => store.get(report.id))).images).toStrictEqual([]);
     expect(await objectsOf(report.id)).toStrictEqual([]);
     expect(await reports.count("images")).toBe(0);
   });
@@ -818,7 +944,7 @@ describe("an upload that does not finish", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     let down = true;
     let bucket = wrappedBucket({
-      delete: (real, keys) => down ? unreachable() : real.delete(keys),
+      delete: (real, keys) => (down ? unreachable() : real.delete(keys)),
     });
     let reports = newStore(bucket.bucket);
     let report = await reports.file();
@@ -826,23 +952,26 @@ describe("an upload that does not finish", () => {
     let call = refusal(() => reports.uploadLocal(ADA, report.id, source.stream, 3000));
     await until(() => source.pulls === 2);
     let reserved = await reports.sql(
-        "SELECT report_seq, id, reporter_id, state, type, byte_length, started_at FROM images");
+      "SELECT report_seq, id, reporter_id, state, type, byte_length, started_at FROM images",
+    );
     expect(reserved).toHaveLength(1);
     await reports.sql("DELETE FROM images");
     await reports.run(() => source.end());
     expect(await call).toBe(TOO_LONG);
 
     // The object the put stored has its row again, as it was reserved.
-    expect(await reports.sql(
-        "SELECT report_seq, id, reporter_id, state, type, byte_length, started_at FROM images"))
-        .toStrictEqual(reserved);
+    expect(
+      await reports.sql(
+        "SELECT report_seq, id, reporter_id, state, type, byte_length, started_at FROM images",
+      ),
+    ).toStrictEqual(reserved);
     expect(await objectsOf(report.id)).toStrictEqual([`${report.id}/${reserved[0].id}`]);
     expect(await reports.ownImages(ADA, report.id)).toStrictEqual([]);
 
     // With the bucket back, the sweep takes both once the row is old enough.
     down = false;
     await reports.run(() => clock.advance(PENDING_IMAGE_MS + 1000));
-    await reports.run(store => store.alarm());
+    await reports.run((store) => store.alarm());
     expect(await reports.count("images")).toBe(0);
     expect(await objectsOf(report.id)).toStrictEqual([]);
   });
@@ -873,9 +1002,10 @@ describe("an upload that does not finish", () => {
     // The first has sent its bytes and not its end when the second arrives.
     let source = feed(imageBytes(300));
     let first = reports.upload(ADA, report.id, source.stream, 300);
-    await until(async () => await reports.pending() === 1);
-    expect(await refusal(() => add(reports, ADA, report.id, imageBytes(300))))
-        .toBe(CODES.tooManyImages);
+    await until(async () => (await reports.pending()) === 1);
+    expect(await refusal(() => add(reports, ADA, report.id, imageBytes(300)))).toBe(
+      CODES.tooManyImages,
+    );
     source.end();
     await first;
     expect(await reports.ownImages(ADA, report.id)).toHaveLength(MAX_FEEDBACK_REPORT_IMAGES);
@@ -896,16 +1026,21 @@ describe("a reporter's uploads in flight", () => {
     expect(MAX_FEEDBACK_REPORT_IMAGE_UPLOADS_PER_USER).toBe(2);
     // Two uploads that have sent their bytes and not their end, on two reports.
     let held = [feed(bytes), feed(bytes)];
-    let calls = [one, two].map((report, i) => reports.uploadLocal(
-        ADA, report.id, held[i].stream, 3000).then(() => "stored", () => "failed"));
-    await until(() => held.every(source => source.pulls === 2));
+    let calls = [one, two].map((report, i) =>
+      reports.uploadLocal(ADA, report.id, held[i].stream, 3000).then(
+        () => "stored",
+        () => "failed",
+      ),
+    );
+    await until(() => held.every((source) => source.pulls === 2));
     expect(await reports.pending()).toBe(2);
     expect(bucket.calls.put).toBe(2);
 
     for (let report of [one, two, three]) {
       let extra = streamOf(bytes);
-      expect(await refusal(() => reports.uploadLocal(ADA, report.id, extra.stream, 3000)))
-          .toBe(CODES.tooManyUploads);
+      expect(await refusal(() => reports.uploadLocal(ADA, report.id, extra.stream, 3000))).toBe(
+        CODES.tooManyUploads,
+      );
       expect(extra.cancelled).toBe(true);
       expect(extra.pulls).toBe(0);
     }
@@ -937,8 +1072,9 @@ describe("a reporter's uploads in flight", () => {
     }
     // The sweep before the reservation took them.
     let image = await add(reports, ADA, report.id, imageBytes(300));
-    expect(await reports.sql("SELECT id, state FROM images"))
-        .toStrictEqual([{ id: image.id, state: "stored" }]);
+    expect(await reports.sql("SELECT id, state FROM images")).toStrictEqual([
+      { id: image.id, state: "stored" },
+    ]);
   });
 });
 
@@ -957,8 +1093,9 @@ describe("a report past its retention", () => {
 
     // Filed a day before the retention in force began: the alarm is about to delete it.
     let source = streamOf(imageBytes(300));
-    expect(await refusal(() => reports.uploadLocal(ADA, old.id, source.stream, 300)))
-        .toBe(CODES.notFound);
+    expect(await refusal(() => reports.uploadLocal(ADA, old.id, source.stream, 300))).toBe(
+      CODES.notFound,
+    );
     expect(source.cancelled).toBe(true);
     expect(await reports.count("images")).toBe(0);
     expect(bucket.calls.put).toBe(0);
@@ -971,11 +1108,11 @@ describe("a report past its retention", () => {
     expect(await reports.ownImages(ADA, old.id)).toStrictEqual([later]);
 
     days = 90;
-    expect(await refusal(() => add(reports, ADA, oldToo.id, imageBytes(300))))
-        .toBe(CODES.notFound);
-    await reports.run(store => store.alarm());
-    expect((await reports.run(store => store.list({ limit: 10 }))).reports.map(r => r.id))
-        .toStrictEqual([young.id]);
+    expect(await refusal(() => add(reports, ADA, oldToo.id, imageBytes(300)))).toBe(CODES.notFound);
+    await reports.run((store) => store.alarm());
+    expect(
+      (await reports.run((store) => store.list({ limit: 10 }))).reports.map((r) => r.id),
+    ).toStrictEqual([young.id]);
     expect(await reports.ownImages(ADA, young.id)).toStrictEqual([kept]);
     expect(await orphans(reports, old.id, oldToo.id, young.id)).toStrictEqual([]);
     expect(await objectsOf(old.id)).toStrictEqual([]);
@@ -985,11 +1122,15 @@ describe("a report past its retention", () => {
     let bucket = wrappedBucket();
     let reports = newStore(bucket.bucket);
     let report = await reports.file();
-    await reports.run((_store, state) => answerRetention(
-        state, async () => { throw new Error("AdminSettings is unavailable"); }));
+    await reports.run((_store, state) =>
+      answerRetention(state, async () => {
+        throw new Error("AdminSettings is unavailable");
+      }),
+    );
     let source = streamOf(imageBytes(300));
-    expect(await refusal(() => reports.uploadLocal(ADA, report.id, source.stream, 300)))
-        .toBe("AdminSettings is unavailable");
+    expect(await refusal(() => reports.uploadLocal(ADA, report.id, source.stream, 300))).toBe(
+      "AdminSettings is unavailable",
+    );
     expect(source.cancelled).toBe(true);
     expect(source.pulls).toBe(0);
     expect(await reports.count("images")).toBe(0);
@@ -1003,13 +1144,14 @@ describe("when the bucket fails under an upload", () => {
     let logged = vi.spyOn(console, "error").mockImplementation(() => {});
     let down = true;
     let bucket = wrappedBucket({
-      delete: (real, keys) => down ? unreachable() : real.delete(keys),
+      delete: (real, keys) => (down ? unreachable() : real.delete(keys)),
     });
     let reports = newStore(bucket.bucket);
     let report = await reports.file();
     let over = streamOf(...piecesOf(imageBytes(3001), 1000));
-    expect(await refusal(() => reports.uploadLocal(ADA, report.id, over.stream, 3000)))
-        .toBe(MORE_BYTES);
+    expect(await refusal(() => reports.uploadLocal(ADA, report.id, over.stream, 3000))).toBe(
+      MORE_BYTES,
+    );
     expect(events(logged)).toStrictEqual(["feedback.report.image.delete.failed"]);
     // The row still holds what it declared, and names no object.
     expect(await reports.pending()).toBe(1);
@@ -1019,8 +1161,9 @@ describe("when the bucket fails under an upload", () => {
     down = false;
     clock.advance(PENDING_IMAGE_MS + 1000);
     let image = await add(reports, ADA, report.id, imageBytes(500));
-    expect(await reports.sql("SELECT id, state FROM images"))
-        .toStrictEqual([{ id: image.id, state: "stored" }]);
+    expect(await reports.sql("SELECT id, state FROM images")).toStrictEqual([
+      { id: image.id, state: "stored" },
+    ]);
     expect(await reports.heldBytes(ADA)).toBe(500);
   });
 
@@ -1034,8 +1177,9 @@ describe("when the bucket fails under an upload", () => {
     expect(await reports.ownImages(ADA, report.id)).toStrictEqual([image]);
     expect(events(logged)).toStrictEqual(["feedback.report.image.sweep.failed"]);
     // The stale row keeps its room.
-    expect(await reports.sql("SELECT id FROM images WHERE state = 'pending'"))
-        .toStrictEqual([{ id: stale.id }]);
+    expect(await reports.sql("SELECT id FROM images WHERE state = 'pending'")).toStrictEqual([
+      { id: stale.id },
+    ]);
   });
 });
 
@@ -1043,21 +1187,22 @@ describe("an image added to another reporter's report", () => {
   it("is refused as an unknown report is, and changes nothing", async () => {
     let reports = newStore();
     let adas = await reports.file(ADA);
-    let own = await reports.run(store => store.getOwn("ada", adas.id));
-    let all = await reports.run(store => store.get(adas.id));
+    let own = await reports.run((store) => store.getOwn("ada", adas.id));
+    let all = await reports.run((store) => store.get(adas.id));
     let bytes = imageBytes(64 * KIB);
 
     for (let reportId of [adas.id, crypto.randomUUID()]) {
       let source = streamOf(...piecesOf(bytes, 4 * KIB));
-      expect(await refusal(() => reports.upload(BEN, reportId, source.stream, bytes.byteLength)))
-          .toBe(CODES.notFound);
+      expect(
+        await refusal(() => reports.upload(BEN, reportId, source.stream, bytes.byteLength)),
+      ).toBe(CODES.notFound);
       await until(() => source.cancelled);
       expect(source.pulls).toBeLessThanOrEqual(1);
     }
     expect(await reports.count("images")).toBe(0);
     expect(await objectsOf(adas.id)).toStrictEqual([]);
-    expect(await reports.run(store => store.getOwn("ada", adas.id))).toStrictEqual(own);
-    expect(await reports.run(store => store.get(adas.id))).toStrictEqual(all);
+    expect(await reports.run((store) => store.getOwn("ada", adas.id))).toStrictEqual(own);
+    expect(await reports.run((store) => store.get(adas.id))).toStrictEqual(all);
     expect(await reports.heldBytes(BEN)).toBe(0);
 
     // The report's five slots are all its reporter's still.
@@ -1076,13 +1221,14 @@ describe("an image added to another reporter's report", () => {
       four.push(await add(reports, ADA, adas.id, imageBytes(300)));
     }
     let source = streamOf(imageBytes(300));
-    expect(await refusal(() => reports.uploadLocal(BEN, adas.id, source.stream, 300)))
-        .toBe(CODES.notFound);
+    expect(await refusal(() => reports.uploadLocal(BEN, adas.id, source.stream, 300))).toBe(
+      CODES.notFound,
+    );
     expect(source.cancelled).toBe(true);
     expect(bucket.calls.put).toBe(4);
     expect(await reports.count("images")).toBe(4);
     expect(await reports.ownImages(ADA, adas.id)).toStrictEqual(four);
-    expect((await reports.run(store => store.get(adas.id))).images).toStrictEqual(four);
+    expect((await reports.run((store) => store.get(adas.id))).images).toStrictEqual(four);
 
     let fifth = await add(reports, ADA, adas.id, imageBytes(300));
     expect(await reports.ownImages(ADA, adas.id)).toStrictEqual([...four, fifth]);
@@ -1095,8 +1241,11 @@ describe("a reporter's image quota", () => {
   // Rows that hold `bytes` of a reporter's quota: it is counted from rows alone.
   async function hold(reports: Store, reportId: string, reporter: Person, bytes: number) {
     for (let left = bytes; left > 0; left -= largest) {
-      await reports.insertImage(
-          reportId, { reporter, state: "stored", byteLength: Math.min(left, largest) });
+      await reports.insertImage(reportId, {
+        reporter,
+        state: "stored",
+        byteLength: Math.min(left, largest),
+      });
     }
   }
 
@@ -1112,10 +1261,9 @@ describe("a reporter's image quota", () => {
     let bytes = imageBytes(largest);
     let source = feed(...piecesOf(bytes, 64 * KIB));
     let first = reports.upload(ADA, report.id, source.stream, largest);
-    await until(async () => await reports.pending() === 1);
+    await until(async () => (await reports.pending()) === 1);
     expect(await reports.heldBytes(ADA)).toBe(MAX_FEEDBACK_REPORT_IMAGE_BYTES_PER_USER);
-    expect(await refusal(() => add(reports, ADA, report.id, bytes)))
-        .toBe(CODES.imageQuotaReached);
+    expect(await refusal(() => add(reports, ADA, report.id, bytes))).toBe(CODES.imageQuotaReached);
     source.end();
     await first;
     expect(await reports.heldBytes(ADA)).toBe(MAX_FEEDBACK_REPORT_IMAGE_BYTES_PER_USER);
@@ -1129,8 +1277,9 @@ describe("a reporter's image quota", () => {
     let report = await reports.file();
     await hold(reports, filler.id, ADA, MAX_FEEDBACK_REPORT_IMAGE_BYTES_PER_USER - MIB);
     let source = streamOf(imageBytes(300));
-    expect(await refusal(() => reports.upload(ADA, report.id, source.stream, 2 * MIB)))
-        .toBe(CODES.imageQuotaReached);
+    expect(await refusal(() => reports.upload(ADA, report.id, source.stream, 2 * MIB))).toBe(
+      CODES.imageQuotaReached,
+    );
     let image = await add(reports, ADA, report.id, imageBytes(MIB));
     expect(image.byteLength).toBe(MIB);
     expect(await reports.heldBytes(ADA)).toBe(MAX_FEEDBACK_REPORT_IMAGE_BYTES_PER_USER);
@@ -1145,14 +1294,15 @@ describe("a reporter's image quota", () => {
     let report = await reports.file(ADA);
     let bens = await reports.file(BEN);
 
-    expect(await refusal(() => add(reports, ADA, report.id, imageBytes(300))))
-        .toBe(CODES.imageQuotaReached);
+    expect(await refusal(() => add(reports, ADA, report.id, imageBytes(300)))).toBe(
+      CODES.imageQuotaReached,
+    );
     await add(reports, BEN, bens.id, imageBytes(300));
     // The report is still there, without the image.
     expect(await reports.ownImages(ADA, report.id)).toStrictEqual([]);
 
     clock.advance(61 * DAY_MS);
-    await reports.run(store => store.alarm());
+    await reports.run((store) => store.alarm());
     expect(await reports.heldBytes(ADA)).toBe(0);
     let image = await add(reports, ADA, report.id, imageBytes(300));
     expect(await reports.ownImages(ADA, report.id)).toStrictEqual([image]);
@@ -1163,7 +1313,8 @@ describe("a reporter's image quota", () => {
     let report = await reports.file(ADA);
     for (let i = 0; i < 40; i++) {
       await reports.insertImage(report.id, {
-        reporter: { id: `user-${i}`, name: "User" }, state: "stored",
+        reporter: { id: `user-${i}`, name: "User" },
+        state: "stored",
         byteLength: MAX_FEEDBACK_REPORT_IMAGE_BYTES_PER_USER,
       });
     }
@@ -1211,12 +1362,12 @@ describe("reading a feedback report's image", () => {
       ["ada", report.id, crypto.randomUUID()],
       ["ada", crypto.randomUUID(), image.id],
     ]) {
-      expect(await refusal(() => reports.stub.readOwnImage(reporter, reportId, imageId)))
-          .toBe(CODES.notFound);
+      expect(await refusal(() => reports.stub.readOwnImage(reporter, reportId, imageId))).toBe(
+        CODES.notFound,
+      );
     }
     expect(await refusal(() => reports.stub.readImage(bens.id, image.id))).toBe(CODES.notFound);
-    expect(await refusal(() => reports.stub.readImage(report.id, pending.id)))
-        .toBe(CODES.notFound);
+    expect(await refusal(() => reports.stub.readImage(report.id, pending.id))).toBe(CODES.notFound);
   });
 
   it("is not found, and says so in the log, when its object is gone", async () => {
@@ -1226,15 +1377,17 @@ describe("reading a feedback report's image", () => {
     let image = await add(reports, ADA, report.id, imageBytes(300));
     await env.FEEDBACK_IMAGES.delete(`${report.id}/${image.id}`);
 
-    expect(await refusal(() => reports.stub.readOwnImage("ada", report.id, image.id)))
-        .toBe(CODES.notFound);
-    expect(await refusal(() => reports.stub.readImage(report.id, image.id)))
-        .toBe(CODES.notFound);
-    expect(events(logged))
-        .toStrictEqual(["feedback.report.image.missing", "feedback.report.image.missing"]);
+    expect(await refusal(() => reports.stub.readOwnImage("ada", report.id, image.id))).toBe(
+      CODES.notFound,
+    );
+    expect(await refusal(() => reports.stub.readImage(report.id, image.id))).toBe(CODES.notFound);
+    expect(events(logged)).toStrictEqual([
+      "feedback.report.image.missing",
+      "feedback.report.image.missing",
+    ]);
     // The row still lists it.
     expect(await reports.ownImages(ADA, report.id)).toStrictEqual([image]);
-    expect((await reports.run(store => store.get(report.id))).images).toStrictEqual([image]);
+    expect((await reports.run((store) => store.get(report.id))).images).toStrictEqual([image]);
   });
 
   it("opens no object that a row does not let the caller read", async () => {
@@ -1246,9 +1399,9 @@ describe("reading a feedback report's image", () => {
     let other = await reports.file(ADA);
     let otherImage = await add(reports, ADA, other.id, imageBytes(300));
     let readOwn = (reporter: Person, reportId: string, imageId: string) =>
-        refusal(() => reports.run(store => store.readOwnImage(reporter.id, reportId, imageId)));
+      refusal(() => reports.run((store) => store.readOwnImage(reporter.id, reportId, imageId)));
     let read = (reportId: string, imageId: string) =>
-        refusal(() => reports.run(store => store.readImage(reportId, imageId)));
+      refusal(() => reports.run((store) => store.readImage(reportId, imageId)));
 
     // Another reporter who knows both ids, and so the key.
     expect(await readOwn(BEN, adas.id, image.id)).toBe(CODES.notFound);
@@ -1274,9 +1427,12 @@ describe("reading a feedback report's image", () => {
 
     // Nor an image of a report that was deleted.
     clock.advance(91 * DAY_MS);
-    await reports.run(store => store.alarm());
+    await reports.run((store) => store.alarm());
     expect(await reports.count("reports")).toBe(0);
-    for (let [reportId, imageId] of [[adas.id, image.id], [other.id, otherImage.id]]) {
+    for (let [reportId, imageId] of [
+      [adas.id, image.id],
+      [other.id, otherImage.id],
+    ]) {
       expect(await readOwn(ADA, reportId, imageId)).toBe(CODES.notFound);
       expect(await read(reportId, imageId)).toBe(CODES.notFound);
     }
@@ -1291,12 +1447,19 @@ describe("a watcher of the deployment's feedback reports", () => {
     fakeClock();
     let reports = newStore();
     let report = await reports.file();
-    await reports.run(store => store.registerWatcher("w1", { userId: "watcher@example.test" },
-        { delivery: {}, initiator: {} } as never));
+    await reports.run((store) =>
+      store.registerWatcher("w1", { userId: "watcher@example.test" }, {
+        delivery: {},
+        initiator: {},
+      } as never),
+    );
     await add(reports, ADA, report.id, imageBytes(300));
-    let changes = () => reports.run((_store, state) =>
-        [...state.storage.kv.list<{ message: { change?: string } }>({ prefix: "msg:w1:" })]
-            .map(([, row]) => row.message.change));
+    let changes = () =>
+      reports.run((_store, state) =>
+        [...state.storage.kv.list<{ message: { change?: string } }>({ prefix: "msg:w1:" })].map(
+          ([, row]) => row.message.change,
+        ),
+      );
     expect(await changes()).toStrictEqual(["image"]);
     let over = streamOf(imageBytes(301));
     await refusal(() => reports.uploadLocal(ADA, report.id, over.stream, 300));
@@ -1309,7 +1472,7 @@ describe("deleting a report with its images", () => {
     let clock = fakeClock();
     let reports = newStore();
     let old = await reports.file();
-    await reports.run(store => store.reply(ADA, old.id, "Hello?"));
+    await reports.run((store) => store.reply(ADA, old.id, "Hello?"));
     for (let i = 0; i < 3; i++) await add(reports, ADA, old.id, imageBytes(300));
     clock.advance(2 * DAY_MS);
     let young = await reports.file();
@@ -1317,7 +1480,7 @@ describe("deleting a report with its images", () => {
     expect(await objectsOf(old.id)).toHaveLength(3);
 
     clock.advance(89 * DAY_MS);
-    await reports.run(store => store.alarm());
+    await reports.run((store) => store.alarm());
     expect(await objectsOf(old.id)).toStrictEqual([]);
     expect(await reports.count("reports")).toBe(1);
     expect(await reports.count("entries")).toBe(0);
@@ -1335,13 +1498,16 @@ describe("deleting a report with its images", () => {
     let storage: DurableObjectStorage | undefined;
     let bucket = wrappedBucket({
       delete: (real, keys) => {
-        rowsAtDelete.push(storage!.sql.exec<{ rows: number }>(
-            "SELECT COUNT(*) AS rows FROM images").one().rows);
+        rowsAtDelete.push(
+          storage!.sql.exec<{ rows: number }>("SELECT COUNT(*) AS rows FROM images").one().rows,
+        );
         return down ? unreachable() : real.delete(keys);
       },
     });
     let reports = newStore(bucket.bucket);
-    await reports.run((_store, state) => { storage = state.storage; });
+    await reports.run((_store, state) => {
+      storage = state.storage;
+    });
     let withImages = await reports.file();
     let images = [
       await add(reports, ADA, withImages.id, imageBytes(300)),
@@ -1351,26 +1517,26 @@ describe("deleting a report with its images", () => {
     clock.advance(91 * DAY_MS);
 
     // The alarm does not throw. The report with no image goes whatever the bucket did.
-    await reports.run(store => store.alarm());
+    await reports.run((store) => store.alarm());
     expect(events(logged)).toStrictEqual(["feedback.report.image.delete.failed"]);
-    expect((await reports.run(store => store.list({ limit: 10 }))).reports.map(r => r.id))
-        .toStrictEqual([withImages.id]);
-    expect(await refusal(() => reports.run(store => store.get(without.id))))
-        .toBe(CODES.notFound);
-    expect((await reports.run(store => store.get(withImages.id))).images).toStrictEqual(images);
+    expect(
+      (await reports.run((store) => store.list({ limit: 10 }))).reports.map((r) => r.id),
+    ).toStrictEqual([withImages.id]);
+    expect(await refusal(() => reports.run((store) => store.get(without.id)))).toBe(CODES.notFound);
+    expect((await reports.run((store) => store.get(withImages.id))).images).toStrictEqual(images);
     expect(await objectsOf(withImages.id)).toHaveLength(2);
     expect(await orphans(reports, withImages.id, without.id)).toStrictEqual([]);
     expect(await alarmAt(reports)).toBe(Date.now() + HOUR_MS);
 
     // An alarm brought forward within the hour (a watcher's delivery) retries nothing.
     down = false;
-    await reports.run(store => store.alarm());
+    await reports.run((store) => store.alarm());
     expect(rowsAtDelete).toStrictEqual([2]);
     expect(await alarmAt(reports)).toBe(Date.now() + HOUR_MS);
 
     // With the bucket back the rest goes once the hour is up, the objects before their rows.
     clock.advance(HOUR_MS);
-    await reports.run(store => store.alarm());
+    await reports.run((store) => store.alarm());
     expect(rowsAtDelete).toStrictEqual([2, 2]);
     expect(await reports.count("reports")).toBe(0);
     expect(await reports.count("images")).toBe(0);
@@ -1383,13 +1549,16 @@ describe("deleting a report with its images", () => {
     let reportsAtDelete: number[] = [];
     let bucket = wrappedBucket({
       delete: (real, keys) => {
-        reportsAtDelete.push(storage!.sql.exec<{ rows: number }>(
-            "SELECT COUNT(*) AS rows FROM reports").one().rows);
+        reportsAtDelete.push(
+          storage!.sql.exec<{ rows: number }>("SELECT COUNT(*) AS rows FROM reports").one().rows,
+        );
         return real.delete(keys);
       },
     });
     let reports = newStore(bucket.bucket);
-    await reports.run((_store, state) => { storage = state.storage; });
+    await reports.run((_store, state) => {
+      storage = state.storage;
+    });
     let withImage = await reports.file();
     await add(reports, ADA, withImage.id, imageBytes(300));
     await reports.file();
@@ -1397,25 +1566,27 @@ describe("deleting a report with its images", () => {
 
     // The retention could be lengthened while the bucket deletes, and a report that needs
     // nothing of it is gone by then, by the cutoff the run began with.
-    await reports.run(store => store.alarm());
+    await reports.run((store) => store.alarm());
     expect(reportsAtDelete).toStrictEqual([1]);
     expect(await reports.count("reports")).toBe(0);
   });
 
-  it("deletes the due reports with no image before it sweeps the uploads that never finished",
-      async () => {
+  it("deletes the due reports with no image before it sweeps the uploads that never finished", async () => {
     let clock = fakeClock();
     let storage: DurableObjectStorage | undefined;
     let reportsAtDelete: number[] = [];
     let bucket = wrappedBucket({
       delete: (real, keys) => {
-        reportsAtDelete.push(storage!.sql.exec<{ rows: number }>(
-            "SELECT COUNT(*) AS rows FROM reports").one().rows);
+        reportsAtDelete.push(
+          storage!.sql.exec<{ rows: number }>("SELECT COUNT(*) AS rows FROM reports").one().rows,
+        );
         return real.delete(keys);
       },
     });
     let reports = newStore(bucket.bucket);
-    await reports.run((_store, state) => { storage = state.storage; });
+    await reports.run((_store, state) => {
+      storage = state.storage;
+    });
     // Due, with no image.
     await reports.file();
     clock.advance(91 * DAY_MS);
@@ -1423,15 +1594,15 @@ describe("deleting a report with its images", () => {
     let kept = await reports.file();
     await reports.insertImage(kept.id, { startedAt: Date.now() - 11 * MINUTE_MS });
 
-    await reports.run(store => store.alarm());
+    await reports.run((store) => store.alarm());
     // The sweep's call of the bucket came after the due report with no image was deleted.
     expect(reportsAtDelete[0]).toBe(1);
-    expect((await reports.sql<{ id: string }>("SELECT id FROM reports")).map(row => row.id))
-        .toStrictEqual([kept.id]);
+    expect(
+      (await reports.sql<{ id: string }>("SELECT id FROM reports")).map((row) => row.id),
+    ).toStrictEqual([kept.id]);
   });
 
-  it("chooses the reports with images by the retention read again after the sweep called the bucket",
-      async () => {
+  it("chooses the reports with images by the retention read again after the sweep called the bucket", async () => {
     let clock = fakeClock();
     let days = 90;
     let bucket = wrappedBucket({
@@ -1442,18 +1613,22 @@ describe("deleting a report with its images", () => {
       },
     });
     let reports = newStore(bucket.bucket);
-    await reports.run((_store, state) => answerRetention(state,
-        async () => ({ ...DEFAULT_ADMIN_CONFIG, feedbackReportRetentionDays: days })));
+    await reports.run((_store, state) =>
+      answerRetention(state, async () => ({
+        ...DEFAULT_ADMIN_CONFIG,
+        feedbackReportRetentionDays: days,
+      })),
+    );
     let due = await reports.file();
     let image = await add(reports, ADA, due.id, imageBytes(300));
     clock.advance(91 * DAY_MS);
     let other = await reports.file();
     await reports.insertImage(other.id, { startedAt: Date.now() - 11 * MINUTE_MS });
 
-    await reports.run(store => store.alarm());
+    await reports.run((store) => store.alarm());
     // The sweep's call alone: the report it would have chosen at 90 days keeps its image.
     expect(bucket.calls.delete).toBe(1);
-    expect((await reports.run(store => store.get(due.id))).images).toStrictEqual([image]);
+    expect((await reports.run((store) => store.get(due.id))).images).toStrictEqual([image]);
     expect(await objectsOf(due.id)).toHaveLength(1);
   });
 
@@ -1468,33 +1643,37 @@ describe("deleting a report with its images", () => {
       },
     });
     let reports = newStore(bucket.bucket);
-    await reports.run((_store, state) => { storage = state.storage; });
+    await reports.run((_store, state) => {
+      storage = state.storage;
+    });
     let report = await reports.file();
     await add(reports, ADA, report.id, imageBytes(300));
     clock.advance(91 * DAY_MS);
 
-    await reports.run(store => store.alarm());
+    await reports.run((store) => store.alarm());
     expect(alarmsAtDelete).toStrictEqual([Date.now() + HOUR_MS]);
     // The run ended, and with nothing left the store sets none.
     expect(await reports.count("reports")).toBe(0);
     expect(await alarmAt(reports)).toBeNull();
   });
 
-  it("sweeps uploads that never finished a minute apart while more are left than one run takes",
-      async () => {
+  it("sweeps uploads that never finished a minute apart while more are left than one run takes", async () => {
     let clock = fakeClock();
     let reports = newStore();
     let started = Date.now() - 11 * MINUTE_MS;
     for (let i = 0; i < 101; i++) {
-      let report = await reports.file({ id: `user-${Math.floor(i / MAX_FEEDBACK_REPORTS_PER_DAY)}`, name: "User" });
+      let report = await reports.file({
+        id: `user-${Math.floor(i / MAX_FEEDBACK_REPORTS_PER_DAY)}`,
+        name: "User",
+      });
       await reports.insertImage(report.id, { startedAt: started });
     }
 
-    await reports.run(store => store.alarm());
+    await reports.run((store) => store.alarm());
     expect(await reports.pending()).toBe(1);
     expect(await alarmAt(reports)).toBe(Date.now() + MINUTE_MS);
     clock.advance(MINUTE_MS);
-    await reports.run(store => store.alarm());
+    await reports.run((store) => store.alarm());
     expect(await reports.pending()).toBe(0);
     expect(await alarmAt(reports)).toBe(Date.now() + DAY_MS);
   });
@@ -1506,22 +1685,24 @@ describe("deleting a report with its images", () => {
     let reports = newStore(bucket.bucket);
     // More due reports with no image than one run deletes.
     for (let i = 0; i < 120; i++) {
-      await reports.file({ id: `user-${Math.floor(i / MAX_FEEDBACK_REPORTS_PER_DAY)}`, name: "User" });
+      await reports.file({
+        id: `user-${Math.floor(i / MAX_FEEDBACK_REPORTS_PER_DAY)}`,
+        name: "User",
+      });
     }
     clock.advance(91 * DAY_MS);
     // And an upload that never finished, on a report not due, whose object cannot be deleted.
     let young = await reports.file();
     await reports.insertImage(young.id, { startedAt: Date.now() - 11 * MINUTE_MS });
 
-    await reports.run(store => store.alarm());
+    await reports.run((store) => store.alarm());
     expect(bucket.calls.delete).toBe(1);
     expect(await reports.count("reports")).toBe(21);
     // The bucket's failure holds up only the sweep: the rest come due again in a minute.
     expect(await alarmAt(reports)).toBe(Date.now() + MINUTE_MS);
   });
 
-  it("keeps a report with images whose retention was lengthened while the bucket deleted them",
-      async () => {
+  it("keeps a report with images whose retention was lengthened while the bucket deleted them", async () => {
     let clock = fakeClock();
     let days = 90;
     let bucket = wrappedBucket({
@@ -1532,48 +1713,55 @@ describe("deleting a report with its images", () => {
       },
     });
     let reports = newStore(bucket.bucket);
-    await reports.run((_store, state) => answerRetention(state,
-        async () => ({ ...DEFAULT_ADMIN_CONFIG, feedbackReportRetentionDays: days })));
+    await reports.run((_store, state) =>
+      answerRetention(state, async () => ({
+        ...DEFAULT_ADMIN_CONFIG,
+        feedbackReportRetentionDays: days,
+      })),
+    );
     let report = await reports.file();
     await add(reports, ADA, report.id, imageBytes(300));
     clock.advance(91 * DAY_MS);
 
-    await reports.run(store => store.alarm());
+    await reports.run((store) => store.alarm());
     expect(bucket.calls.delete).toBe(1);
     // The thread stays; the images the bucket deleted are gone, their rows with them.
-    expect((await reports.run(store => store.get(report.id))).images).toStrictEqual([]);
+    expect((await reports.run((store) => store.get(report.id))).images).toStrictEqual([]);
     expect(await reports.count("images")).toBe(0);
     expect(await objectsOf(report.id)).toStrictEqual([]);
     expect(await alarmAt(reports)).toBe(Date.now() + DAY_MS);
   });
 
-  it("deletes the due reports with no image though a run's worth of older ones cannot go",
-      async () => {
+  it("deletes the due reports with no image though a run's worth of older ones cannot go", async () => {
     let clock = fakeClock();
     vi.spyOn(console, "error").mockImplementation(() => {});
     let down = true;
     let bucket = wrappedBucket({
-      delete: (real, keys) => down ? unreachable() : real.delete(keys),
+      delete: (real, keys) => (down ? unreachable() : real.delete(keys)),
     });
     let reports = newStore(bucket.bucket);
     // As many reports with an image as one run deletes, then two with none, filed after them.
     let withImages: string[] = [];
     let keys: string[] = [];
     for (let i = 0; i < 102; i++) {
-      let report = await reports.file(
-          { id: `user-${Math.floor(i / MAX_FEEDBACK_REPORTS_PER_DAY)}`, name: "User" });
+      let report = await reports.file({
+        id: `user-${Math.floor(i / MAX_FEEDBACK_REPORTS_PER_DAY)}`,
+        name: "User",
+      });
       if (i >= 100) continue;
       let image = await reports.insertImage(report.id, { state: "stored" });
       await env.FEEDBACK_IMAGES.put(image.key, imageBytes(100));
       withImages.push(report.id);
       keys.push(image.key);
     }
-    let kept = async () => (await reports.sql<{ id: string }>(
-        "SELECT id FROM reports ORDER BY seq")).map(row => row.id);
+    let kept = async () =>
+      (await reports.sql<{ id: string }>("SELECT id FROM reports ORDER BY seq")).map(
+        (row) => row.id,
+      );
     let objects = async () => (await Promise.all(withImages.map(objectsOf))).flat();
     clock.advance(91 * DAY_MS);
 
-    await reports.run(store => store.alarm());
+    await reports.run((store) => store.alarm());
     expect(await kept()).toStrictEqual(withImages);
     expect(await reports.count("images")).toBe(100);
     expect(await objects()).toStrictEqual(keys);
@@ -1582,20 +1770,19 @@ describe("deleting a report with its images", () => {
     // Nor do they hold up one that comes due while the bucket is still down.
     await reports.file();
     clock.advance(91 * DAY_MS);
-    await reports.run(store => store.alarm());
+    await reports.run((store) => store.alarm());
     expect(await kept()).toStrictEqual(withImages);
     expect(await objects()).toStrictEqual(keys);
 
     down = false;
     clock.advance(HOUR_MS);
-    await reports.run(store => store.alarm());
+    await reports.run((store) => store.alarm());
     expect(await reports.count("reports")).toBe(0);
     expect(await reports.count("images")).toBe(0);
     expect(await objects()).toStrictEqual([]);
   });
 
-  it("keeps a stale upload whose object cannot be deleted, and comes back in an hour",
-      async () => {
+  it("keeps a stale upload whose object cannot be deleted, and comes back in an hour", async () => {
     fakeClock();
     let logged = vi.spyOn(console, "error").mockImplementation(() => {});
     let bucket = wrappedBucket({ delete: unreachable });
@@ -1604,11 +1791,12 @@ describe("deleting a report with its images", () => {
     let stale = await reports.insertImage(report.id, { startedAt: Date.now() - 11 * MINUTE_MS });
 
     // The alarm does not throw. No report is due, so the sweep is all that failed.
-    await reports.run(store => store.alarm());
+    await reports.run((store) => store.alarm());
     expect(events(logged)).toStrictEqual(["feedback.report.image.sweep.failed"]);
     expect(bucket.calls.delete).toBe(1);
-    expect(await reports.sql("SELECT id, state FROM images"))
-        .toStrictEqual([{ id: stale.id, state: "pending" }]);
+    expect(await reports.sql("SELECT id, state FROM images")).toStrictEqual([
+      { id: stale.id, state: "pending" },
+    ]);
     expect(await reports.count("reports")).toBe(1);
     expect(await alarmAt(reports)).toBe(Date.now() + HOUR_MS);
   });
@@ -1624,11 +1812,12 @@ describe("deleting a report with its images", () => {
     await until(() => source.pulls === 2);
     await reports.sql("UPDATE reports SET filed_at = ?", Date.now() - 91 * DAY_MS);
 
-    await reports.run(store => store.alarm());
+    await reports.run((store) => store.alarm());
     expect(await reports.count("reports")).toBe(1);
     expect(await reports.ownImages(ADA, report.id)).toStrictEqual([stored]);
-    expect(sameBytes(await bytesOf(await reports.stub.readImage(report.id, stored.id)),
-        imageBytes(300))).toBe(true);
+    expect(
+      sameBytes(await bytesOf(await reports.stub.readImage(report.id, stored.id)), imageBytes(300)),
+    ).toBe(true);
     expect(await alarmAt(reports)).toBe(Date.now() + MINUTE_MS);
     expect(await orphans(reports, report.id)).toStrictEqual([]);
 
@@ -1636,7 +1825,7 @@ describe("deleting a report with its images", () => {
     await call;
     expect(await objectsOf(report.id)).toHaveLength(2);
     clock.advance(MINUTE_MS);
-    await reports.run(store => store.alarm());
+    await reports.run((store) => store.alarm());
     expect(await reports.count("reports")).toBe(0);
     expect(await reports.count("images")).toBe(0);
     expect(await objectsOf(report.id)).toStrictEqual([]);
@@ -1657,7 +1846,7 @@ describe("deleting a report with its images", () => {
     await add(reports, ADA, report.id, imageBytes(300));
     clock.advance(91 * DAY_MS);
 
-    let alarm = reports.run(store => store.alarm());
+    let alarm = reports.run((store) => store.alarm());
     await until(() => bucket.calls.delete === 1);
     // As an upload reserved under a longer retention would have left it.
     let gained = await reports.insertImage(report.id, { state: "stored", byteLength: 200 });
@@ -1668,13 +1857,14 @@ describe("deleting a report with its images", () => {
 
     expect(await reports.sql("SELECT id FROM images")).toStrictEqual([{ id: gained.id }]);
     expect(await objectsOf(report.id)).toStrictEqual([gained.key]);
-    expect(sameBytes(await bytesOf(await reports.stub.readImage(report.id, gained.id)),
-        imageBytes(200))).toBe(true);
+    expect(
+      sameBytes(await bytesOf(await reports.stub.readImage(report.id, gained.id)), imageBytes(200)),
+    ).toBe(true);
     expect(await orphans(reports, report.id)).toStrictEqual([]);
     expect(await alarmAt(reports)).toBe(Date.now() + MINUTE_MS);
 
     clock.advance(MINUTE_MS);
-    await reports.run(store => store.alarm());
+    await reports.run((store) => store.alarm());
     expect(await reports.count("reports")).toBe(0);
     expect(await reports.count("images")).toBe(0);
     expect(await objectsOf(report.id)).toStrictEqual([]);

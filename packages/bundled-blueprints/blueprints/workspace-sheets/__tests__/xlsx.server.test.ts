@@ -1,7 +1,11 @@
 // @vitest-environment node
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vite-plus/test";
 import { workbookToXlsx } from "../files/lib/xlsx.ts";
-import { MAX_EXPORT_CELLS, loadExportWorkbook, refreshExportPivots } from "../files/lib/export-data.ts";
+import {
+  MAX_EXPORT_CELLS,
+  loadExportWorkbook,
+  refreshExportPivots,
+} from "../files/lib/export-data.ts";
 import type { CellFmt, ExportGadgetStub, SheetMeta } from "../files/lib/protocol.ts";
 
 // The XLSX writer, fed through loadExportWorkbook from a stand-in for the gadget's export calls, so
@@ -11,22 +15,52 @@ import type { CellFmt, ExportGadgetStub, SheetMeta } from "../files/lib/protocol
 type CellSpec = string | { value: string; fmt: CellFmt };
 
 function sheetMeta(id: string, extra: Partial<SheetMeta> = {}): SheetMeta {
-  return { id, name: id, rows: 100, cols: 26, colWidths: {}, rowHeights: {}, frozenRows: 0, frozenCols: 0, filter: null, charts: [], pivot: null, ...extra };
+  return {
+    id,
+    name: id,
+    rows: 100,
+    cols: 26,
+    colWidths: {},
+    rowHeights: {},
+    frozenRows: 0,
+    frozenCols: 0,
+    filter: null,
+    charts: [],
+    pivot: null,
+    ...extra,
+  };
 }
 
 // Each sheet's cells in one export page, formats deduplicated as the gadget packs them.
-function exportStub(sheets: { meta: SheetMeta; cells?: Record<string, CellSpec> }[]): ExportGadgetStub {
+function exportStub(
+  sheets: { meta: SheetMeta; cells?: Record<string, CellSpec> }[],
+): ExportGadgetStub {
   const byId = new Map(sheets.map((sheet) => [sheet.meta.id, sheet]));
   return {
-    getStructure: async () => ({ revision: 1, title: "Book", sheetOrder: sheets.map((sheet) => sheet.meta.id), sheets: Object.fromEntries(sheets.map((sheet) => [sheet.meta.id, sheet.meta])) }),
+    getStructure: async () => ({
+      revision: 1,
+      title: "Book",
+      sheetOrder: sheets.map((sheet) => sheet.meta.id),
+      sheets: Object.fromEntries(sheets.map((sheet) => [sheet.meta.id, sheet.meta])),
+    }),
     exportPage: async ({ sheetId }) => {
-      const refs: string[] = [], values: string[] = [], styles: number[] = [], fmts: CellFmt[] = [], fmtIndex = new Map<string, number>();
+      const refs: string[] = [],
+        values: string[] = [],
+        styles: number[] = [],
+        fmts: CellFmt[] = [],
+        fmtIndex = new Map<string, number>();
       for (const [ref, spec] of Object.entries(byId.get(sheetId)?.cells ?? {})) {
         refs.push(ref);
         values.push(typeof spec === "string" ? spec : spec.value);
-        if (typeof spec === "string") { styles.push(-1); continue; }
+        if (typeof spec === "string") {
+          styles.push(-1);
+          continue;
+        }
         const key = JSON.stringify(spec.fmt);
-        if (!fmtIndex.has(key)) { fmtIndex.set(key, fmts.length); fmts.push(spec.fmt); }
+        if (!fmtIndex.has(key)) {
+          fmtIndex.set(key, fmts.length);
+          fmts.push(spec.fmt);
+        }
         styles.push(fmtIndex.get(key) as number);
       }
       return { revision: 1, refs, values, styles, fmts, next: null };
@@ -68,7 +102,9 @@ async function unzip(stream: ReadableStream<Uint8Array>): Promise<Map<string, st
     const local = uint32(archive, offset + 42);
     const name = decoder.decode(archive.subarray(offset + 46, offset + 46 + nameLength));
     const data = local + 30 + uint16(archive, local + 26) + uint16(archive, local + 28);
-    const inflated = new Response(archive.slice(data, data + compressedSize)).body!.pipeThrough(new DecompressionStream("deflate-raw"));
+    const inflated = new Response(archive.slice(data, data + compressedSize)).body!.pipeThrough(
+      new DecompressionStream("deflate-raw"),
+    );
     parts.set(name, await new Response(inflated).text());
     offset += 46 + nameLength + uint16(archive, offset + 30) + uint16(archive, offset + 32);
   }
@@ -82,7 +118,9 @@ function part(parts: Map<string, string>, name: string): string {
 }
 
 function cellXml(xml: string, reference: string): string {
-  const match = new RegExp(`<c r="${reference}"[^>]*?/>|<c r="${reference}"[^>]*>[\\s\\S]*?</c>`).exec(xml);
+  const match = new RegExp(
+    `<c r="${reference}"[^>]*?/>|<c r="${reference}"[^>]*>[\\s\\S]*?</c>`,
+  ).exec(xml);
   if (!match) throw new Error(`No ${reference}`);
   return match[0];
 }
@@ -95,14 +133,25 @@ function styleId(xml: string, reference: string): string | undefined {
 function cellStyle(parts: Map<string, string>, sheetXml: string, reference: string) {
   const styles = part(parts, "xl/styles.xml");
   const index = Number(styleId(sheetXml, reference) ?? 0);
-  const listed = (tag: string) => [...(new RegExp(`<${tag}s count="\\d+">([\\s\\S]*?)</${tag}s>`).exec(styles)?.[1] ?? "").matchAll(new RegExp(`<${tag}\\b[^>]*?(?:/>|>[\\s\\S]*?</${tag}>)`, "g"))].map((m) => m[0]);
-  const xf = [.../<cellXfs count="\d+">([\s\S]*?)<\/cellXfs>/.exec(styles)?.[1].matchAll(/<xf\b[\s\S]*?<\/xf>/g) ?? []][index][0];
+  const listed = (tag: string) =>
+    [
+      ...(
+        new RegExp(`<${tag}s count="\\d+">([\\s\\S]*?)</${tag}s>`).exec(styles)?.[1] ?? ""
+      ).matchAll(new RegExp(`<${tag}\\b[^>]*?(?:/>|>[\\s\\S]*?</${tag}>)`, "g")),
+    ].map((m) => m[0]);
+  const xf = [
+    ...(/<cellXfs count="\d+">([\s\S]*?)<\/cellXfs>/
+      .exec(styles)?.[1]
+      .matchAll(/<xf\b[\s\S]*?<\/xf>/g) ?? []),
+  ][index][0];
   const attribute = (name: string) => Number(new RegExp(` ${name}="(\\d+)"`).exec(xf)?.[1]);
   const numberFormatId = attribute("numFmtId");
   return {
     font: listed("font")[attribute("fontId")],
     fill: listed("fill")[attribute("fillId")],
-    numberFormat: new RegExp(`<numFmt numFmtId="${numberFormatId}" formatCode="([^"]*)"/>`).exec(styles)?.[1] ?? numberFormatId,
+    numberFormat:
+      new RegExp(`<numFmt numFmtId="${numberFormatId}" formatCode="([^"]*)"/>`).exec(styles)?.[1] ??
+      numberFormatId,
     alignment: /<alignment [^>]*\/>/.exec(xf)?.[0],
   };
 }
@@ -113,53 +162,81 @@ describe("XLSX text escaping", () => {
     const parts = await xlsx({
       meta: sheetMeta("data"),
       cells: {
-        A1: "_x0041_" + String.fromCharCode(1, 0xd800, 13) + emoji + String.fromCharCode(0xdc00, 0xfffe),
+        A1:
+          "_x0041_" +
+          String.fromCharCode(1, 0xd800, 13) +
+          emoji +
+          String.fromCharCode(0xdc00, 0xfffe),
         A2: '  <&>" \t\n',
         A3: "_X00aB_ and _x12_",
       },
     });
     const xml = part(parts, "xl/worksheets/sheet1.xml");
-    expect(cellXml(xml, "A1")).toBe(`<c r="A1" t="inlineStr"><is><t xml:space="preserve">_x005F_x0041__x0001__xFFFD__x000D_${emoji}_xFFFD__xFFFE_</t></is></c>`);
+    expect(cellXml(xml, "A1")).toBe(
+      `<c r="A1" t="inlineStr"><is><t xml:space="preserve">_x005F_x0041__x0001__xFFFD__x000D_${emoji}_xFFFD__xFFFE_</t></is></c>`,
+    );
     expect(cellXml(xml, "A2")).toContain('<t xml:space="preserve">  &lt;&amp;&gt;" \t\n</t>');
     // Any-case hex is escaped; a sequence that isn't four hex digits is left alone.
     expect(cellXml(xml, "A3")).toContain(">_x005F_X00aB_ and _x12_</t>");
   });
 
   it("escapes a formula's cached text result but keeps its formula text as typed", async () => {
-    const xml = part(await xlsx({ meta: sheetMeta("data"), cells: { A1: '="_x0041_"' } }), "xl/worksheets/sheet1.xml");
+    const xml = part(
+      await xlsx({ meta: sheetMeta("data"), cells: { A1: '="_x0041_"' } }),
+      "xl/worksheets/sheet1.xml",
+    );
     expect(cellXml(xml, "A1")).toBe('<c r="A1" t="str"><f>"_x0041_"</f><v>_x005F_x0041_</v></c>');
   });
 
   it("replaces control characters and lone surrogates in formulas, which have no escape", async () => {
-    const xml = part(await xlsx({ meta: sheetMeta("data"), cells: { A1: '="a' + String.fromCharCode(1, 0xd800) + 'b"&"<&>"' } }), "xl/worksheets/sheet1.xml");
+    const xml = part(
+      await xlsx({
+        meta: sheetMeta("data"),
+        cells: { A1: '="a' + String.fromCharCode(1, 0xd800) + 'b"&"<&>"' },
+      }),
+      "xl/worksheets/sheet1.xml",
+    );
     expect(cellXml(xml, "A1")).toContain('<f>"a��b"&amp;"&lt;&amp;&gt;"</f>');
   });
 
   it("escapes sheet names as attributes in the workbook", async () => {
-    const workbook = part(await xlsx({ meta: sheetMeta("a", { name: "O'Brien & <Co> \"x\"" }) }), "xl/workbook.xml");
-    expect(workbook).toContain('<sheet name="O&apos;Brien &amp; &lt;Co&gt; &quot;x&quot;" sheetId="1" r:id="rId1"/>');
+    const workbook = part(
+      await xlsx({ meta: sheetMeta("a", { name: 'O\'Brien & <Co> "x"' }) }),
+      "xl/workbook.xml",
+    );
+    expect(workbook).toContain(
+      '<sheet name="O&apos;Brien &amp; &lt;Co&gt; &quot;x&quot;" sheetId="1" r:id="rId1"/>',
+    );
   });
 });
 
 describe("XLSX cell bounds", () => {
   it("writes cells out to XFD1048576 and drops refs past Excel's grid or not in its form", async () => {
-    const xml = part(await xlsx({
-      meta: sheetMeta("data", { rows: 10, cols: 12 }),
-      cells: {
-        A1: "first",
-        Z1: "outside declared columns",
-        A11: "outside declared rows",
-        XFD1048576: "last Excel cell",
-        A0: "bad", a1: "bad", "1A": "bad", A01: "bad",
-        XFE1: "outside Excel", A1048577: "outside Excel",
-      },
-    }), "xl/worksheets/sheet1.xml");
+    const xml = part(
+      await xlsx({
+        meta: sheetMeta("data", { rows: 10, cols: 12 }),
+        cells: {
+          A1: "first",
+          Z1: "outside declared columns",
+          A11: "outside declared rows",
+          XFD1048576: "last Excel cell",
+          A0: "bad",
+          a1: "bad",
+          "1A": "bad",
+          A01: "bad",
+          XFE1: "outside Excel",
+          A1048577: "outside Excel",
+        },
+      }),
+      "xl/worksheets/sheet1.xml",
+    );
     expect(xml).toContain('<dimension ref="A1:XFD1048576"/>');
     expect(cellXml(xml, "Z1")).toContain("outside declared columns");
     expect(cellXml(xml, "A11")).toContain("outside declared rows");
     expect(cellXml(xml, "XFD1048576")).toContain("last Excel cell");
     expect(xml).toContain('<row r="1048576">');
-    for (const reference of ["A0", "a1", "1A", "A01", "XFE1", "A1048577"]) expect(xml).not.toContain(`r="${reference}"`);
+    for (const reference of ["A0", "a1", "1A", "A01", "XFE1", "A1048577"])
+      expect(xml).not.toContain(`r="${reference}"`);
     expect(xml).not.toContain("bad");
     expect(xml).not.toContain("outside Excel");
   });
@@ -179,10 +256,18 @@ describe("XLSX frozen panes", () => {
       { meta: sheetMeta("both", { frozenRows: 4, frozenCols: 5 }) },
       { meta: sheetMeta("none") },
     );
-    expect(part(parts, "xl/worksheets/sheet1.xml")).toContain('<pane ySplit="2" topLeftCell="A3" activePane="bottomLeft" state="frozen"/>');
-    expect(part(parts, "xl/worksheets/sheet2.xml")).toContain('<pane xSplit="3" topLeftCell="D1" activePane="topRight" state="frozen"/>');
-    expect(part(parts, "xl/worksheets/sheet3.xml")).toContain('<pane xSplit="5" ySplit="4" topLeftCell="F5" activePane="bottomRight" state="frozen"/>');
-    expect(part(parts, "xl/worksheets/sheet4.xml")).toContain('<sheetView workbookViewId="0"></sheetView>');
+    expect(part(parts, "xl/worksheets/sheet1.xml")).toContain(
+      '<pane ySplit="2" topLeftCell="A3" activePane="bottomLeft" state="frozen"/>',
+    );
+    expect(part(parts, "xl/worksheets/sheet2.xml")).toContain(
+      '<pane xSplit="3" topLeftCell="D1" activePane="topRight" state="frozen"/>',
+    );
+    expect(part(parts, "xl/worksheets/sheet3.xml")).toContain(
+      '<pane xSplit="5" ySplit="4" topLeftCell="F5" activePane="bottomRight" state="frozen"/>',
+    );
+    expect(part(parts, "xl/worksheets/sheet4.xml")).toContain(
+      '<sheetView workbookViewId="0"></sheetView>',
+    );
   });
 
   it("freezes no more than the sheet has, and at most 50", async () => {
@@ -190,24 +275,49 @@ describe("XLSX frozen panes", () => {
       { meta: sheetMeta("small", { rows: 3, cols: 2, frozenRows: 10, frozenCols: 10 }) },
       { meta: sheetMeta("large", { rows: 1000, cols: 100, frozenRows: 80, frozenCols: 60 }) },
     );
-    expect(part(parts, "xl/worksheets/sheet1.xml")).toContain('<pane xSplit="2" ySplit="3" topLeftCell="C4"');
-    expect(part(parts, "xl/worksheets/sheet2.xml")).toContain('<pane xSplit="50" ySplit="50" topLeftCell="AY51"');
+    expect(part(parts, "xl/worksheets/sheet1.xml")).toContain(
+      '<pane xSplit="2" ySplit="3" topLeftCell="C4"',
+    );
+    expect(part(parts, "xl/worksheets/sheet2.xml")).toContain(
+      '<pane xSplit="50" ySplit="50" topLeftCell="AY51"',
+    );
   });
 });
 
 describe("XLSX styles", () => {
   it("writes every format field and number-format category", async () => {
     const formats: Record<string, CellFmt> = {
-      A1: { b: true }, B1: { i: true }, C1: { u: true }, D1: { s: true },
-      E1: { c: "#abc" }, F1: { c: "#1234" }, G1: { c: "#abcdef12" }, H1: { bg: "#112233" },
-      I1: { a: "l" }, J1: { a: "c" }, K1: { a: "r" }, L1: { wrap: true }, M1: { fs: 16 },
-      A2: { nf: "text" }, B2: { nf: "integer" }, C2: { nf: "number" }, D2: { nf: "number", d: 3 },
-      E2: { nf: "currency" }, F2: { nf: "currency", d: 0 }, G2: { nf: "percent", d: 1 }, H2: { nf: "scientific" },
-      I2: { nf: "date" }, J2: { nf: "time" }, K2: { nf: "datetime" }, L2: { d: 4 },
+      A1: { b: true },
+      B1: { i: true },
+      C1: { u: true },
+      D1: { s: true },
+      E1: { c: "#abc" },
+      F1: { c: "#1234" },
+      G1: { c: "#abcdef12" },
+      H1: { bg: "#112233" },
+      I1: { a: "l" },
+      J1: { a: "c" },
+      K1: { a: "r" },
+      L1: { wrap: true },
+      M1: { fs: 16 },
+      A2: { nf: "text" },
+      B2: { nf: "integer" },
+      C2: { nf: "number" },
+      D2: { nf: "number", d: 3 },
+      E2: { nf: "currency" },
+      F2: { nf: "currency", d: 0 },
+      G2: { nf: "percent", d: 1 },
+      H2: { nf: "scientific" },
+      I2: { nf: "date" },
+      J2: { nf: "time" },
+      K2: { nf: "datetime" },
+      L2: { d: 4 },
     };
     const parts = await xlsx({
       meta: sheetMeta("styles"),
-      cells: Object.fromEntries(Object.entries(formats).map(([ref, fmt]) => [ref, { value: "1", fmt }])),
+      cells: Object.fromEntries(
+        Object.entries(formats).map(([ref, fmt]) => [ref, { value: "1", fmt }]),
+      ),
     });
     const xml = part(parts, "xl/worksheets/sheet1.xml");
     const style = (reference: string) => cellStyle(parts, xml, reference);
@@ -245,15 +355,18 @@ describe("XLSX styles", () => {
   });
 
   it("writes no style for a format with nothing Excel shows", async () => {
-    const xml = part(await xlsx({
-      meta: sheetMeta("styles"),
-      cells: {
-        A1: { value: "1", fmt: { nf: "unknown" } },
-        B1: { value: "1", fmt: { nf: "auto" } },
-        C1: { value: "1", fmt: { c: "red", bg: "#12", fs: 13, d: 11 } },
-        D1: { value: "", fmt: { nf: "auto" } },
-      },
-    }), "xl/worksheets/sheet1.xml");
+    const xml = part(
+      await xlsx({
+        meta: sheetMeta("styles"),
+        cells: {
+          A1: { value: "1", fmt: { nf: "unknown" } },
+          B1: { value: "1", fmt: { nf: "auto" } },
+          C1: { value: "1", fmt: { c: "red", bg: "#12", fs: 13, d: 11 } },
+          D1: { value: "", fmt: { nf: "auto" } },
+        },
+      }),
+      "xl/worksheets/sheet1.xml",
+    );
     expect(cellXml(xml, "A1")).toBe('<c r="A1"><v>1</v></c>');
     expect(cellXml(xml, "B1")).toBe('<c r="B1"><v>1</v></c>');
     expect(cellXml(xml, "C1")).toBe('<c r="C1"><v>1</v></c>');
@@ -297,29 +410,36 @@ describe("XLSX worksheet streaming", () => {
   it("batches worksheet XML while exporting the maximum cell count", async () => {
     const NativeCompressionStream = CompressionStream;
     let compressorWrites = 0;
-    vi.stubGlobal("CompressionStream", class {
-      readonly readable: ReadableStream<Uint8Array>;
-      readonly writable: WritableStream<Uint8Array>;
-      constructor(format: ConstructorParameters<typeof CompressionStream>[0]) {
-        const compressor = new NativeCompressionStream(format);
-        const counter = new TransformStream<Uint8Array, Uint8Array>({
-          transform(chunk, controller) {
-            ++compressorWrites;
-            controller.enqueue(chunk);
-          },
-        });
-        void counter.readable.pipeTo(compressor.writable);
-        this.readable = compressor.readable;
-        this.writable = counter.writable;
-      }
-    });
-    const columns = 8, rows = MAX_EXPORT_CELLS / columns;
+    vi.stubGlobal(
+      "CompressionStream",
+      class {
+        readonly readable: ReadableStream<Uint8Array>;
+        readonly writable: WritableStream<Uint8Array>;
+        constructor(format: ConstructorParameters<typeof CompressionStream>[0]) {
+          const compressor = new NativeCompressionStream(format);
+          const counter = new TransformStream<Uint8Array, Uint8Array>({
+            transform(chunk, controller) {
+              ++compressorWrites;
+              controller.enqueue(chunk);
+            },
+          });
+          void counter.readable.pipeTo(compressor.writable);
+          this.readable = compressor.readable;
+          this.writable = counter.writable;
+        }
+      },
+    );
+    const columns = 8,
+      rows = MAX_EXPORT_CELLS / columns;
     const cells: Record<string, string> = {};
     for (let index = 0; index < MAX_EXPORT_CELLS; ++index) {
-      cells[String.fromCharCode(65 + index % columns) + (Math.floor(index / columns) + 1)] = "1";
+      cells[String.fromCharCode(65 + (index % columns)) + (Math.floor(index / columns) + 1)] = "1";
     }
     try {
-      const xml = part(await xlsx({ meta: sheetMeta("dense", { rows, cols: columns }), cells }), "xl/worksheets/sheet1.xml");
+      const xml = part(
+        await xlsx({ meta: sheetMeta("dense", { rows, cols: columns }), cells }),
+        "xl/worksheets/sheet1.xml",
+      );
       expect(xml).toContain(`<dimension ref="A1:H${rows}"/>`);
       expect(cellXml(xml, `H${rows}`)).toBe(`<c r="H${rows}"><v>1</v></c>`);
       expect(xml.split("<c ").length - 1).toBe(MAX_EXPORT_CELLS);

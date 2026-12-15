@@ -1,10 +1,17 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import { RENDER_LIMITS } from "../../src/api";
 import { instantiatePdfium, type PdfiumInstance } from "../../src/pdfium-loader";
 import { pdfiumModules } from "../../src/pdfium-module";
 import { pdfRenderer } from "../../src/renderer";
 import {
-  faxPdf, jbig2Pdf, jpxPdf, PATTERN_HEIGHT, PATTERN_MARKS, PATTERN_SHADED, PATTERN_WIDTH, unembeddedFontPdf,
+  faxPdf,
+  jbig2Pdf,
+  jpxPdf,
+  PATTERN_HEIGHT,
+  PATTERN_MARKS,
+  PATTERN_SHADED,
+  PATTERN_WIDTH,
+  unembeddedFontPdf,
 } from "../pdf-render-fixture";
 
 // The unit tests hold the renderer to its limits in Node, over modules compiled from the files'
@@ -13,13 +20,19 @@ import {
 describe("the PDF renderer in the pool", () => {
   it("renders fax, JBIG2 and JPEG 2000 to the pattern, every pixel, and asks nothing of a file system for them", async () => {
     let instances: PdfiumInstance[] = [];
-    let renderer = pdfRenderer(await pdfiumModules(), { ...RENDER_LIMITS, dpi: 72 }, (module, maxBytes) => {
-      let instance = instantiatePdfium(module, maxBytes);
-      instances.push(instance);
-      return instance;
-    });
+    let renderer = pdfRenderer(
+      await pdfiumModules(),
+      { ...RENDER_LIMITS, dpi: 72 },
+      (module, maxBytes) => {
+        let instance = instantiatePdfium(module, maxBytes);
+        instances.push(instance);
+        return instance;
+      },
+    );
     let stored: [string, Uint8Array, Uint8Array][] = [
-      ["fax", faxPdf(), PATTERN_MARKS], ["JBIG2", jbig2Pdf(), PATTERN_MARKS], ["JPEG 2000", jpxPdf(), PATTERN_SHADED],
+      ["fax", faxPdf(), PATTERN_MARKS],
+      ["JBIG2", jbig2Pdf(), PATTERN_MARKS],
+      ["JPEG 2000", jpxPdf(), PATTERN_SHADED],
     ];
     for (let [encoding, pdf, pattern] of stored) {
       let hold = renderer.hold(pdf.byteLength);
@@ -27,7 +40,11 @@ describe("the PDF renderer in the pool", () => {
       hold.fill(pdf, 0);
       expect(hold.countPages(), encoding).toBe(1);
       let page = hold.renderPage(0, { bands: 1 });
-      expect([page.width, page.height, page.blank], encoding).toEqual([PATTERN_WIDTH, PATTERN_HEIGHT, false]);
+      expect([page.width, page.height, page.blank], encoding).toEqual([
+        PATTERN_WIDTH,
+        PATTERN_HEIGHT,
+        false,
+      ]);
       expect(page.bands, encoding).toHaveLength(1);
       hold.release();
       // The pool's runtime gives a buffer back when it is made smaller, as the Worker's does,

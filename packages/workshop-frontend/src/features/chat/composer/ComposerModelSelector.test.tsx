@@ -3,7 +3,7 @@
 
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vite-plus/test";
 import type { AiChatAuthorInfo } from "@gadgets/workshop-shared/api";
 import { ComposerModelSelector, type SelectedModel } from "./ComposerModelSelector";
 
@@ -27,14 +27,16 @@ function render(selectedModel: SelectedModel, loading = false): HTMLDivElement {
   container = document.createElement("div");
   document.body.append(container);
   root = createRoot(container);
-  act(() => root!.render(
-    <ComposerModelSelector
-      models={models}
-      selectedModel={selectedModel}
-      loading={loading}
-      onModelChange={() => {}}
-    />,
-  ));
+  act(() =>
+    root!.render(
+      <ComposerModelSelector
+        models={models}
+        selectedModel={selectedModel}
+        loading={loading}
+        onModelChange={() => {}}
+      />,
+    ),
+  );
   return container;
 }
 
@@ -44,12 +46,16 @@ function renderTriggerLabel(selectedModel: SelectedModel, loading = false): stri
 
 describe("ComposerModelSelector", () => {
   it("labels an offered model by its listed name", () => {
-    expect(renderTriggerLabel({ id: "claude-opus-5-5", name: "Stale name" })).toBe("Claude Opus 5.5");
+    expect(renderTriggerLabel({ id: "claude-opus-5-5", name: "Stale name" })).toBe(
+      "Claude Opus 5.5",
+    );
   });
 
   // An existing chat can still be on a model the picker has since hidden.
   it("labels a model the list doesn't offer by the chat's own name for it", () => {
-    expect(renderTriggerLabel({ id: "claude-opus-5", name: "Claude Opus 5" })).toBe("Claude Opus 5");
+    expect(renderTriggerLabel({ id: "claude-opus-5", name: "Claude Opus 5" })).toBe(
+      "Claude Opus 5",
+    );
   });
 
   it("falls back to the raw id when no name is known", () => {
@@ -57,17 +63,19 @@ describe("ComposerModelSelector", () => {
   });
 
   // "No agent" is a choice, so it must not show while the model to start on is still unknown.
-  it("shows a placeholder rather than \"No agent\" until the models have loaded", () => {
+  it('shows a placeholder rather than "No agent" until the models have loaded', () => {
     const rendered = render(null, true);
     expect(rendered.querySelector('[aria-label="Loading models"]')).not.toBeNull();
     expect(rendered.textContent).not.toContain("No agent");
   });
 
   it("shows an existing chat's model while the models are still loading", () => {
-    expect(renderTriggerLabel({ id: "claude-opus-5", name: "Claude Opus 5" }, true)).toBe("Claude Opus 5");
+    expect(renderTriggerLabel({ id: "claude-opus-5", name: "Claude Opus 5" }, true)).toBe(
+      "Claude Opus 5",
+    );
   });
 
-  it("shows \"No agent\" once the models have loaded and none is selected", () => {
+  it('shows "No agent" once the models have loaded and none is selected', () => {
     expect(renderTriggerLabel(null)).toBe("No agent");
   });
 });

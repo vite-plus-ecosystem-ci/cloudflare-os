@@ -1,22 +1,29 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import {
-  gitBlobHash, readArtifactRepoDocuments, type ArtifactContextDocument, type ArtifactRepoReadResult,
+  gitBlobHash,
+  readArtifactRepoDocuments,
+  type ArtifactContextDocument,
+  type ArtifactRepoReadResult,
 } from "../src/artifact-sync.js";
 import { MAX_DOCUMENT_BODY_BYTES } from "../src/context-types.js";
 import { FakeGitRepo, artifactsError } from "./fake-git-repo.js";
 
 type Read = { result: ArtifactRepoReadResult; staged: Record<string, string> };
 
-async function read(fake: FakeGitRepo, currentCommit?: string, held = new Map<string, string>()): Promise<Read> {
+async function read(
+  fake: FakeGitRepo,
+  currentCommit?: string,
+  held = new Map<string, string>(),
+): Promise<Read> {
   let artifacts = { get: async () => fake.repo() } as unknown as Artifacts;
   let staged: ArtifactContextDocument[] = [];
   let result = await readArtifactRepoDocuments(artifacts, "repo", "main", currentCommit, {
     heldBlobHashes: async () => new Map([...held].map(([path, hash]) => [path, new Set([hash])])),
-    stage: document => staged.push(document),
+    stage: (document) => staged.push(document),
   });
   return {
     result,
-    staged: Object.fromEntries(staged.map(doc => [doc.path, new TextDecoder().decode(doc.body)])),
+    staged: Object.fromEntries(staged.map((doc) => [doc.path, new TextDecoder().decode(doc.body)])),
   };
 }
 
@@ -28,8 +35,9 @@ function fileHashes(result: ArtifactRepoReadResult): Map<string, string> {
 describe("reading a git-backed collection's repo", () => {
   it("hashes blobs as git does", async () => {
     // `git hash-object` of a file holding "# Readme\n".
-    expect(await gitBlobHash(new TextEncoder().encode("# Readme\n")))
-      .toBe("f3954314c1026028e77ea3a765aadefa67b45195");
+    expect(await gitBlobHash(new TextEncoder().encode("# Readme\n"))).toBe(
+      "f3954314c1026028e77ea3a765aadefa67b45195",
+    );
   });
 
   it("reads nothing more while the branch tip is the stored commit", async () => {
@@ -45,8 +53,11 @@ describe("reading a git-backed collection's repo", () => {
   it("empties the collection once when the branch has no commits", async () => {
     let fake = new FakeGitRepo();
 
-    expect((await read(fake, "old-commit")).result)
-      .toEqual({ commit: "", changed: true, files: new Map() });
+    expect((await read(fake, "old-commit")).result).toEqual({
+      commit: "",
+      changed: true,
+      files: new Map(),
+    });
     expect((await read(fake, "")).result).toEqual({ commit: "", changed: false });
   });
 
@@ -63,8 +74,12 @@ describe("reading a git-backed collection's repo", () => {
     let { result, staged } = await read(fake);
 
     expect(result).toMatchObject({ commit, changed: true });
-    expect([...fileHashes(result).keys()].toSorted())
-      .toEqual(["docs/deep/guide.md", "latest.md", "readme.md", "run.sh"]);
+    expect([...fileHashes(result).keys()].toSorted()).toEqual([
+      "docs/deep/guide.md",
+      "latest.md",
+      "readme.md",
+      "run.sh",
+    ]);
     expect(fileHashes(result).get("readme.md")).toBe(await fake.hashOf("# Hi"));
     expect(staged).toEqual({
       "readme.md": "# Hi",
@@ -90,8 +105,9 @@ describe("reading a git-backed collection's repo", () => {
 
     expect([...fileHashes(result).keys()].toSorted()).toEqual(["a.md", "d.md", "docs/b.md"]);
     expect(staged).toEqual({ "docs/b.md": "b, edited", "d.md": "d" });
-    expect(fake.blobReads.toSorted())
-      .toEqual([await fake.hashOf("b, edited"), await fake.hashOf("d")].toSorted());
+    expect(fake.blobReads.toSorted()).toEqual(
+      [await fake.hashOf("b, edited"), await fake.hashOf("d")].toSorted(),
+    );
   });
 
   it("skips files too large to keep, and fails on other read errors", async () => {
@@ -101,8 +117,10 @@ describe("reading a git-backed collection's repo", () => {
       "huge.bin": "stands in for a blob Artifacts won't buffer",
       "small.md": "small",
     });
-    fake.blobErrors.set(await fake.hashOf("stands in for a blob Artifacts won't buffer"),
-        artifactsError("MEMORY_LIMIT"));
+    fake.blobErrors.set(
+      await fake.hashOf("stands in for a blob Artifacts won't buffer"),
+      artifactsError("MEMORY_LIMIT"),
+    );
 
     expect((await read(fake)).staged).toEqual({ "small.md": "small" });
 
@@ -116,17 +134,19 @@ describe("reading a git-backed collection's repo", () => {
     for (let i = 0; i < 6; i++) files[`file-${i}.md`] = `file ${i}`;
     await fake.push("main", files);
     fake.blobErrors.set(await fake.hashOf("file 0"), artifactsError("INTERNAL_ERROR"));
-    fake.blobDelay = () => new Promise(resolve => setTimeout(resolve, 5));
+    fake.blobDelay = () => new Promise((resolve) => setTimeout(resolve, 5));
     let artifacts = { get: async () => fake.repo() } as unknown as Artifacts;
     let staged: string[] = [];
 
-    await expect(readArtifactRepoDocuments(artifacts, "repo", "main", undefined, {
-      heldBlobHashes: async () => new Map(),
-      stage: document => staged.push(document.path),
-    })).rejects.toThrow("INTERNAL_ERROR");
+    await expect(
+      readArtifactRepoDocuments(artifacts, "repo", "main", undefined, {
+        heldBlobHashes: async () => new Map(),
+        stage: (document) => staged.push(document.path),
+      }),
+    ).rejects.toThrow("INTERNAL_ERROR");
     let atFailure = { reads: fake.blobReads.length, staged: [...staged] };
     // A read still running after the failure could stage a stale file over a later sync's copy.
-    await new Promise(resolve => setTimeout(resolve, 30));
+    await new Promise((resolve) => setTimeout(resolve, 30));
 
     expect(atFailure).toEqual({ reads: 2, staged: ["file-1.md"] });
     expect({ reads: fake.blobReads.length, staged }).toEqual(atFailure);
@@ -137,7 +157,7 @@ describe("reading a git-backed collection's repo", () => {
     let files: Record<string, string> = {};
     for (let i = 0; i < 12; i++) files[`file-${i}.md`] = `file ${i}`;
     await fake.push("main", files);
-    fake.blobDelay = () => new Promise(resolve => setTimeout(resolve, 1));
+    fake.blobDelay = () => new Promise((resolve) => setTimeout(resolve, 1));
 
     expect(Object.keys((await read(fake)).staged)).toHaveLength(12);
     expect(fake.maxBlobReadsInFlight).toBe(2);

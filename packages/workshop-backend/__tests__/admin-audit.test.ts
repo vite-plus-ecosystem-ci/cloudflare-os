@@ -1,10 +1,14 @@
 import { env } from "cloudflare:workers";
 import { runInDurableObject } from "cloudflare:test";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vite-plus/test";
 import {
-  ADMIN_ACCESS_ERROR_CODES, MAX_ADMIN_AUDIT_ARG_LENGTH,
-  type AdminAccessRecord, type AdminAuditRecord, type AdminSettingRecord,
-  type AdminGrantRecord, type AdminUserAccessRecord,
+  ADMIN_ACCESS_ERROR_CODES,
+  MAX_ADMIN_AUDIT_ARG_LENGTH,
+  type AdminAccessRecord,
+  type AdminAuditRecord,
+  type AdminSettingRecord,
+  type AdminGrantRecord,
+  type AdminUserAccessRecord,
   type AdminWriteRecord,
 } from "@gadgets/workshop-shared/api";
 import { auditOwnerId, cutAdminAuditText } from "../src/admin-access.js";
@@ -34,43 +38,85 @@ function daysAgo(days: number): Date {
 
 function access(overrides: Partial<AdminAccessRecord> = {}): AdminAccessRecord {
   return {
-    kind: "workspace", at: new Date(), admin: "ada", sessionId: "session-1", via: "api",
-    workspaceId: "w1", workspaceOwner: "owner-1", workspaceTitle: "Plans", method: "describe",
-    args: {}, reason: "ticket 1", requested: "metadata", access: "metadata", exposed: "metadata",
+    kind: "workspace",
+    at: new Date(),
+    admin: "ada",
+    sessionId: "session-1",
+    via: "api",
+    workspaceId: "w1",
+    workspaceOwner: "owner-1",
+    workspaceTitle: "Plans",
+    method: "describe",
+    args: {},
+    reason: "ticket 1",
+    requested: "metadata",
+    access: "metadata",
+    exposed: "metadata",
     ...overrides,
   };
 }
 
 function userAccess(overrides: Partial<AdminUserAccessRecord> = {}): AdminUserAccessRecord {
   return {
-    kind: "user", at: new Date(), admin: "ada", sessionId: "session-1", via: "api",
-    userId: "grace", method: "describe", args: {}, reason: "ticket 1",
-    access: "metadata", ...overrides,
+    kind: "user",
+    at: new Date(),
+    admin: "ada",
+    sessionId: "session-1",
+    via: "api",
+    userId: "grace",
+    method: "describe",
+    args: {},
+    reason: "ticket 1",
+    access: "metadata",
+    ...overrides,
   };
 }
 
 function setting(overrides: Partial<AdminSettingRecord> = {}): AdminSettingRecord {
   return {
-    kind: "setting", at: new Date(), admin: "ada", sessionId: "session-1", via: "cli",
-    method: "setSiteName", changes: [{ setting: "siteName", before: "Old", after: "New" }],
+    kind: "setting",
+    at: new Date(),
+    admin: "ada",
+    sessionId: "session-1",
+    via: "cli",
+    method: "setSiteName",
+    changes: [{ setting: "siteName", before: "Old", after: "New" }],
     ...overrides,
   };
 }
 
 function grant(overrides: Partial<AdminGrantRecord> = {}): AdminGrantRecord {
   return {
-    kind: "grant", at: new Date(), admin: "ada", sessionId: "session-1", via: "api",
-    workspaceId: "w1", workspaceOwner: "owner-1", workspaceTitle: "Plans",
-    reason: "the owner cannot be reached", method: "requestContentAccess", requestId: "request-1",
-    requestedBy: "ada", ...overrides,
+    kind: "grant",
+    at: new Date(),
+    admin: "ada",
+    sessionId: "session-1",
+    via: "api",
+    workspaceId: "w1",
+    workspaceOwner: "owner-1",
+    workspaceTitle: "Plans",
+    reason: "the owner cannot be reached",
+    method: "requestContentAccess",
+    requestId: "request-1",
+    requestedBy: "ada",
+    ...overrides,
   };
 }
 
 function write(overrides: Partial<AdminWriteRecord> = {}): AdminWriteRecord {
   return {
-    kind: "write", at: new Date(), admin: "ada", sessionId: "session-1", via: "cli",
-    workspaceId: "w1", workspaceOwner: "owner-1", workspaceTitle: "Plans", method: "stopAgent",
-    args: { chatId: 4 }, reason: "a stuck turn", ...overrides,
+    kind: "write",
+    at: new Date(),
+    admin: "ada",
+    sessionId: "session-1",
+    via: "cli",
+    workspaceId: "w1",
+    workspaceOwner: "owner-1",
+    workspaceTitle: "Plans",
+    method: "stopAgent",
+    args: { chatId: 4 },
+    reason: "a stuck turn",
+    ...overrides,
   };
 }
 
@@ -79,39 +125,64 @@ function write(overrides: Partial<AdminWriteRecord> = {}): AdminWriteRecord {
 async function expectRejection(call: Promise<unknown>, message: string): Promise<void> {
   let caught: unknown;
   let rejected = false;
-  try { await call; } catch (err) { rejected = true; caught = err; }
+  try {
+    await call;
+  } catch (err) {
+    rejected = true;
+    caught = err;
+  }
   expect(rejected).toBe(true);
   expect(String(caught)).toContain(message);
 }
 
 type Stub = ReturnType<typeof auditLog>;
 
-function sql<T extends Record<string, SqlStorageValue>>(stub: Stub, query: string,
-    ...params: SqlStorageValue[]): Promise<T[]> {
+function sql<T extends Record<string, SqlStorageValue>>(
+  stub: Stub,
+  query: string,
+  ...params: SqlStorageValue[]
+): Promise<T[]> {
   return runInDurableObject(stub, (_instance, state) =>
-      state.storage.sql.exec<T>(query, ...params).toArray());
+    state.storage.sql.exec<T>(query, ...params).toArray(),
+  );
 }
 
 // A raw row, past append()'s shaping, to test the table's own CHECKs.
-function insertRow(stub: Stub, kind: string, workspaceId: string | null, title: string | null,
-    exposed: string | null): Promise<unknown[]> {
-  return sql(stub, `INSERT INTO admin_audit
+function insertRow(
+  stub: Stub,
+  kind: string,
+  workspaceId: string | null,
+  title: string | null,
+  exposed: string | null,
+): Promise<unknown[]> {
+  return sql(
+    stub,
+    `INSERT INTO admin_audit
       (at, kind, admin, workspace_id, workspace_title, exposed, record)
-      VALUES (0, ?, 'ada', ?, ?, ?, '{}')`, kind, workspaceId, title, exposed);
+      VALUES (0, ?, 'ada', ?, ?, ?, '{}')`,
+    kind,
+    workspaceId,
+    title,
+    exposed,
+  );
 }
 
 describe("AdminAuditDurableObject.list", () => {
   it("lists newest first, and returns each record as appended", async () => {
     let log = auditLog();
     let first = access({
-      at: daysAgo(2), args: { chatId: 4 }, access: "off",
+      at: daysAgo(2),
+      args: { chatId: 4 },
+      access: "off",
       refused: ADMIN_ACCESS_ERROR_CODES.accessOff,
     });
     let second = setting({ at: daysAgo(1) });
     let third = access({ workspaceId: "w2", method: "inspectWorkspace" });
     let fourth = access({ method: "getChatState", args: { chatId: 4 } });
     let fifth = userAccess({
-      method: "inspectUser", args: { expiresAt: "2030-01-01T00:00:00.000Z" }, access: "off",
+      method: "inspectUser",
+      args: { expiresAt: "2030-01-01T00:00:00.000Z" },
+      access: "off",
       refused: "ADMIN_WORKSPACE_ACCESS_OFF",
     });
     let sixth = userAccess({ method: "listConnectedAccounts" });
@@ -130,10 +201,16 @@ describe("AdminAuditDurableObject.list", () => {
     await log.append(userAccess(), RETENTION);
     await log.append(setting(), RETENTION);
     await log.append(write(), RETENTION);
-    let rows = await sql<{ kind: string; workspace_id: string | null; record: string }>(log,
-        "SELECT kind, workspace_id, record FROM admin_audit ORDER BY seq");
-    expect(rows.map(row => [row.kind, row.workspace_id]))
-        .toEqual([["workspace", "w1"], ["user", null], ["setting", null], ["write", "w1"]]);
+    let rows = await sql<{ kind: string; workspace_id: string | null; record: string }>(
+      log,
+      "SELECT kind, workspace_id, record FROM admin_audit ORDER BY seq",
+    );
+    expect(rows.map((row) => [row.kind, row.workspace_id])).toEqual([
+      ["workspace", "w1"],
+      ["user", null],
+      ["setting", null],
+      ["write", "w1"],
+    ]);
     for (let row of rows) {
       let json = JSON.parse(row.record);
       for (let field of ["kind", "at", "admin", "workspaceId", "workspaceTitle"]) {
@@ -149,18 +226,24 @@ describe("AdminAuditDurableObject.list", () => {
     let log = auditLog();
     let writes: AdminWriteRecord[] = [
       write(),
-      write({ admin: "grace", sessionId: "session-2", via: "api", method: "restartWorkspace",
-        args: {} }),
+      write({
+        admin: "grace",
+        sessionId: "session-2",
+        via: "api",
+        method: "restartWorkspace",
+        args: {},
+      }),
     ];
     for (let record of writes) await log.append(record, RETENTION);
 
     // Strictly, so that a record gains no field it was not given.
     let listed = (await log.list({ limit: 50 }, RETENTION)).records;
     expect(listed).toStrictEqual(writes.toReversed());
-    expect(listed.every(record => !("exposed" in record))).toBe(true);
+    expect(listed.every((record) => !("exposed" in record))).toBe(true);
 
     let long = write({
-      workspaceTitle: "t".repeat(5000), workspaceOwner: `${"o".repeat(600)}a`,
+      workspaceTitle: "t".repeat(5000),
+      workspaceOwner: `${"o".repeat(600)}a`,
     });
     await log.append(long, RETENTION);
     let [kept] = (await log.list({ limit: 1 }, RETENTION)).records as AdminWriteRecord[];
@@ -186,7 +269,7 @@ describe("AdminAuditDurableObject.list", () => {
     }
 
     let list = async (query: object) =>
-        (await log.list({ limit: 50, ...query }, RETENTION)).records;
+      (await log.list({ limit: 50, ...query }, RETENTION)).records;
     expect(await list({ kind: "write" })).toEqual([other, approved, requested]);
     expect(await list({ kind: "workspace" })).toEqual([read]);
     expect(await list({ method: "stopAgent" })).toEqual([approved, requested]);
@@ -197,29 +280,36 @@ describe("AdminAuditDurableObject.list", () => {
     expect(await list({ owner: "grace", kind: "write" })).toEqual([approved, requested]);
   });
 
-  it("returns a grant step as appended, and finds it by kind, method, workspace and owner",
-      async () => {
+  it("returns a grant step as appended, and finds it by kind, method, workspace and owner", async () => {
     let log = auditLog();
     let requested = grant();
     let approved = grant({ method: "approveContentAccess", admin: "linus", grantId: "grant-1" });
     let ended = grant({
-      method: "endWorkspaceGrant", admin: "linus", grantId: "grant-1", endReason: "done",
+      method: "endWorkspaceGrant",
+      admin: "linus",
+      grantId: "grant-1",
+      endReason: "done",
     });
     for (let record of [access(), write(), requested, approved, ended]) {
       await log.append(record, RETENTION);
     }
     let rows = await sql<{ kind: string; workspace_id: string | null; exposed: string | null }>(
-        log, "SELECT kind, workspace_id, exposed FROM admin_audit WHERE kind = 'grant'");
+      log,
+      "SELECT kind, workspace_id, exposed FROM admin_audit WHERE kind = 'grant'",
+    );
     expect(rows).toEqual(
-        Array.from({ length: 3 }, () => ({ kind: "grant", workspace_id: "w1", exposed: null })));
+      Array.from({ length: 3 }, () => ({ kind: "grant", workspace_id: "w1", exposed: null })),
+    );
 
     let list = async (query: object) =>
-        (await log.list({ limit: 50, ...query }, RETENTION)).records;
+      (await log.list({ limit: 50, ...query }, RETENTION)).records;
     // Strictly, so that a step gains no field it was not given.
     expect(await list({ kind: "grant" })).toStrictEqual([ended, approved, requested]);
     expect(await list({ method: "approveContentAccess" })).toStrictEqual([approved]);
-    expect(await list({ owner: "owner-1", kind: "grant", admin: "linus" }))
-        .toStrictEqual([ended, approved]);
+    expect(await list({ owner: "owner-1", kind: "grant", admin: "linus" })).toStrictEqual([
+      ended,
+      approved,
+    ]);
     expect((await log.stats({ days: 7, kind: "grant" }, RETENTION)).totalEvents).toBe(3);
   });
 
@@ -229,10 +319,13 @@ describe("AdminAuditDurableObject.list", () => {
     let second = grant({ requestId: "request-2", admin: "linus", requestedBy: "linus" });
     let third = grant({ requestId: "request-3" });
     let records: AdminAuditRecord[] = [
-      first, second, third,
+      first,
+      second,
+      third,
       // Another step of a listed request, and records that are not grant steps at all.
       grant({ requestId: "request-1", method: "denyContentAccess", admin: "linus" }),
-      access(), write(),
+      access(),
+      write(),
     ];
     for (let record of records) await log.append(record, RETENTION);
 
@@ -240,14 +333,14 @@ describe("AdminAuditDurableObject.list", () => {
     let ids = ["request-1", "request-2", "request-3"];
     expect((await list({ requestIds: ids })).records).toStrictEqual([third, second, first]);
     expect((await list({ requestIds: ["request-2"] })).records).toStrictEqual([second]);
-    expect((await list({ requestIds: ids, admin: "ada" })).records)
-        .toStrictEqual([third, first]);
+    expect((await list({ requestIds: ids, admin: "ada" })).records).toStrictEqual([third, first]);
     expect((await list({ requestIds: [] })).records).toEqual([]);
 
     let page = await list({ requestIds: ids, limit: 2 });
     expect(page.records).toStrictEqual([third, second]);
-    expect((await list({ requestIds: ids, cursor: page.nextCursor })).records)
-        .toStrictEqual([first]);
+    expect((await list({ requestIds: ids, cursor: page.nextCursor })).records).toStrictEqual([
+      first,
+    ]);
   });
 
   it("combines the kind, admin, workspace and since filters", async () => {
@@ -261,7 +354,7 @@ describe("AdminAuditDurableObject.list", () => {
     for (let record of records) await log.append(record, RETENTION);
 
     let list = async (query: object) =>
-        (await log.list({ limit: 50, ...query }, RETENTION)).records;
+      (await log.list({ limit: 50, ...query }, RETENTION)).records;
     expect(await list({ kind: "setting" })).toEqual([records[3]]);
     expect(await list({ kind: "workspace", admin: "ada" })).toEqual([records[1], records[0]]);
     expect(await list({ workspace: "w1" })).toEqual([records[2], records[0]]);
@@ -285,17 +378,23 @@ describe("AdminAuditDurableObject.list", () => {
     for (let cursor of ["abc", "-1", "1.5", "99999999999999999999"]) {
       await expectRejection(log.list({ limit: 2, cursor }, RETENTION), "Invalid cursor.");
     }
-    await expectRejection(log.list({ limit: 2, admin: "a".repeat(1001) }, RETENTION),
-        "Audit filters must be at most 1000 characters.");
-    await expectRejection(log.list({ limit: 2, workspace: "w".repeat(1001) }, RETENTION),
-        "Audit filters must be at most 1000 characters.");
+    await expectRejection(
+      log.list({ limit: 2, admin: "a".repeat(1001) }, RETENTION),
+      "Audit filters must be at most 1000 characters.",
+    );
+    await expectRejection(
+      log.list({ limit: 2, workspace: "w".repeat(1001) }, RETENTION),
+      "Audit filters must be at most 1000 characters.",
+    );
   });
 
   it("filters by method through its index, paging within the filter", async () => {
     let log = auditLog();
     let names = Array.from({ length: 3 }, (_, i) => setting({ admin: i === 1 ? "grace" : "ada" }));
-    let signups = setting({ method: "setSignupsEnabled",
-      changes: [{ setting: "signupsEnabled", before: "true", after: "false" }] });
+    let signups = setting({
+      method: "setSignupsEnabled",
+      changes: [{ setting: "signupsEnabled", before: "true", after: "false" }],
+    });
     for (let record of [names[0], signups, names[1], names[2]]) {
       await log.append(record, RETENTION);
     }
@@ -303,17 +402,24 @@ describe("AdminAuditDurableObject.list", () => {
     let first = await log.list({ limit: 2, method: "setSiteName" }, RETENTION);
     expect(first.records).toEqual([names[2], names[1]]);
     let second = await log.list(
-        { limit: 2, method: "setSiteName", cursor: first.nextCursor }, RETENTION);
+      { limit: 2, method: "setSiteName", cursor: first.nextCursor },
+      RETENTION,
+    );
     expect(second.records).toEqual([names[0]]);
     expect(second.nextCursor).toBeUndefined();
-    expect((await log.list({ limit: 50, method: "setSignupsEnabled" }, RETENTION)).records)
-        .toEqual([signups]);
-    expect((await log.list({ limit: 50, method: "setSiteName", admin: "grace" }, RETENTION))
-        .records).toEqual([names[1]]);
+    expect((await log.list({ limit: 50, method: "setSignupsEnabled" }, RETENTION)).records).toEqual(
+      [signups],
+    );
+    expect(
+      (await log.list({ limit: 50, method: "setSiteName", admin: "grace" }, RETENTION)).records,
+    ).toEqual([names[1]]);
 
-    let plan = await sql<{ detail: string }>(log, `EXPLAIN QUERY PLAN SELECT seq FROM admin_audit
-        WHERE json_extract(record, '$.method') = 'setSiteName' ORDER BY seq DESC`);
-    expect(plan.map(step => step.detail).join("\n")).toContain("admin_audit_method");
+    let plan = await sql<{ detail: string }>(
+      log,
+      `EXPLAIN QUERY PLAN SELECT seq FROM admin_audit
+        WHERE json_extract(record, '$.method') = 'setSiteName' ORDER BY seq DESC`,
+    );
+    expect(plan.map((step) => step.detail).join("\n")).toContain("admin_audit_method");
   });
 
   it("filters by the user a record's target belongs to, through its index", async () => {
@@ -330,23 +436,32 @@ describe("AdminAuditDurableObject.list", () => {
     for (let record of records) await log.append(record, RETENTION);
 
     let list = async (query: object) =>
-        (await log.list({ limit: 50, ...query }, RETENTION)).records;
+      (await log.list({ limit: 50, ...query }, RETENTION)).records;
     // Grace's account and the workspaces she owns, newest first.
-    expect(await list({ owner: "grace" }))
-        .toEqual([records[5], records[4], records[2], records[1]]);
+    expect(await list({ owner: "grace" })).toEqual([
+      records[5],
+      records[4],
+      records[2],
+      records[1],
+    ]);
     expect(await list({ owner: "grace", kind: "user" })).toEqual([records[5], records[2]]);
     expect(await list({ owner: "grace", kind: "workspace" })).toEqual([records[4], records[1]]);
     expect(await list({ owner: "grace", kind: "setting" })).toEqual([]);
     expect(await list({ owner: "grace", workspace: "w3" })).toEqual([records[4]]);
     expect(await list({ owner: "grace", admin: "linus" })).toEqual([records[2]]);
     expect(await list({ owner: "linus" })).toEqual([]);
-    await expectRejection(log.list({ limit: 2, owner: "a".repeat(1001) }, RETENTION),
-        "Audit filters must be at most 1000 characters.");
+    await expectRejection(
+      log.list({ limit: 2, owner: "a".repeat(1001) }, RETENTION),
+      "Audit filters must be at most 1000 characters.",
+    );
 
-    let plan = await sql<{ detail: string }>(log, `EXPLAIN QUERY PLAN SELECT seq FROM admin_audit
+    let plan = await sql<{ detail: string }>(
+      log,
+      `EXPLAIN QUERY PLAN SELECT seq FROM admin_audit
         WHERE coalesce(json_extract(record, '$.userId'), json_extract(record, '$.workspaceOwner'))
-            = 'grace' ORDER BY seq DESC`);
-    expect(plan.map(step => step.detail).join("\n")).toContain("admin_audit_target");
+            = 'grace' ORDER BY seq DESC`,
+    );
+    expect(plan.map((step) => step.detail).join("\n")).toContain("admin_audit_target");
   });
 
   it("lists access to users' accounts by kind, and by a method name both views share", async () => {
@@ -361,7 +476,7 @@ describe("AdminAuditDurableObject.list", () => {
     for (let record of records) await log.append(record, RETENTION);
 
     let list = async (query: object) =>
-        (await log.list({ limit: 50, ...query }, RETENTION)).records;
+      (await log.list({ limit: 50, ...query }, RETENTION)).records;
     expect(await list({ kind: "user" })).toEqual([records[2], records[1]]);
     expect(await list({ method: "describe" })).toEqual([records[1], records[0]]);
     expect(await list({ method: "describe", kind: "user" })).toEqual([records[1]]);
@@ -423,49 +538,69 @@ describe("AdminAuditDurableObject schema", () => {
   it("ties the workspace columns to records of access to a workspace", async () => {
     let log = auditLog();
     // Each row carries the `exposed` its kind needs, so that it breaks only the CHECK it targets.
-    await expectRejection(insertRow(log, "workspace", null, "t", "metadata"),
-        "CHECK constraint failed");
-    await expectRejection(insertRow(log, "workspace", "w1", null, "metadata"),
-        "CHECK constraint failed");
-    await expectRejection(insertRow(log, "user", "w1", "t", "metadata"),
-        "CHECK constraint failed");
+    await expectRejection(
+      insertRow(log, "workspace", null, "t", "metadata"),
+      "CHECK constraint failed",
+    );
+    await expectRejection(
+      insertRow(log, "workspace", "w1", null, "metadata"),
+      "CHECK constraint failed",
+    );
+    await expectRejection(insertRow(log, "user", "w1", "t", "metadata"), "CHECK constraint failed");
     await expectRejection(insertRow(log, "setting", "w1", "t", null), "CHECK constraint failed");
     await expectRejection(
-        sql(log, `INSERT INTO admin_audit (at, kind, admin, record) VALUES (0, 'setting', 'a', '{')`),
-        "CHECK constraint failed");
+      sql(log, `INSERT INTO admin_audit (at, kind, admin, record) VALUES (0, 'setting', 'a', '{')`),
+      "CHECK constraint failed",
+    );
     await insertRow(log, "workspace", "w1", "t", "metadata");
     await insertRow(log, "user", null, null, "metadata");
     await insertRow(log, "setting", null, null, null);
     expect(await sql(log, "SELECT seq FROM admin_audit")).toHaveLength(3);
   });
 
-  it("stores what an access record exposed in its column alone, and null for a setting record",
-      async () => {
+  it("stores what an access record exposed in its column alone, and null for a setting record", async () => {
     let log = auditLog();
     let records: AdminAuditRecord[] = [
       access(),
       access({ access: "off", refused: ADMIN_ACCESS_ERROR_CODES.accessOff }),
       // A call made under a grant: one whose answer held content, one whose answer held none.
-      access({ method: "listChats", requested: "content", access: "content", exposed: "content",
-               grantId: "grant-1" }),
-      access({ method: "listActions", requested: "content", access: "content",
-               grantId: "grant-1" }),
+      access({
+        method: "listChats",
+        requested: "content",
+        access: "content",
+        exposed: "content",
+        grantId: "grant-1",
+      }),
+      access({
+        method: "listActions",
+        requested: "content",
+        access: "content",
+        grantId: "grant-1",
+      }),
       userAccess(),
       userAccess({
-        method: "inspectUser", access: "off", refused: ADMIN_ACCESS_ERROR_CODES.accessOff,
+        method: "inspectUser",
+        access: "off",
+        refused: ADMIN_ACCESS_ERROR_CODES.accessOff,
       }),
       userAccess({ method: "listConnectedAccounts" }),
       setting(),
     ];
     for (let record of records) await log.append(record, RETENTION);
 
-    let rows = await sql<{ kind: string; exposed: string | null; record: string }>(log,
-        "SELECT kind, exposed, record FROM admin_audit ORDER BY seq");
+    let rows = await sql<{ kind: string; exposed: string | null; record: string }>(
+      log,
+      "SELECT kind, exposed, record FROM admin_audit ORDER BY seq",
+    );
     expect(rows.map(({ kind, exposed }) => ({ kind, exposed }))).toEqual([
-      { kind: "workspace", exposed: "metadata" }, { kind: "workspace", exposed: "metadata" },
-      { kind: "workspace", exposed: "content" }, { kind: "workspace", exposed: "metadata" },
-      { kind: "user", exposed: "metadata" }, { kind: "user", exposed: "metadata" },
-      { kind: "user", exposed: "metadata" }, { kind: "setting", exposed: null },
+      { kind: "workspace", exposed: "metadata" },
+      { kind: "workspace", exposed: "metadata" },
+      { kind: "workspace", exposed: "content" },
+      { kind: "workspace", exposed: "metadata" },
+      { kind: "user", exposed: "metadata" },
+      { kind: "user", exposed: "metadata" },
+      { kind: "user", exposed: "metadata" },
+      { kind: "setting", exposed: null },
     ]);
     // Each field is stored once: the column holds `exposed`, the JSON the rest.
     for (let row of rows) expect(JSON.parse(row.record)).not.toHaveProperty("exposed");
@@ -473,18 +608,27 @@ describe("AdminAuditDurableObject schema", () => {
     expect(JSON.parse(rows[0].record)).not.toHaveProperty("grantId");
 
     let list = async (query: object) =>
-        (await log.list({ limit: 10, ...query }, RETENTION)).records;
+      (await log.list({ limit: 10, ...query }, RETENTION)).records;
     expect(await list({})).toStrictEqual(records.toReversed());
     expect(await list({ exposed: "content" })).toStrictEqual([records[2]]);
     // Only access records carry it, so no setting record matches either value. A call into a
     // user's account always exposed metadata, which is how the table keeps it.
-    expect(await list({ exposed: "metadata" })).toStrictEqual(
-        [records[6], records[5], records[4], records[3], records[1], records[0]]);
+    expect(await list({ exposed: "metadata" })).toStrictEqual([
+      records[6],
+      records[5],
+      records[4],
+      records[3],
+      records[1],
+      records[0],
+    ]);
     expect(await list({ exposed: "content", kind: "setting" })).toEqual([]);
 
-    let plan = await sql<{ detail: string }>(log, `EXPLAIN QUERY PLAN SELECT seq FROM admin_audit
-        WHERE exposed = 'content' ORDER BY seq DESC`);
-    expect(plan.map(step => step.detail).join("\n")).toContain("admin_audit_exposed");
+    let plan = await sql<{ detail: string }>(
+      log,
+      `EXPLAIN QUERY PLAN SELECT seq FROM admin_audit
+        WHERE exposed = 'content' ORDER BY seq DESC`,
+    );
+    expect(plan.map((step) => step.detail).join("\n")).toContain("admin_audit_exposed");
 
     let stats = await log.stats({ days: 7 }, RETENTION);
     expect(stats.totalEvents).toBe(8);
@@ -496,16 +640,19 @@ describe("AdminAuditDurableObject schema", () => {
     // The table ties the column to the kind itself.
     await expectRejection(insertRow(log, "workspace", "w1", "t", null), "CHECK constraint failed");
     await expectRejection(insertRow(log, "user", null, null, null), "CHECK constraint failed");
-    await expectRejection(insertRow(log, "setting", null, null, "metadata"),
-        "CHECK constraint failed");
-    await expectRejection(insertRow(log, "workspace", "w1", "t", "bogus"),
-        "CHECK constraint failed");
+    await expectRejection(
+      insertRow(log, "setting", null, null, "metadata"),
+      "CHECK constraint failed",
+    );
+    await expectRejection(
+      insertRow(log, "workspace", "w1", "t", "bogus"),
+      "CHECK constraint failed",
+    );
     await expectRejection(insertRow(log, "user", null, null, "bogus"), "CHECK constraint failed");
     expect(await sql(log, "SELECT seq FROM admin_audit")).toHaveLength(8);
   });
 
-  it("keeps an access record sent without what it exposed as one that exposed metadata",
-      async () => {
+  it("keeps an access record sent without what it exposed as one that exposed metadata", async () => {
     let log = auditLog();
     // As a caller running other code would send it: the field is required of this one's.
     let { exposed: _exposed, ...bare } = access({ method: "listChats" });
@@ -513,14 +660,17 @@ describe("AdminAuditDurableObject schema", () => {
     let content = access({ method: "getChatState", exposed: "content", grantId: "grant-1" });
     await log.append(content, RETENTION);
     await expectRejection(
-        log.append(access({ exposed: "everything" as never }), RETENTION),
-        "An access record exposes \"metadata\" or \"content\".");
+      log.append(access({ exposed: "everything" as never }), RETENTION),
+      'An access record exposes "metadata" or "content".',
+    );
 
-    expect(await sql(log, "SELECT exposed FROM admin_audit ORDER BY seq"))
-        .toEqual([{ exposed: "metadata" }, { exposed: "content" }]);
+    expect(await sql(log, "SELECT exposed FROM admin_audit ORDER BY seq")).toEqual([
+      { exposed: "metadata" },
+      { exposed: "content" },
+    ]);
     let listed = { ...bare, exposed: "metadata" };
     let list = async (query: object) =>
-        (await log.list({ limit: 10, ...query }, RETENTION)).records;
+      (await log.list({ limit: 10, ...query }, RETENTION)).records;
     expect(await list({})).toStrictEqual([content, listed]);
     expect(await list({ exposed: "metadata" })).toStrictEqual([listed]);
     expect(await list({ exposed: "content" })).toStrictEqual([content]);
@@ -533,26 +683,41 @@ describe("AdminAuditDurableObject schema", () => {
     // A row as a view that returns metadata only stores one: no `requested`, `exposed` or
     // `grantId` in its JSON, and 'metadata' in the column.
     let json = {
-      sessionId: "session-1", via: "api", workspaceOwner: "owner-1", method: "describe",
-      args: {}, reason: "ticket 1", access: "metadata",
+      sessionId: "session-1",
+      via: "api",
+      workspaceOwner: "owner-1",
+      method: "describe",
+      args: {},
+      reason: "ticket 1",
+      access: "metadata",
     };
     for (let exposed of ["metadata", "content"]) {
-      await sql(log, `INSERT INTO admin_audit
+      await sql(
+        log,
+        `INSERT INTO admin_audit
           (at, kind, admin, workspace_id, workspace_title, exposed, record)
           VALUES (?, 'workspace', 'ada', 'w1', 'Plans', ?, ?)`,
-          at.getTime(), exposed, JSON.stringify(json));
+        at.getTime(),
+        exposed,
+        JSON.stringify(json),
+      );
     }
     let whole = {
-      ...json, kind: "workspace", at, admin: "ada", workspaceId: "w1", workspaceTitle: "Plans",
+      ...json,
+      kind: "workspace",
+      at,
+      admin: "ada",
+      workspaceId: "w1",
+      workspaceTitle: "Plans",
       requested: "metadata",
     };
     expect((await log.list({ limit: 10 }, RETENTION)).records).toStrictEqual([
-      { ...whole, exposed: "content" }, { ...whole, exposed: "metadata" },
+      { ...whole, exposed: "content" },
+      { ...whole, exposed: "metadata" },
     ]);
   });
 
-  it("keeps a long user id as a long owner is kept, and finds its account and workspaces by it",
-      async () => {
+  it("keeps a long user id as a long owner is kept, and finds its account and workspaces by it", async () => {
     let log = auditLog();
     let ada = `${"u".repeat(600)}a`;
     let grace = `${"u".repeat(600)}g`;
@@ -560,24 +725,29 @@ describe("AdminAuditDurableObject schema", () => {
     // A workspace this long id owns is found with the account, by either form of the id.
     await log.append(access({ workspaceOwner: grace }), RETENTION);
 
-    let kept = (await log.list({ limit: 50, kind: "user" }, RETENTION)).records
-        .map(r => (r as AdminUserAccessRecord).userId);
-    expect(kept.every(userId => userId.length === MAX_ADMIN_AUDIT_ARG_LENGTH)).toBe(true);
+    let kept = (await log.list({ limit: 50, kind: "user" }, RETENTION)).records.map(
+      (r) => (r as AdminUserAccessRecord).userId,
+    );
+    expect(kept.every((userId) => userId.length === MAX_ADMIN_AUDIT_ARG_LENGTH)).toBe(true);
     expect(new Set(kept).size).toBe(2);
     expect(kept[0]).toMatch(/^u+…#[0-9a-f]{20}$/);
-    for (let [userId, stored, kinds] of
-        [[ada, kept[1], ["user"]], [grace, kept[0], ["workspace", "user"]]] as const) {
+    for (let [userId, stored, kinds] of [
+      [ada, kept[1], ["user"]],
+      [grace, kept[0], ["workspace", "user"]],
+    ] as const) {
       let byWhole = (await log.list({ limit: 50, owner: userId }, RETENTION)).records;
-      expect(byWhole.map(r => r.kind)).toEqual(kinds);
+      expect(byWhole.map((r) => r.kind)).toEqual(kinds);
       for (let record of byWhole) {
-        let target = record.kind === "user" ? record.userId
-            : (record as AdminAccessRecord).workspaceOwner;
+        let target =
+          record.kind === "user" ? record.userId : (record as AdminAccessRecord).workspaceOwner;
         expect(target).toBe(stored);
       }
       expect((await log.list({ limit: 50, owner: stored }, RETENTION)).records).toEqual(byWhole);
     }
-    let [{ size }] = await sql<{ size: number }>(log,
-        "SELECT max(length(record)) AS size FROM admin_audit");
+    let [{ size }] = await sql<{ size: number }>(
+      log,
+      "SELECT max(length(record)) AS size FROM admin_audit",
+    );
     expect(size).toBeLessThan(10_000);
   });
 
@@ -585,34 +755,44 @@ describe("AdminAuditDurableObject schema", () => {
     let log = auditLog();
     await expectRejection(insertRow(log, "write", null, "t", null), "CHECK constraint failed");
     await expectRejection(insertRow(log, "write", "w1", null, null), "CHECK constraint failed");
-    await expectRejection(insertRow(log, "write", "w1", "t", "metadata"),
-        "CHECK constraint failed");
+    await expectRejection(
+      insertRow(log, "write", "w1", "t", "metadata"),
+      "CHECK constraint failed",
+    );
     await log.append(write(), RETENTION);
     await insertRow(log, "write", "w1", "t", null);
-    expect(await sql(log, "SELECT exposed FROM admin_audit"))
-        .toEqual([{ exposed: null }, { exposed: null }]);
+    expect(await sql(log, "SELECT exposed FROM admin_audit")).toEqual([
+      { exposed: null },
+      { exposed: null },
+    ]);
   });
 
-  it("keeps a long owner short, apart from another sharing its start, and finds it by its whole id",
-      async () => {
+  it("keeps a long owner short, apart from another sharing its start, and finds it by its whole id", async () => {
     let log = auditLog();
     let ada = `${"o".repeat(600)}a`;
     let grace = `${"o".repeat(600)}g`;
     let huge = "o".repeat(800_000);
-    for (let owner of [ada, grace, huge]) await log.append(access({ workspaceOwner: owner }), RETENTION);
+    for (let owner of [ada, grace, huge])
+      await log.append(access({ workspaceOwner: owner }), RETENTION);
 
-    let kept = (await log.list({ limit: 50 }, RETENTION)).records
-        .map(r => (r as AdminAccessRecord).workspaceOwner);
-    expect(kept.every(owner => owner.length === MAX_ADMIN_AUDIT_ARG_LENGTH)).toBe(true);
+    let kept = (await log.list({ limit: 50 }, RETENTION)).records.map(
+      (r) => (r as AdminAccessRecord).workspaceOwner,
+    );
+    expect(kept.every((owner) => owner.length === MAX_ADMIN_AUDIT_ARG_LENGTH)).toBe(true);
     expect(new Set(kept).size).toBe(3);
     expect(kept[2]).toMatch(/^o+…#[0-9a-f]{20}$/);
-    for (let [owner, stored] of [[ada, kept[2]], [grace, kept[1]]]) {
+    for (let [owner, stored] of [
+      [ada, kept[2]],
+      [grace, kept[1]],
+    ]) {
       let byWhole = (await log.list({ limit: 50, owner }, RETENTION)).records;
-      expect(byWhole.map(r => (r as AdminAccessRecord).workspaceOwner)).toEqual([stored]);
+      expect(byWhole.map((r) => (r as AdminAccessRecord).workspaceOwner)).toEqual([stored]);
       expect((await log.list({ limit: 50, owner: stored }, RETENTION)).records).toEqual(byWhole);
     }
-    let [{ size }] = await sql<{ size: number }>(log,
-        "SELECT max(length(record)) AS size FROM admin_audit");
+    let [{ size }] = await sql<{ size: number }>(
+      log,
+      "SELECT max(length(record)) AS size FROM admin_audit",
+    );
     expect(size).toBeLessThan(10_000);
   });
 
@@ -624,8 +804,10 @@ describe("AdminAuditDurableObject schema", () => {
     let [record] = (await log.list({ limit: 1 }, RETENTION)).records as AdminAccessRecord[];
     expect(record.workspaceTitle).toHaveLength(MAX_ADMIN_AUDIT_ARG_LENGTH);
     expect(record.workspaceTitle.endsWith("…")).toBe(true);
-    let [{ size }] = await sql<{ size: number }>(log,
-        "SELECT length(record) + length(workspace_title) AS size FROM admin_audit");
+    let [{ size }] = await sql<{ size: number }>(
+      log,
+      "SELECT length(record) + length(workspace_title) AS size FROM admin_audit",
+    );
     expect(size).toBeLessThan(10_000);
   });
 });
@@ -648,13 +830,12 @@ describe("AdminAuditDurableObject.stats", () => {
     for (let at of recent) expected.set(utcDayKey(at), (expected.get(utcDayKey(at)) ?? 0) + 1);
     for (let { day, count } of stats.byDay) expect(count, day).toBe(expected.get(day) ?? 0);
     expect(stats.totalEvents).toBe(3);
-    expect(stats.byDay.filter(d => d.count === 0).length).toBeGreaterThanOrEqual(4);
+    expect(stats.byDay.filter((d) => d.count === 0).length).toBeGreaterThanOrEqual(4);
 
     expect((await log.stats({ days: 30 }, RETENTION)).totalEvents).toBe(4);
   });
 
-  it("lists at most ten top admins, by count, then by id, counting both kinds of record",
-      async () => {
+  it("lists at most ten top admins, by count, then by id, counting both kinds of record", async () => {
     let log = auditLog();
     let records: AdminAuditRecord[] = [
       access({ admin: "grace" }),
@@ -667,9 +848,13 @@ describe("AdminAuditDurableObject.stats", () => {
 
     let stats = await log.stats({ days: 7 }, RETENTION);
     expect(stats).toStrictEqual({
-      days: 7, totalEvents: 5, byDay: stats.byDay,
+      days: 7,
+      totalEvents: 5,
+      byDay: stats.byDay,
       topAdmins: [
-        { admin: "ada", count: 2 }, { admin: "grace", count: 2 }, { admin: "linus", count: 1 },
+        { admin: "ada", count: 2 },
+        { admin: "grace", count: 2 },
+        { admin: "linus", count: 1 },
       ],
       writes: 0,
       contentReads: 0,
@@ -680,7 +865,7 @@ describe("AdminAuditDurableObject.stats", () => {
     for (let admin of admins) await many.append(access({ admin }), RETENTION);
     let capped = await many.stats({ days: 7 }, RETENTION);
     expect(capped.totalEvents).toBe(12);
-    expect(capped.topAdmins.map(a => a.admin)).toEqual(admins.slice(0, 10));
+    expect(capped.topAdmins.map((a) => a.admin)).toEqual(admins.slice(0, 10));
   });
 
   it("filters by kind", async () => {
@@ -707,7 +892,8 @@ describe("AdminAuditDurableObject.stats", () => {
     expect(stats.totalEvents).toBe(2);
     expect(stats.byDay).toHaveLength(366);
     expect(stats.topAdmins).toStrictEqual([
-      { admin: "ada", count: 1 }, { admin: "grace", count: 1 },
+      { admin: "ada", count: 1 },
+      { admin: "grace", count: 1 },
     ]);
   });
 
@@ -725,7 +911,9 @@ describe("AdminAuditDurableObject.stats", () => {
     let all = await log.stats({ days: 7 }, RETENTION);
     expect(all.totalEvents).toBe(5);
     expect(all.topAdmins).toEqual([
-      { admin: "ada", count: 2 }, { admin: "grace", count: 2 }, { admin: "linus", count: 1 },
+      { admin: "ada", count: 2 },
+      { admin: "grace", count: 2 },
+      { admin: "linus", count: 1 },
     ]);
     let expected = new Map<string, number>();
     for (let { at } of records) expected.set(utcDayKey(at), (expected.get(utcDayKey(at)) ?? 0) + 1);
@@ -733,7 +921,10 @@ describe("AdminAuditDurableObject.stats", () => {
 
     let users = await log.stats({ days: 7, kind: "user" }, RETENTION);
     expect(users.totalEvents).toBe(3);
-    expect(users.topAdmins).toEqual([{ admin: "ada", count: 2 }, { admin: "grace", count: 1 }]);
+    expect(users.topAdmins).toEqual([
+      { admin: "ada", count: 2 },
+      { admin: "grace", count: 1 },
+    ]);
     expect(users.byDay.reduce((sum, { count }) => sum + count, 0)).toBe(3);
 
     expect((await log.stats({ days: 7, kind: "workspace" }, RETENTION)).totalEvents).toBe(1);
@@ -755,9 +946,16 @@ describe("AdminAuditDurableObject.stats", () => {
     let stats = await log.stats({ days: 7 }, RETENTION);
     expect(stats.writes).toBe(3);
     expect(stats.totalEvents).toBe(5);
-    expect(stats.byDay.map(day => day.count).filter(count => count > 0).toSorted()).toEqual([1, 4]);
+    expect(
+      stats.byDay
+        .map((day) => day.count)
+        .filter((count) => count > 0)
+        .toSorted(),
+    ).toEqual([1, 4]);
     expect(stats.topAdmins).toEqual([
-      { admin: "grace", count: 2 }, { admin: "linus", count: 2 }, { admin: "ada", count: 1 },
+      { admin: "grace", count: 2 },
+      { admin: "linus", count: 2 },
+      { admin: "ada", count: 1 },
     ]);
     expect((await log.stats({ days: 30 }, RETENTION)).writes).toBe(4);
 
@@ -853,20 +1051,23 @@ function storedRows(db: SqlStorage): StoredRow[] {
 function snapshot(db: SqlStorage) {
   return {
     rows: storedRows(db),
-    schema: db.exec<SchemaRow>(
+    schema: db
+      .exec<SchemaRow>(
         "SELECT type, name, sql FROM sqlite_master WHERE name LIKE 'admin#_audit%' ESCAPE '#' " +
-            "ORDER BY name").toArray(),
+          "ORDER BY name",
+      )
+      .toArray(),
     changes: db.exec<{ n: number }>("SELECT total_changes() AS n").one().n,
   };
 }
 
 function schemaNames(schema: SchemaRow[]): string[] {
-  return schema.map(row => row.name);
+  return schema.map((row) => row.name);
 }
 
 // The stored table's definition from its opening parenthesis, the part a rename leaves alone.
 function tableDefinition(schema: SchemaRow[]): string {
-  let text = schema.find(row => row.name === "admin_audit")!.sql!;
+  let text = schema.find((row) => row.name === "admin_audit")!.sql!;
   return text.slice(text.indexOf("("));
 }
 
@@ -876,19 +1077,31 @@ function replant(db: SqlStorage, statements: string[]): void {
   db.exec("DROP TABLE admin_audit");
   for (let statement of statements) db.exec(statement);
   for (let row of rows) {
-    db.exec(`INSERT INTO admin_audit
+    db.exec(
+      `INSERT INTO admin_audit
         (seq, at, kind, admin, workspace_id, workspace_title, exposed, record)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-        row.seq, row.at, row.kind, row.admin, row.workspace_id, row.workspace_title, row.exposed,
-        row.record);
+      row.seq,
+      row.at,
+      row.kind,
+      row.admin,
+      row.workspace_id,
+      row.workspace_title,
+      row.exposed,
+      row.record,
+    );
   }
 }
 
 // Runs the object's constructor again over its stored state, as the next start does.
-function construct(instance: AdminAuditDurableObject, state: DurableObjectState)
-    : AdminAuditDurableObject {
-  let Log = instance.constructor as
-      new (ctx: DurableObjectState, env: Cloudflare.Env) => AdminAuditDurableObject;
+function construct(
+  instance: AdminAuditDurableObject,
+  state: DurableObjectState,
+): AdminAuditDurableObject {
+  let Log = instance.constructor as new (
+    ctx: DurableObjectState,
+    env: Cloudflare.Env,
+  ) => AdminAuditDurableObject;
   return new Log(state, env);
 }
 
@@ -898,17 +1111,29 @@ function construct(instance: AdminAuditDurableObject, state: DurableObjectState)
 async function seededLog(): Promise<{ log: Stub; listed: AdminAuditRecord[] }> {
   let log = auditLog();
   for (let record of [
-    access({ at: daysAgo(3) }), setting({ at: daysAgo(2) }), setting({ at: daysAgo(2) }),
+    access({ at: daysAgo(3) }),
+    setting({ at: daysAgo(2) }),
+    setting({ at: daysAgo(2) }),
   ]) {
     await log.append(record, RETENTION);
   }
-  await sql(log, `INSERT INTO admin_audit
+  await sql(
+    log,
+    `INSERT INTO admin_audit
       (at, kind, admin, workspace_id, workspace_title, exposed, record)
       VALUES (?, 'workspace', 'ada', 'w1', 'Plans', 'content', ?)`,
-      Date.now(), JSON.stringify({
-        sessionId: "session-1", via: "cli", workspaceOwner: "grace", method: "getChat",
-        args: { chatId: 4 }, reason: "ticket 1", requested: "full", access: "full",
-      }));
+    Date.now(),
+    JSON.stringify({
+      sessionId: "session-1",
+      via: "cli",
+      workspaceOwner: "grace",
+      method: "getChat",
+      args: { chatId: 4 },
+      reason: "ticket 1",
+      requested: "full",
+      access: "full",
+    }),
+  );
   await log.append(setting(), RETENTION);
   await sql(log, "DELETE FROM admin_audit WHERE seq = 2");
   return { log, listed: (await log.list({ limit: 50 }, RETENTION)).records };
@@ -931,7 +1156,7 @@ async function expectRebuilt(statements: string[]): Promise<void> {
     return [start, afterRebuild, snapshot(db)];
   });
 
-  expect(seeded.rows.map(row => row.seq)).toEqual([1, 3, 4, 5]);
+  expect(seeded.rows.map((row) => row.seq)).toEqual([1, 3, 4, 5]);
   expect(rebuilt.rows).toEqual(seeded.rows);
   // The rename stores the table's name quoted, which a start must still read as the current
   // definition: one that did not would copy the whole log again, moving the count of rows written.
@@ -947,8 +1172,10 @@ async function expectRebuilt(statements: string[]): Promise<void> {
   let added = userAccess();
   await log.append(added, RETENTION);
   expect((await log.list({ limit: 50 }, RETENTION)).records).toEqual([added, ...listed]);
-  let [{ seq }] = await sql<{ seq: number }>(log,
-      "SELECT seq FROM admin_audit WHERE kind = 'user'");
+  let [{ seq }] = await sql<{ seq: number }>(
+    log,
+    "SELECT seq FROM admin_audit WHERE kind = 'user'",
+  );
   expect(seq).toBeGreaterThan(5);
 }
 
@@ -961,12 +1188,15 @@ describe("AdminAuditDurableObject's table rebuild", () => {
     await expectRebuilt([...TWO_KIND_SCHEMA, OWNER_INDEX]);
   });
 
-  it("rebuilds a table that knows no write records, keeping every kind's records under their seqs",
-      async () => {
+  it("rebuilds a table that knows no write records, keeping every kind's records under their seqs", async () => {
     let log = auditLog();
     for (let record of [
-      access({ at: daysAgo(3) }), userAccess({ at: daysAgo(3) }), setting({ at: daysAgo(2) }),
-      userAccess({ method: "listSessions" }), access({ method: "listChats" }), setting(),
+      access({ at: daysAgo(3) }),
+      userAccess({ at: daysAgo(3) }),
+      setting({ at: daysAgo(2) }),
+      userAccess({ method: "listSessions" }),
+      access({ method: "listChats" }),
+      setting(),
     ]) {
       await log.append(record, RETENTION);
     }
@@ -985,8 +1215,13 @@ describe("AdminAuditDurableObject's table rebuild", () => {
       return [start, afterRebuild, snapshot(db)];
     });
 
-    expect(seeded.rows.map(row => [row.seq, row.kind])).toEqual(
-        [[1, "workspace"], [2, "user"], [4, "user"], [5, "workspace"], [6, "setting"]]);
+    expect(seeded.rows.map((row) => [row.seq, row.kind])).toEqual([
+      [1, "workspace"],
+      [2, "user"],
+      [4, "user"],
+      [5, "workspace"],
+      [6, "setting"],
+    ]);
     expect(rebuilt.rows).toEqual(seeded.rows);
     expect(restarted).toEqual(rebuilt);
     expect(schemaNames(rebuilt.schema)).toEqual(schemaNames(seeded.schema));
@@ -996,40 +1231,49 @@ describe("AdminAuditDurableObject's table rebuild", () => {
     let added = write();
     await log.append(added, RETENTION);
     expect((await log.list({ limit: 50 }, RETENTION)).records).toEqual([added, ...listed]);
-    expect(await sql(log, "SELECT seq FROM admin_audit WHERE kind = 'write'"))
-        .toEqual([{ seq: 7 }]);
+    expect(await sql(log, "SELECT seq FROM admin_audit WHERE kind = 'write'")).toEqual([
+      { seq: 7 },
+    ]);
   });
 
   it.each([
     ["every record", "DELETE FROM admin_audit", [] as string[]],
-    ["the latest records", "DELETE FROM admin_audit WHERE seq > 3",
-        ["workspace", "setting", "workspace"]],
-  ])("numbers on from the highest seq issued when %s were pruned before the rebuild",
-      async (_pruned, prune, left) => {
-    let log = auditLog();
-    await runInDurableObject(log, (_instance, state) => {
-      replant(state.storage.sql, TWO_KIND_SCHEMA);
-    });
-    for (let record of [access(), setting(), access(), setting(), access()]) {
-      await log.append(record, RETENTION);
-    }
-    let { nextCursor } = await log.list({ limit: 2 }, RETENTION);
-    expect(nextCursor).toBe("4");
-    // As the retention deletes records, which leaves the table's count of issued seqs alone.
-    await sql(log, prune);
+    [
+      "the latest records",
+      "DELETE FROM admin_audit WHERE seq > 3",
+      ["workspace", "setting", "workspace"],
+    ],
+  ])(
+    "numbers on from the highest seq issued when %s were pruned before the rebuild",
+    async (_pruned, prune, left) => {
+      let log = auditLog();
+      await runInDurableObject(log, (_instance, state) => {
+        replant(state.storage.sql, TWO_KIND_SCHEMA);
+      });
+      for (let record of [access(), setting(), access(), setting(), access()]) {
+        await log.append(record, RETENTION);
+      }
+      let { nextCursor } = await log.list({ limit: 2 }, RETENTION);
+      expect(nextCursor).toBe("4");
+      // As the retention deletes records, which leaves the table's count of issued seqs alone.
+      await sql(log, prune);
 
-    await runInDurableObject(log, (instance, state) => {
-      construct(instance, state);
-    });
-    await log.append(userAccess({ admin: "grace" }), RETENTION);
-    expect(await sql(log, "SELECT seq, kind FROM admin_audit ORDER BY seq DESC")).toEqual(
-        [{ seq: 6, kind: "user" }, ...left.map((kind, i) => ({ seq: 3 - i, kind }))]);
-    expect(await sql(log, "SELECT name, seq FROM sqlite_sequence"))
-        .toEqual([{ name: "admin_audit", seq: 6 }]);
-    // A cursor taken before the rebuild pages only what is older than it, never a later record.
-    let older = (await log.list({ limit: 50, cursor: nextCursor }, RETENTION)).records;
-    expect(older.map(record => record.kind)).toEqual(left);
-  });
+      await runInDurableObject(log, (instance, state) => {
+        construct(instance, state);
+      });
+      await log.append(userAccess({ admin: "grace" }), RETENTION);
+      expect(await sql(log, "SELECT seq, kind FROM admin_audit ORDER BY seq DESC")).toEqual([
+        { seq: 6, kind: "user" },
+        ...left.map((kind, i) => ({ seq: 3 - i, kind })),
+      ]);
+      expect(await sql(log, "SELECT name, seq FROM sqlite_sequence")).toEqual([
+        { name: "admin_audit", seq: 6 },
+      ]);
+      // A cursor taken before the rebuild pages only what is older than it, never a later record.
+      let older = (await log.list({ limit: 50, cursor: nextCursor }, RETENTION)).records;
+      expect(older.map((record) => record.kind)).toEqual(left);
+    },
+  );
 
   it("leaves a table of the current definition alone", async () => {
     let { log, listed } = await seededLog();
@@ -1043,96 +1287,148 @@ describe("AdminAuditDurableObject's table rebuild", () => {
     expect((await log.list({ limit: 50 }, RETENTION)).records).toEqual(listed);
   });
 
-  it("rebuilds a log that a build without content reads or grant records wrote, keeping its rows, " +
-      "and takes a content read after it", async () => {
-    let log = auditLog();
-    let at = new Date();
-    // One row of each kind as that build stores it: an access record's JSON holds neither
-    // `requested` nor `exposed`, and its column holds 'metadata'. And a content read that build
-    // appended for a later caller: its JSON keeps the caller's fields, its column 'metadata'.
-    let call = {
-      sessionId: "session-1", via: "api", method: "describe", args: {}, reason: "ticket 1",
-      access: "metadata",
-    };
-    let step = {
-      sessionId: "session-1", via: "cli", workspaceOwner: "owner-1", method: "stopAgent",
-      args: { chatId: 4 }, reason: "a stuck turn",
-    };
-    let change = {
-      sessionId: "session-1", via: "cli", method: "setSiteName",
-      changes: [{ setting: "siteName", before: "Old", after: "New" }],
-    };
-    let stored: [string, string | null, string | null, string | null, object][] = [
-      ["workspace", "w1", "Plans", "metadata", { ...call, workspaceOwner: "owner-1" }],
-      ["user", null, null, "metadata", { ...call, userId: "grace" }],
-      ["setting", null, null, null, change],
-      ["write", "w1", "Plans", null, step],
-      ["workspace", "w1", "Plans", "metadata", {
-        ...call, workspaceOwner: "owner-1", method: "listChats", requested: "content",
-        access: "content", exposed: "content", grantId: "grant-0",
-      }],
-    ];
-    let [planted, constructed] = await runInDurableObject(log, (instance, state) => {
-      let db = state.storage.sql;
-      replant(db, FOUR_KIND_SCHEMA);
-      for (let [kind, workspaceId, title, exposed, json] of stored) {
-        db.exec(`INSERT INTO admin_audit
+  it(
+    "rebuilds a log that a build without content reads or grant records wrote, keeping its rows, " +
+      "and takes a content read after it",
+    async () => {
+      let log = auditLog();
+      let at = new Date();
+      // One row of each kind as that build stores it: an access record's JSON holds neither
+      // `requested` nor `exposed`, and its column holds 'metadata'. And a content read that build
+      // appended for a later caller: its JSON keeps the caller's fields, its column 'metadata'.
+      let call = {
+        sessionId: "session-1",
+        via: "api",
+        method: "describe",
+        args: {},
+        reason: "ticket 1",
+        access: "metadata",
+      };
+      let step = {
+        sessionId: "session-1",
+        via: "cli",
+        workspaceOwner: "owner-1",
+        method: "stopAgent",
+        args: { chatId: 4 },
+        reason: "a stuck turn",
+      };
+      let change = {
+        sessionId: "session-1",
+        via: "cli",
+        method: "setSiteName",
+        changes: [{ setting: "siteName", before: "Old", after: "New" }],
+      };
+      let stored: [string, string | null, string | null, string | null, object][] = [
+        ["workspace", "w1", "Plans", "metadata", { ...call, workspaceOwner: "owner-1" }],
+        ["user", null, null, "metadata", { ...call, userId: "grace" }],
+        ["setting", null, null, null, change],
+        ["write", "w1", "Plans", null, step],
+        [
+          "workspace",
+          "w1",
+          "Plans",
+          "metadata",
+          {
+            ...call,
+            workspaceOwner: "owner-1",
+            method: "listChats",
+            requested: "content",
+            access: "content",
+            exposed: "content",
+            grantId: "grant-0",
+          },
+        ],
+      ];
+      let [planted, constructed] = await runInDurableObject(log, (instance, state) => {
+        let db = state.storage.sql;
+        replant(db, FOUR_KIND_SCHEMA);
+        for (let [kind, workspaceId, title, exposed, json] of stored) {
+          db.exec(
+            `INSERT INTO admin_audit
             (at, kind, admin, workspace_id, workspace_title, exposed, record)
             VALUES (?, ?, 'ada', ?, ?, ?, ?)`,
-            at.getTime(), kind, workspaceId, title, exposed, JSON.stringify(json));
-      }
-      let start = snapshot(db);
-      construct(instance, state);
-      return [start, snapshot(db)];
-    });
-    // That build's table knows no grant record, so a start rebuilds it, row for row.
-    expect(planted.rows.map(row => [row.seq, row.kind])).toEqual(
-        [[1, "workspace"], [2, "user"], [3, "setting"], [4, "write"], [5, "workspace"]]);
-    // The content read's column is taken from its JSON; every other row is copied as it was.
-    expect(constructed.rows).toEqual(planted.rows.map(row =>
-        row.seq === 5 ? { ...row, exposed: "content" } : row));
-    expect(tableDefinition(constructed.schema)).not.toBe(tableDefinition(planted.schema));
+            at.getTime(),
+            kind,
+            workspaceId,
+            title,
+            exposed,
+            JSON.stringify(json),
+          );
+        }
+        let start = snapshot(db);
+        construct(instance, state);
+        return [start, snapshot(db)];
+      });
+      // That build's table knows no grant record, so a start rebuilds it, row for row.
+      expect(planted.rows.map((row) => [row.seq, row.kind])).toEqual([
+        [1, "workspace"],
+        [2, "user"],
+        [3, "setting"],
+        [4, "write"],
+        [5, "workspace"],
+      ]);
+      // The content read's column is taken from its JSON; every other row is copied as it was.
+      expect(constructed.rows).toEqual(
+        planted.rows.map((row) => (row.seq === 5 ? { ...row, exposed: "content" } : row)),
+      );
+      expect(tableDefinition(constructed.schema)).not.toBe(tableDefinition(planted.schema));
 
-    let columns = { at, admin: "ada" };
-    let workspace = { workspaceId: "w1", workspaceTitle: "Plans" };
-    let earlierRead = {
-      ...call, workspaceOwner: "owner-1", method: "listChats", requested: "content",
-      access: "content", exposed: "content", grantId: "grant-0", kind: "workspace", ...columns,
-      ...workspace,
-    };
-    let listed = [
-      earlierRead,
-      { ...step, kind: "write", ...columns, ...workspace },
-      { ...change, kind: "setting", ...columns },
-      { ...call, userId: "grace", kind: "user", ...columns },
-      // A view is opened for metadata unless content is asked for, and the column says what the
-      // call exposed.
-      {
-        ...call, workspaceOwner: "owner-1", kind: "workspace", ...columns, ...workspace,
-        requested: "metadata", exposed: "metadata",
-      },
-    ];
-    let list = async (query: object = {}) =>
+      let columns = { at, admin: "ada" };
+      let workspace = { workspaceId: "w1", workspaceTitle: "Plans" };
+      let earlierRead = {
+        ...call,
+        workspaceOwner: "owner-1",
+        method: "listChats",
+        requested: "content",
+        access: "content",
+        exposed: "content",
+        grantId: "grant-0",
+        kind: "workspace",
+        ...columns,
+        ...workspace,
+      };
+      let listed = [
+        earlierRead,
+        { ...step, kind: "write", ...columns, ...workspace },
+        { ...change, kind: "setting", ...columns },
+        { ...call, userId: "grace", kind: "user", ...columns },
+        // A view is opened for metadata unless content is asked for, and the column says what the
+        // call exposed.
+        {
+          ...call,
+          workspaceOwner: "owner-1",
+          kind: "workspace",
+          ...columns,
+          ...workspace,
+          requested: "metadata",
+          exposed: "metadata",
+        },
+      ];
+      let list = async (query: object = {}) =>
         (await log.list({ limit: 50, ...query }, RETENTION)).records;
-    expect(await list()).toStrictEqual(listed);
-    expect(await list({ exposed: "content" })).toStrictEqual([earlierRead]);
-    expect((await log.stats({ days: 7 }, RETENTION)).contentReads).toBe(1);
+      expect(await list()).toStrictEqual(listed);
+      expect(await list({ exposed: "content" })).toStrictEqual([earlierRead]);
+      expect((await log.stats({ days: 7 }, RETENTION)).contentReads).toBe(1);
 
-    let read = access({
-      method: "listChats", requested: "content", access: "content", exposed: "content",
-      grantId: "grant-1",
-    });
-    await log.append(read, RETENTION);
-    expect(await list()).toStrictEqual([read, ...listed]);
-    expect(await list({ exposed: "content" })).toStrictEqual([read, earlierRead]);
-    expect(await list({ exposed: "metadata" })).toStrictEqual([listed[3], listed[4]]);
-    expect((await log.stats({ days: 7 }, RETENTION)).contentReads).toBe(2);
-    expect(await sql(log, "SELECT seq, exposed FROM admin_audit WHERE seq > 5"))
-        .toEqual([{ seq: 6, exposed: "content" }]);
-  });
+      let read = access({
+        method: "listChats",
+        requested: "content",
+        access: "content",
+        exposed: "content",
+        grantId: "grant-1",
+      });
+      await log.append(read, RETENTION);
+      expect(await list()).toStrictEqual([read, ...listed]);
+      expect(await list({ exposed: "content" })).toStrictEqual([read, earlierRead]);
+      expect(await list({ exposed: "metadata" })).toStrictEqual([listed[3], listed[4]]);
+      expect((await log.stats({ days: 7 }, RETENTION)).contentReads).toBe(2);
+      expect(await sql(log, "SELECT seq, exposed FROM admin_audit WHERE seq > 5")).toEqual([
+        { seq: 6, exposed: "content" },
+      ]);
+    },
+  );
 
-  it("drops the workspace-owner index from a table of the current definition without rebuilding it",
-      async () => {
+  it("drops the workspace-owner index from a table of the current definition without rebuilding it", async () => {
     let { log, listed } = await seededLog();
     let [seeded, indexed, constructed] = await runInDurableObject(log, (instance, state) => {
       let db = state.storage.sql;
@@ -1147,20 +1443,23 @@ describe("AdminAuditDurableObject's table rebuild", () => {
     expect((await log.list({ limit: 50 }, RETENTION)).records).toEqual(listed);
   });
 
-  it("keeps a table of a later definition, whose rows it cannot copy, logs that, and still appends",
-      async () => {
+  it("keeps a table of a later definition, whose rows it cannot copy, logs that, and still appends", async () => {
     let log = auditLog();
     let { planted, constructed, events } = await runInDurableObject(log, (instance, state) => {
       let db = state.storage.sql;
       let current = tableDefinition(snapshot(db).schema);
       let later = current.replace(
-          "'setting', 'write', 'grant')", "'setting', 'write', 'grant', 'later')");
+        "'setting', 'write', 'grant')",
+        "'setting', 'write', 'grant', 'later')",
+      );
       expect(later).not.toBe(current);
       db.exec("DROP TABLE admin_audit");
       db.exec(`CREATE TABLE admin_audit ${later}`);
-      db.exec(`INSERT INTO admin_audit (at, kind, admin, exposed, record)
+      db.exec(
+        `INSERT INTO admin_audit (at, kind, admin, exposed, record)
           VALUES (?1, 'setting', 'ada', NULL, '{}'), (?1, 'later', 'ada', 'metadata', '{}')`,
-          Date.now());
+        Date.now(),
+      );
       let planted = snapshot(db);
       // The log is the only sign that this table refuses what the build's own would take.
       let logged = vi.spyOn(console, "error").mockImplementation(() => {});
@@ -1174,12 +1473,16 @@ describe("AdminAuditDurableObject's table rebuild", () => {
     });
 
     expect(events).toEqual(["admin.audit.table.rebuild.failed"]);
-    expect(planted.rows.map(row => [row.seq, row.kind])).toEqual([[1, "setting"], [2, "later"]]);
+    expect(planted.rows.map((row) => [row.seq, row.kind])).toEqual([
+      [1, "setting"],
+      [2, "later"],
+    ]);
     expect(constructed.rows).toEqual(planted.rows);
     expect(schemaNames(constructed.schema)).not.toContain("admin_audit_next");
     expect(tableDefinition(constructed.schema)).toBe(tableDefinition(planted.schema));
     for (let record of [access(), userAccess(), setting()]) await log.append(record, RETENTION);
     expect(await sql(log, "SELECT kind FROM admin_audit ORDER BY seq")).toEqual(
-        ["setting", "later", "workspace", "user", "setting"].map(kind => ({ kind })));
+      ["setting", "later", "workspace", "user", "setting"].map((kind) => ({ kind })),
+    );
   });
 });

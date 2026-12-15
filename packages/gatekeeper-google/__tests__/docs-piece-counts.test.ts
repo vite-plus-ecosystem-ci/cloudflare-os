@@ -2,22 +2,32 @@
 // held to `pieceCountsExpected`; its rows read are held in `workerd/docs-piece.test.ts`), pieces
 // whose closure is the document's, and the small rows that read no run.
 
-import { describe, expect, it } from "vitest";
-import { blankDocTabIdentity, replayGoogleDoc, type GoogleDocPendingAction } from "../src/doc-actions";
+import { describe, expect, it } from "vite-plus/test";
+import {
+  blankDocTabIdentity,
+  replayGoogleDoc,
+  type GoogleDocPendingAction,
+} from "../src/doc-actions";
 import { storedDocCopy } from "../src/docs-copy";
 import { docEditKey, docEditResult, type DocEdit } from "../src/docs-replay";
 import { DocStore, docStoreCost } from "../src/docs-store";
 import { MARKDOWN_RENDERING_VERSION } from "../src/markdown-converter";
 import { fakeDocStorage } from "./doc-store-fake";
 import {
-  closurePieceScenario, linesWithTablesTab, pieceCost, pieceCountsExpected, pieceCountsScenario,
-  scenarioBase, wholeTabsFetched,
+  closurePieceScenario,
+  linesWithTablesTab,
+  pieceCost,
+  pieceCountsExpected,
+  pieceCountsScenario,
+  scenarioBase,
+  wholeTabsFetched,
 } from "./doc-store-scenarios";
 import { WIDER } from "./wider-run";
 
 /** The tab every bound is stated on, by shape; workerd also holds a smaller one of each. */
 const SHAPES = [
-  { shape: "prose", size: 20_000 }, { shape: "tables", size: WIDER ? 9_800 : 2_000 },
+  { shape: "prose", size: 20_000 },
+  { shape: "tables", size: WIDER ? 9_800 : 2_000 },
 ] as const;
 
 // Each scenario is run once a file: a tab is kept once, and each case sweeps after itself.
@@ -40,13 +50,21 @@ describe.each(SHAPES)("what each step takes in hand, on $shape", ({ shape, size 
       let { markdown, rows: _rows, ...counts } = held;
       let measured = cases[name];
       expect({
-        name, runsDecoded: measured.runsDecoded, runsRendered: measured.runsRendered,
-        pieceWidenings: measured.pieceWidenings, pages: measured.pages, joined: measured.joined,
-        content: measured.content, writes: measured.writes,
+        name,
+        runsDecoded: measured.runsDecoded,
+        runsRendered: measured.runsRendered,
+        pieceWidenings: measured.pieceWidenings,
+        pages: measured.pages,
+        joined: measured.joined,
+        content: measured.content,
+        writes: measured.writes,
         ...(measured.stored ? { stored: measured.stored } : {}),
       }).toEqual({ name, ...counts });
-      expect({ name, ok: measured.ok, restored: measured.restored })
-        .toEqual({ name, ok: true, restored: true });
+      expect({ name, ok: measured.ok, restored: measured.restored }).toEqual({
+        name,
+        ok: true,
+        restored: true,
+      });
       expect(measured.peakRun, name).toBeLessThanOrEqual(measured.longestRun);
       let bound = markdown.runs * measured.longestMarkdown + markdown.texts * measured.text;
       if (markdown.exact) expect(measured.peakMarkdown, name).toBe(bound);
@@ -91,7 +109,7 @@ describe("what the cases show of the tab they stand on", () => {
 
 describe("a piece whose closure is the document's", () => {
   let answer: ReturnType<typeof closurePieceScenario> | undefined;
-  const closures = () => answer ??= closurePieceScenario(fakeDocStorage());
+  const closures = () => (answer ??= closurePieceScenario(fakeDocStorage()));
 
   // Under runs of one element: `Tail` at 205 beside 200 empty paragraphs, and the item changed at
   // 3,003 under 3,000 nested items, each with the closure it stands in.
@@ -105,13 +123,20 @@ describe("a piece whose closure is the document's", () => {
 
   it.each(["breaks", "breaksByElement", "nested", "nestedByElement"] as const)(
     "decodes by the formula with its scouts, keeps decoded the own run and the one before, and holds its Markdown: %s",
-    name => {
+    (name) => {
       let piece = closures()[name];
-      let before = piece.place - piece.from, after = piece.to - 1 - piece.place;
+      let before = piece.place - piece.from,
+        after = piece.to - 1 - piece.place;
       let cost = pieceCost(piece.place, before, 1, after);
       expect({
-        runsDecoded: piece.runsDecoded, runsRendered: piece.runsRendered, pieceWidenings: piece.pieceWidenings,
-      }).toEqual({ runsDecoded: cost.runs, runsRendered: cost.runs, pieceWidenings: cost.widenings });
+        runsDecoded: piece.runsDecoded,
+        runsRendered: piece.runsRendered,
+        pieceWidenings: piece.pieceWidenings,
+      }).toEqual({
+        runsDecoded: cost.runs,
+        runsRendered: cost.runs,
+        pieceWidenings: cost.widenings,
+      });
       // Never a run after the own, and of the runs before it the one before the place alone.
       expect(piece.decoded).toEqual(before > 0 ? [piece.place - 1, piece.place] : [piece.place]);
       // The joined piece, or a scout's one run: the closure's Markdown and a run at most.
@@ -119,20 +144,33 @@ describe("a piece whose closure is the document's", () => {
       expect(piece.peakMarkdown).toBeLessThanOrEqual(piece.closure + piece.longestMarkdown);
       // Queued end to end the piece is made once: the model's slice takes the own run from
       // it and decodes none.
-      expect(piece.edit).toEqual({ runsDecoded: cost.runs, pieceWidenings: cost.widenings, ok: true });
-    });
+      expect(piece.edit).toEqual({
+        runsDecoded: cost.runs,
+        pieceWidenings: cost.widenings,
+        ok: true,
+      });
+    },
+  );
 
   it("is one run beside the empty paragraphs and every run under the nested items, under the store's sizes", () => {
     let { breaks, nested } = closures();
     expect({ n: breaks.n, from: breaks.from, to: breaks.to }).toEqual({ n: 1, from: 0, to: 1 });
     expect(nested.n).toBeGreaterThan(20);
-    expect({ place: nested.place, from: nested.from, to: nested.to }).toEqual({ place: nested.n - 1, from: 0, to: nested.n });
+    expect({ place: nested.place, from: nested.from, to: nested.to }).toEqual({
+      place: nested.n - 1,
+      from: 0,
+      to: nested.n,
+    });
   });
 });
 
 describe("the small readers render nothing", () => {
   const LINES = Array.from({ length: 20_000 }, (_, at) => `Line ${String(at).padStart(5, "0")}.`);
-  const EDIT: DocEdit = { type: "replaceText", oldMarkdown: LINES[12_000], newMarkdown: "Changed." };
+  const EDIT: DocEdit = {
+    type: "replaceText",
+    oldMarkdown: LINES[12_000],
+    newMarkdown: "Changed.",
+  };
   /** The marker of a write that landed, as a fetch finds it in the tab. */
   const MARKER = { writeId: "write-9", id: "marker-9" };
   /** The tab of 20,000 lines kept with `writeMarkers`, and the edit made in it, its result stored. */
@@ -141,10 +179,18 @@ describe("the small readers render nothing", () => {
     let pending = { edits: [docEditKey(EDIT)], roots: [] };
     let tab = linesWithTablesTab("t1", LINES, [5_000]);
     let head = store.keep(
-      "doc", wholeTabsFetched({ revision: "r1", fetchedAt: 1_000, tabs: [{ tab, writeMarkers }] }), pending);
+      "doc",
+      wholeTabsFetched({ revision: "r1", fetchedAt: 1_000, tabs: [{ tab, writeMarkers }] }),
+      pending,
+    );
     let base = scenarioBase(store, "doc", head);
     docEditResult(store, base, EDIT);
-    return { store, head, base, copy: storedDocCopy(store, "doc", head, { pending: () => pending }) };
+    return {
+      store,
+      head,
+      base,
+      copy: storedDocCopy(store, "doc", head, { pending: () => pending }),
+    };
   };
   /** What `run` moved of the runs decoded and rendered, and the Markdown it held. */
   const moved = (run: () => unknown) => {
@@ -160,26 +206,47 @@ describe("the small readers render nothing", () => {
   const NOTHING = { runsDecoded: 0, runsRendered: 0, peakMarkdown: 0 };
   const pendingEdit: GoogleDocPendingAction = {
     id: 1,
-    action: { ...EDIT, tabId: "t1", markdownVersion: MARKDOWN_RENDERING_VERSION, writeId: "write-1" },
+    action: {
+      ...EDIT,
+      tabId: "t1",
+      markdownVersion: MARKDOWN_RENDERING_VERSION,
+      writeId: "write-1",
+    },
   } as GoogleDocPendingAction;
   const pendingAdd = {
     id: 2,
-    action: { type: "addTab", provisionalTabId: "pending-tab-2", title: "Added", writeId: "write-2" },
+    action: {
+      type: "addTab",
+      provisionalTabId: "pending-tab-2",
+      title: "Added",
+      writeId: "write-2",
+    },
   } as GoogleDocPendingAction;
 
   // What an approval and a rejection ask before they build: small rows, no run decoded or rendered.
   it("a copy's tab and its write markers, whether the model follows it, a stored result and whether a version is stored are small rows", () => {
     let { store, copy } = kept([MARKER]);
-    let read: { markers: unknown; unindexed: boolean; stored: boolean; requests: number } | undefined;
-    expect(moved(() => {
-      let base = copy.tab("t1")!;
-      let result = store.result(base, docEditKey(EDIT));
-      read = {
-        markers: base.writeMarkers, unindexed: store.unindexed(base), stored: store.has(base),
-        requests: result && "requests" in result ? result.requests.length : 0,
-      };
-    })).toEqual(NOTHING);
-    expect(read).toEqual({ markers: [MARKER], unindexed: false, stored: true, requests: expect.any(Number) });
+    let read:
+      | { markers: unknown; unindexed: boolean; stored: boolean; requests: number }
+      | undefined;
+    expect(
+      moved(() => {
+        let base = copy.tab("t1")!;
+        let result = store.result(base, docEditKey(EDIT));
+        read = {
+          markers: base.writeMarkers,
+          unindexed: store.unindexed(base),
+          stored: store.has(base),
+          requests: result && "requests" in result ? result.requests.length : 0,
+        };
+      }),
+    ).toEqual(NOTHING);
+    expect(read).toEqual({
+      markers: [MARKER],
+      unindexed: false,
+      stored: true,
+      requests: expect.any(Number),
+    });
     expect(read!.requests).toBeGreaterThan(0);
   });
 
@@ -187,13 +254,22 @@ describe("the small readers render nothing", () => {
     let { copy } = kept();
     let invalidated: number[] = [];
     let outline: readonly { tabId: string }[] = [];
-    expect(moved(() => {
-      outline = replayGoogleDoc(
-        { pending: () => [pendingEdit, pendingAdd], invalidate: record => invalidated.push(record.id) },
-        copy, "A read").outline;
-    })).toEqual(NOTHING);
-    expect(outline.map(({ tabId }) => tabId))
-      .toEqual(["t1", blankDocTabIdentity("pending-tab-2", "Added").tabId]);
+    expect(
+      moved(() => {
+        outline = replayGoogleDoc(
+          {
+            pending: () => [pendingEdit, pendingAdd],
+            invalidate: (record) => invalidated.push(record.id),
+          },
+          copy,
+          "A read",
+        ).outline;
+      }),
+    ).toEqual(NOTHING);
+    expect(outline.map(({ tabId }) => tabId)).toEqual([
+      "t1",
+      blankDocTabIdentity("pending-tab-2", "Added").tabId,
+    ]);
     expect(invalidated).toEqual([]);
   });
 });

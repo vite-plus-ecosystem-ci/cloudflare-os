@@ -1,10 +1,29 @@
 // @vitest-environment node
-import { describe, expect, it } from "vitest";
-import { LineOrder, SheetOrder, cellKey, newLineIds, parseCellKey, type LineOp } from "../files/lib/lines.ts";
+import { describe, expect, it } from "vite-plus/test";
+import {
+  LineOrder,
+  SheetOrder,
+  cellKey,
+  newLineIds,
+  parseCellKey,
+  type LineOp,
+} from "../files/lib/lines.ts";
 
-const insert = (ids: number[], before: number | null): LineOp => ({ kind: "insert", sheetId: "s", axis: "rows", ids, before });
+const insert = (ids: number[], before: number | null): LineOp => ({
+  kind: "insert",
+  sheetId: "s",
+  axis: "rows",
+  ids,
+  before,
+});
 const del = (ids: number[]): LineOp => ({ kind: "delete", sheetId: "s", axis: "rows", ids });
-const move = (ids: number[], before: number | null): LineOp => ({ kind: "move", sheetId: "s", axis: "rows", ids, before });
+const move = (ids: number[], before: number | null): LineOp => ({
+  kind: "move",
+  sheetId: "s",
+  axis: "rows",
+  ids,
+  before,
+});
 
 describe("LineOrder", () => {
   it("starts in identity order and round-trips through runs", () => {
@@ -14,7 +33,13 @@ describe("LineOrder", () => {
     order.apply(insert([100, 101], 2));
     order.apply(del([3]));
     expect(order.live()).toEqual([0, 1, 100, 101, 2, 4]);
-    expect(order.toRuns()).toEqual([[0, 2], [100, 2], [2, 1], [3, 1, 1], [4, 1]]);
+    expect(order.toRuns()).toEqual([
+      [0, 2],
+      [100, 2],
+      [2, 1],
+      [3, 1, 1],
+      [4, 1],
+    ]);
     const back = LineOrder.fromRuns(order.toRuns());
     expect(back.live()).toEqual(order.live());
     expect(back.has(3)).toBe(true);
@@ -22,7 +47,10 @@ describe("LineOrder", () => {
   });
 
   it("skips malformed runs", () => {
-    expect(LineOrder.fromRuns([[0, 2], "x", [5, -1], [1.5, 2], [7, 1, 1]]).toRuns()).toEqual([[0, 2], [7, 1, 1]]);
+    expect(LineOrder.fromRuns([[0, 2], "x", [5, -1], [1.5, 2], [7, 1, 1]]).toRuns()).toEqual([
+      [0, 2],
+      [7, 1, 1],
+    ]);
     expect(LineOrder.fromRuns(null).size).toBe(0);
   });
 

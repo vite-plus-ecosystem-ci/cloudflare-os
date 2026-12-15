@@ -1,5 +1,5 @@
 import { fileURLToPath } from "node:url";
-import { configDefaults, defineConfig } from "vitest/config";
+import { configDefaults, defineConfig } from "vite-plus";
 
 export default defineConfig({
   test: {
@@ -17,7 +17,8 @@ export default defineConfig({
       // Lets modules that read the Worker's bindings be imported at all. See the stub for what it
       // does and does not provide.
       "cloudflare:workers": fileURLToPath(
-        new URL("./__tests__/stubs/cloudflare-workers.ts", import.meta.url)),
+        new URL("./__tests__/stubs/cloudflare-workers.ts", import.meta.url),
+      ),
     },
   },
 });

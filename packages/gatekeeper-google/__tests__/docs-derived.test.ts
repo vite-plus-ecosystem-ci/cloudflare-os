@@ -4,7 +4,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import ts from "typescript6";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import { DOC_DERIVED } from "../src/docs-derived";
 import { runId } from "../src/docs-store";
 
@@ -45,7 +45,9 @@ const read = (name: string) => readFileSync(path.join(SRC, name), "utf8");
 function emitted(source: string): string {
   return ts.transpileModule(source, {
     compilerOptions: {
-      target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext, removeComments: true,
+      target: ts.ScriptTarget.ES2022,
+      module: ts.ModuleKind.ESNext,
+      removeComments: true,
     },
   }).outputText;
 }
@@ -59,13 +61,22 @@ function valueImports(name: string): string[] {
     if (ts.isImportDeclaration(statement)) {
       let clause = statement.importClause;
       let named = clause?.namedBindings;
-      typeOnly = clause !== undefined && (clause.isTypeOnly || (
-        clause.name === undefined && named !== undefined && ts.isNamedImports(named) &&
-        named.elements.length > 0 && named.elements.every(element => element.isTypeOnly)));
+      typeOnly =
+        clause !== undefined &&
+        (clause.isTypeOnly ||
+          (clause.name === undefined &&
+            named !== undefined &&
+            ts.isNamedImports(named) &&
+            named.elements.length > 0 &&
+            named.elements.every((element) => element.isTypeOnly)));
     } else if (ts.isExportDeclaration(statement) && statement.moduleSpecifier) {
       let named = statement.exportClause;
-      typeOnly = statement.isTypeOnly || (named !== undefined && ts.isNamedExports(named) &&
-        named.elements.length > 0 && named.elements.every(element => element.isTypeOnly));
+      typeOnly =
+        statement.isTypeOnly ||
+        (named !== undefined &&
+          ts.isNamedExports(named) &&
+          named.elements.length > 0 &&
+          named.elements.every((element) => element.isTypeOnly));
     } else continue;
     let specifier = (statement.moduleSpecifier as ts.StringLiteral).text;
     if (typeOnly || !specifier.startsWith(".")) continue;
@@ -77,24 +88,27 @@ function valueImports(name: string): string[] {
 
 describe("DOC_DERIVED", () => {
   it("is the digest of the code that derives a stored result, version or rendering", () => {
-    let digest = runId(DERIVED_BY.map(name => `${name}\n${emitted(read(name))}`).join(""));
+    let digest = runId(DERIVED_BY.map((name) => `${name}\n${emitted(read(name))}`).join(""));
 
     expect(
       DOC_DERIVED,
       "The code that derives what the Doc store keeps changed (or typescript6, which emits it, " +
-      `did). Set DOC_DERIVED in src/docs-derived.ts to "${digest}". Nothing else is to be ` +
-      "changed: stored results and renderings made by the earlier code are then served to no " +
-      "one, each document folds its pending edits once more from its stored copy, and nothing " +
-      "is fetched. A bump of typescript6 in the workspace catalog alone can move the digest; it " +
-      "is recorded again the same way, with no version bumped.",
+        `did). Set DOC_DERIVED in src/docs-derived.ts to "${digest}". Nothing else is to be ` +
+        "changed: stored results and renderings made by the earlier code are then served to no " +
+        "one, each document folds its pending edits once more from its stored copy, and nothing " +
+        "is fetched. A bump of typescript6 in the workspace catalog alone can move the digest; it " +
+        "is recorded again the same way, with no version bumped.",
     ).toBe(digest);
   });
 
   it("moves with the code, and with no comment and no type", () => {
     let module = read(DERIVED_BY[0]);
 
-    expect(emitted(`${module}\n// A comment.\n/** Another. */\nexport type Unused = { text: string };\n`))
-      .toBe(emitted(module));
+    expect(
+      emitted(
+        `${module}\n// A comment.\n/** Another. */\nexport type Unused = { text: string };\n`,
+      ),
+    ).toBe(emitted(module));
     expect(emitted(`${module}\nexport const added = 1;\n`)).not.toBe(emitted(module));
   });
 
@@ -106,9 +120,9 @@ describe("DOC_DERIVED", () => {
 
     // A module added to the graph is put in one list or the other, with its reason.
     let listed = [...DERIVED_BY, ...Object.keys(NOT_DERIVED_BY)];
-    expect([...reached].filter(name => !listed.includes(name))).toEqual([]);
-    expect(listed.filter(name => !reached.has(name))).toEqual([]);
-    expect(DERIVED_BY.filter(name => name in NOT_DERIVED_BY)).toEqual([]);
+    expect([...reached].filter((name) => !listed.includes(name))).toEqual([]);
+    expect(listed.filter((name) => !reached.has(name))).toEqual([]);
+    expect(DERIVED_BY.filter((name) => name in NOT_DERIVED_BY)).toEqual([]);
     expect(new Set(DERIVED_BY).size).toBe(DERIVED_BY.length);
   });
 });

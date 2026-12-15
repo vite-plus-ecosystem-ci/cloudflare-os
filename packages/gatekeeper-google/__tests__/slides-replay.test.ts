@@ -1,13 +1,28 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { editorCost } from "../src/editor-cost";
 import {
-  applyChange, conflictReason, createReplay, type Deck, type QueuedChange, type SlidesAction,
+  applyChange,
+  conflictReason,
+  createReplay,
+  type Deck,
+  type QueuedChange,
+  type SlidesAction,
 } from "../src/slides-simulation";
 import { locate, textOfTarget } from "../src/slides-target";
 import { ChangeConflict } from "../src/slides-text";
 import {
-  batch, copyOfFirst, coverageOf, directedQueues, FAILS_ON_MADE, generatedQueue, newSlide,
-  pagesHoldingRecords, queued, queueDeck, QUEUE_MASTER, uncovered,
+  batch,
+  copyOfFirst,
+  coverageOf,
+  directedQueues,
+  FAILS_ON_MADE,
+  generatedQueue,
+  newSlide,
+  pagesHoldingRecords,
+  queued,
+  queueDeck,
+  QUEUE_MASTER,
+  uncovered,
 } from "./slides-queues";
 
 /** The ID a session folds its presentation's deck under: Google's own. */
@@ -39,7 +54,9 @@ function deleteSlide(slideId: string): SlidesAction {
 }
 
 describe("Slides replay store", () => {
-  afterEach(() => { vi.restoreAllMocks(); });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
 
   // A session folds every read through one store, and its reads list the same journal IDs over
   // whatever Google then holds.
@@ -79,7 +96,8 @@ describe("Slides replay store", () => {
     // The sentence a read shows.
     expect(conflictReason(stopped.record, stopped.reason)).toBe(
       "Queued change 2 no longer applies, so it and the changes queued after it are not shown: " +
-        'slide "gone" no longer exists.');
+        'slide "gone" no longer exists.',
+    );
   });
 
   it("gives a deck of its own equal to the fetched one when nothing queued changes it", () => {
@@ -90,7 +108,12 @@ describe("Slides replay store", () => {
     // A batch that edits no page counts as no effect, which applying it alone shows: it gives the
     // deck it was given. One has no change; the other's only change is on a slide that is in the
     // order of a deck that does not hold it, as a read that fetched other slides builds.
-    let onSlideNotHeld = batch({ op: "editText", slideId: "s1", elementId: "title", replace: "Edited" });
+    let onSlideNotHeld = batch({
+      op: "editText",
+      slideId: "s1",
+      elementId: "title",
+      replace: "Edited",
+    });
     for (let action of [batch(), onSlideNotHeld]) {
       expect(applyChange(base, action)).toBe(base);
       let folded = createReplay().fold(PRESENTATION, base, [{ id: 1, action }]);
@@ -100,7 +123,9 @@ describe("Slides replay store", () => {
   });
 
   it("copies a slide once a fold, however many batches edit it", () => {
-    let queue = queued(["One", "Two", "Three"].map(replace => batch({ op: "editText", ...TITLE, replace })));
+    let queue = queued(
+      ["One", "Two", "Three"].map((replace) => batch({ op: "editText", ...TITLE, replace })),
+    );
     let before = editorCost.pageClones;
 
     let { entity } = createReplay().fold(PRESENTATION, queueDeck(), queue);
@@ -111,7 +136,9 @@ describe("Slides replay store", () => {
     // A queued copy is the fold's as it is made: the batches on it copy nothing more.
     let onCopy = queued([
       copyOfFirst("copy"),
-      ...["One", "Two"].map(replace => batch({ op: "editText", slideId: "copy", elementId: "copy-title", replace })),
+      ...["One", "Two"].map((replace) =>
+        batch({ op: "editText", slideId: "copy", elementId: "copy-title", replace }),
+      ),
     ]);
     before = editorCost.pageClones;
     expect(createReplay().fold(PRESENTATION, queueDeck(), onCopy).stopped).toBeUndefined();
@@ -122,7 +149,10 @@ describe("Slides replay store", () => {
     let base = queueDeck();
     let before = structuredClone(base);
     let queue = queued([
-      batch({ op: "editText", ...TITLE, replace: "Edited" }, { op: "setBackground", masterId: QUEUE_MASTER, background: "#123456" }),
+      batch(
+        { op: "editText", ...TITLE, replace: "Edited" },
+        { op: "setBackground", masterId: QUEUE_MASTER, background: "#123456" },
+      ),
       copyOfFirst("copy"),
       moveSlides(["s3"], null),
       { kind: "skipSlides", payload: { slideIds: ["s1", "s2"], skipped: true, slides: [] } },
@@ -152,7 +182,9 @@ describe("Slides replay store", () => {
     expect(pagesHoldingRecords(queue, queue.length, entity!)).toEqual([]);
 
     // Nor those of a new slide that takes the ID of a deleted slide the fold had copied.
-    let reused = directedQueues().find(({ name }) => name.startsWith("a new slide under the ID"))!.queue;
+    let reused = directedQueues().find(({ name }) =>
+      name.startsWith("a new slide under the ID"),
+    )!.queue;
     let again = createReplay().fold(PRESENTATION, queueDeck(), reused);
     expect(again.stopped).toBeUndefined();
     expect(pagesHoldingRecords(reused, reused.length, again.entity!)).toEqual([]);
@@ -162,7 +194,10 @@ describe("Slides replay store", () => {
     let kept = batch({ op: "editText", ...TITLE, replace: "Kept" });
     let queue = queued([
       kept,
-      batch({ op: "editText", ...TITLE, replace: "Dropped" }, { op: "updateShape", slideId: "s1", elementId: "missing", fill: "none" }),
+      batch(
+        { op: "editText", ...TITLE, replace: "Dropped" },
+        { op: "updateShape", slideId: "s1", elementId: "missing", fill: "none" },
+      ),
     ]);
 
     let { entity, stopped } = createReplay().fold(PRESENTATION, queueDeck(), queue);
@@ -179,10 +214,13 @@ describe("Slides replay store", () => {
     let before = structuredClone(base);
     let stops = batch(
       { op: "updateShape", slideId: "s1", elementId: "missing", fill: "none" },
-      { op: "editText", ...TITLE, replace: "Dropped" });
+      { op: "editText", ...TITLE, replace: "Dropped" },
+    );
 
     let alone = createReplay().fold(PRESENTATION, base, queued([stops]));
-    expect(alone.stopped?.reason).toBe('change 1 (updateShape): the slide has no element "missing"');
+    expect(alone.stopped?.reason).toBe(
+      'change 1 (updateShape): the slide has no element "missing"',
+    );
     expect(alone.entity).toEqual(base);
     expect(alone.entity).not.toBe(base);
 
@@ -206,7 +244,14 @@ describe("Slides replay store", () => {
       batch({ op: "editText", ...TITLE, replace: "Kept" }),
       batch(
         { op: "editText", ...TITLE, replace: "Dropped" },
-        { op: "formatParagraphs", slideId: "s1", elementId: "body", find: "First point", bullets: "numbered" }),
+        {
+          op: "formatParagraphs",
+          slideId: "s1",
+          elementId: "body",
+          find: "First point",
+          bullets: "numbered",
+        },
+      ),
     ]);
 
     let thrown: unknown;
@@ -221,19 +266,30 @@ describe("Slides replay store", () => {
 
   it("puts back a list an earlier batch made as that batch made it, with no random source mocked", () => {
     let base = queueDeck();
-    let bullets = batch(
-      { op: "formatParagraphs", slideId: "s1", elementId: "body", find: "First point", bullets: "numbered" });
+    let bullets = batch({
+      op: "formatParagraphs",
+      slideId: "s1",
+      elementId: "body",
+      find: "First point",
+      bullets: "numbered",
+    });
     // Writes the title before it reaches a slide the deck does not have, so the fold puts the
     // deck back and applies the batch before it again.
     let stops = batch(
-      { op: "editText", ...TITLE, replace: "Dropped" }, { op: "arrange", slideId: "gone", elementId: "title", to: "front" });
+      { op: "editText", ...TITLE, replace: "Dropped" },
+      { op: "arrange", slideId: "gone", elementId: "title", to: "front" },
+    );
     let folded = createReplay().fold(PRESENTATION, base, queued([bullets, stops]));
     let prefix = createReplay().fold(PRESENTATION, base, queued([bullets]));
 
     expect(folded.stopped?.record.id).toBe(2);
     expect(folded.entity).toEqual(prefix.entity);
-    let listIds = (deck: Deck) => (deck.slides.get("s1")!.pageElements ?? []).flatMap(element =>
-      (element.shape?.text?.textElements ?? []).flatMap(part => part.paragraphMarker?.bullet?.listId ?? []));
+    let listIds = (deck: Deck) =>
+      (deck.slides.get("s1")!.pageElements ?? []).flatMap((element) =>
+        (element.shape?.text?.textElements ?? []).flatMap(
+          (part) => part.paragraphMarker?.bullet?.listId ?? [],
+        ),
+      );
     expect(listIds(folded.entity!).length).toBeGreaterThan(0);
     expect(listIds(folded.entity!)).toEqual(listIds(prefix.entity!));
   });
@@ -243,7 +299,10 @@ describe("Slides replay store", () => {
     let queue = queued([
       batch({ op: "editText", ...TITLE, replace: "Kept" }),
       copyOfFirst("copy"),
-      batch({ op: "editText", ...TITLE, replace: "Dropped" }, { op: "arrange", slideId: "gone", elementId: "title", to: "front" }),
+      batch(
+        { op: "editText", ...TITLE, replace: "Dropped" },
+        { op: "arrange", slideId: "gone", elementId: "title", to: "front" },
+      ),
       moveSlides(["s3"], null),
     ]);
 
@@ -265,8 +324,12 @@ describe("Slides replay store", () => {
     let generated = new Map<string, number>();
     let directed = new Map<string, number>();
     let queues = [
-      ...Array.from({ length: 300 }, (_, seed) => ({ name: `seed ${seed}`, queue: generatedQueue(seed), counts: generated })),
-      ...directedQueues().map(entry => ({ ...entry, counts: directed })),
+      ...Array.from({ length: 300 }, (_, seed) => ({
+        name: `seed ${seed}`,
+        queue: generatedQueue(seed),
+        counts: generated,
+      })),
+      ...directedQueues().map((entry) => ({ ...entry, counts: directed })),
     ];
 
     for (let { name, queue, counts } of queues) {

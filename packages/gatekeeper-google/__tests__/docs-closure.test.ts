@@ -1,10 +1,16 @@
 // The closure of an edit's own elements, on what the renderer says each element writes: the
 // rule on hand-built tabs, and what it answers where the elements in hand run out.
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import {
-  closureOf, closureStart, ELEMENT_BREAKS, ELEMENT_DEEP, ELEMENT_TABLE, ELEMENT_TEXT,
-  initialCarry, renderRun,
+  closureOf,
+  closureStart,
+  ELEMENT_BREAKS,
+  ELEMENT_DEEP,
+  ELEMENT_TABLE,
+  ELEMENT_TEXT,
+  initialCarry,
+  renderRun,
 } from "../src/markdown-converter";
 import type { OwnElements } from "../src/markdown-converter";
 import { buildTab, grid, item, para, presetLevels } from "./doc-fixture";
@@ -21,8 +27,8 @@ const LISTS: Lists = {
 /** What the renderer says each element of the tab of `blocks` writes: block `k` is element `k + 1`. */
 function flagsOf(blocks: BlockSpec[]): Uint8Array {
   let tab = buildTab(blocks, LISTS);
-  return renderRun(tab.body.content, tab, initialCarry(), { mdStart: 0, elements: true })
-    .elements!.flags;
+  return renderRun(tab.body.content, tab, initialCarry(), { mdStart: 0, elements: true }).elements!
+    .flags;
 }
 
 /** `count` copies of what `make` answers for each number from 0. */
@@ -45,17 +51,28 @@ const only = (element: number): OwnElements => ({ first: element, last: element 
  */
 function breakCases(empties: number): Case[] {
   let flags = flagsOf([
-    para("X"), para("A"), para("B"), para("Lead"), ...times(empties, () => EMPTY), para("Tail"),
-    para("C"), para("D"), para("Y"),
+    para("X"),
+    para("A"),
+    para("B"),
+    para("Lead"),
+    ...times(empties, () => EMPTY),
+    para("Tail"),
+    para("C"),
+    para("D"),
+    para("Y"),
   ]);
   let tail = 5 + empties;
   return [
     {
-      name: `back from Tail over ${empties} empty paragraphs`, flags, own: only(tail),
+      name: `back from Tail over ${empties} empty paragraphs`,
+      flags,
+      own: only(tail),
       closure: { from: 3, to: tail + 3 },
     },
     {
-      name: `forward from Lead over ${empties} empty paragraphs`, flags, own: only(4),
+      name: `forward from Lead over ${empties} empty paragraphs`,
+      flags,
+      own: only(4),
       closure: { from: 2, to: tail + 2 },
     },
   ];
@@ -67,13 +84,20 @@ function breakCases(empties: number): Case[] {
  */
 function walkCase(deeper: number): Case {
   let flags = flagsOf([
-    para("X"), para("Before"), item("top", "L1", 0),
-    ...times(deeper, at => item(`deep ${at}`, "L1", 1 + at % 3)), para("After"),
-    para("C"), para("D"), para("Y"),
+    para("X"),
+    para("Before"),
+    item("top", "L1", 0),
+    ...times(deeper, (at) => item(`deep ${at}`, "L1", 1 + (at % 3))),
+    para("After"),
+    para("C"),
+    para("D"),
+    para("Y"),
   ]);
   let after = 4 + deeper;
   return {
-    name: `back through ${deeper} deeper items`, flags, own: only(after),
+    name: `back through ${deeper} deeper items`,
+    flags,
+    own: only(after),
     closure: { from: 3, to: after + 3 },
   };
 }
@@ -103,7 +127,11 @@ describe("closureOf", () => {
 
   it("takes the table before a deeper item two steps back, and ends the walk there", () => {
     let flags = flagsOf([
-      para("Before"), grid(["a", "b"]), item("deep", "L1", 1), para("One"), para("Own"),
+      para("Before"),
+      grid(["a", "b"]),
+      item("deep", "L1", 1),
+      para("One"),
+      para("Own"),
     ]);
     expect(flags[2] & ELEMENT_TABLE).toBe(ELEMENT_TABLE);
     expect(flags[3] & ELEMENT_DEEP).toBe(ELEMENT_DEEP);
@@ -111,7 +139,9 @@ describe("closureOf", () => {
   });
 
   it("asks for more before a deeper item that is the first in hand", () => {
-    let flags = flagsOf([para("Before"), item("deep", "L1", 2), para("One"), para("Own")]).subarray(2);
+    let flags = flagsOf([para("Before"), item("deep", "L1", 2), para("One"), para("Own")]).subarray(
+      2,
+    );
     expect(flags[0] & ELEMENT_DEEP).toBe(ELEMENT_DEEP);
     expect(closureOf(flags, only(2), { first: false, last: true })).toEqual({ more: "before" });
     expect(closureStart(flags, 2, false)).toBeUndefined();
@@ -121,20 +151,39 @@ describe("closureOf", () => {
 
   it("ends the walk at an item of a level with no marker, whatever its level", () => {
     let quiet = flagsOf([
-      para("Before"), item("top", "Q1", 0), item("quiet", "Q1", 1), para("One"), para("Own"),
+      para("Before"),
+      item("top", "Q1", 0),
+      item("quiet", "Q1", 1),
+      para("One"),
+      para("Own"),
     ]);
     expect(quiet[3] & (ELEMENT_DEEP | ELEMENT_TEXT)).toBe(ELEMENT_TEXT);
     expect(closureOf(quiet, only(5), WHOLE)).toEqual({ from: 3, to: 6 });
     // The same tab with a marker at that level is walked back to the item at level 0.
     let marked = flagsOf([
-      para("Before"), item("top", "L1", 0), item("deep", "L1", 1), para("One"), para("Own"),
+      para("Before"),
+      item("top", "L1", 0),
+      item("deep", "L1", 1),
+      para("One"),
+      para("Own"),
     ]);
     expect(closureOf(marked, only(5), WHOLE)).toEqual({ from: 2, to: 6 });
   });
 
   it("passes an element that writes nothing as one that writes line breaks", () => {
-    let flags = Uint8Array.of(ELEMENT_TEXT, ELEMENT_TEXT, 0, ELEMENT_BREAKS, 0, ELEMENT_TEXT, 0,
-      ELEMENT_BREAKS, ELEMENT_TEXT, ELEMENT_TEXT, ELEMENT_TEXT);
+    let flags = Uint8Array.of(
+      ELEMENT_TEXT,
+      ELEMENT_TEXT,
+      0,
+      ELEMENT_BREAKS,
+      0,
+      ELEMENT_TEXT,
+      0,
+      ELEMENT_BREAKS,
+      ELEMENT_TEXT,
+      ELEMENT_TEXT,
+      ELEMENT_TEXT,
+    );
     expect(closureOf(flags, only(5), WHOLE)).toEqual({ from: 0, to: 10 });
     expect(closureOf(flags, { first: 3, last: 7 }, WHOLE)).toEqual({ from: 0, to: 10 });
   });
@@ -165,40 +214,69 @@ describe("closureOf", () => {
       let length = flags.length;
       // Before: in hand from one element past the closure's first, from it, and from one before.
       let short = { first: own.first - from - 1, last: own.last - from - 1 };
-      expect(closureOf(flags.subarray(from + 1), short, { first: false, last: true }), name)
-        .toEqual({ more: "before" });
-      expect(closureOf(flags.subarray(from + 1), short, WHOLE), name)
-        .toEqual({ from: 0, to: to - from - 1 });
-      expect(closureOf(flags.subarray(from), { first: own.first - from, last: own.last - from },
-        { first: false, last: true }), name).toEqual({ from: 0, to: to - from });
-      expect(closureOf(flags.subarray(from - 1),
-        { first: own.first - from + 1, last: own.last - from + 1 }, { first: false, last: true }),
-      name).toEqual({ from: 1, to: to - from + 1 });
+      expect(
+        closureOf(flags.subarray(from + 1), short, { first: false, last: true }),
+        name,
+      ).toEqual({ more: "before" });
+      expect(closureOf(flags.subarray(from + 1), short, WHOLE), name).toEqual({
+        from: 0,
+        to: to - from - 1,
+      });
+      expect(
+        closureOf(
+          flags.subarray(from),
+          { first: own.first - from, last: own.last - from },
+          { first: false, last: true },
+        ),
+        name,
+      ).toEqual({ from: 0, to: to - from });
+      expect(
+        closureOf(
+          flags.subarray(from - 1),
+          { first: own.first - from + 1, last: own.last - from + 1 },
+          { first: false, last: true },
+        ),
+        name,
+      ).toEqual({ from: 1, to: to - from + 1 });
       // After: in hand to one element short of the closure's last, to it, and to one past.
-      expect(closureOf(flags.subarray(0, to - 1), own, { first: true, last: false }), name)
-        .toEqual({ more: "after" });
+      expect(closureOf(flags.subarray(0, to - 1), own, { first: true, last: false }), name).toEqual(
+        { more: "after" },
+      );
       expect(closureOf(flags.subarray(0, to - 1), own, WHOLE), name).toEqual({ from, to: to - 1 });
-      expect(closureOf(flags.subarray(0, to), own, { first: true, last: false }), name)
-        .toEqual(closure);
+      expect(closureOf(flags.subarray(0, to), own, { first: true, last: false }), name).toEqual(
+        closure,
+      );
       expect(to + 1, name).toBeLessThanOrEqual(length);
-      expect(closureOf(flags.subarray(0, to + 1), own, { first: true, last: false }), name)
-        .toEqual(closure);
+      expect(closureOf(flags.subarray(0, to + 1), own, { first: true, last: false }), name).toEqual(
+        closure,
+      );
       // Short on both sides, the side before is said first.
-      expect(closureOf(flags.subarray(from + 1, to - 1), short, { first: false, last: false }), name)
-        .toEqual({ more: "before" });
+      expect(
+        closureOf(flags.subarray(from + 1, to - 1), short, { first: false, last: false }),
+        name,
+      ).toEqual({ more: "before" });
     }
   });
 
   it("the start alone is the closure's start", () => {
-    for (let { name, flags, own, closure: { from } } of CASES) {
+    for (let {
+      name,
+      flags,
+      own,
+      closure: { from },
+    } of CASES) {
       expect(closureStart(flags, own.first, true), name).toBe(from);
       for (let cut of [from - 1, from, from + 1]) {
         let first = own.first - cut;
         for (let tabFirst of [true, false]) {
-          let whole = closureOf(flags.subarray(cut), { first, last: own.last - cut },
-            { first: tabFirst, last: true });
-          expect(closureStart(flags.subarray(cut), first, tabFirst), `${name}, from ${cut}`)
-            .toBe("more" in whole ? undefined : whole.from);
+          let whole = closureOf(
+            flags.subarray(cut),
+            { first, last: own.last - cut },
+            { first: tabFirst, last: true },
+          );
+          expect(closureStart(flags.subarray(cut), first, tabFirst), `${name}, from ${cut}`).toBe(
+            "more" in whole ? undefined : whole.from,
+          );
           expect("more" in whole, `${name}, from ${cut}`).toBe(cut === from + 1 && !tabFirst);
         }
       }
@@ -211,15 +289,21 @@ describe("closureOf", () => {
     for (let first of [-1, -7, -0.5, NaN]) {
       expect(closureStart(flags, first, false), `${first}`).toBeUndefined();
       expect(closureStart(flags, first, true), `${first}`).toBe(0);
-      expect(closureOf(flags, { first, last: 1 }, { first: false, last: true }), `${first}`)
-        .toEqual({ more: "before" });
+      expect(
+        closureOf(flags, { first, last: 1 }, { first: false, last: true }),
+        `${first}`,
+      ).toEqual({ more: "before" });
     }
     // Past them all: the steps go back, or forward, from where it stands.
     expect(closureStart(flags, 9, false)).toBe(2);
     for (let last of [flags.length, 9, NaN]) {
-      expect(closureOf(flags, { first: 1, last }, WHOLE), `${last}`).toEqual({ from: 0, to: flags.length });
-      expect(closureOf(flags, { first: 1, last }, { first: true, last: false }), `${last}`)
-        .toEqual({ more: "after" });
+      expect(closureOf(flags, { first: 1, last }, WHOLE), `${last}`).toEqual({
+        from: 0,
+        to: flags.length,
+      });
+      expect(closureOf(flags, { first: 1, last }, { first: true, last: false }), `${last}`).toEqual(
+        { more: "after" },
+      );
     }
   });
 });

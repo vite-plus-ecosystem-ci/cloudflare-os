@@ -1,5 +1,5 @@
 import { env } from "cloudflare:workers";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 import {
   ACTIVITY_V1_SLOTS,
@@ -49,7 +49,7 @@ describe("activity/v1 schema", () => {
 describe("encodeActivityPoints", () => {
   it("writes one point per scope, in the golden layout", () => {
     const points = encodeActivityPoints(FULL);
-    expect(points.map(point => point.indexes)).toEqual([
+    expect(points.map((point) => point.indexes)).toEqual([
       [`activity|actor|usr_${ACTOR}`],
       [`activity|owner|usr_${OWNER}`],
       [`activity|workspace|ws_${WORKSPACE}`],
@@ -57,15 +57,21 @@ describe("encodeActivityPoints", () => {
     expect(points[0]).toEqual({
       indexes: [`activity|actor|usr_${ACTOR}`],
       blobs: [
-        "activity/v1", "gadget.created", "actor", `usr_${ACTOR}`, `usr_${OWNER}`,
-        `ws_${WORKSPACE}`, "success", "blueprint", `ws_${WORKSPACE}/7`,
+        "activity/v1",
+        "gadget.created",
+        "actor",
+        `usr_${ACTOR}`,
+        `usr_${OWNER}`,
+        `ws_${WORKSPACE}`,
+        "success",
+        "blueprint",
+        `ws_${WORKSPACE}/7`,
       ],
       doubles: [0, 0],
     });
     for (const point of points) {
       expect(point.blobs!.length).toBeLessThanOrEqual(20);
-      expect(new TextEncoder().encode(point.indexes![0] as string).length)
-          .toBeLessThanOrEqual(96);
+      expect(new TextEncoder().encode(point.indexes![0] as string).length).toBeLessThanOrEqual(96);
     }
   });
 
@@ -85,20 +91,34 @@ describe("encodeActivityPoints", () => {
   });
 
   it("omits the scopes of ids the event lacks, and blanks their columns", () => {
-    const points = encodeActivityPoints(
-        { eventType: "user.authenticated", actorId: ACTOR, detail: "password" });
-    expect(points.map(point => point.indexes![0])).toEqual([`activity|actor|usr_${ACTOR}`]);
+    const points = encodeActivityPoints({
+      eventType: "user.authenticated",
+      actorId: ACTOR,
+      detail: "password",
+    });
+    expect(points.map((point) => point.indexes![0])).toEqual([`activity|actor|usr_${ACTOR}`]);
     expect(points[0].blobs).toEqual([
-      "activity/v1", "user.authenticated", "actor", `usr_${ACTOR}`, "", "", "success",
-      "password", "",
+      "activity/v1",
+      "user.authenticated",
+      "actor",
+      `usr_${ACTOR}`,
+      "",
+      "",
+      "success",
+      "password",
+      "",
     ]);
   });
 
   it("attributes an event with no actor to the unattributed sentinel", () => {
-    const points = encodeActivityPoints(
-        { eventType: "gadget.proposed", workspaceId: WORKSPACE, gadgetId: 2 });
-    expect(points.map(point => point.indexes![0])).toEqual([
-      `activity|actor|${UNATTRIBUTED_ACTOR}`, `activity|workspace|ws_${WORKSPACE}`,
+    const points = encodeActivityPoints({
+      eventType: "gadget.proposed",
+      workspaceId: WORKSPACE,
+      gadgetId: 2,
+    });
+    expect(points.map((point) => point.indexes![0])).toEqual([
+      `activity|actor|${UNATTRIBUTED_ACTOR}`,
+      `activity|workspace|ws_${WORKSPACE}`,
     ]);
     expect(column(points[0], COMMON_SLOTS.actorId)).toBe(UNATTRIBUTED_ACTOR);
   });
@@ -135,11 +155,19 @@ describe("recordActivity", () => {
 
   it("logs rather than throws when a write fails", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    ambient.METRICS = { writeDataPoint: () => { throw new Error("dataset down"); } };
+    ambient.METRICS = {
+      writeDataPoint: () => {
+        throw new Error("dataset down");
+      },
+    };
     expect(() => recordActivity(FULL)).not.toThrow();
-    expect(warn).toHaveBeenCalledWith(expect.objectContaining({
-      event: "metrics.write.failed", eventType: FULL.eventType, error: "Error: dataset down",
-    }));
+    expect(warn).toHaveBeenCalledWith(
+      expect.objectContaining({
+        event: "metrics.write.failed",
+        eventType: FULL.eventType,
+        error: "Error: dataset down",
+      }),
+    );
   });
 });
 
@@ -159,7 +187,9 @@ const CALL: SubserviceCallInput = {
 
 // One call with nothing optional given, for the tally to sum.
 const BAND: SubserviceCallInput = {
-  source: "gatekeeper.google.drive", service: "workers-ai", operation: "vision.band",
+  source: "gatekeeper.google.drive",
+  service: "workers-ai",
+  operation: "vision.band",
   outcome: "success",
 };
 
@@ -173,8 +203,9 @@ describe("subservice/v1 schema", () => {
     expect(subserviceIndex()).toBe("subservice");
     expect(subserviceIndex("google-drive")).toBe("subservice|google-drive");
     expect(subserviceIndex("google-drive", "files.get")).toBe("subservice|google-drive|files.get");
-    expect(subserviceIndex("google-drive", "files.get", "refused"))
-        .toBe("subservice|google-drive|files.get|refused");
+    expect(subserviceIndex("google-drive", "files.get", "refused")).toBe(
+      "subservice|google-drive|files.get|refused",
+    );
   });
 });
 
@@ -183,8 +214,18 @@ describe("encodeSubserviceCallPoint", () => {
     expect(encodeSubserviceCallPoint(CALL)).toEqual({
       indexes: ["subservice|google-drive|files.get|refused"],
       blobs: [
-        "subservice/v1", "call", "actor", "sys_unattributed", "", "", "refused",
-        "gatekeeper.google.api", "google-drive", "files.get", "rate", "first",
+        "subservice/v1",
+        "call",
+        "actor",
+        "sys_unattributed",
+        "",
+        "",
+        "refused",
+        "gatekeeper.google.api",
+        "google-drive",
+        "files.get",
+        "rate",
+        "first",
       ],
       doubles: [120, 0, 429, 8, 3, 2048],
     });
@@ -213,14 +254,30 @@ describe("encodeSubserviceCallPoint", () => {
   });
 
   it("counts one call, and blanks what the call leaves out", () => {
-    expect(encodeSubserviceCallPoint({
-      eventType: "release", source: "pdf-renderer", service: "pdf-renderer",
-      operation: "document", outcome: "success", reason: "",
-    })).toEqual({
+    expect(
+      encodeSubserviceCallPoint({
+        eventType: "release",
+        source: "pdf-renderer",
+        service: "pdf-renderer",
+        operation: "document",
+        outcome: "success",
+        reason: "",
+      }),
+    ).toEqual({
       indexes: ["subservice|pdf-renderer|document|success"],
       blobs: [
-        "subservice/v1", "release", "actor", "sys_unattributed", "", "", "success",
-        "pdf-renderer", "pdf-renderer", "document", "", "",
+        "subservice/v1",
+        "release",
+        "actor",
+        "sys_unattributed",
+        "",
+        "",
+        "success",
+        "pdf-renderer",
+        "pdf-renderer",
+        "document",
+        "",
+        "",
       ],
       doubles: [0, 0, 0, 0, 1, 0],
     });
@@ -238,29 +295,49 @@ describe("encodeSubserviceCallPoint", () => {
     expect(point.indexes).toEqual(["subservice|invalid|invalid|error"]);
     expect(point.blobs!.slice(7)).toEqual(["invalid", "invalid", "invalid", "invalid", "invalid"]);
 
-    const edges = encodeSubserviceCallPoint(
-        { source: "", service: ".hidden", operation: "a".repeat(64), outcome: "error" });
+    const edges = encodeSubserviceCallPoint({
+      source: "",
+      service: ".hidden",
+      operation: "a".repeat(64),
+      outcome: "error",
+    });
     expect(edges.blobs!.slice(7)).toEqual(["invalid", "invalid", "a".repeat(64), "", ""]);
   });
 
   it("indexes a point by its service alone when its kind would not fit an index", () => {
-    const fits = encodeSubserviceCallPoint(
-        { source: "s", service: "a".repeat(38), operation: "b".repeat(38), outcome: "refused" });
+    const fits = encodeSubserviceCallPoint({
+      source: "s",
+      service: "a".repeat(38),
+      operation: "b".repeat(38),
+      outcome: "refused",
+    });
     expect(fits.indexes).toEqual([`subservice|${"a".repeat(38)}|${"b".repeat(38)}|refused`]);
     expect(fits.indexes![0]).toHaveLength(96);
 
-    const long = encodeSubserviceCallPoint(
-        { source: "s", service: "a".repeat(38), operation: "b".repeat(39), outcome: "refused" });
+    const long = encodeSubserviceCallPoint({
+      source: "s",
+      service: "a".repeat(38),
+      operation: "b".repeat(39),
+      outcome: "refused",
+    });
     expect(long.indexes).toEqual([`subservice|${"a".repeat(38)}`]);
-    const longest = encodeSubserviceCallPoint(
-        { source: "s", service: "a".repeat(64), operation: "b".repeat(64), outcome: "success" });
+    const longest = encodeSubserviceCallPoint({
+      source: "s",
+      service: "a".repeat(64),
+      operation: "b".repeat(64),
+      outcome: "success",
+    });
     expect(longest.indexes).toEqual([`subservice|${"a".repeat(64)}`]);
   });
 
   it("writes 0 for a number that is not a count", () => {
     const point = encodeSubserviceCallPoint({
-      ...CALL, httpStatus: -1, providerCode: Number.NaN, durationMs: Number.POSITIVE_INFINITY,
-      calls: -3, bytes: Number.NEGATIVE_INFINITY,
+      ...CALL,
+      httpStatus: -1,
+      providerCode: Number.NaN,
+      durationMs: Number.POSITIVE_INFINITY,
+      calls: -3,
+      bytes: Number.NEGATIVE_INFINITY,
     });
     expect(point.doubles).toEqual([0, 0, 0, 0, 0, 0]);
   });
@@ -274,8 +351,11 @@ describe("encodeSubserviceCallPoint", () => {
     expect(column(point, COMMON_SLOTS.eventType)).toBe("invalid");
     expect(column(point, COMMON_SLOTS.outcome)).toBe("invalid");
 
-    const words = encodeSubserviceCallPoint(
-        { ...CALL, eventType: "reopen" as never, outcome: "retried" as never });
+    const words = encodeSubserviceCallPoint({
+      ...CALL,
+      eventType: "reopen" as never,
+      outcome: "retried" as never,
+    });
     expect(column(words, COMMON_SLOTS.eventType)).toBe("invalid");
     expect(column(words, COMMON_SLOTS.outcome)).toBe("invalid");
   });
@@ -293,14 +373,23 @@ describe("subservice/v1 writes", () => {
   // Binds a dataset and returns the points written to it.
   function dataset(): AnalyticsEngineDataPoint[] {
     const points: AnalyticsEngineDataPoint[] = [];
-    ambient.METRICS = { writeDataPoint: point => { points.push(point!); } };
+    ambient.METRICS = {
+      writeDataPoint: (point) => {
+        points.push(point!);
+      },
+    };
     return points;
   }
 
   // Each way the family is off: whether the dataset is bound, and the variable. Before any test
   // that could log a failed write, since that is logged once a minute.
   it.each([
-    [true, undefined], [true, ""], [true, "false"], [true, "1"], [true, "true-ish"], [true, false],
+    [true, undefined],
+    [true, ""],
+    [true, "false"],
+    [true, "1"],
+    [true, "true-ish"],
+    [true, false],
     [false, "true"],
   ])("writes and logs nothing with the binding %j and the variable %j", (bound, value) => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
@@ -314,7 +403,7 @@ describe("subservice/v1 writes", () => {
     expect(warn).not.toHaveBeenCalled();
   });
 
-  it.each([" True ", true])("writes the encoded point when the variable is %j", value => {
+  it.each([" True ", true])("writes the encoded point when the variable is %j", (value) => {
     const points = dataset();
     ambient.SUBSERVICE_METRICS = value;
     recordSubserviceCall(CALL);
@@ -356,7 +445,7 @@ describe("subservice/v1 writes", () => {
       const tally = subserviceTally();
       for (const kind of [...kinds, ...kinds]) tally.add(kind);
       tally.flush();
-      expect(points).toEqual(kinds.map(kind => encodeSubserviceCallPoint({ ...kind, calls: 2 })));
+      expect(points).toEqual(kinds.map((kind) => encodeSubserviceCallPoint({ ...kind, calls: 2 })));
     });
 
     it("is emptied by a flush, whether or not the flush wrote", () => {
@@ -380,22 +469,40 @@ describe("subservice/v1 writes", () => {
       const tally = subserviceTally();
       for (let n = 1; n <= 48; n++) tally.add({ ...BAND, operation: `op-${n}` });
       tally.add({
-        ...BAND, operation: "op-49", outcome: "error", reason: "http", detail: "partway",
-        httpStatus: 500, providerCode: 7, durationMs: 10, bytes: 1,
+        ...BAND,
+        operation: "op-49",
+        outcome: "error",
+        reason: "http",
+        detail: "partway",
+        httpStatus: 500,
+        providerCode: 7,
+        durationMs: 10,
+        bytes: 1,
       });
       tally.add({
-        ...BAND, operation: "op-50", outcome: "error", reason: "stream", httpStatus: 502,
-        durationMs: 20, bytes: 2,
+        ...BAND,
+        operation: "op-50",
+        outcome: "error",
+        reason: "stream",
+        httpStatus: 502,
+        durationMs: 20,
+        bytes: 2,
       });
       tally.add({ ...BAND, operation: "op-51" });
       tally.add({ ...BAND, operation: "op-1" });
       tally.flush();
       expect(points).toHaveLength(50);
-      expect(points[0])
-          .toEqual(encodeSubserviceCallPoint({ ...BAND, operation: "op-1", calls: 2 }));
+      expect(points[0]).toEqual(
+        encodeSubserviceCallPoint({ ...BAND, operation: "op-1", calls: 2 }),
+      );
       expect(points.slice(48)).toEqual([
         encodeSubserviceCallPoint({
-          ...BAND, operation: "other", outcome: "error", calls: 2, durationMs: 30, bytes: 3,
+          ...BAND,
+          operation: "other",
+          outcome: "error",
+          calls: 2,
+          durationMs: 30,
+          bytes: 3,
         }),
         encodeSubserviceCallPoint({ ...BAND, operation: "other" }),
       ]);
@@ -419,16 +526,26 @@ describe("subservice/v1 writes", () => {
     // Past any failure this isolate has logged so far.
     const start = Date.now() + 120_000;
     const now = vi.spyOn(Date, "now").mockReturnValue(start);
-    ambient.METRICS = { writeDataPoint: () => { throw new Error("dataset down"); } };
+    ambient.METRICS = {
+      writeDataPoint: () => {
+        throw new Error("dataset down");
+      },
+    };
     ambient.SUBSERVICE_METRICS = "true";
 
     expect(() => recordSubserviceCall(CALL)).not.toThrow();
     const tally = subserviceTally();
     tally.add(CALL);
     expect(() => tally.flush()).not.toThrow();
-    expect(warn.mock.calls).toEqual([[expect.objectContaining({
-      event: "metrics.write.failed", family: "subservice/v1", error: "Error: dataset down",
-    })]]);
+    expect(warn.mock.calls).toEqual([
+      [
+        expect.objectContaining({
+          event: "metrics.write.failed",
+          family: "subservice/v1",
+          error: "Error: dataset down",
+        }),
+      ],
+    ]);
     expect(JSON.stringify(warn.mock.calls)).not.toContain(CALL.service);
 
     now.mockReturnValue(start + 59_999);
@@ -466,8 +583,22 @@ describe("encodeSharingPoint", () => {
     expect(encodeSharingPoint(OPEN)).toEqual({
       indexes: [`sharing|open|usr_${ACTOR}`],
       blobs: [
-        "sharing/v1", "open", "actor", `usr_${ACTOR}`, `usr_${OWNER}`, `ws_${WORKSPACE}`,
-        "refused", "gadget", "", "verify", "verify_failed", `ws_${WORKSPACE}/7`, "", "", "", "",
+        "sharing/v1",
+        "open",
+        "actor",
+        `usr_${ACTOR}`,
+        `usr_${OWNER}`,
+        `ws_${WORKSPACE}`,
+        "refused",
+        "gadget",
+        "",
+        "verify",
+        "verify_failed",
+        `ws_${WORKSPACE}/7`,
+        "",
+        "",
+        "",
+        "",
       ],
       doubles: [1500, 0, 2],
     });
@@ -475,8 +606,12 @@ describe("encodeSharingPoint", () => {
 
   it("places each connection field at its declared slot", () => {
     const point = encodeSharingPoint({
-      eventType: "connection.failed", actorId: ACTOR, vendorId: "google",
-      resourceType: "drive-folder", cause: "requirements_denied", disposition: "repaired",
+      eventType: "connection.failed",
+      actorId: ACTOR,
+      vendorId: "google",
+      resourceType: "drive-folder",
+      cause: "requirements_denied",
+      disposition: "repaired",
     });
     expect(column(point, SHARING_V1_SLOTS.vendorId)).toBe("google");
     expect(column(point, SHARING_V1_SLOTS.resourceType)).toBe("drive-folder");
@@ -488,8 +623,10 @@ describe("encodeSharingPoint", () => {
 
   it("writes `invalid` for a value outside its list or a vendor that is not a word", () => {
     const point = encodeSharingPoint({
-      eventType: "opened" as never, reason: "Your account can't access some data" as never,
-      vendorId: "https://drive.google.com/drive/folders/1aBcD", resourceType: "someone@example.com",
+      eventType: "opened" as never,
+      reason: "Your account can't access some data" as never,
+      vendorId: "https://drive.google.com/drive/folders/1aBcD",
+      resourceType: "someone@example.com",
     });
     expect(column(point, COMMON_SLOTS.eventType)).toBe("invalid");
     expect(column(point, SHARING_V1_SLOTS.reason)).toBe("invalid");
@@ -503,13 +640,13 @@ describe("encodeSharingPoint", () => {
       const point = encodeSharingPoint({ ...OPEN, gadgetId });
       expect(column(point, SHARING_V1_SLOTS.gadgetRef)).toBe("");
     }
-    expect(column(encodeSharingPoint({ ...OPEN, gadgetId: 0 }), SHARING_V1_SLOTS.gadgetRef))
-        .toBe(`ws_${WORKSPACE}/0`);
+    expect(column(encodeSharingPoint({ ...OPEN, gadgetId: 0 }), SHARING_V1_SLOTS.gadgetRef)).toBe(
+      `ws_${WORKSPACE}/0`,
+    );
   });
 
   it("keeps the longest event type's index within Analytics Engine's limit", () => {
-    const [index] =
-        encodeSharingPoint({ eventType: "connection.failed", actorId: ACTOR }).indexes!;
+    const [index] = encodeSharingPoint({ eventType: "connection.failed", actorId: ACTOR }).indexes!;
     expect(new TextEncoder().encode(index as string).length).toBeLessThanOrEqual(96);
   });
 
@@ -535,10 +672,18 @@ describe("recordSharing", () => {
 
   it("logs rather than throws when a write fails", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    ambient.METRICS = { writeDataPoint: () => { throw new Error("dataset down"); } };
+    ambient.METRICS = {
+      writeDataPoint: () => {
+        throw new Error("dataset down");
+      },
+    };
     expect(() => recordSharing(OPEN)).not.toThrow();
-    expect(warn).toHaveBeenCalledWith(expect.objectContaining({
-      event: "metrics.write.failed", family: "sharing/v1", error: "Error: dataset down",
-    }));
+    expect(warn).toHaveBeenCalledWith(
+      expect.objectContaining({
+        event: "metrics.write.failed",
+        family: "sharing/v1",
+        error: "Error: dataset down",
+      }),
+    );
   });
 });

@@ -1,14 +1,18 @@
 // An edit or a quoted-text lookup whose stored copy lost a row drops the copy, wherever the
 // row is met, and throws storage's own error, never the reading's wrapper.
 
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { googleDocDisplayLimit } from "../src/doc-actions";
 import { storedDocCopy } from "../src/docs-copy";
 import { DocReadingFault } from "../src/docs-reading";
 import { docEditResult, type DocEdit } from "../src/docs-replay";
 import { DOC_COPY_UNREADABLE } from "../src/docs-replica";
 import { DocStore, type DocVersion } from "../src/docs-store";
-import { prepareAppend, prepareTableChange, prepareTextReplacement } from "../src/docs-table-actions";
+import {
+  prepareAppend,
+  prepareTableChange,
+  prepareTextReplacement,
+} from "../src/docs-table-actions";
 import { savedDoc } from "../src/drive-comment-body";
 import { buildTab, grid, item, NUMBERED_LIST, para } from "./doc-fixture";
 import { RUNS_OF_THREE } from "./doc-store-scenarios";
@@ -19,14 +23,24 @@ import { asFetched, kept } from "./docs-store-slice-shadow";
  * table and a paragraph, kept three elements a run.
  */
 function numbered() {
-  let tab = asFetched(buildTab([
-    ...Array.from({ length: 12 }, (_, at) => [item(`Item ${at}.`, "N1"), para(`Line ${at}.`)]).flat(),
-    grid(["Cell"]), para("Last."),
-  ], NUMBERED_LIST));
+  let tab = asFetched(
+    buildTab(
+      [
+        ...Array.from({ length: 12 }, (_, at) => [
+          item(`Item ${at}.`, "N1"),
+          para(`Line ${at}.`),
+        ]).flat(),
+        grid(["Cell"]),
+        para("Last."),
+      ],
+      NUMBERED_LIST,
+    ),
+  );
   let all = kept(tab, RUNS_OF_THREE);
-  let runs = all.storage.sql.exec<{ run: string }>(
-    "SELECT run FROM doc_seq WHERE version = ? ORDER BY seq", all.base.id,
-  ).toArray().map(({ run }) => run);
+  let runs = all.storage.sql
+    .exec<{ run: string }>("SELECT run FROM doc_seq WHERE version = ? ORDER BY seq", all.base.id)
+    .toArray()
+    .map(({ run }) => run);
   /** Removes run `at` beneath the store, and its stored rendering where `rendering` says so. */
   let lose = (at: number, rendering = false) => {
     all.storage.sql.exec("DELETE FROM doc_run WHERE id = ?", runs[at]);
@@ -94,7 +108,9 @@ describe("a preparation whose copy lost a row, met where the piece does not deco
     // Run 1 is gone with its rendering: the scan for text in run 6 renders it and finds no row.
     lose(1, true);
     let decoded = vi.spyOn(DocStore.prototype, "piece");
-    let thrown = thrownBy(() => prepareTextReplacement(store, base, "Line 9.", "Line nine.", "Tab", LIMIT));
+    let thrown = thrownBy(() =>
+      prepareTextReplacement(store, base, "Line 9.", "Line nine.", "Tab", LIMIT),
+    );
     expectUnreadable(thrown, store);
     expect(decoded).not.toHaveBeenCalled();
   });
@@ -103,14 +119,20 @@ describe("a preparation whose copy lost a row, met where the piece does not deco
     let { store, base, runs, storage } = numbered();
     // Gone between the piece and the slice, which decodes it and finds no row.
     let piece = DocStore.prototype.piece;
-    vi.spyOn(DocStore.prototype, "piece").mockImplementation(function (this: DocStore, version, at) {
+    vi.spyOn(DocStore.prototype, "piece").mockImplementation(function (
+      this: DocStore,
+      version,
+      at,
+    ) {
       let made = piece.call(this, version, at);
       made.decoded.clear();
       storage.sql.exec("DELETE FROM doc_run WHERE id = ?", runs[at.place]);
       return made;
     });
     let sliced = vi.spyOn(DocStore.prototype, "slice");
-    let thrown = thrownBy(() => prepareTextReplacement(store, base, "Line 9.", "Line nine.", "Tab", LIMIT));
+    let thrown = thrownBy(() =>
+      prepareTextReplacement(store, base, "Line 9.", "Line nine.", "Tab", LIMIT),
+    );
     expect(sliced).toHaveBeenCalledTimes(1);
     expectUnreadable(thrown, store);
   });
@@ -119,7 +141,9 @@ describe("a preparation whose copy lost a row, met where the piece does not deco
     let { store, base, lose } = numbered();
     // Run 5 is renumbered, so rendered inside the edit's transaction, which the failure undoes.
     lose(5);
-    let thrown = thrownBy(() => prepareTextReplacement(store, base, "1. Item 0.\n\n", "", "Tab", LIMIT));
+    let thrown = thrownBy(() =>
+      prepareTextReplacement(store, base, "1. Item 0.\n\n", "", "Tab", LIMIT),
+    );
     expectUnreadable(thrown, store);
   });
 
@@ -138,8 +162,9 @@ describe("a preparation whose copy lost a row, met where the piece does not deco
     // The pass over the summaries that counts the tables renders the lost run 1.
     lose(1, true);
     let placed = vi.spyOn(DocStore.prototype, "piece");
-    let thrown = thrownBy(() => prepareTableChange(
-      store, base, { method: "deleteTable", table: 0 }, "Tab"));
+    let thrown = thrownBy(() =>
+      prepareTableChange(store, base, { method: "deleteTable", table: 0 }, "Tab"),
+    );
     expect(placed).not.toHaveBeenCalled();
     expectUnreadable(thrown, store);
   });
@@ -150,8 +175,9 @@ describe("a preparation whose copy lost a row, met where the piece does not deco
     lose(runs.length - 2);
     let placed = vi.spyOn(DocStore.prototype, "piece");
     let sliced = vi.spyOn(DocStore.prototype, "slice");
-    let thrown = thrownBy(() => prepareTableChange(
-      store, base, { method: "deleteTable", table: 0 }, "Tab"));
+    let thrown = thrownBy(() =>
+      prepareTableChange(store, base, { method: "deleteTable", table: 0 }, "Tab"),
+    );
     expect(placed).toHaveBeenCalledTimes(1);
     expect(sliced).not.toHaveBeenCalled();
     expectUnreadable(thrown, store);
@@ -164,7 +190,10 @@ describe("a preparation whose copy lost a row, met where the piece does not deco
     let prepared = prepareTableChange(store, base, { method: "deleteTable", table: 0 }, "Tab");
     expect(prepared.change.type).toBe("deleteTable");
     expect(store.head("doc")).toBeDefined();
-    expectUnreadable(thrownBy(() => store.tab(base)), store);
+    expectUnreadable(
+      thrownBy(() => store.tab(base)),
+      store,
+    );
   });
 
   it("a new table meets it in the piece made again for its number", () => {
@@ -172,13 +201,23 @@ describe("a preparation whose copy lost a row, met where the piece does not deco
     // The piece for the new table's number is made again outside any transaction, over a lost run.
     let piece = DocStore.prototype.piece;
     let pieces = 0;
-    vi.spyOn(DocStore.prototype, "piece").mockImplementation(function (this: DocStore, version, at) {
+    vi.spyOn(DocStore.prototype, "piece").mockImplementation(function (
+      this: DocStore,
+      version,
+      at,
+    ) {
       if (++pieces === 2) storage.sql.exec("DELETE FROM doc_run WHERE id = ?", runs[at.place]);
       return piece.call(this, version, at);
     });
     let stored = vi.spyOn(DocStore.prototype, "putSlice");
-    let thrown = thrownBy(() => prepareTableChange(
-      store, base, { method: "insertTable", table: { rows: 1, columns: 1, after: "Line 9." } }, "Tab"));
+    let thrown = thrownBy(() =>
+      prepareTableChange(
+        store,
+        base,
+        { method: "insertTable", table: { rows: 1, columns: 1, after: "Line 9." } },
+        "Tab",
+      ),
+    );
     expect(stored).toHaveBeenCalledTimes(1);
     expect(pieces).toBe(2);
     expectUnreadable(thrown, store);
@@ -193,12 +232,17 @@ describe("a preparation whose copy lost a row between its edit and its card", ()
   function losingForTheCard(storage: ReturnType<typeof numbered>["storage"]): () => number {
     let changed = DocStore.prototype.changed;
     let reads = 0;
-    vi.spyOn(DocStore.prototype, "changed").mockImplementation(function (this: DocStore, before, after) {
+    vi.spyOn(DocStore.prototype, "changed").mockImplementation(function (
+      this: DocStore,
+      before,
+      after,
+    ) {
       reads++;
       let anew = `SELECT run FROM doc_seq WHERE version = ?1
         AND run NOT IN (SELECT run FROM doc_seq WHERE version = ?2)`;
-      let { runs } = storage.sql.exec<{ runs: number }>(
-        `SELECT COUNT(*) AS runs FROM (${anew})`, after.id, before.id).one();
+      let { runs } = storage.sql
+        .exec<{ runs: number }>(`SELECT COUNT(*) AS runs FROM (${anew})`, after.id, before.id)
+        .one();
       expect(runs).toBeGreaterThan(0);
       storage.sql.exec(`DELETE FROM doc_md WHERE run IN (${anew})`, after.id, before.id);
       storage.sql.exec(`DELETE FROM doc_run WHERE id IN (${anew})`, after.id, before.id);
@@ -209,13 +253,32 @@ describe("a preparation whose copy lost a row between its edit and its card", ()
 
   // The card's reads run after the edit's transaction, in none.
   it.each([
-    ["a replacement", (store: DocStore, base: DocVersion) =>
-      prepareTextReplacement(store, base, "Line 9.", "Line nine.", "Tab", LIMIT)],
+    [
+      "a replacement",
+      (store: DocStore, base: DocVersion) =>
+        prepareTextReplacement(store, base, "Line 9.", "Line nine.", "Tab", LIMIT),
+    ],
     ["an append", (store: DocStore, base: DocVersion) => prepareAppend(store, base, "More.")],
-    ["a table change", (store: DocStore, base: DocVersion) => prepareTableChange(
-      store, base, { method: "insertTableRows", lines: { table: 0, cells: [["Row"]] } }, "Tab")],
-    ["a new table", (store: DocStore, base: DocVersion) => prepareTableChange(
-      store, base, { method: "insertTable", table: { rows: 1, columns: 1, after: "Line 9." } }, "Tab")],
+    [
+      "a table change",
+      (store: DocStore, base: DocVersion) =>
+        prepareTableChange(
+          store,
+          base,
+          { method: "insertTableRows", lines: { table: 0, cells: [["Row"]] } },
+          "Tab",
+        ),
+    ],
+    [
+      "a new table",
+      (store: DocStore, base: DocVersion) =>
+        prepareTableChange(
+          store,
+          base,
+          { method: "insertTable", table: { rows: 1, columns: 1, after: "Line 9." } },
+          "Tab",
+        ),
+    ],
   ])("%s meets it in the runs in which the tab reads otherwise", (_name, prepare) => {
     let { store, base, storage } = numbered();
     let reads = losingForTheCard(storage);
@@ -230,8 +293,10 @@ describe("a preparation whose copy lost a row between its edit and its card", ()
 // A bound Doc's lookup and a Drive connection's search the stored copy in no transaction.
 describe("a lookup of quoted text whose copy lost a row", () => {
   /** What a search for `quote` in the kept tab throws, through a view of the stored copy. */
-  const lookup = (store: DocStore, base: DocVersion, quote: string) => thrownBy(() =>
-    savedDoc(storedDocCopy(store, "doc", store.head("doc")!)).locate(base.tabId, quote));
+  const lookup = (store: DocStore, base: DocVersion, quote: string) =>
+    thrownBy(() =>
+      savedDoc(storedDocCopy(store, "doc", store.head("doc")!)).locate(base.tabId, quote),
+    );
 
   it("finds the text where every row is there", () => {
     let { store, base } = numbered();
@@ -252,8 +317,13 @@ describe("a lookup of quoted text whose copy lost a row", () => {
     let { store, base, lose } = numbered();
     let saved = savedDoc(storedDocCopy(store, "doc", store.head("doc")!));
     lose(5);
-    expectUnreadable(thrownBy(() => saved.locate(base.tabId, "Line 0.")), store);
+    expectUnreadable(
+      thrownBy(() => saved.locate(base.tabId, "Line 0.")),
+      store,
+    );
     // The view names a copy storage holds no more: it reads no row of it.
-    expect(thrownBy(() => saved.locate(base.tabId, "Line 0."))).toEqual(new Error(DOC_COPY_UNREADABLE));
+    expect(thrownBy(() => saved.locate(base.tabId, "Line 0."))).toEqual(
+      new Error(DOC_COPY_UNREADABLE),
+    );
   });
 });

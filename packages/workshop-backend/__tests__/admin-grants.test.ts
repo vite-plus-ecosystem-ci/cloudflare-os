@@ -2,13 +2,18 @@
 // counts as a live account-wide grant, what a fresh grant holds, and when an ended one may be
 // deleted.
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import {
-  ADMIN_GRANT_LIFETIME_SECONDS, MAX_ADMIN_AUDIT_ARG_LENGTH,
-  type AdminAccessGrant, type AiChatAuthorInfo,
+  ADMIN_GRANT_LIFETIME_SECONDS,
+  MAX_ADMIN_AUDIT_ARG_LENGTH,
+  type AdminAccessGrant,
+  type AiChatAuthorInfo,
 } from "@gadgets/workshop-shared/api";
 import {
-  isAdminGrantLive, isAdminGrantPrunable, isLiveAccountGrant, newAdminGrant,
+  isAdminGrantLive,
+  isAdminGrantPrunable,
+  isLiveAccountGrant,
+  newAdminGrant,
   newestAdminGrantFirst,
 } from "../src/admin-grants.js";
 
@@ -21,9 +26,13 @@ const OWNER: AiChatAuthorInfo = { type: "user", id: "owner@example.test", name: 
 // A grant given an hour before NOW and ending an hour after it, with `overrides`.
 function grantOf(overrides: Partial<AdminAccessGrant> = {}): AdminAccessGrant {
   return {
-    id: "grant-id", level: "content", source: "owner", scope: "workspace",
+    id: "grant-id",
+    level: "content",
+    source: "owner",
+    scope: "workspace",
     grantedBy: { id: OWNER.id, name: OWNER.name },
-    grantedAt: new Date(NOW - HOUR_MS), expiresAt: new Date(NOW + HOUR_MS),
+    grantedAt: new Date(NOW - HOUR_MS),
+    expiresAt: new Date(NOW + HOUR_MS),
     ...overrides,
   };
 }
@@ -95,14 +104,18 @@ describe("newAdminGrant", () => {
 
     expect(grant).toStrictEqual({
       id: expect.stringMatching(/^[0-9a-f-]{36}$/),
-      level: "content", source: "owner", scope: "workspace",
+      level: "content",
+      source: "owner",
+      scope: "workspace",
       grantedBy: { id: OWNER.id, name: OWNER.name },
-      grantedAt: expect.any(Date), expiresAt: expect.any(Date),
+      grantedAt: expect.any(Date),
+      expiresAt: expect.any(Date),
     });
     expect(grant.grantedAt.getTime()).toBeGreaterThanOrEqual(before);
     expect(grant.grantedAt.getTime()).toBeLessThanOrEqual(after);
-    expect(grant.expiresAt.getTime() - grant.grantedAt.getTime())
-        .toBe(ADMIN_GRANT_LIFETIME_SECONDS * 1000);
+    expect(grant.expiresAt.getTime() - grant.grantedAt.getTime()).toBe(
+      ADMIN_GRANT_LIFETIME_SECONDS * 1000,
+    );
     expect(ADMIN_GRANT_LIFETIME_SECONDS).toBe(72 * 60 * 60);
     expect(isAdminGrantLive(grant)).toBe(true);
 
@@ -112,18 +125,26 @@ describe("newAdminGrant", () => {
 
   it("keeps the fields an approval's grant carries", () => {
     let grant = newAdminGrant({
-      source: "admins", scope: "workspace", grantedBy: OWNER,
-      requestedBy: "requester@example.test", requestId: "request-1", reason: "Asked to look",
+      source: "admins",
+      scope: "workspace",
+      grantedBy: OWNER,
+      requestedBy: "requester@example.test",
+      requestId: "request-1",
+      reason: "Asked to look",
     });
     expect(grant).toMatchObject({
-      source: "admins", requestedBy: "requester@example.test", requestId: "request-1",
+      source: "admins",
+      requestedBy: "requester@example.test",
+      requestId: "request-1",
       reason: "Asked to look",
     });
   });
 
   it("keeps an id and a bounded name of its giver, and nothing else of a profile", () => {
     let profile = {
-      ...OWNER, name: "n".repeat(1_000_000), commitEmail: "owner@example.test",
+      ...OWNER,
+      name: "n".repeat(1_000_000),
+      commitEmail: "owner@example.test",
       description: "d".repeat(1000),
     };
     let grant = newAdminGrant({ source: "owner", scope: "workspace", grantedBy: profile });
@@ -137,12 +158,24 @@ describe("newAdminGrant", () => {
 
   it("drops what a grant does not hold", () => {
     let fields = {
-      source: "owner", scope: "workspace", grantedBy: OWNER,
-      requestId: undefined, level: "other", revokedAt: new Date(0), extra: "x",
+      source: "owner",
+      scope: "workspace",
+      grantedBy: OWNER,
+      requestId: undefined,
+      level: "other",
+      revokedAt: new Date(0),
+      extra: "x",
     } as const;
     let grant = newAdminGrant(fields);
-    expect(Object.keys(grant).toSorted()).toStrictEqual(
-        ["expiresAt", "grantedAt", "grantedBy", "id", "level", "scope", "source"]);
+    expect(Object.keys(grant).toSorted()).toStrictEqual([
+      "expiresAt",
+      "grantedAt",
+      "grantedBy",
+      "id",
+      "level",
+      "scope",
+      "source",
+    ]);
     expect(grant.level).toBe("content");
   });
 });
@@ -158,12 +191,15 @@ describe("isAdminGrantPrunable", () => {
 
   it("is true once an expired grant ended longer ago than the retention", () => {
     let ended = NOW - RETENTION * DAY_MS;
-    expect(isAdminGrantPrunable(grantOf({ expiresAt: new Date(ended) }), RETENTION, NOW))
-        .toBe(false);
-    expect(isAdminGrantPrunable(grantOf({ expiresAt: new Date(ended - 1) }), RETENTION, NOW))
-        .toBe(true);
-    expect(isAdminGrantPrunable(grantOf({ expiresAt: new Date(NOW - 1) }), RETENTION, NOW))
-        .toBe(false);
+    expect(isAdminGrantPrunable(grantOf({ expiresAt: new Date(ended) }), RETENTION, NOW)).toBe(
+      false,
+    );
+    expect(isAdminGrantPrunable(grantOf({ expiresAt: new Date(ended - 1) }), RETENTION, NOW)).toBe(
+      true,
+    );
+    expect(isAdminGrantPrunable(grantOf({ expiresAt: new Date(NOW - 1) }), RETENTION, NOW)).toBe(
+      false,
+    );
   });
 
   it("counts a revoked grant from its revocation", () => {
@@ -171,26 +207,35 @@ describe("isAdminGrantPrunable", () => {
     // Revoked long ago, though its end is still ahead.
     let longRevoked = grantOf({ revokedAt: new Date(ended - 1) });
     expect(isAdminGrantPrunable(longRevoked, RETENTION, NOW)).toBe(true);
-    expect(isAdminGrantPrunable(grantOf({ revokedAt: new Date(ended) }), RETENTION, NOW))
-        .toBe(false);
+    expect(isAdminGrantPrunable(grantOf({ revokedAt: new Date(ended) }), RETENTION, NOW)).toBe(
+      false,
+    );
     // Revoked a moment ago, though it would have expired long ago.
-    let justRevoked = grantOf({ expiresAt: new Date(ended - DAY_MS), revokedAt: new Date(NOW - 1) });
+    let justRevoked = grantOf({
+      expiresAt: new Date(ended - DAY_MS),
+      revokedAt: new Date(NOW - 1),
+    });
     expect(isAdminGrantPrunable(justRevoked, RETENTION, NOW)).toBe(false);
   });
 
   it("is true of a record whose end is not a valid time", () => {
     expect(isAdminGrantPrunable(grantOf({ expiresAt: new Date(NaN) }), RETENTION, NOW)).toBe(true);
-    expect(isAdminGrantPrunable(grantOf({ expiresAt: undefined as never }), RETENTION, NOW))
-        .toBe(true);
+    expect(isAdminGrantPrunable(grantOf({ expiresAt: undefined as never }), RETENTION, NOW)).toBe(
+      true,
+    );
     expect(isAdminGrantPrunable(grantOf({ revokedAt: new Date(NaN) }), RETENTION, NOW)).toBe(true);
   });
 });
 
 describe("newestAdminGrantFirst", () => {
   it("sorts by when each grant was given, newest first", () => {
-    let grants = [3, 1, 2].map(
-        hours => grantOf({ id: `grant-${hours}`, grantedAt: new Date(NOW - hours * HOUR_MS) }));
-    expect(grants.toSorted(newestAdminGrantFirst).map(grant => grant.id))
-        .toStrictEqual(["grant-1", "grant-2", "grant-3"]);
+    let grants = [3, 1, 2].map((hours) =>
+      grantOf({ id: `grant-${hours}`, grantedAt: new Date(NOW - hours * HOUR_MS) }),
+    );
+    expect(grants.toSorted(newestAdminGrantFirst).map((grant) => grant.id)).toStrictEqual([
+      "grant-1",
+      "grant-2",
+      "grant-3",
+    ]);
   });
 });

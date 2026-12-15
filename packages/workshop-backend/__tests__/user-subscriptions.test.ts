@@ -1,12 +1,17 @@
 // UserSubscriptions caps its leases and drops a listener whose delivery fails.
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import { RpcTarget, type RpcStub } from "capnweb";
 import { MAX_SUBSCRIPTIONS, UserSubscriptions } from "../src/user-subscriptions.js";
 
 class Listener extends RpcTarget {}
 
-type FakeStub = { disposed: boolean, dup(): FakeStub, onRpcBroken(): void, [Symbol.dispose](): void };
+type FakeStub = {
+  disposed: boolean;
+  dup(): FakeStub;
+  onRpcBroken(): void;
+  [Symbol.dispose](): void;
+};
 
 // A local stand-in for a listener's stub, recording whether it was disposed.
 function fakeStub(): FakeStub {
@@ -14,14 +19,20 @@ function fakeStub(): FakeStub {
     disposed: false,
     dup: () => stub,
     onRpcBroken: () => {},
-    [Symbol.dispose]() { stub.disposed = true; },
+    [Symbol.dispose]() {
+      stub.disposed = true;
+    },
   };
   return stub;
 }
 
 function fakeCtx() {
   let pending: Promise<unknown>[] = [];
-  let ctx = { waitUntil: (promise: Promise<unknown>) => { pending.push(promise); } };
+  let ctx = {
+    waitUntil: (promise: Promise<unknown>) => {
+      pending.push(promise);
+    },
+  };
   return { ctx: ctx as unknown as DurableObjectState, settled: () => Promise.all(pending) };
 }
 
@@ -43,7 +54,9 @@ describe("UserSubscriptions", () => {
     let subs = new UserSubscriptions<Listener>(ctx);
     let stub = fakeStub();
     subs.add(asStub(stub), null, undefined);
-    subs.send(async () => { throw new Error("gone"); });
+    subs.send(async () => {
+      throw new Error("gone");
+    });
     await settled();
     expect(subs.size).toBe(0);
     expect(stub.disposed).toBe(true);

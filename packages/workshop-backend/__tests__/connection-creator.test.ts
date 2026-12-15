@@ -7,11 +7,13 @@
 // Runs against a real OverseerDurableObject (the TEST_OVERSEER binding). Gatekeeper facets and the
 // users' Durable Objects are fakes: a facet whose describe() resolves is all a creation needs.
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import { env, RpcStub as NativeRpcStub } from "cloudflare:workers";
 import { runInDurableObject } from "cloudflare:test";
 import type {
-  AiChatAuthorInfo, GatekeeperCreationSpec, Overseer,
+  AiChatAuthorInfo,
+  GatekeeperCreationSpec,
+  Overseer,
 } from "@gadgets/workshop-shared/api";
 import type { OverseerDurableObject } from "../src/overseer.js";
 import type { GatekeeperRecord } from "../src/storage-schema/overseer-storage.js";
@@ -57,7 +59,9 @@ function fakeUser(userId: string) {
     id: userId,
     whoami: async () => profile,
     getGatekeeperClassFor: async () => ({
-      class: {}, vendorId: VENDOR_ID, typeUrlPattern: URL_PATTERN,
+      class: {},
+      vendorId: VENDOR_ID,
+      typeUrlPattern: URL_PATTERN,
     }),
     getChatContext: async () => ({
       profile,
@@ -67,7 +71,8 @@ function fakeUser(userId: string) {
       },
     }),
     createResourceGatekeeper: async () => ({
-      class: {}, typeUrlPattern: URL_PATTERN,
+      class: {},
+      typeUrlPattern: URL_PATTERN,
       action: { title: "Create", description: "Create", implementsRevert: false },
     }),
     recordSharedWorkspaceOpen: async () => {},
@@ -76,7 +81,8 @@ function fakeUser(userId: string) {
 
 // A workspace owned by OWNER_USER_ID, with the facets and the users' Durable Objects faked.
 async function withImpl(
-    fn: (impl: any, instance: OverseerDurableObject) => Promise<void>): Promise<void> {
+  fn: (impl: any, instance: OverseerDurableObject) => Promise<void>,
+): Promise<void> {
   let stub = env.TEST_OVERSEER.getByName(`connection-creator-${crypto.randomUUID()}`);
   await runInDurableObject(stub, async (instance: OverseerDurableObject) => {
     let impl = (instance as unknown as { impl: any }).impl;
@@ -96,7 +102,9 @@ async function withImpl(
 // a "build" collaborator. The open-time work that is not about the session itself (ambient
 // capsules, the deployment directory, the outputs index, observer verification) is stubbed.
 async function withClient(
-    userId: string, fn: (impl: any, client: Overseer) => Promise<void>): Promise<void> {
+  userId: string,
+  fn: (impl: any, client: Overseer) => Promise<void>,
+): Promise<void> {
   await withImpl(async (impl, instance) => {
     impl.ensureAmbientCapsules = async () => {};
     impl.syncDirectory = () => {};
@@ -104,11 +112,16 @@ async function withClient(
     impl.authorizeCollaborator = async () => ({ role: "build" });
     // The pool binds no model gatekeeper class, so its ctx.exports has none to mint a model
     // connection from. The facets are fakes, so the class is stored and never instantiated.
-    Object.defineProperty(impl.ctx, "exports", { value: Object.create(impl.ctx.exports, {
-      LanguageModelGatekeeper: { value: () => ({}) },
-    }) });
+    Object.defineProperty(impl.ctx, "exports", {
+      value: Object.create(impl.ctx.exports, {
+        LanguageModelGatekeeper: { value: () => ({}) },
+      }),
+    });
     let client = await instance.open(
-        userId, PROFILES[userId].id, new NativeRpcStub<() => void>(() => {}));
+      userId,
+      PROFILES[userId].id,
+      new NativeRpcStub<() => void>(() => {}),
+    );
     await fn(impl, client);
   });
 }
@@ -121,46 +134,67 @@ function onlyRecord(impl: any): GatekeeperRecord {
 }
 
 describe("addGatekeeper", () => {
-  it("records the creator it is given", () => withImpl(async impl => {
-    await impl.addGatekeeper(
-        {} as any, CONNECTION_SPEC, OWNER_USER_ID, undefined, undefined, COLLABORATOR);
+  it("records the creator it is given", () =>
+    withImpl(async (impl) => {
+      await impl.addGatekeeper(
+        {} as any,
+        CONNECTION_SPEC,
+        OWNER_USER_ID,
+        undefined,
+        undefined,
+        COLLABORATOR,
+      );
 
-    expect(onlyRecord(impl).createdBy).toEqual(COLLABORATOR);
-  }));
+      expect(onlyRecord(impl).createdBy).toEqual(COLLABORATOR);
+    }));
 
-  it("records no creator when it is given none", () => withImpl(async impl => {
-    await impl.addGatekeeper({} as any, CONNECTION_SPEC, OWNER_USER_ID);
+  it("records no creator when it is given none", () =>
+    withImpl(async (impl) => {
+      await impl.addGatekeeper({} as any, CONNECTION_SPEC, OWNER_USER_ID);
 
-    expect(onlyRecord(impl)).not.toHaveProperty("createdBy");
-  }));
+      expect(onlyRecord(impl)).not.toHaveProperty("createdBy");
+    }));
 });
 
 // Each way a session creates a connection, with the creationSpec of the record it stores.
 const CLIENT_PATHS: [string, GatekeeperCreationSpec, (client: Overseer) => unknown][] = [
-  ["newGatekeeper", CONNECTION_SPEC,
-    client => client.newGatekeeper(ACCOUNT_ID, CONNECTION_SPEC.resourceUrl)],
-  ["newAiModelGatekeeper",
+  [
+    "newGatekeeper",
+    CONNECTION_SPEC,
+    (client) => client.newGatekeeper(ACCOUNT_ID, CONNECTION_SPEC.resourceUrl),
+  ],
+  [
+    "newAiModelGatekeeper",
     { type: "aiModel", modelId: "some-model", provider: "anthropic", modelName: "some-model" },
-    client => client.newAiModelGatekeeper("some-model")],
-  ["newAgentSpawnerGatekeeper",
+    (client) => client.newAiModelGatekeeper("some-model"),
+  ],
+  [
+    "newAgentSpawnerGatekeeper",
     { type: "agentSpawner", config: { displayName: "Helper", modelId: null } },
-    client => client.newAgentSpawnerGatekeeper({ displayName: "Helper", env: {}, modelId: null })],
+    (client) => client.newAgentSpawnerGatekeeper({ displayName: "Helper", env: {}, modelId: null }),
+  ],
 ];
 
 describe("a connection made in a member's session", () => {
-  it.each(CLIENT_PATHS)("%s records the owner in the owner's session",
-      (_method, creationSpec, create) => withClient(OWNER_USER_ID, async (impl, client) => {
-    await create(client);
+  it.each(CLIENT_PATHS)(
+    "%s records the owner in the owner's session",
+    (_method, creationSpec, create) =>
+      withClient(OWNER_USER_ID, async (impl, client) => {
+        await create(client);
 
-    expect(onlyRecord(impl)).toMatchObject({ creationSpec, createdBy: OWNER });
-  }));
+        expect(onlyRecord(impl)).toMatchObject({ creationSpec, createdBy: OWNER });
+      }),
+  );
 
-  it.each(CLIENT_PATHS)("%s records the collaborator in a collaborator's session",
-      (_method, creationSpec, create) => withClient(COLLABORATOR_USER_ID, async (impl, client) => {
-    await create(client);
+  it.each(CLIENT_PATHS)(
+    "%s records the collaborator in a collaborator's session",
+    (_method, creationSpec, create) =>
+      withClient(COLLABORATOR_USER_ID, async (impl, client) => {
+        await create(client);
 
-    expect(onlyRecord(impl)).toMatchObject({ creationSpec, createdBy: COLLABORATOR });
-  }));
+        expect(onlyRecord(impl)).toMatchObject({ creationSpec, createdBy: COLLABORATOR });
+      }),
+  );
 });
 
 describe("the admin connection", () => {
@@ -170,138 +204,177 @@ describe("the admin connection", () => {
     deployment(impl, profileIds, {});
   }
   function deployment(impl: any, profileIds: string[], config: object): void {
-    impl.env = { ...impl.env, ADMINS: profileIds, BLUEPRINTS: {
-      get: async (key: string) => key === ADMIN_CONFIG_KEY ? JSON.stringify(config) : null,
-    } };
+    impl.env = {
+      ...impl.env,
+      ADMINS: profileIds,
+      BLUEPRINTS: {
+        get: async (key: string) => (key === ADMIN_CONFIG_KEY ? JSON.stringify(config) : null),
+      },
+    };
   }
   const ONLY_ADMIN_OWNER =
-      "Only a workspace owner who is a deployment admin can add the admin connection.";
+    "Only a workspace owner who is a deployment admin can add the admin connection.";
 
   it("is made in the owner's session while the owner is a deployment admin", () =>
-      withClient(OWNER_USER_ID, async (impl, client) => {
-    admins(impl, OWNER.id);
-    await client.newAdminGatekeeper();
+    withClient(OWNER_USER_ID, async (impl, client) => {
+      admins(impl, OWNER.id);
+      await client.newAdminGatekeeper();
 
-    expect(onlyRecord(impl)).toMatchObject({ creationSpec: { type: "admin" }, createdBy: OWNER });
-  }));
+      expect(onlyRecord(impl)).toMatchObject({ creationSpec: { type: "admin" }, createdBy: OWNER });
+    }));
 
   it("is refused to an owner who is no deployment admin", () =>
-      withClient(OWNER_USER_ID, async (impl, client) => {
-    admins(impl, COLLABORATOR.id);
-    await expect(client.newAdminGatekeeper()).rejects.toThrow(ONLY_ADMIN_OWNER);
+    withClient(OWNER_USER_ID, async (impl, client) => {
+      admins(impl, COLLABORATOR.id);
+      await expect(client.newAdminGatekeeper()).rejects.toThrow(ONLY_ADMIN_OWNER);
 
-    expect([...impl.storage.gatekeepers.list()]).toEqual([]);
-  }));
+      expect([...impl.storage.gatekeepers.list()]).toEqual([]);
+    }));
 
   it("is refused while the deployment has the admin connection turned off", () =>
-      withClient(OWNER_USER_ID, async (impl, client) => {
-    deployment(impl, [OWNER.id], { disabledGatekeepers: ["deployment-admin"] });
-    await expect(client.newAdminGatekeeper())
-        .rejects.toThrow("The admin connection is turned off for this deployment.");
+    withClient(OWNER_USER_ID, async (impl, client) => {
+      deployment(impl, [OWNER.id], { disabledGatekeepers: ["deployment-admin"] });
+      await expect(client.newAdminGatekeeper()).rejects.toThrow(
+        "The admin connection is turned off for this deployment.",
+      );
 
-    expect([...impl.storage.gatekeepers.list()]).toEqual([]);
-  }));
+      expect([...impl.storage.gatekeepers.list()]).toEqual([]);
+    }));
 
   it("is refused to a collaborator, though they are a deployment admin", () =>
-      withClient(COLLABORATOR_USER_ID, async (impl, client) => {
-    admins(impl, COLLABORATOR.id, OWNER.id);
-    await expect(client.newAdminGatekeeper()).rejects.toThrow(ONLY_ADMIN_OWNER);
+    withClient(COLLABORATOR_USER_ID, async (impl, client) => {
+      admins(impl, COLLABORATOR.id, OWNER.id);
+      await expect(client.newAdminGatekeeper()).rejects.toThrow(ONLY_ADMIN_OWNER);
 
-    expect([...impl.storage.gatekeepers.list()]).toEqual([]);
-  }));
+      expect([...impl.storage.gatekeepers.list()]).toEqual([]);
+    }));
 });
 
 describe("a member's session in the live-session counts", () => {
-  it("does not count the owner's", () => withClient(OWNER_USER_ID, async impl => {
-    expect(impl.liveSessionCounts()).toStrictEqual({ build: 0, use: 0 });
-  }));
+  it("does not count the owner's", () =>
+    withClient(OWNER_USER_ID, async (impl) => {
+      expect(impl.liveSessionCounts()).toStrictEqual({ build: 0, use: 0 });
+    }));
 
   it("counts a collaborator's by its role", () =>
-      withClient(COLLABORATOR_USER_ID, async impl => {
-    expect(impl.liveSessionCounts()).toStrictEqual({ build: 1, use: 0 });
-  }));
+    withClient(COLLABORATOR_USER_ID, async (impl) => {
+      expect(impl.liveSessionCounts()).toStrictEqual({ build: 1, use: 0 });
+    }));
 });
 
 describe("an ambient capsule", () => {
-  it("records no creator", () => withImpl(async impl => {
-    impl.ownerUserDo = () => ({
-      listProvidedAccounts: async () => [{
-        vendorId: VENDOR_ID, accountId: ACCOUNT_ID,
-        description: { singleton: { tsType: "Library" } },
-      }],
-      getSingletonGatekeeperClass: async () => ({}),
-    });
+  it("records no creator", () =>
+    withImpl(async (impl) => {
+      impl.ownerUserDo = () => ({
+        listProvidedAccounts: async () => [
+          {
+            vendorId: VENDOR_ID,
+            accountId: ACCOUNT_ID,
+            description: { singleton: { tsType: "Library" } },
+          },
+        ],
+        getSingletonGatekeeperClass: async () => ({}),
+      });
 
-    await impl.ensureAmbientCapsules();
+      await impl.ensureAmbientCapsules();
 
-    let record = onlyRecord(impl);
-    expect(record.creationSpec).toEqual(
-        { type: "ambient", vendorId: VENDOR_ID, accountId: ACCOUNT_ID });
-    expect(record).not.toHaveProperty("createdBy");
-  }));
+      let record = onlyRecord(impl);
+      expect(record.creationSpec).toEqual({
+        type: "ambient",
+        vendorId: VENDOR_ID,
+        accountId: ACCOUNT_ID,
+      });
+      expect(record).not.toHaveProperty("createdBy");
+    }));
 });
 
 const RESOURCE_INPUT = {
-  vendorId: VENDOR_ID, resourceUrlPattern: URL_PATTERN, title: "Notes", bindingName: "NOTES",
+  vendorId: VENDOR_ID,
+  resourceUrlPattern: URL_PATTERN,
+  title: "Notes",
+  bindingName: "NOTES",
 };
 
 // Like withImpl, for createExternalResource(): the creation queues an action for approval, on the
 // branch of a chat that exists, whose trace needs a running agent. A collaborator's turn is under way in another chat, so that only
 // the turn of the chat that creates the resource can name its creator.
 function withResourceImpl(fn: (impl: any) => Promise<void>): Promise<void> {
-  return withImpl(async impl => {
+  return withImpl(async (impl) => {
     impl.traceAgentActionApproval = () => {};
     // An action is refused for a chat that no longer exists (see submitAction).
     let now = new Date();
-    impl.storage.chatMeta.put({id: CHAT_ID, title: "Chat", mode: "auto", started: now, lastActive: now});
+    impl.storage.chatMeta.put({
+      id: CHAT_ID,
+      title: "Chat",
+      mode: "auto",
+      started: now,
+      lastActive: now,
+    });
     impl.storage.activeAgents.put({
-      chatId: OTHER_CHAT_ID, initiatorUserId: COLLABORATOR_USER_ID, modelId: "some-model",
-      initiator: COLLABORATOR, callbackInitiated: false,
+      chatId: OTHER_CHAT_ID,
+      initiatorUserId: COLLABORATOR_USER_ID,
+      modelId: "some-model",
+      initiator: COLLABORATOR,
+      callbackInitiated: false,
     });
     await fn(impl);
   });
 }
 
 describe("a resource an agent creates", () => {
-  it.each([OWNER, GADGET])("records the initiator of its turn, a $type",
-      initiator => withResourceImpl(async impl => {
-    impl.storage.activeAgents.put({
-      chatId: CHAT_ID, initiatorUserId: OWNER_USER_ID, modelId: "some-model", initiator,
-      callbackInitiated: initiator.type === "gadget",
-    });
+  it.each([OWNER, GADGET])("records the initiator of its turn, a $type", (initiator) =>
+    withResourceImpl(async (impl) => {
+      impl.storage.activeAgents.put({
+        chatId: CHAT_ID,
+        initiatorUserId: OWNER_USER_ID,
+        modelId: "some-model",
+        initiator,
+        callbackInitiated: initiator.type === "gadget",
+      });
 
-    await impl.createExternalResource(CHAT_ID, RESOURCE_INPUT);
+      await impl.createExternalResource(CHAT_ID, RESOURCE_INPUT);
 
-    expect(onlyRecord(impl)).toMatchObject({ resourceTitle: "Notes", createdBy: initiator });
-  }));
+      expect(onlyRecord(impl)).toMatchObject({ resourceTitle: "Notes", createdBy: initiator });
+    }),
+  );
 
-  it("records the initiator of a turn cancelled while the resource is minted",
-      () => withResourceImpl(async impl => {
-    impl.storage.activeAgents.put({
-      chatId: CHAT_ID, initiatorUserId: OWNER_USER_ID, modelId: "some-model", initiator: OWNER,
-      callbackInitiated: false,
-    });
-    // The owner's Durable Object, answering only once the turn's record is gone, as cancelAgent()
-    // leaves it.
-    impl.users = { ...impl.users, get: (userId: string) => {
-      let user = fakeUser(userId);
-      return { ...user, createResourceGatekeeper: async () => {
-        impl.storage.activeAgents.delete(CHAT_ID);
-        return user.createResourceGatekeeper();
-      } };
-    } };
+  it("records the initiator of a turn cancelled while the resource is minted", () =>
+    withResourceImpl(async (impl) => {
+      impl.storage.activeAgents.put({
+        chatId: CHAT_ID,
+        initiatorUserId: OWNER_USER_ID,
+        modelId: "some-model",
+        initiator: OWNER,
+        callbackInitiated: false,
+      });
+      // The owner's Durable Object, answering only once the turn's record is gone, as cancelAgent()
+      // leaves it.
+      impl.users = {
+        ...impl.users,
+        get: (userId: string) => {
+          let user = fakeUser(userId);
+          return {
+            ...user,
+            createResourceGatekeeper: async () => {
+              impl.storage.activeAgents.delete(CHAT_ID);
+              return user.createResourceGatekeeper();
+            },
+          };
+        },
+      };
 
-    await impl.createExternalResource(CHAT_ID, RESOURCE_INPUT);
+      await impl.createExternalResource(CHAT_ID, RESOURCE_INPUT);
 
-    expect(impl.storage.activeAgents.get(CHAT_ID)).toBeUndefined();
-    expect(onlyRecord(impl)).toMatchObject({ resourceTitle: "Notes", createdBy: OWNER });
-  }));
+      expect(impl.storage.activeAgents.get(CHAT_ID)).toBeUndefined();
+      expect(onlyRecord(impl)).toMatchObject({ resourceTitle: "Notes", createdBy: OWNER });
+    }));
 
-  it("records no creator when its turn has no record", () => withResourceImpl(async impl => {
-    await impl.createExternalResource(CHAT_ID, RESOURCE_INPUT);
+  it("records no creator when its turn has no record", () =>
+    withResourceImpl(async (impl) => {
+      await impl.createExternalResource(CHAT_ID, RESOURCE_INPUT);
 
-    let record = onlyRecord(impl);
-    expect(record.resourceTitle).toBe("Notes");
-    expect(record).not.toHaveProperty("createdBy");
-  }));
+      let record = onlyRecord(impl);
+      expect(record.resourceTitle).toBe("Notes");
+      expect(record).not.toHaveProperty("createdBy");
+    }));
 });

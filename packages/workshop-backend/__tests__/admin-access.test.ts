@@ -1,24 +1,67 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import {
-  ADMIN_ACCESS_ERROR_CODES, ADMIN_WORKSPACE_METHODS, DEFAULT_ADMIN_AUDIT_RETENTION_DAYS,
-  DEFAULT_FEEDBACK_REPORT_RETENTION_DAYS, MAX_ADMIN_AUDIT_ARG_LENGTH, MAX_ADMIN_AUDIT_RETENTION_DAYS,
-  MAX_ADMIN_AUDIT_VALUE_LENGTH, MAX_ANNOUNCEMENT_LENGTH, MAX_INSTANCE_INSTRUCTIONS_LENGTH,
-  MAX_FEEDBACK_REPORT_RETENTION_DAYS, getAdminAccessErrorCode,
-  type ActionLogEntry, type AdminChatState, type AdminFileContent, type AdminWorkspaceAccess,
-  type AiChatHistoryPage, type AiChatMetadata, type BlueprintGadgetSummary, type BoundHookInfo,
-  type CommitInfo, type GatekeeperCreationSpec, type WorkpieceSummary,
+  ADMIN_ACCESS_ERROR_CODES,
+  ADMIN_WORKSPACE_METHODS,
+  DEFAULT_ADMIN_AUDIT_RETENTION_DAYS,
+  DEFAULT_FEEDBACK_REPORT_RETENTION_DAYS,
+  MAX_ADMIN_AUDIT_ARG_LENGTH,
+  MAX_ADMIN_AUDIT_RETENTION_DAYS,
+  MAX_ADMIN_AUDIT_VALUE_LENGTH,
+  MAX_ANNOUNCEMENT_LENGTH,
+  MAX_INSTANCE_INSTRUCTIONS_LENGTH,
+  MAX_FEEDBACK_REPORT_RETENTION_DAYS,
+  getAdminAccessErrorCode,
+  type ActionLogEntry,
+  type AdminChatState,
+  type AdminFileContent,
+  type AdminWorkspaceAccess,
+  type AiChatHistoryPage,
+  type AiChatMetadata,
+  type BlueprintGadgetSummary,
+  type BoundHookInfo,
+  type CommitInfo,
+  type GatekeeperCreationSpec,
+  type WorkpieceSummary,
 } from "@gadgets/workshop-shared/api";
 import {
-  ADMIN_AUDIT_EXCERPT_CONTEXT, ADMIN_METHOD_ANSWERS, actionHoldsContent, adminAccessPolicy,
-  adminAuditStatsDays, adminAuditValue, adminCommitLogDepth, adminContentRefusal, adminListLimit,
-  adminSettingChange, adminViewLifetimeMs, adminWorkspaceWritesEnabled, assertAdminViewLive,
-  auditOwnerId, blueprintHoldsContent, chatHoldsContent, chatPageHoldsContent,
-  chatStateHoldsContent, commitHoldsContent, creationHoldsContent, cutAdminAuditText,
-  fileHoldsContent, hookHoldsContent, feedbackReportsEnabled, lowerAdminWorkspaceAccess,
-  maxAdminWorkspaceAccess, minAdminAuditRetentionDays, minFeedbackReportRetentionDays, namedUser,
+  ADMIN_AUDIT_EXCERPT_CONTEXT,
+  ADMIN_METHOD_ANSWERS,
+  actionHoldsContent,
+  adminAccessPolicy,
+  adminAuditStatsDays,
+  adminAuditValue,
+  adminCommitLogDepth,
+  adminContentRefusal,
+  adminListLimit,
+  adminSettingChange,
+  adminViewLifetimeMs,
+  adminWorkspaceWritesEnabled,
+  assertAdminViewLive,
+  auditOwnerId,
+  blueprintHoldsContent,
+  chatHoldsContent,
+  chatPageHoldsContent,
+  chatStateHoldsContent,
+  commitHoldsContent,
+  creationHoldsContent,
+  cutAdminAuditText,
+  fileHoldsContent,
+  hookHoldsContent,
+  feedbackReportsEnabled,
+  lowerAdminWorkspaceAccess,
+  maxAdminWorkspaceAccess,
+  minAdminAuditRetentionDays,
+  minFeedbackReportRetentionDays,
+  namedUser,
   redactAdminAuditArgs,
-  validateAdminAccessReason, withholdActionContent, withholdBlueprintContent, withholdChatContent,
-  withholdChatStateContent, withholdCommitContent, withholdCreationContent, withholdHookContent,
+  validateAdminAccessReason,
+  withholdActionContent,
+  withholdBlueprintContent,
+  withholdChatContent,
+  withholdChatStateContent,
+  withholdCommitContent,
+  withholdCreationContent,
+  withholdHookContent,
   workpieceHoldsContent,
   type AdminViewTerms,
 } from "../src/admin-access.js";
@@ -57,14 +100,18 @@ describe("maxAdminWorkspaceAccess", () => {
 
   it("reads each level in any case, trimmed", () => {
     expect(maxAdminWorkspaceAccess(envWith({ ADMIN_WORKSPACE_ACCESS_MAX: " Off " }))).toBe("off");
-    expect(maxAdminWorkspaceAccess(envWith({ ADMIN_WORKSPACE_ACCESS_MAX: "METADATA" })))
-        .toBe("metadata");
-    expect(maxAdminWorkspaceAccess(envWith({ ADMIN_WORKSPACE_ACCESS_MAX: "\tMetadata\n" })))
-        .toBe("metadata");
-    expect(maxAdminWorkspaceAccess(envWith({ ADMIN_WORKSPACE_ACCESS_MAX: "content" })))
-        .toBe("content");
-    expect(maxAdminWorkspaceAccess(envWith({ ADMIN_WORKSPACE_ACCESS_MAX: "CONTENT " })))
-        .toBe("content");
+    expect(maxAdminWorkspaceAccess(envWith({ ADMIN_WORKSPACE_ACCESS_MAX: "METADATA" }))).toBe(
+      "metadata",
+    );
+    expect(maxAdminWorkspaceAccess(envWith({ ADMIN_WORKSPACE_ACCESS_MAX: "\tMetadata\n" }))).toBe(
+      "metadata",
+    );
+    expect(maxAdminWorkspaceAccess(envWith({ ADMIN_WORKSPACE_ACCESS_MAX: "content" }))).toBe(
+      "content",
+    );
+    expect(maxAdminWorkspaceAccess(envWith({ ADMIN_WORKSPACE_ACCESS_MAX: "CONTENT " }))).toBe(
+      "content",
+    );
   });
 
   // A value meant to turn inspection off must never grant the default, and neither must one that
@@ -72,16 +119,31 @@ describe("maxAdminWorkspaceAccess", () => {
   it("fails closed to off for anything that is not a level, logging each value once", () => {
     let logged = vi.spyOn(console, "error").mockImplementation(() => {});
     // A JSON binding is no string, whatever its text: ["content"] and [] grant nothing either.
-    let values: unknown[] = ["none", "false", "of", "disabled", "1", "full", "FULL", " full ",
-      ["content"], [], { level: "content" }, 1];
+    let values: unknown[] = [
+      "none",
+      "false",
+      "of",
+      "disabled",
+      "1",
+      "full",
+      "FULL",
+      " full ",
+      ["content"],
+      [],
+      { level: "content" },
+      1,
+    ];
     for (let value of [...values, ...values]) {
-      expect(maxAdminWorkspaceAccess(envWith({ ADMIN_WORKSPACE_ACCESS_MAX: value })), String(value))
-          .toBe("off");
+      expect(
+        maxAdminWorkspaceAccess(envWith({ ADMIN_WORKSPACE_ACCESS_MAX: value })),
+        String(value),
+      ).toBe("off");
     }
     let entries = logged.mock.calls.map(([entry]) => entry as { event?: unknown });
     logged.mockRestore();
-    expect(entries.map(entry => entry.event))
-        .toEqual(values.map(() => "admin.access.config.invalid"));
+    expect(entries.map((entry) => entry.event)).toEqual(
+      values.map(() => "admin.access.config.invalid"),
+    );
     // The log names the variable, never the value it holds.
     expect(JSON.stringify(entries)).not.toMatch(/none|disabled|full/i);
   });
@@ -90,27 +152,34 @@ describe("maxAdminWorkspaceAccess", () => {
 describe("minAdminAuditRetentionDays", () => {
   it("defaults while unset or blank, and reads a positive whole number", () => {
     expect(minAdminAuditRetentionDays(envWith({}))).toBe(DEFAULT_ADMIN_AUDIT_RETENTION_DAYS);
-    expect(minAdminAuditRetentionDays(envWith({ ADMIN_AUDIT_RETENTION_MIN_DAYS: " " })))
-        .toBe(DEFAULT_ADMIN_AUDIT_RETENTION_DAYS);
-    expect(minAdminAuditRetentionDays(envWith({ ADMIN_AUDIT_RETENTION_MIN_DAYS: "120" }))).toBe(120);
+    expect(minAdminAuditRetentionDays(envWith({ ADMIN_AUDIT_RETENTION_MIN_DAYS: " " }))).toBe(
+      DEFAULT_ADMIN_AUDIT_RETENTION_DAYS,
+    );
+    expect(minAdminAuditRetentionDays(envWith({ ADMIN_AUDIT_RETENTION_MIN_DAYS: "120" }))).toBe(
+      120,
+    );
     expect(minAdminAuditRetentionDays(envWith({ ADMIN_AUDIT_RETENTION_MIN_DAYS: 120 }))).toBe(120);
     expect(minAdminAuditRetentionDays(envWith({ ADMIN_AUDIT_RETENTION_MIN_DAYS: "7" }))).toBe(7);
   });
 
   it("defaults for anything else, and caps at the longest retention", () => {
     for (let value of ["0", "-5", "1.5", "abc", 0, -5, 1.5]) {
-      expect(minAdminAuditRetentionDays(envWith({ ADMIN_AUDIT_RETENTION_MIN_DAYS: value })),
-          String(value)).toBe(DEFAULT_ADMIN_AUDIT_RETENTION_DAYS);
+      expect(
+        minAdminAuditRetentionDays(envWith({ ADMIN_AUDIT_RETENTION_MIN_DAYS: value })),
+        String(value),
+      ).toBe(DEFAULT_ADMIN_AUDIT_RETENTION_DAYS);
     }
-    expect(minAdminAuditRetentionDays(envWith({ ADMIN_AUDIT_RETENTION_MIN_DAYS: "5000" })))
-        .toBe(MAX_ADMIN_AUDIT_RETENTION_DAYS);
+    expect(minAdminAuditRetentionDays(envWith({ ADMIN_AUDIT_RETENTION_MIN_DAYS: "5000" }))).toBe(
+      MAX_ADMIN_AUDIT_RETENTION_DAYS,
+    );
   });
 
   it("falls back for a JSON binding, even one whose toString is not a function", () => {
     let logged = vi.spyOn(console, "error").mockImplementation(() => {});
     for (let value of [[120], { days: 120 }, { toString: 1, valueOf: 2 }, true]) {
-      expect(minAdminAuditRetentionDays(envWith({ ADMIN_AUDIT_RETENTION_MIN_DAYS: value })))
-          .toBe(DEFAULT_ADMIN_AUDIT_RETENTION_DAYS);
+      expect(minAdminAuditRetentionDays(envWith({ ADMIN_AUDIT_RETENTION_MIN_DAYS: value }))).toBe(
+        DEFAULT_ADMIN_AUDIT_RETENTION_DAYS,
+      );
     }
     logged.mockRestore();
     expect(minAdminAuditRetentionDays(envWith({ ADMIN_AUDIT_RETENTION_MIN_DAYS: 120 }))).toBe(120);
@@ -119,33 +188,45 @@ describe("minAdminAuditRetentionDays", () => {
 
 describe("minFeedbackReportRetentionDays", () => {
   it("defaults while unset or blank, and reads a positive whole number", () => {
-    expect(minFeedbackReportRetentionDays(envWith({}))).toBe(DEFAULT_FEEDBACK_REPORT_RETENTION_DAYS);
-    expect(minFeedbackReportRetentionDays(envWith({ FEEDBACK_REPORT_RETENTION_MIN_DAYS: " " })))
-        .toBe(DEFAULT_FEEDBACK_REPORT_RETENTION_DAYS);
-    expect(minFeedbackReportRetentionDays(envWith({ FEEDBACK_REPORT_RETENTION_MIN_DAYS: "120" })))
-        .toBe(120);
-    expect(minFeedbackReportRetentionDays(envWith({ FEEDBACK_REPORT_RETENTION_MIN_DAYS: 120 })))
-        .toBe(120);
-    expect(minFeedbackReportRetentionDays(envWith({ FEEDBACK_REPORT_RETENTION_MIN_DAYS: "7" }))).toBe(7);
+    expect(minFeedbackReportRetentionDays(envWith({}))).toBe(
+      DEFAULT_FEEDBACK_REPORT_RETENTION_DAYS,
+    );
+    expect(
+      minFeedbackReportRetentionDays(envWith({ FEEDBACK_REPORT_RETENTION_MIN_DAYS: " " })),
+    ).toBe(DEFAULT_FEEDBACK_REPORT_RETENTION_DAYS);
+    expect(
+      minFeedbackReportRetentionDays(envWith({ FEEDBACK_REPORT_RETENTION_MIN_DAYS: "120" })),
+    ).toBe(120);
+    expect(
+      minFeedbackReportRetentionDays(envWith({ FEEDBACK_REPORT_RETENTION_MIN_DAYS: 120 })),
+    ).toBe(120);
+    expect(
+      minFeedbackReportRetentionDays(envWith({ FEEDBACK_REPORT_RETENTION_MIN_DAYS: "7" })),
+    ).toBe(7);
   });
 
   it("defaults for anything else, and caps at the longest retention", () => {
     for (let value of ["0", "-5", "1.5", "abc", 0, -5, 1.5]) {
-      expect(minFeedbackReportRetentionDays(envWith({ FEEDBACK_REPORT_RETENTION_MIN_DAYS: value })),
-          String(value)).toBe(DEFAULT_FEEDBACK_REPORT_RETENTION_DAYS);
+      expect(
+        minFeedbackReportRetentionDays(envWith({ FEEDBACK_REPORT_RETENTION_MIN_DAYS: value })),
+        String(value),
+      ).toBe(DEFAULT_FEEDBACK_REPORT_RETENTION_DAYS);
     }
-    expect(minFeedbackReportRetentionDays(envWith({ FEEDBACK_REPORT_RETENTION_MIN_DAYS: "5000" })))
-        .toBe(MAX_FEEDBACK_REPORT_RETENTION_DAYS);
+    expect(
+      minFeedbackReportRetentionDays(envWith({ FEEDBACK_REPORT_RETENTION_MIN_DAYS: "5000" })),
+    ).toBe(MAX_FEEDBACK_REPORT_RETENTION_DAYS);
   });
 
   it("reads its own variable, not the audit log's", () => {
     let env = envWith({
-      ADMIN_AUDIT_RETENTION_MIN_DAYS: "7", FEEDBACK_REPORT_RETENTION_MIN_DAYS: "30",
+      ADMIN_AUDIT_RETENTION_MIN_DAYS: "7",
+      FEEDBACK_REPORT_RETENTION_MIN_DAYS: "30",
     });
     expect(minAdminAuditRetentionDays(env)).toBe(7);
     expect(minFeedbackReportRetentionDays(env)).toBe(30);
-    expect(minFeedbackReportRetentionDays(envWith({ ADMIN_AUDIT_RETENTION_MIN_DAYS: "7" })))
-        .toBe(DEFAULT_FEEDBACK_REPORT_RETENTION_DAYS);
+    expect(minFeedbackReportRetentionDays(envWith({ ADMIN_AUDIT_RETENTION_MIN_DAYS: "7" }))).toBe(
+      DEFAULT_FEEDBACK_REPORT_RETENTION_DAYS,
+    );
   });
 });
 
@@ -156,8 +237,10 @@ function writes(value: unknown): boolean {
 // The misconfigurations the logger reports from here on, as the entries it writes.
 function invalidReports(): () => Record<string, unknown>[] {
   let error = vi.spyOn(console, "error").mockImplementation(() => {});
-  return () => error.mock.calls.map(([entry]) => entry as Record<string, unknown>)
-      .filter(entry => entry.event === "admin.access.config.invalid");
+  return () =>
+    error.mock.calls
+      .map(([entry]) => entry as Record<string, unknown>)
+      .filter((entry) => entry.event === "admin.access.config.invalid");
 }
 
 describe("a retention floor that is not a number of days", () => {
@@ -169,12 +252,14 @@ describe("a retention floor that is not a number of days", () => {
     let reports = invalidReports();
     let values = ["ninety", "forever", "3 months"];
     let message = (name: string) =>
-        `${name} is not a positive whole number of days, so the default minimum retention applies`;
-    let messages = () => reports().map(report => report.message);
+      `${name} is not a positive whole number of days, so the default minimum retention applies`;
+    let messages = () => reports().map((report) => report.message);
 
     for (let value of [...values, ...values]) {
-      expect(minFeedbackReportRetentionDays(envWith({ FEEDBACK_REPORT_RETENTION_MIN_DAYS: value })),
-          value).toBe(DEFAULT_FEEDBACK_REPORT_RETENTION_DAYS);
+      expect(
+        minFeedbackReportRetentionDays(envWith({ FEEDBACK_REPORT_RETENTION_MIN_DAYS: value })),
+        value,
+      ).toBe(DEFAULT_FEEDBACK_REPORT_RETENTION_DAYS);
     }
     let feedbackReports = values.map(() => message("FEEDBACK_REPORT_RETENTION_MIN_DAYS"));
     expect(messages()).toEqual(feedbackReports);
@@ -182,8 +267,10 @@ describe("a retention floor that is not a number of days", () => {
     // The same value on the audit log's floor is a misconfiguration of its own.
     let auditReports = values.map(() => message("ADMIN_AUDIT_RETENTION_MIN_DAYS"));
     for (let value of [...values, ...values]) {
-      expect(minAdminAuditRetentionDays(envWith({ ADMIN_AUDIT_RETENTION_MIN_DAYS: value })),
-          value).toBe(DEFAULT_ADMIN_AUDIT_RETENTION_DAYS);
+      expect(
+        minAdminAuditRetentionDays(envWith({ ADMIN_AUDIT_RETENTION_MIN_DAYS: value })),
+        value,
+      ).toBe(DEFAULT_ADMIN_AUDIT_RETENTION_DAYS);
     }
     expect(messages()).toEqual([...feedbackReports, ...auditReports]);
 
@@ -220,7 +307,8 @@ describe("adminWorkspaceWritesEnabled", () => {
     expect(reports()).toHaveLength(values.length);
     for (let report of reports()) {
       expect(report.message).toBe(
-          "ADMIN_WORKSPACE_WRITES is not on or off, so admin writes to workspaces are off");
+        "ADMIN_WORKSPACE_WRITES is not on or off, so admin writes to workspaces are off",
+      );
     }
 
     for (let value of values) expect(writes(value), String(value)).toBe(false);
@@ -233,7 +321,13 @@ describe("adminWorkspaceWritesEnabled", () => {
   it("is off for a value that is not a string, reported as any other", () => {
     let reports = invalidReports();
     let values = [
-      ["on"], [" ON "], [["on"]], { toString: () => "on" }, [], [""], { toString: "off" },
+      ["on"],
+      [" ON "],
+      [["on"]],
+      { toString: () => "on" },
+      [],
+      [""],
+      { toString: "off" },
     ];
     for (let value of values) expect(writes(value), JSON.stringify(value)).toBe(false);
     expect(reports()).toHaveLength(values.length);
@@ -257,14 +351,14 @@ describe("feedbackReportsEnabled", () => {
     expect(logged()).toEqual([]);
   });
 
-  it("is off for anything else, reported once per value, by its own name and never the value",
-      () => {
+  it("is off for anything else, reported once per value, by its own name and never the value", () => {
     let logged = invalidReports();
     // Values no other test here gives either switch, which reports a value once per isolate.
     let values = ["enable", "0n", "si", 2, false, ["on"], { toString: () => "on" }];
     for (let value of [...values, ...values]) expect(reports(value), String(value)).toBe(false);
-    expect(logged().map(report => report.message)).toEqual(values.map(() =>
-        "FEEDBACK_REPORTS is not on or off, so feedback reports are off"));
+    expect(logged().map((report) => report.message)).toEqual(
+      values.map(() => "FEEDBACK_REPORTS is not on or off, so feedback reports are off"),
+    );
     let text = JSON.stringify(logged());
     for (let value of ["enable", "0n"]) expect(text, value).not.toContain(value);
 
@@ -293,29 +387,51 @@ describe("adminAccessPolicy", () => {
 
   it("holds the admins' choices within the environment's bounds", () => {
     let metadata = {
-      adminWorkspaceAccess: "metadata", adminAuditRetentionDays: 30, feedbackReportRetentionDays: 20,
+      adminWorkspaceAccess: "metadata",
+      adminAuditRetentionDays: 30,
+      feedbackReportRetentionDays: 20,
     } as const;
     expect(adminAccessPolicy(metadata, envWith({}))).toEqual({
-      access: "metadata", retentionDays: DEFAULT_ADMIN_AUDIT_RETENTION_DAYS,
+      access: "metadata",
+      retentionDays: DEFAULT_ADMIN_AUDIT_RETENTION_DAYS,
       feedbackReportRetentionDays: DEFAULT_FEEDBACK_REPORT_RETENTION_DAYS,
     });
-    expect(adminAccessPolicy(metadata, envWith({
-      ADMIN_WORKSPACE_ACCESS_MAX: "metadata", ADMIN_AUDIT_RETENTION_MIN_DAYS: "7",
-      FEEDBACK_REPORT_RETENTION_MIN_DAYS: "5",
-    }))).toEqual({ access: "metadata", retentionDays: 30, feedbackReportRetentionDays: 20 });
+    expect(
+      adminAccessPolicy(
+        metadata,
+        envWith({
+          ADMIN_WORKSPACE_ACCESS_MAX: "metadata",
+          ADMIN_AUDIT_RETENTION_MIN_DAYS: "7",
+          FEEDBACK_REPORT_RETENTION_MIN_DAYS: "5",
+        }),
+      ),
+    ).toEqual({ access: "metadata", retentionDays: 30, feedbackReportRetentionDays: 20 });
     // Each floor holds its own retention up, and neither the other's.
-    expect(adminAccessPolicy(metadata, envWith({
-      ADMIN_AUDIT_RETENTION_MIN_DAYS: "7", FEEDBACK_REPORT_RETENTION_MIN_DAYS: "45",
-    }))).toEqual({ access: "metadata", retentionDays: 30, feedbackReportRetentionDays: 45 });
+    expect(
+      adminAccessPolicy(
+        metadata,
+        envWith({
+          ADMIN_AUDIT_RETENTION_MIN_DAYS: "7",
+          FEEDBACK_REPORT_RETENTION_MIN_DAYS: "45",
+        }),
+      ),
+    ).toEqual({ access: "metadata", retentionDays: 30, feedbackReportRetentionDays: 45 });
     for (let cap of ["off", "nope", "full"]) {
-      expect(adminAccessPolicy(metadata, envWith({ ADMIN_WORKSPACE_ACCESS_MAX: cap })).access, cap)
-          .toBe("off");
+      expect(
+        adminAccessPolicy(metadata, envWith({ ADMIN_WORKSPACE_ACCESS_MAX: cap })).access,
+        cap,
+      ).toBe("off");
     }
     let off = {
-      adminWorkspaceAccess: "off", adminAuditRetentionDays: 400, feedbackReportRetentionDays: 500,
+      adminWorkspaceAccess: "off",
+      adminAuditRetentionDays: 400,
+      feedbackReportRetentionDays: 500,
     } as const;
-    expect(adminAccessPolicy(off, envWith({ ADMIN_WORKSPACE_ACCESS_MAX: "metadata" })))
-        .toEqual({ access: "off", retentionDays: 400, feedbackReportRetentionDays: 500 });
+    expect(adminAccessPolicy(off, envWith({ ADMIN_WORKSPACE_ACCESS_MAX: "metadata" }))).toEqual({
+      access: "off",
+      retentionDays: 400,
+      feedbackReportRetentionDays: 500,
+    });
   });
 
   // Content is in force only where the operator's cap and the admins' choice both say so.
@@ -330,12 +446,16 @@ describe("adminAccessPolicy", () => {
     ["CONTENT ", "content", "content"],
     ["full", "content", "off"],
   ])("with the cap %j and %j chosen, enforces %j", (cap, chosen, access) => {
-    expect(adminAccessPolicy(
+    expect(
+      adminAccessPolicy(
         {
-          adminWorkspaceAccess: chosen as never, adminAuditRetentionDays: 90,
+          adminWorkspaceAccess: chosen as never,
+          adminAuditRetentionDays: 90,
           feedbackReportRetentionDays: 90,
         },
-        envWith({ ADMIN_WORKSPACE_ACCESS_MAX: cap })).access).toBe(access);
+        envWith({ ADMIN_WORKSPACE_ACCESS_MAX: cap }),
+      ).access,
+    ).toBe(access);
   });
 });
 
@@ -343,10 +463,13 @@ describe("adminAccessPolicy", () => {
 // be granted.
 describe("getServerConfig", () => {
   function serverConfig(chosen: string, cap?: string) {
-    let mirror = serializeAdminConfig(
-        { ...DEFAULT_ADMIN_CONFIG, adminWorkspaceAccess: chosen as never });
-    return getServerConfig(envWith(
-        { ADMIN_WORKSPACE_ACCESS_MAX: cap, BLUEPRINTS: { get: async () => mirror } }));
+    let mirror = serializeAdminConfig({
+      ...DEFAULT_ADMIN_CONFIG,
+      adminWorkspaceAccess: chosen as never,
+    });
+    return getServerConfig(
+      envWith({ ADMIN_WORKSPACE_ACCESS_MAX: cap, BLUEPRINTS: { get: async () => mirror } }),
+    );
   }
 
   it("says that content can be granted only while the level in force is content", async () => {
@@ -371,9 +494,13 @@ describe("getServerConfig", () => {
   });
 
   it("says that feedback reports are taken only while FEEDBACK_REPORTS is on", async () => {
-    let config = (value?: string) => getServerConfig(envWith({
-      FEEDBACK_REPORTS: value, BLUEPRINTS: { get: async () => null },
-    }));
+    let config = (value?: string) =>
+      getServerConfig(
+        envWith({
+          FEEDBACK_REPORTS: value,
+          BLUEPRINTS: { get: async () => null },
+        }),
+      );
     expect((await config("on")).feedbackReports).toBe(true);
     expect((await config(" ON ")).feedbackReports).toBe(true);
     for (let value of [undefined, "", "off"]) {
@@ -410,7 +537,9 @@ describe("validators", () => {
     expect(adminListLimit(undefined)).toBe(50);
     expect(adminListLimit(200)).toBe(200);
     for (let bad of [0, 201, 2.5]) {
-      expect(() => adminListLimit(bad)).toThrow("The page size must be a whole number from 1 to 200.");
+      expect(() => adminListLimit(bad)).toThrow(
+        "The page size must be a whole number from 1 to 200.",
+      );
     }
   });
 
@@ -420,8 +549,9 @@ describe("validators", () => {
     expect(adminCommitLogDepth(100)).toBe(100);
     for (let bad of [0, 101, 1.5, NaN]) {
       expect(() => adminCommitLogDepth(bad)).toThrow(TypeError);
-      expect(() => adminCommitLogDepth(bad))
-          .toThrow("The commit log's depth must be a whole number from 1 to 100.");
+      expect(() => adminCommitLogDepth(bad)).toThrow(
+        "The commit log's depth must be a whole number from 1 to 100.",
+      );
     }
   });
 
@@ -435,16 +565,19 @@ describe("validators", () => {
 describe("view calls", () => {
   it("refuses an expired view before checking the admin", () => {
     let expired = terms({ expiresAt: new Date(1000) });
-    expect(codeOf(() => assertAdminViewLive(expired, "someone-else", adminEnv, 1000)))
-        .toBe(ADMIN_ACCESS_ERROR_CODES.viewExpired);
-    expect(codeOf(() => assertAdminViewLive(terms(), "someone-else", adminEnv)))
-        .toBe(ADMIN_ACCESS_ERROR_CODES.notAdmin);
+    expect(codeOf(() => assertAdminViewLive(expired, "someone-else", adminEnv, 1000))).toBe(
+      ADMIN_ACCESS_ERROR_CODES.viewExpired,
+    );
+    expect(codeOf(() => assertAdminViewLive(terms(), "someone-else", adminEnv))).toBe(
+      ADMIN_ACCESS_ERROR_CODES.notAdmin,
+    );
     expect(() => assertAdminViewLive(terms(), ADMIN, adminEnv)).not.toThrow();
   });
 
   it("classifies every recorded method, the open as one that answers with metadata alone", () => {
-    expect(Object.keys(ADMIN_METHOD_ANSWERS).toSorted())
-        .toStrictEqual([...ADMIN_WORKSPACE_METHODS].toSorted());
+    expect(Object.keys(ADMIN_METHOD_ANSWERS).toSorted()).toStrictEqual(
+      [...ADMIN_WORKSPACE_METHODS].toSorted(),
+    );
     // The open and the twenty-two view methods.
     expect(Object.keys(ADMIN_METHOD_ANSWERS)).toHaveLength(23);
     for (let method of ADMIN_WORKSPACE_METHODS) {
@@ -453,21 +586,36 @@ describe("view calls", () => {
     // A view is opened for content without a grant being looked for.
     expect(ADMIN_METHOD_ANSWERS.inspectWorkspace).toBe("metadata");
     let mixed = Object.entries(ADMIN_METHOD_ANSWERS)
-        .filter(([, answer]) => answer === "mixed").map(([method]) => method);
+      .filter(([, answer]) => answer === "mixed")
+      .map(([method]) => method);
     expect(mixed.toSorted()).toStrictEqual([
-      "describe", "getChatState", "getCommitLog", "listActions", "listBlueprints", "listChats",
+      "describe",
+      "getChatState",
+      "getCommitLog",
+      "listActions",
+      "listBlueprints",
+      "listChats",
       "listGatekeepers",
     ]);
     // The five reads that answer with content alone.
     let content = Object.entries(ADMIN_METHOD_ANSWERS)
-        .filter(([, answer]) => answer === "content").map(([method]) => method);
-    expect(content.toSorted()).toStrictEqual(
-        ["getChat", "readChatAttachment", "readFile", "readFileAtCommit", "readPendingFile"]);
+      .filter(([, answer]) => answer === "content")
+      .map(([method]) => method);
+    expect(content.toSorted()).toStrictEqual([
+      "getChat",
+      "readChatAttachment",
+      "readFile",
+      "readFileAtCommit",
+      "readPendingFile",
+    ]);
   });
 
   it("refuses content to a view opened for metadata, then below the content level", () => {
-    let policy = (access: AdminWorkspaceAccess) =>
-        ({ access, retentionDays: 90, feedbackReportRetentionDays: 90 });
+    let policy = (access: AdminWorkspaceAccess) => ({
+      access,
+      retentionDays: 90,
+      feedbackReportRetentionDays: 90,
+    });
     let { contentNotRequested, contentOff } = ADMIN_ACCESS_ERROR_CODES;
     // What the view was opened for is checked first, whatever the level in force.
     let forMetadata = { ...terms(), access: "metadata" } as const;
@@ -479,9 +627,12 @@ describe("view calls", () => {
     expect(adminContentRefusal(forContent, policy("metadata"))).toBe(contentOff);
     expect(adminContentRefusal(forContent, policy("content"))).toBeUndefined();
     // It reads neither the view's expiry nor its admin: those are assertAdminViewLive()'s.
-    expect(adminContentRefusal(
-        { ...terms({ expiresAt: new Date(0) }), access: "content" }, policy("content")))
-        .toBeUndefined();
+    expect(
+      adminContentRefusal(
+        { ...terms({ expiresAt: new Date(0) }), access: "content" },
+        policy("content"),
+      ),
+    ).toBeUndefined();
   });
 });
 
@@ -521,10 +672,13 @@ describe("cutAdminAuditText", () => {
 
 describe("namedUser", () => {
   it("keeps a short id and name whole", () => {
-    expect(namedUser({ id: "owner@example.test", name: "Owner" }))
-        .toStrictEqual({ id: "owner@example.test", name: "Owner" });
+    expect(namedUser({ id: "owner@example.test", name: "Owner" })).toStrictEqual({
+      id: "owner@example.test",
+      name: "Owner",
+    });
     let atLimit = {
-      id: "i".repeat(MAX_ADMIN_AUDIT_ARG_LENGTH), name: "n".repeat(MAX_ADMIN_AUDIT_ARG_LENGTH),
+      id: "i".repeat(MAX_ADMIN_AUDIT_ARG_LENGTH),
+      name: "n".repeat(MAX_ADMIN_AUDIT_ARG_LENGTH),
     };
     expect(namedUser(atLimit)).toStrictEqual(atLimit);
   });
@@ -554,7 +708,10 @@ describe("namedUser", () => {
 
   it("drops every other key of what it is given", () => {
     let profile = {
-      type: "user", id: "owner@example.test", name: "Owner", description: "About me",
+      type: "user",
+      id: "owner@example.test",
+      name: "Owner",
+      description: "About me",
       commitEmail: "owner@example.test",
     };
     expect(namedUser(profile)).toStrictEqual({ id: "owner@example.test", name: "Owner" });
@@ -564,7 +721,10 @@ describe("namedUser", () => {
 describe("withholding content", () => {
   it("drops queued steers from a copy", () => {
     let meta = {
-      id: 1, title: "t", started: new Date(0), lastActive: new Date(0),
+      id: 1,
+      title: "t",
+      started: new Date(0),
+      lastActive: new Date(0),
       queuedSteers: [{ text: "secret", author: { id: "u", name: "U" } }],
     } as AiChatMetadata;
     let withheld = withholdChatContent(meta);
@@ -576,20 +736,35 @@ describe("withholding content", () => {
   it("empties descriptions and drops fields from a copy", () => {
     let fields = [{ label: "To", value: "x@example.com" }];
     let action = {
-      id: 1, resourceTitle: "r", createdAt: new Date(0), state: "pending", type: "action",
+      id: 1,
+      resourceTitle: "r",
+      createdAt: new Date(0),
+      state: "pending",
+      type: "action",
       description: {
-        title: "Send", description: "body", fields,
+        title: "Send",
+        description: "body",
+        fields,
         location: { anchor: "docs:folder/file", label: "Plan" },
       },
       applyError: { message: "provider said: secret", retryable: false },
     } as unknown as ActionLogEntry;
     let observation = {
-      id: 2, resourceTitle: "r", createdAt: new Date(0), state: "approved", type: "observation",
+      id: 2,
+      resourceTitle: "r",
+      createdAt: new Date(0),
+      state: "approved",
+      type: "observation",
       description: { title: "Read", description: "content", fields },
     } as unknown as ActionLogEntry;
     let hookEntry = {
-      id: 3, resourceTitle: "r", createdAt: new Date(0), state: "approved", type: "bindHook",
-      enabled: true, description: { title: "Hook", description: "what it does" },
+      id: 3,
+      resourceTitle: "r",
+      createdAt: new Date(0),
+      state: "approved",
+      type: "bindHook",
+      enabled: true,
+      description: { title: "Hook", description: "what it does" },
     } as unknown as ActionLogEntry;
 
     for (let entry of [action, observation, hookEntry]) {
@@ -602,11 +777,15 @@ describe("withholding content", () => {
       expect(withheld.description).not.toHaveProperty("location");
       expect(entry).toEqual(before);
     }
-    expect(withholdActionContent(action))
-        .toMatchObject({ applyError: { message: "", retryable: false } });
+    expect(withholdActionContent(action)).toMatchObject({
+      applyError: { message: "", retryable: false },
+    });
 
     let hook = {
-      id: 1, gatekeeperId: 2, gadgetId: 3, enabled: true,
+      id: 1,
+      gatekeeperId: 2,
+      gadgetId: 3,
+      enabled: true,
       description: { title: "Hook", description: "what it does" },
     } as unknown as BoundHookInfo;
     expect(withholdHookContent(hook).description).toEqual({ title: "Hook", description: "" });
@@ -632,8 +811,11 @@ describe("withholding content", () => {
 
   it("drops a creation spec's configuration on a copy, and returns any other spec as it is", () => {
     let spec: GatekeeperCreationSpec = {
-      type: "gatekeeper", vendorId: "vendor", typeUrlPattern: "https://*",
-      resourceUrl: "https://example.com/thing", configuration: "what the agent suggested",
+      type: "gatekeeper",
+      vendorId: "vendor",
+      typeUrlPattern: "https://*",
+      resourceUrl: "https://example.com/thing",
+      configuration: "what the agent suggested",
     };
     let before = structuredClone(spec);
     let { configuration: _configuration, ...rest } = before;
@@ -656,16 +838,26 @@ describe("withholding content", () => {
 // A published blueprint with a screenshot, whose URL holds its id.
 function blueprintSummary(id: string): BlueprintGadgetSummary {
   return {
-    id, title: "Kit", description: "A kit", version: 2, codeVersionDate: new Date(1700000000_000),
-    screenshotUrl: `/blueprint-screenshot/${id}?v=1`, dirty: true, unpublishedChanges: {code: true}, gadgetId: 1,
+    id,
+    title: "Kit",
+    description: "A kit",
+    version: 2,
+    codeVersionDate: new Date(1700000000_000),
+    screenshotUrl: `/blueprint-screenshot/${id}?v=1`,
+    dirty: true,
+    unpublishedChanges: { code: true },
+    gadgetId: 1,
   };
 }
 
 // A commit with one parent.
 function commitInfo(message: string): CommitInfo {
   return {
-    oid: "1".repeat(40), parents: ["2".repeat(40)], message,
-    author: { name: "Owner", email: "owner@example.test" }, timestamp: new Date(1700000000_000),
+    oid: "1".repeat(40),
+    parents: ["2".repeat(40)],
+    message,
+    author: { name: "Owner", email: "owner@example.test" },
+    timestamp: new Date(1700000000_000),
   };
 }
 
@@ -673,30 +865,50 @@ function commitInfo(message: string): CommitInfo {
 function chatState(summaries: string[]): AdminChatState {
   return {
     turn: {
-      modelId: "m", initiator: { type: "user", id: "u", name: "U" }, callbackInitiated: false,
-      resumeAttempts: 1, paused: true,
+      modelId: "m",
+      initiator: { type: "user", id: "u", name: "U" },
+      callbackInitiated: false,
+      resumeAttempts: 1,
+      paused: true,
     },
     lastMessageAt: new Date(0),
-    queuedCalls: summaries.map((argsSummary, callId) =>
-        ({ callId, methodName: "run", initiatorModelId: null, argsSummary })),
+    queuedCalls: summaries.map((argsSummary, callId) => ({
+      callId,
+      methodName: "run",
+      initiatorModelId: null,
+      argsSummary,
+    })),
     pendingActionIds: [4],
   };
 }
 
 // Answers as a view returns them, for the *HoldsContent() predicates.
 function chatMeta(extra: Partial<AiChatMetadata> = {}): AiChatMetadata {
-  return { id: 1, title: "t", started: new Date(0), lastActive: new Date(0), ...extra } as
-      AiChatMetadata;
+  return {
+    id: 1,
+    title: "t",
+    started: new Date(0),
+    lastActive: new Date(0),
+    ...extra,
+  } as AiChatMetadata;
 }
 function logEntry(type: ActionLogEntry["type"], description: object): ActionLogEntry {
   return {
-    id: 1, resourceTitle: "r", createdAt: new Date(0), state: "approved", type,
-    ...(type === "bindHook" ? { enabled: true } : {}), description,
+    id: 1,
+    resourceTitle: "r",
+    createdAt: new Date(0),
+    state: "approved",
+    type,
+    ...(type === "bindHook" ? { enabled: true } : {}),
+    description,
   } as unknown as ActionLogEntry;
 }
 function boundHook(description: string): BoundHookInfo {
   return {
-    id: 1, gatekeeperId: 2, gadgetId: 3, enabled: true,
+    id: 1,
+    gatekeeperId: 2,
+    gadgetId: 3,
+    enabled: true,
     description: { title: "Hook", description },
   } as unknown as BoundHookInfo;
 }
@@ -734,17 +946,20 @@ describe("whether an answer holds content", () => {
     for (let type of ["action", "observation"] as const) {
       let full = logEntry(type, { title: "T", description: "body", fields: FIELDS });
       expect(actionHoldsContent(full)).toBe(true);
-      expect(actionHoldsContent(logEntry(type, { title: "T", description: "", fields: FIELDS })))
-          .toBe(true);
+      expect(
+        actionHoldsContent(logEntry(type, { title: "T", description: "", fields: FIELDS })),
+      ).toBe(true);
       expect(actionHoldsContent(logEntry(type, { title: "T", description: "" }))).toBe(false);
-      expect(actionHoldsContent(logEntry(type, { title: "T", description: "", fields: [] })))
-          .toBe(false);
+      expect(actionHoldsContent(logEntry(type, { title: "T", description: "", fields: [] }))).toBe(
+        false,
+      );
       expect(actionHoldsContent(withholdActionContent(full))).toBe(false);
     }
     let bound = logEntry("bindHook", { title: "Hook", description: "what it does" });
     expect(actionHoldsContent(bound)).toBe(true);
-    expect(actionHoldsContent(logEntry("bindHook", { title: "Hook", description: "" })))
-        .toBe(false);
+    expect(actionHoldsContent(logEntry("bindHook", { title: "Hook", description: "" }))).toBe(
+      false,
+    );
     expect(actionHoldsContent(withholdActionContent(bound))).toBe(false);
   });
 
@@ -763,14 +978,18 @@ describe("whether an answer holds content", () => {
 
   it("finds the configuration an agent suggested for a connection", () => {
     let spec: GatekeeperCreationSpec = {
-      type: "gatekeeper", vendorId: "vendor", typeUrlPattern: "https://*",
-      resourceUrl: "https://example.com/thing", configuration: "what the agent suggested",
+      type: "gatekeeper",
+      vendorId: "vendor",
+      typeUrlPattern: "https://*",
+      resourceUrl: "https://example.com/thing",
+      configuration: "what the agent suggested",
     };
     expect(creationHoldsContent(spec)).toBe(true);
     expect(creationHoldsContent({ ...spec, configuration: "" })).toBe(false);
     expect(creationHoldsContent(withholdCreationContent(spec))).toBe(false);
-    expect(creationHoldsContent({ type: "ambient", vendorId: "library", accountId: 3 }))
-        .toBe(false);
+    expect(creationHoldsContent({ type: "ambient", vendorId: "library", accountId: 3 })).toBe(
+      false,
+    );
   });
 
   it("finds the blueprint a gadget follows", () => {
@@ -778,15 +997,17 @@ describe("whether an answer holds content", () => {
     expect(workpieceHoldsContent(gadgetSummary({ upstream }))).toBe(true);
     expect(workpieceHoldsContent(gadgetSummary({ upstream: {} }))).toBe(false);
     expect(workpieceHoldsContent(gadgetSummary())).toBe(false);
-    expect(workpieceHoldsContent({ id: "w", type: "worktree", title: "W" } as WorkpieceSummary))
-        .toBe(false);
+    expect(
+      workpieceHoldsContent({ id: "w", type: "worktree", title: "W" } as WorkpieceSummary),
+    ).toBe(false);
   });
 
   it("finds a message or a compaction summary in a chat's page", () => {
     let message = { type: "message", message: "hello" } as AiChatHistoryPage["messages"][number];
     expect(chatPageHoldsContent({ messages: [message] })).toBe(true);
-    expect(chatPageHoldsContent({ messages: [], compacted: { to: 4, summary: "so far" } }))
-        .toBe(true);
+    expect(chatPageHoldsContent({ messages: [], compacted: { to: 4, summary: "so far" } })).toBe(
+      true,
+    );
     expect(chatPageHoldsContent({ messages: [] })).toBe(false);
     expect(chatPageHoldsContent({ messages: [], compacted: undefined })).toBe(false);
   });
@@ -815,8 +1036,9 @@ describe("adminAuditValue", () => {
   });
 
   it("sorts object keys at every level and keeps array order", () => {
-    expect(adminAuditValue({ b: 1, a: { d: [3, 1, { z: 1, y: 2 }], c: null }, e: undefined }))
-        .toBe('{"a":{"c":null,"d":[3,1,{"y":2,"z":1}]},"b":1}');
+    expect(adminAuditValue({ b: 1, a: { d: [3, 1, { z: 1, y: 2 }], c: null }, e: undefined })).toBe(
+      '{"a":{"c":null,"d":[3,1,{"y":2,"z":1}]},"b":1}',
+    );
     expect(adminAuditValue([2, undefined, 1])).toBe("[2,null,1]");
   });
 
@@ -834,10 +1056,16 @@ describe("adminSettingChange", () => {
   it("records nothing for equal values and leaves an absent side out", () => {
     expect(adminSettingChange("siteName", undefined, "a", "a")).toBeUndefined();
     expect(adminSettingChange("banner", undefined, { a: 1, b: 2 }, { b: 2, a: 1 })).toBeUndefined();
-    expect(adminSettingChange("modelModes", "m", undefined, "disabled"))
-        .toEqual({ setting: "modelModes", key: "m", after: "disabled" });
-    expect(adminSettingChange("modelModes", "m", "disabled", undefined))
-        .toEqual({ setting: "modelModes", key: "m", before: "disabled" });
+    expect(adminSettingChange("modelModes", "m", undefined, "disabled")).toEqual({
+      setting: "modelModes",
+      key: "m",
+      after: "disabled",
+    });
+    expect(adminSettingChange("modelModes", "m", "disabled", undefined)).toEqual({
+      setting: "modelModes",
+      key: "m",
+      before: "disabled",
+    });
   });
 
   it("cuts an over-long key", () => {
@@ -853,8 +1081,11 @@ describe("adminSettingChange", () => {
     expect(MAX_ADMIN_AUDIT_VALUE_LENGTH).toBeGreaterThanOrEqual(MAX_ANNOUNCEMENT_LENGTH);
     let before = "i".repeat(8_000);
     let after = `${"i".repeat(7_995)}edits`;
-    expect(adminSettingChange("instanceInstructions", undefined, before, after))
-        .toEqual({ setting: "instanceInstructions", before, after });
+    expect(adminSettingChange("instanceInstructions", undefined, before, after)).toEqual({
+      setting: "instanceInstructions",
+      before,
+      after,
+    });
   });
 
   it("excerpts values past the cap around their first difference", () => {
@@ -874,7 +1105,8 @@ describe("adminSettingChange", () => {
     let change = adminSettingChange("x", undefined, before, after)!;
     let offset = MAX_ADMIN_AUDIT_VALUE_LENGTH - ADMIN_AUDIT_EXCERPT_CONTEXT;
     expect(change.excerpt).toEqual({
-      offset, beforeLength: MAX_ADMIN_AUDIT_VALUE_LENGTH,
+      offset,
+      beforeLength: MAX_ADMIN_AUDIT_VALUE_LENGTH,
       afterLength: MAX_ADMIN_AUDIT_VALUE_LENGTH + 4,
     });
     expect(change.before).toBe("a".repeat(ADMIN_AUDIT_EXCERPT_CONTEXT));
@@ -892,7 +1124,7 @@ describe("adminSettingChange", () => {
   it("never splits a surrogate pair at either end of an excerpt", () => {
     // The first difference sits 100 characters after a pair's low half, so the excerpt would
     // start on it; and the excerpt's end falls between a pair's halves.
-    let head = `${"a".repeat(4_999)}😀`;   // the pair occupies 4_999 and 5_000
+    let head = `${"a".repeat(4_999)}😀`; // the pair occupies 4_999 and 5_000
     // Padding that puts the second pair's high half at the excerpt's last index, 14_998.
     let tailPad = "b".repeat(MAX_ADMIN_AUDIT_VALUE_LENGTH - 103);
     let before = `${head}${"c".repeat(99)}X${tailPad}😀more`;

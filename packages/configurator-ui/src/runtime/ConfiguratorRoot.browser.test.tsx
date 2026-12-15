@@ -3,8 +3,8 @@
 
 import { act } from "preact/test-utils";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { page, userEvent } from "vitest/browser";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
+import { page, userEvent } from "vite-plus/test/browser";
 import type {
   ConfiguratorUIHierarchyItem,
   ConfiguratorUIHierarchyPage,
@@ -33,8 +33,14 @@ let container: HTMLElement | undefined;
 const mount = async (spec: Spec, queries: Record<string, string> = {}) => {
   const setSelectionReady = vi.fn<(ready: boolean) => void>();
   const session: ConfiguratorSession = createSession(
-    { spec, ui: null, store: createConfiguratorStore(spec.initial, queries), ensureResources: vi.fn() },
-    setSelectionReady);
+    {
+      spec,
+      ui: null,
+      store: createConfiguratorStore(spec.initial, queries),
+      ensureResources: vi.fn(),
+    },
+    setSelectionReady,
+  );
   container = document.body.appendChild(document.createElement("div"));
   root = createRoot(container);
   await act(() => root!.render(<ConfiguratorRoot session={session} />));
@@ -45,7 +51,10 @@ const mount = async (spec: Spec, queries: Record<string, string> = {}) => {
   };
 };
 
-const tools = Array.from({ length: 12 }, (_, index) => ({ value: `tool-${index}`, title: `Tool ${index}` }));
+const tools = Array.from({ length: 12 }, (_, index) => ({
+  value: `tool-${index}`,
+  title: `Tool ${index}`,
+}));
 
 afterEach(() => {
   act(() => root?.unmount());
@@ -60,7 +69,11 @@ const Broken = ({ broken }: { broken: boolean }) => {
 
 describe("readiness", () => {
   it("reports ready once rendered when the module has no readiness predicate", async () => {
-    const { readiness } = await mount({ initial: {}, resourceUrl: () => "https://example.com/", render: () => <p>Hi</p> });
+    const { readiness } = await mount({
+      initial: {},
+      resourceUrl: () => "https://example.com/",
+      render: () => <p>Hi</p>,
+    });
     expect(readiness()).toEqual([true]);
   });
 
@@ -80,7 +93,9 @@ describe("readiness", () => {
     const failing = await mount({
       initial: {},
       resourceUrl: () => "https://example.com/",
-      render: () => { throw new Error("first render failure"); },
+      render: () => {
+        throw new Error("first render failure");
+      },
     });
     expect(failing.readiness()).toEqual([false]);
     // The notice shows the error's whole stack.
@@ -93,13 +108,19 @@ describe("readiness", () => {
       resourceUrl: () => "https://example.com/",
       render: ({ values, setValues }) => {
         if (values.fail) throw new Error("state-driven failure");
-        return <button type="button" onClick={() => setValues({ fail: "yes" })}>Break</button>;
+        return (
+          <button type="button" onClick={() => setValues({ fail: "yes" })}>
+            Break
+          </button>
+        );
       },
     });
     await userEvent.click(page.getByRole("button", { name: "Break" }));
     expect(readiness()).toEqual([true, false]);
     await expect.element(page.getByRole("button", { name: "Break" })).toBeVisible();
-    await expect(collectResourceUrl(session)).rejects.toThrow(/failed to render its current state/i);
+    await expect(collectResourceUrl(session)).rejects.toThrow(
+      /failed to render its current state/i,
+    );
 
     await act(() => session.store.setValues({ fail: null }));
     expect(readiness()).toEqual([true, false, true]);
@@ -116,7 +137,9 @@ describe("readiness", () => {
     await act(() => session.store.setValues({ broken: "yes" }));
     await expect.element(page.getByText("component failure", { exact: false })).toBeVisible();
     expect(readiness().at(-1)).toBe(false);
-    await expect(collectResourceUrl(session)).rejects.toThrow(/failed to render its current state/i);
+    await expect(collectResourceUrl(session)).rejects.toThrow(
+      /failed to render its current state/i,
+    );
 
     await act(() => session.store.setValues({ broken: null }));
     await expect.element(page.getByText("Fine")).toBeVisible();
@@ -126,8 +149,14 @@ describe("readiness", () => {
   // The host reports the viewport on every frame its modal scrolls; none of it reaches the module.
   it("neither re-renders the module nor re-reports readiness for what only the controls read", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
-    const render = vi.fn<Spec["render"]>(({ values }) => <Broken broken={Boolean(values.broken)} />);
-    const { readiness, session } = await mount({ initial: { broken: "yes" }, resourceUrl: () => "https://example.com/", render });
+    const render = vi.fn<Spec["render"]>(({ values }) => (
+      <Broken broken={Boolean(values.broken)} />
+    ));
+    const { readiness, session } = await mount({
+      initial: { broken: "yes" },
+      resourceUrl: () => "https://example.com/",
+      render,
+    });
     await expect.element(page.getByText("component failure", { exact: false })).toBeVisible();
     const posted = readiness();
 
@@ -140,13 +169,21 @@ describe("readiness", () => {
   });
 });
 
-const checkboxSpec = (loadOptions: () => Promise<ConfiguratorUIOption[]>, disabled = false): Spec => ({
+const checkboxSpec = (
+  loadOptions: () => Promise<ConfiguratorUIOption[]>,
+  disabled = false,
+): Spec => ({
   initial: { tools: null },
   resourceUrl: () => "https://example.com/",
   render: ({ values, setValues }) => (
     <Field label="Tools">
-      <CheckboxList name="tools" value={values.tools} disabled={disabled} loadOptions={loadOptions}
-        onChange={next => setValues({ tools: next })} />
+      <CheckboxList
+        name="tools"
+        value={values.tools}
+        disabled={disabled}
+        loadOptions={loadOptions}
+        onChange={(next) => setValues({ tools: next })}
+      />
     </Field>
   ),
 });
@@ -157,8 +194,12 @@ const serverToolsSpec = (load: (server: string) => Promise<ConfiguratorUIOption[
   resourceUrl: () => "https://example.com/",
   render: ({ values, setValues }) => (
     <Field label="Tools">
-      <CheckboxList name={`tools:${values.server}`} value={values.tools}
-        loadOptions={() => load(values.server!)} onChange={next => setValues({ tools: next })} />
+      <CheckboxList
+        name={`tools:${values.server}`}
+        value={values.tools}
+        loadOptions={() => load(values.server!)}
+        onChange={(next) => setValues({ tools: next })}
+      />
     </Field>
   ),
 });
@@ -179,11 +220,19 @@ describe("CheckboxList", () => {
   });
 
   it("names an option by its title, describes it by the rest, and toggles it from anywhere on its row", async () => {
-    const { values } = await mount(checkboxSpec(async () => [
-      { value: "search", title: "Search issues", subtitle: "Find issues by text.", meta: "read-only" },
-      { value: "create", title: "Create issue", meta: "needs approval" },
-    ]));
-    await expect.element(page.getByRole("checkbox", { name: "Search issues", exact: true }))
+    const { values } = await mount(
+      checkboxSpec(async () => [
+        {
+          value: "search",
+          title: "Search issues",
+          subtitle: "Find issues by text.",
+          meta: "read-only",
+        },
+        { value: "create", title: "Create issue", meta: "needs approval" },
+      ]),
+    );
+    await expect
+      .element(page.getByRole("checkbox", { name: "Search issues", exact: true }))
       .toHaveAccessibleDescription("Find issues by text. read-only");
     await userEvent.click(page.getByText("Find issues by text."));
     expect(values().tools).toBe("search");
@@ -195,7 +244,9 @@ describe("CheckboxList", () => {
   it("offers no way to change the selection while disabled", async () => {
     await mount({ ...checkboxSpec(async () => tools, true), initial: { tools: "tool-1" } });
     await expect.element(page.getByText("1 of 12 selected")).toBeVisible();
-    await expect.element(page.getByRole("checkbox", { name: "Tool 1", exact: true })).toBeDisabled();
+    await expect
+      .element(page.getByRole("checkbox", { name: "Tool 1", exact: true }))
+      .toBeDisabled();
     expect(page.getByRole("button", { name: "Select all" }).elements()).toEqual([]);
     expect(page.getByRole("button", { name: "Clear" }).elements()).toEqual([]);
   });
@@ -242,7 +293,9 @@ describe("CheckboxList", () => {
 
   it("shares a load still in flight when its name comes back", async () => {
     const pending = deferred<ConfiguratorUIOption[]>();
-    const load = vi.fn((server: string) => server === "a" ? pending.promise : Promise.resolve(tools));
+    const load = vi.fn((server: string) =>
+      server === "a" ? pending.promise : Promise.resolve(tools),
+    );
     const { session } = await mount(serverToolsSpec(load));
     await act(() => session.store.setValues({ server: "b" }));
     await act(() => session.store.setValues({ server: "a" }));
@@ -254,7 +307,9 @@ describe("CheckboxList", () => {
   // Preact runs effects a frame after it renders, and a load can settle in between.
   it("shows a load in flight that settles between its name's render and effect", async () => {
     const pending = deferred<ConfiguratorUIOption[]>();
-    const load = vi.fn((server: string) => server === "a" ? pending.promise : Promise.resolve(tools));
+    const load = vi.fn((server: string) =>
+      server === "a" ? pending.promise : Promise.resolve(tools),
+    );
     const { session } = await mount(serverToolsSpec(load));
     await act(() => session.store.setValues({ server: "b" }));
     await expect.element(page.getByRole("checkbox", { name: "Tool 1", exact: true })).toBeVisible();
@@ -268,12 +323,18 @@ describe("CheckboxList", () => {
   });
 
   it("starts a list with a new name unfiltered, and gives a name it had before its filter back", async () => {
-    const { session } = await mount(serverToolsSpec(async server => tools.map(tool => ({ ...tool, title: `${server} ${tool.title}` }))));
+    const { session } = await mount(
+      serverToolsSpec(async (server) =>
+        tools.map((tool) => ({ ...tool, title: `${server} ${tool.title}` })),
+      ),
+    );
     const filter = page.getByRole("searchbox", { name: "Filter options" });
     await userEvent.fill(filter, "a Tool 1");
     await act(() => session.store.setValues({ server: "b" }));
     await expect.element(filter).toHaveValue("");
-    await expect.element(page.getByRole("checkbox", { name: "b Tool 11", exact: true })).toBeVisible();
+    await expect
+      .element(page.getByRole("checkbox", { name: "b Tool 11", exact: true }))
+      .toBeVisible();
 
     await act(() => session.store.setValues({ server: "a" }));
     await expect.element(filter).toHaveValue("a Tool 1");
@@ -282,269 +343,340 @@ describe("CheckboxList", () => {
 });
 
 describe("RadioCards", () => {
-  it.each([false, true])("names the group after its field and each option after its own title, and chooses by click and arrow key (compact: %s)", async compact => {
-    await mount({
-      initial: { mode: "all" },
-      resourceUrl: () => "https://example.com/",
-      render: ({ values, setValues }) => (
-        <Field label="Tools">
-          <RadioCards compact={compact} value={values.mode} onChange={mode => setValues({ mode })} options={[
-            { value: "all", title: "All tools", description: "Every tool." },
-            { value: "choose", title: "Choose tools", description: "Only the ones ticked." },
-          ]} />
-        </Field>
-      ),
-    });
-    await expect.element(page.getByRole("radiogroup", { name: "Tools" })).toBeVisible();
-    await expect.element(page.getByRole("radio", { name: /^All tools/ })).toBeChecked();
-    await userEvent.click(page.getByText("Choose tools"));
-    await expect.element(page.getByRole("radio", { name: /^Choose tools/ })).toBeChecked();
-    await userEvent.keyboard("{ArrowUp}");
-    await expect.element(page.getByRole("radio", { name: /^All tools/ })).toBeChecked();
-    await expect.element(page.getByRole("radio", { name: /^All tools/ })).toHaveFocus();
-  });
+  it.each([false, true])(
+    "names the group after its field and each option after its own title, and chooses by click and arrow key (compact: %s)",
+    async (compact) => {
+      await mount({
+        initial: { mode: "all" },
+        resourceUrl: () => "https://example.com/",
+        render: ({ values, setValues }) => (
+          <Field label="Tools">
+            <RadioCards
+              compact={compact}
+              value={values.mode}
+              onChange={(mode) => setValues({ mode })}
+              options={[
+                { value: "all", title: "All tools", description: "Every tool." },
+                { value: "choose", title: "Choose tools", description: "Only the ones ticked." },
+              ]}
+            />
+          </Field>
+        ),
+      });
+      await expect.element(page.getByRole("radiogroup", { name: "Tools" })).toBeVisible();
+      await expect.element(page.getByRole("radio", { name: /^All tools/ })).toBeChecked();
+      await userEvent.click(page.getByText("Choose tools"));
+      await expect.element(page.getByRole("radio", { name: /^Choose tools/ })).toBeChecked();
+      await userEvent.keyboard("{ArrowUp}");
+      await expect.element(page.getByRole("radio", { name: /^All tools/ })).toBeChecked();
+      await expect.element(page.getByRole("radio", { name: /^All tools/ })).toHaveFocus();
+    },
+  );
 
-  it.each([false, true])("keeps a disabled option unselectable by click and arrow key (compact: %s)", async compact => {
-    await mount({
-      initial: { mode: "read" },
-      resourceUrl: () => "https://example.com/",
-      render: ({ values, setValues }) => (
-        <Field label="Access">
-          <RadioCards compact={compact} value={values.mode} onChange={mode => setValues({ mode })} options={[
-            { value: "read", title: "Read only", description: "Read events." },
-            { value: "write", title: "Read and change events", description: "Your account can only read this calendar.", disabled: true },
-          ]} />
-        </Field>
-      ),
-    });
-    const read = page.getByRole("radio", { name: /^Read only/ });
-    const write = page.getByRole("radio", { name: /^Read and change events/ });
-    await expect.element(read).toBeChecked();
-    await expect.element(write).toBeDisabled();
-    await userEvent.click(page.getByText("Read and change events"), { force: true });
-    await expect.element(read).toBeChecked();
-    await expect.element(write).not.toBeChecked();
-    await userEvent.click(page.getByText("Read only"));
-    await expect.element(read).toHaveFocus();
-    await userEvent.keyboard("{ArrowDown}");
-    await expect.element(read).toBeChecked();
-    await expect.element(read).toHaveFocus();
-    await expect.element(write).not.toBeChecked();
-  });
+  it.each([false, true])(
+    "keeps a disabled option unselectable by click and arrow key (compact: %s)",
+    async (compact) => {
+      await mount({
+        initial: { mode: "read" },
+        resourceUrl: () => "https://example.com/",
+        render: ({ values, setValues }) => (
+          <Field label="Access">
+            <RadioCards
+              compact={compact}
+              value={values.mode}
+              onChange={(mode) => setValues({ mode })}
+              options={[
+                { value: "read", title: "Read only", description: "Read events." },
+                {
+                  value: "write",
+                  title: "Read and change events",
+                  description: "Your account can only read this calendar.",
+                  disabled: true,
+                },
+              ]}
+            />
+          </Field>
+        ),
+      });
+      const read = page.getByRole("radio", { name: /^Read only/ });
+      const write = page.getByRole("radio", { name: /^Read and change events/ });
+      await expect.element(read).toBeChecked();
+      await expect.element(write).toBeDisabled();
+      await userEvent.click(page.getByText("Read and change events"), { force: true });
+      await expect.element(read).toBeChecked();
+      await expect.element(write).not.toBeChecked();
+      await userEvent.click(page.getByText("Read only"));
+      await expect.element(read).toHaveFocus();
+      await userEvent.keyboard("{ArrowDown}");
+      await expect.element(read).toBeChecked();
+      await expect.element(read).toHaveFocus();
+      await expect.element(write).not.toBeChecked();
+    },
+  );
 
-  it.each([false, true])("moves the Tab stop when an option becomes disabled and restores it when re-enabled (compact: %s)", async compact => {
-    await mount({
-      initial: { mode: "write", readOnly: "0" },
-      resourceUrl: () => "https://example.com/",
-      render: ({ values, setValues }) => {
-        const readOnly = values.readOnly === "1";
-        return (
-          <div>
-            <button type="button" onClick={() => setValues({ readOnly: "1" })}>Pick reader</button>
-            <button type="button" onClick={() => setValues({ readOnly: "0" })}>Pick writer</button>
-            <Field label="Access">
-              <RadioCards
-                compact={compact}
-                value={readOnly ? "read" : values.mode}
-                onChange={mode => setValues({ mode })}
-                options={[
-                  { value: "read", title: "Read only", description: "Read events." },
-                  { value: "write", title: "Read and change events", description: "Change events.", disabled: readOnly },
-                ]}
-              />
-            </Field>
-          </div>
-        );
-      },
-    });
-    const pickReader = page.getByRole("button", { name: "Pick reader" });
-    const pickWriter = page.getByRole("button", { name: "Pick writer" });
-    const read = page.getByRole("radio", { name: /^Read only/ });
-    const write = page.getByRole("radio", { name: /^Read and change events/ });
-    await userEvent.click(page.getByText("Read and change events"));
-    await expect.element(write).toBeChecked();
-    await expect.element(write).toHaveAttribute("tabindex", "0");
+  it.each([false, true])(
+    "moves the Tab stop when an option becomes disabled and restores it when re-enabled (compact: %s)",
+    async (compact) => {
+      await mount({
+        initial: { mode: "write", readOnly: "0" },
+        resourceUrl: () => "https://example.com/",
+        render: ({ values, setValues }) => {
+          const readOnly = values.readOnly === "1";
+          return (
+            <div>
+              <button type="button" onClick={() => setValues({ readOnly: "1" })}>
+                Pick reader
+              </button>
+              <button type="button" onClick={() => setValues({ readOnly: "0" })}>
+                Pick writer
+              </button>
+              <Field label="Access">
+                <RadioCards
+                  compact={compact}
+                  value={readOnly ? "read" : values.mode}
+                  onChange={(mode) => setValues({ mode })}
+                  options={[
+                    { value: "read", title: "Read only", description: "Read events." },
+                    {
+                      value: "write",
+                      title: "Read and change events",
+                      description: "Change events.",
+                      disabled: readOnly,
+                    },
+                  ]}
+                />
+              </Field>
+            </div>
+          );
+        },
+      });
+      const pickReader = page.getByRole("button", { name: "Pick reader" });
+      const pickWriter = page.getByRole("button", { name: "Pick writer" });
+      const read = page.getByRole("radio", { name: /^Read only/ });
+      const write = page.getByRole("radio", { name: /^Read and change events/ });
+      await userEvent.click(page.getByText("Read and change events"));
+      await expect.element(write).toBeChecked();
+      await expect.element(write).toHaveAttribute("tabindex", "0");
 
-    await userEvent.click(pickReader);
-    await expect.element(read).toBeChecked();
-    await expect.element(write).toBeDisabled();
-    await expect.element(read).toHaveAttribute("tabindex", "0");
-    await expect.element(write).toHaveAttribute("tabindex", "-1");
-    await expect.element(pickReader).toHaveFocus();
+      await userEvent.click(pickReader);
+      await expect.element(read).toBeChecked();
+      await expect.element(write).toBeDisabled();
+      await expect.element(read).toHaveAttribute("tabindex", "0");
+      await expect.element(write).toHaveAttribute("tabindex", "-1");
+      await expect.element(pickReader).toHaveFocus();
 
-    await userEvent.tab();
-    await expect.element(pickWriter).toHaveFocus();
-    await userEvent.tab();
-    await expect.element(read).toHaveFocus();
-    await userEvent.keyboard("{ArrowDown}");
-    await expect.element(read).toBeChecked();
-    await expect.element(read).toHaveFocus();
+      await userEvent.tab();
+      await expect.element(pickWriter).toHaveFocus();
+      await userEvent.tab();
+      await expect.element(read).toHaveFocus();
+      await userEvent.keyboard("{ArrowDown}");
+      await expect.element(read).toBeChecked();
+      await expect.element(read).toHaveFocus();
 
-    await userEvent.click(pickWriter);
-    await expect.element(write).toBeEnabled();
-    await expect.element(write).toBeChecked();
-    await expect.element(write).toHaveAttribute("tabindex", "0");
-    await expect.element(read).toHaveAttribute("tabindex", "-1");
-    await expect.element(pickWriter).toHaveFocus();
+      await userEvent.click(pickWriter);
+      await expect.element(write).toBeEnabled();
+      await expect.element(write).toBeChecked();
+      await expect.element(write).toHaveAttribute("tabindex", "0");
+      await expect.element(read).toHaveAttribute("tabindex", "-1");
+      await expect.element(pickWriter).toHaveFocus();
 
-    await userEvent.tab();
-    await expect.element(write).toHaveFocus();
-  });
+      await userEvent.tab();
+      await expect.element(write).toHaveFocus();
+    },
+  );
 
-  it.each([false, true])("moves focus to the checked enabled radio when the focused option is disabled asynchronously (compact: %s)", async compact => {
-    let disableWrite!: () => void;
-    await mount({
-      initial: { mode: "write", readOnly: "0" },
-      resourceUrl: () => "https://example.com/",
-      render: ({ values, setValues }) => {
-        disableWrite = () => setValues({ readOnly: "1" });
-        const readOnly = values.readOnly === "1";
-        return (
-          <div>
-            <button type="button">Earlier control</button>
-            <Field label="Access">
-              <RadioCards
-                compact={compact}
-                value={readOnly ? "read" : values.mode}
-                onChange={mode => setValues({ mode })}
-                options={[
-                  { value: "read", title: "Read only", description: "Read events." },
-                  { value: "write", title: "Read and change events", description: "Change events.", disabled: readOnly },
-                ]}
-              />
-            </Field>
-            <button type="button">Later control</button>
-          </div>
-        );
-      },
-    });
-    const earlier = page.getByRole("button", { name: "Earlier control" });
-    const later = page.getByRole("button", { name: "Later control" });
-    const read = page.getByRole("radio", { name: /^Read only/ });
-    const write = page.getByRole("radio", { name: /^Read and change events/ });
-    await userEvent.click(page.getByText("Read and change events"));
-    await expect.element(write).toHaveFocus();
+  it.each([false, true])(
+    "moves focus to the checked enabled radio when the focused option is disabled asynchronously (compact: %s)",
+    async (compact) => {
+      let disableWrite!: () => void;
+      await mount({
+        initial: { mode: "write", readOnly: "0" },
+        resourceUrl: () => "https://example.com/",
+        render: ({ values, setValues }) => {
+          disableWrite = () => setValues({ readOnly: "1" });
+          const readOnly = values.readOnly === "1";
+          return (
+            <div>
+              <button type="button">Earlier control</button>
+              <Field label="Access">
+                <RadioCards
+                  compact={compact}
+                  value={readOnly ? "read" : values.mode}
+                  onChange={(mode) => setValues({ mode })}
+                  options={[
+                    { value: "read", title: "Read only", description: "Read events." },
+                    {
+                      value: "write",
+                      title: "Read and change events",
+                      description: "Change events.",
+                      disabled: readOnly,
+                    },
+                  ]}
+                />
+              </Field>
+              <button type="button">Later control</button>
+            </div>
+          );
+        },
+      });
+      const earlier = page.getByRole("button", { name: "Earlier control" });
+      const later = page.getByRole("button", { name: "Later control" });
+      const read = page.getByRole("radio", { name: /^Read only/ });
+      const write = page.getByRole("radio", { name: /^Read and change events/ });
+      await userEvent.click(page.getByText("Read and change events"));
+      await expect.element(write).toHaveFocus();
 
-    disableWrite();
-    await expect.element(read).toBeChecked();
-    await expect.element(write).toBeDisabled();
-    await expect.element(read).toHaveFocus();
-    await expect.element(read).toHaveAttribute("tabindex", "0");
-    await expect.element(write).toHaveAttribute("tabindex", "-1");
-    await expect.element(earlier).not.toHaveFocus();
+      disableWrite();
+      await expect.element(read).toBeChecked();
+      await expect.element(write).toBeDisabled();
+      await expect.element(read).toHaveFocus();
+      await expect.element(read).toHaveAttribute("tabindex", "0");
+      await expect.element(write).toHaveAttribute("tabindex", "-1");
+      await expect.element(earlier).not.toHaveFocus();
 
-    await userEvent.tab();
-    await expect.element(later).toHaveFocus();
-    await userEvent.tab({ shift: true });
-    await expect.element(read).toHaveFocus();
-  });
+      await userEvent.tab();
+      await expect.element(later).toHaveFocus();
+      await userEvent.tab({ shift: true });
+      await expect.element(read).toHaveFocus();
+    },
+  );
 
-  it.each([false, true])("does not steal focus back into a group the user has left (compact: %s)", async compact => {
-    let disableBoth!: () => void;
-    await mount({
-      initial: { first: "write", second: "write", readOnly: "0" },
-      resourceUrl: () => "https://example.com/",
-      render: ({ values, setValues }) => {
-        disableBoth = () => setValues({ readOnly: "1" });
-        const readOnly = values.readOnly === "1";
-        return (
-          <div>
-            <p>Blank space</p>
-            <Field label="First access">
-              <RadioCards
-                compact={compact}
-                value={readOnly ? "read" : values.first}
-                onChange={first => setValues({ first })}
-                options={[
-                  { value: "read", title: "First read", description: "Read events." },
-                  { value: "write", title: "First write", description: "Change events.", disabled: readOnly },
-                ]}
-              />
-            </Field>
-            <Field label="Second access">
-              <RadioCards
-                compact={compact}
-                value={readOnly ? "read" : values.second}
-                onChange={second => setValues({ second })}
-                options={[
-                  { value: "read", title: "Second read", description: "Read events." },
-                  { value: "write", title: "Second write", description: "Change events.", disabled: readOnly },
-                ]}
-              />
-            </Field>
-          </div>
-        );
-      },
-    });
-    const firstRead = page.getByRole("radio", { name: /^First read/ });
-    const firstWrite = page.getByRole("radio", { name: /^First write/ });
-    const secondRead = page.getByRole("radio", { name: /^Second read/ });
-    const secondWrite = page.getByRole("radio", { name: /^Second write/ });
+  it.each([false, true])(
+    "does not steal focus back into a group the user has left (compact: %s)",
+    async (compact) => {
+      let disableBoth!: () => void;
+      await mount({
+        initial: { first: "write", second: "write", readOnly: "0" },
+        resourceUrl: () => "https://example.com/",
+        render: ({ values, setValues }) => {
+          disableBoth = () => setValues({ readOnly: "1" });
+          const readOnly = values.readOnly === "1";
+          return (
+            <div>
+              <p>Blank space</p>
+              <Field label="First access">
+                <RadioCards
+                  compact={compact}
+                  value={readOnly ? "read" : values.first}
+                  onChange={(first) => setValues({ first })}
+                  options={[
+                    { value: "read", title: "First read", description: "Read events." },
+                    {
+                      value: "write",
+                      title: "First write",
+                      description: "Change events.",
+                      disabled: readOnly,
+                    },
+                  ]}
+                />
+              </Field>
+              <Field label="Second access">
+                <RadioCards
+                  compact={compact}
+                  value={readOnly ? "read" : values.second}
+                  onChange={(second) => setValues({ second })}
+                  options={[
+                    { value: "read", title: "Second read", description: "Read events." },
+                    {
+                      value: "write",
+                      title: "Second write",
+                      description: "Change events.",
+                      disabled: readOnly,
+                    },
+                  ]}
+                />
+              </Field>
+            </div>
+          );
+        },
+      });
+      const firstRead = page.getByRole("radio", { name: /^First read/ });
+      const firstWrite = page.getByRole("radio", { name: /^First write/ });
+      const secondRead = page.getByRole("radio", { name: /^Second read/ });
+      const secondWrite = page.getByRole("radio", { name: /^Second write/ });
 
-    // Focus first group, then move focus to second group and disable both in one update.
-    await userEvent.click(page.getByText("First write"));
-    await expect.element(firstWrite).toHaveFocus();
-    await userEvent.click(page.getByText("Second write"));
-    await expect.element(secondWrite).toHaveFocus();
+      // Focus first group, then move focus to second group and disable both in one update.
+      await userEvent.click(page.getByText("First write"));
+      await expect.element(firstWrite).toHaveFocus();
+      await userEvent.click(page.getByText("Second write"));
+      await expect.element(secondWrite).toHaveFocus();
 
-    disableBoth();
-    await expect.element(secondRead).toHaveFocus();
-    await expect.element(firstRead).not.toHaveFocus();
-  });
+      disableBoth();
+      await expect.element(secondRead).toHaveFocus();
+      await expect.element(firstRead).not.toHaveFocus();
+    },
+  );
 
-  it.each([false, true])("does not steal focus after the user clicks blank space outside the group (compact: %s)", async compact => {
-    let disableWrite!: () => void;
-    await mount({
-      initial: { mode: "write", readOnly: "0" },
-      resourceUrl: () => "https://example.com/",
-      render: ({ values, setValues }) => {
-        disableWrite = () => setValues({ readOnly: "1" });
-        const readOnly = values.readOnly === "1";
-        return (
-          <div>
-            <p>Blank space</p>
-            <input aria-label="Calendar" />
-            <Field label="Access">
-              <RadioCards
-                compact={compact}
-                value={readOnly ? "read" : values.mode}
-                onChange={mode => setValues({ mode })}
-                options={[
-                  { value: "read", title: "Read only", description: "Read events." },
-                  { value: "write", title: "Read and change events", description: "Change events.", disabled: readOnly },
-                ]}
-              />
-            </Field>
-          </div>
-        );
-      },
-    });
-    const calendar = page.getByRole("textbox", { name: "Calendar" });
-    const read = page.getByRole("radio", { name: /^Read only/ });
-    const write = page.getByRole("radio", { name: /^Read and change events/ });
+  it.each([false, true])(
+    "does not steal focus after the user clicks blank space outside the group (compact: %s)",
+    async (compact) => {
+      let disableWrite!: () => void;
+      await mount({
+        initial: { mode: "write", readOnly: "0" },
+        resourceUrl: () => "https://example.com/",
+        render: ({ values, setValues }) => {
+          disableWrite = () => setValues({ readOnly: "1" });
+          const readOnly = values.readOnly === "1";
+          return (
+            <div>
+              <p>Blank space</p>
+              <input aria-label="Calendar" />
+              <Field label="Access">
+                <RadioCards
+                  compact={compact}
+                  value={readOnly ? "read" : values.mode}
+                  onChange={(mode) => setValues({ mode })}
+                  options={[
+                    { value: "read", title: "Read only", description: "Read events." },
+                    {
+                      value: "write",
+                      title: "Read and change events",
+                      description: "Change events.",
+                      disabled: readOnly,
+                    },
+                  ]}
+                />
+              </Field>
+            </div>
+          );
+        },
+      });
+      const calendar = page.getByRole("textbox", { name: "Calendar" });
+      const read = page.getByRole("radio", { name: /^Read only/ });
+      const write = page.getByRole("radio", { name: /^Read and change events/ });
 
-    await userEvent.click(page.getByText("Read and change events"));
-    await expect.element(write).toHaveFocus();
-    await userEvent.click(page.getByText("Blank space"));
-    await expect.element(write).not.toHaveFocus();
-    expect(document.activeElement).toBe(document.body);
+      await userEvent.click(page.getByText("Read and change events"));
+      await expect.element(write).toHaveFocus();
+      await userEvent.click(page.getByText("Blank space"));
+      await expect.element(write).not.toHaveFocus();
+      expect(document.activeElement).toBe(document.body);
 
-    disableWrite();
-    await expect.element(read).toBeChecked();
-    await expect.element(write).toBeDisabled();
-    await expect.element(read).not.toHaveFocus();
-    await expect.element(calendar).not.toHaveFocus();
-    expect(document.activeElement).toBe(document.body);
-  });
+      disableWrite();
+      await expect.element(read).toBeChecked();
+      await expect.element(write).toBeDisabled();
+      await expect.element(read).not.toHaveFocus();
+      await expect.element(calendar).not.toHaveFocus();
+      expect(document.activeElement).toBe(document.body);
+    },
+  );
 });
 
-const autocompleteSpec = (loadOptions: (query: string) => Promise<ConfiguratorUIOption[]>, onClear?: () => void): Spec => ({
+const autocompleteSpec = (
+  loadOptions: (query: string) => Promise<ConfiguratorUIOption[]>,
+  onClear?: () => void,
+): Spec => ({
   initial: { folderId: null },
   resourceUrl: () => "https://example.com/",
   render: ({ values, setValues }) => (
     <Field label="Folder">
-      <Autocomplete name="folderId" value={values.folderId} placeholder="Search folders..."
-        loadOptions={loadOptions} onClear={onClear} onChange={next => setValues({ folderId: next })} />
+      <Autocomplete
+        name="folderId"
+        value={values.folderId}
+        placeholder="Search folders..."
+        loadOptions={loadOptions}
+        onClear={onClear}
+        onChange={(next) => setValues({ folderId: next })}
+      />
     </Field>
   ),
 });
@@ -558,20 +690,26 @@ const inspectingSpec = (loadOptions: (query: string) => Promise<ConfiguratorUIOp
   render: ({ values, setValues }) => (
     <div>
       <Field label="Folder">
-        <Autocomplete name="folderId" value={values.folderId} placeholder="Search folders..."
+        <Autocomplete
+          name="folderId"
+          value={values.folderId}
+          placeholder="Search folders..."
           loadOptions={loadOptions}
-          onChange={folderId => {
+          onChange={(folderId) => {
             setValues({ folderId: null, inspected: null });
-            if (folderId) void Promise.resolve().then(() => setValues({ folderId, inspected: folderId }));
-          }} />
+            if (folderId)
+              void Promise.resolve().then(() => setValues({ folderId, inspected: folderId }));
+          }}
+        />
       </Field>
       {values.inspected ? <p>{`Inspected ${values.inspected}`}</p> : null}
     </div>
   ),
 });
-const folders = async (query: string) => ["Projects", "Proposals", "Personal"]
-  .filter(title => title.toLowerCase().includes(query.toLowerCase()))
-  .map(title => ({ value: title.toLowerCase(), title, subtitle: "My Drive" }));
+const folders = async (query: string) =>
+  ["Projects", "Proposals", "Personal"]
+    .filter((title) => title.toLowerCase().includes(query.toLowerCase()))
+    .map((title) => ({ value: title.toLowerCase(), title, subtitle: "My Drive" }));
 const input = () => page.getByRole("combobox", { name: "Folder" });
 
 describe("Autocomplete", () => {
@@ -650,7 +788,9 @@ describe("Autocomplete", () => {
     await expect.element(page.getByRole("option", { name: /Proposals/ })).not.toBeInTheDocument();
 
     // Not by role: while the popup is open, Base UI hides everything outside it from the a11y tree.
-    await userEvent.click(page.elementLocator(document.querySelector('[aria-label="Clear selection"]')!));
+    await userEvent.click(
+      page.elementLocator(document.querySelector('[aria-label="Clear selection"]')!),
+    );
     await expect.element(page.getByRole("option", { name: /Proposals/ })).toBeVisible();
     expect(loadOptions).toHaveBeenLastCalledWith("");
   });
@@ -676,7 +816,7 @@ describe("Autocomplete", () => {
     const spec = autocompleteSpec(folders);
     const render = spec.render;
     spec.initial = { folderId: null, shown: null };
-    spec.render = context => context.values.shown ? render(context) : null;
+    spec.render = (context) => (context.values.shown ? render(context) : null);
     const { session } = await mount(spec);
     await act(() => session.store.setValues({ folderId: "projects" }));
     await act(() => session.store.setValues({ shown: "yes" }));
@@ -687,7 +827,7 @@ describe("Autocomplete", () => {
     const spec = autocompleteSpec(folders);
     const render = spec.render;
     spec.initial = { folderId: null, shown: null };
-    spec.render = context => context.values.shown ? render(context) : null;
+    spec.render = (context) => (context.values.shown ? render(context) : null);
     const { session, values } = await mount(spec);
     await act(() => session.store.setValues({ folderId: "projects" }));
     // Outside `act`, so the reveal renders on its own schedule and its passive effects wait for a frame.
@@ -731,7 +871,9 @@ describe("Autocomplete", () => {
   it("keeps the focus it was given before its first effects ran", async () => {
     const spec = autocompleteSpec(folders);
     const session = createSession(
-      { spec, ui: null, store: createConfiguratorStore(spec.initial), ensureResources: vi.fn() }, () => {});
+      { spec, ui: null, store: createConfiguratorStore(spec.initial), ensureResources: vi.fn() },
+      () => {},
+    );
     container = document.body.appendChild(document.createElement("div"));
     root = createRoot(container);
     // Outside act, which would run the effects at once.
@@ -739,7 +881,7 @@ describe("Autocomplete", () => {
     const field = input().element() as HTMLInputElement;
     field.focus();
     // Preact flushes effects in a task its next animation frame queues; this one is queued after it.
-    await new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve)));
+    await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve)));
     expect(document.activeElement).toBe(field);
   });
 });
@@ -750,10 +892,20 @@ describe("Button", () => {
     resourceUrl: () => "https://example.com/",
     render: ({ values, setValues }) => (
       <div>
-        <Button onClick={() => setValues({ clicks: String(Number(values.clicks) + 1) })}>Count</Button>
-        <Button variant="secondary" disabled onClick={() => setValues({ clicks: "disabled" })}>Use the copy</Button>
-        <Button disabled={Boolean(values.started)} onClick={() => setValues({ started: "yes" })}>Start</Button>
-        {values.finished ? null : <Button variant="secondary" onClick={() => setValues({ finished: "yes" })}>Finish</Button>}
+        <Button onClick={() => setValues({ clicks: String(Number(values.clicks) + 1) })}>
+          Count
+        </Button>
+        <Button variant="secondary" disabled onClick={() => setValues({ clicks: "disabled" })}>
+          Use the copy
+        </Button>
+        <Button disabled={Boolean(values.started)} onClick={() => setValues({ started: "yes" })}>
+          Start
+        </Button>
+        {values.finished ? null : (
+          <Button variant="secondary" onClick={() => setValues({ finished: "yes" })}>
+            Finish
+          </Button>
+        )}
         <p>{`Clicks: ${values.clicks}`}</p>
       </div>
     ),
@@ -785,8 +937,14 @@ describe("Button", () => {
 
   it("hands focus on from a Button that leaves the form when clicked before the first effects ran", async () => {
     const session = createSession(
-      { spec: buttonSpec, ui: null, store: createConfiguratorStore(buttonSpec.initial), ensureResources: vi.fn() },
-      () => {});
+      {
+        spec: buttonSpec,
+        ui: null,
+        store: createConfiguratorStore(buttonSpec.initial),
+        ensureResources: vi.fn(),
+      },
+      () => {},
+    );
     container = document.body.appendChild(document.createElement("div"));
     root = createRoot(container);
     // Outside act, which would run the effects at once.
@@ -813,7 +971,7 @@ describe("HierarchyPicker", () => {
           value={target}
           root={{ id: "drive", title: "My Drive", selectable: true }}
           loadItems={async ({ parentId }) => ({ items: tree[parentId] ?? [] })}
-          onChange={next => setValues({ target: next })}
+          onChange={(next) => setValues({ target: next })}
         />
       ),
     });
@@ -828,7 +986,10 @@ describe("HierarchyPicker", () => {
   });
 
   const q1: ConfiguratorUIHierarchyItem = {
-    id: "q1", title: "Q1.pdf", kind: "leaf", path: [{ id: "reports", title: "Reports" }],
+    id: "q1",
+    title: "Q1.pdf",
+    kind: "leaf",
+    path: [{ id: "reports", title: "Reports" }],
   };
 
   /** A module whose picker opens on `q1`, pre-filled, and that is ready whenever it holds a value. */
@@ -842,7 +1003,7 @@ describe("HierarchyPicker", () => {
         name="target"
         value={target}
         root={{ id: "drive", title: "My Drive" }}
-        onChange={next => setValues({ target: next })}
+        onChange={(next) => setValues({ target: next })}
       />
     ),
   });
@@ -850,10 +1011,12 @@ describe("HierarchyPicker", () => {
   it("withholds readiness and collection until a pre-filled value is shown", async () => {
     const lookup = deferred<ConfiguratorUIHierarchyItem | null>();
     const listing = deferred<ConfiguratorUIHierarchyPage>();
-    const { session, readiness } = await mount(prefilledPicker({
-      loadItem: () => lookup.promise,
-      loadItems: () => listing.promise,
-    }));
+    const { session, readiness } = await mount(
+      prefilledPicker({
+        loadItem: () => lookup.promise,
+        loadItems: () => listing.promise,
+      }),
+    );
 
     expect(readiness()).toEqual([false]);
     await expect(collectResourceUrl(session)).rejects.toThrow(/not showing its choice/i);
@@ -867,10 +1030,14 @@ describe("HierarchyPicker", () => {
   });
 
   it("keeps withholding a pre-filled value whose folder fails to list", async () => {
-    const { session, readiness } = await mount(prefilledPicker({
-      loadItem: async () => q1,
-      loadItems: async () => { throw new Error("Drive is down."); },
-    }));
+    const { session, readiness } = await mount(
+      prefilledPicker({
+        loadItem: async () => q1,
+        loadItems: async () => {
+          throw new Error("Drive is down.");
+        },
+      }),
+    );
 
     await expect.element(page.getByRole("button", { name: "Retry" })).toBeVisible();
     expect(readiness()).toEqual([false]);
@@ -896,7 +1063,7 @@ describe("Notice", () => {
     await expect.element(status).toHaveTextContent("Connecting makes a copy.");
     const region = status.element();
     const mutations: MutationRecord[] = [];
-    const observer = new MutationObserver(records => mutations.push(...records));
+    const observer = new MutationObserver((records) => mutations.push(...records));
     observer.observe(region, { childList: true, characterData: true, subtree: true });
     try {
       await act(() => session.store.setValues({ unrelated: "changed" }));
@@ -907,9 +1074,13 @@ describe("Notice", () => {
       expect(status.element()).toBe(region);
       expect(mutations).not.toEqual([]);
 
-      await act(() => session.store.setValues({ step: null, failure: "The user closed the pop-up." }));
+      await act(() =>
+        session.store.setValues({ step: null, failure: "The user closed the pop-up." }),
+      );
       await expect.element(status).toHaveTextContent("Connecting makes a copy.");
-      await expect.element(page.getByRole("alert")).toHaveTextContent("The user closed the pop-up.");
+      await expect
+        .element(page.getByRole("alert"))
+        .toHaveTextContent("The user closed the pop-up.");
     } finally {
       observer.disconnect();
     }
@@ -925,7 +1096,11 @@ describe("Notice", () => {
           <Notice action={{ label: "Allow access", onClick, disabled: values.busy === "yes" }}>
             Listing needs one more permission.
           </Notice>
-          {values.failure ? <Notice tone="error" action={{ label: "Try again", onClick }}>{values.failure}</Notice> : null}
+          {values.failure ? (
+            <Notice tone="error" action={{ label: "Try again", onClick }}>
+              {values.failure}
+            </Notice>
+          ) : null}
         </div>
       ),
     });
@@ -938,7 +1113,9 @@ describe("Notice", () => {
     await expect.element(allow).toHaveFocus();
     await userEvent.keyboard("{Enter}");
     expect(onClick).toHaveBeenCalledOnce();
-    await expect.element(page.getByRole("status")).toHaveTextContent("Listing needs one more permission.");
+    await expect
+      .element(page.getByRole("status"))
+      .toHaveTextContent("Listing needs one more permission.");
     expect(page.getByRole("status").element().textContent).not.toContain("Allow access");
 
     await act(() => session.store.setValues({ failure: "The pop-up was blocked." }));

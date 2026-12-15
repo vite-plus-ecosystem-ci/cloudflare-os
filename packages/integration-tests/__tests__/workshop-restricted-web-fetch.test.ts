@@ -1,12 +1,27 @@
 import type { RpcStub } from "capnweb";
-import { afterAll, beforeAll, expect, it } from "vitest";
+import { afterAll, beforeAll, expect, it } from "vite-plus/test";
 import type { AdminApi } from "@gadgets/workshop-shared/api";
 import { openAgentSession, type WorkshopAgentSession } from "../src/agent-session.js";
-import { ADMIN_USERNAME, startTestGatekeeperHarness, TEST_VENDOR_ID, type Harness } from "../src/harness.js";
-import { SCRIPTED_MODEL_ID, scriptedModelRouter, type RoutedScriptedModel } from "../src/mock-model.js";
+import {
+  ADMIN_USERNAME,
+  startTestGatekeeperHarness,
+  TEST_VENDOR_ID,
+  type Harness,
+} from "../src/harness.js";
+import {
+  SCRIPTED_MODEL_ID,
+  scriptedModelRouter,
+  type RoutedScriptedModel,
+} from "../src/mock-model.js";
 import { NetworkInterceptor, type Handler } from "../src/network-interceptor.js";
 import {
-  connect, RpcTarget, signUp, stubFor, waitFor, withOwnerWorkspace, WorkpieceRecorder,
+  connect,
+  RpcTarget,
+  signUp,
+  stubFor,
+  waitFor,
+  withOwnerWorkspace,
+  WorkpieceRecorder,
 } from "../src/rpc-client.js";
 
 // The trusted-host list is deployment-wide, so this file owns its harness and runs serially.
@@ -56,28 +71,44 @@ afterAll(async () => {
   }
 });
 
-const READ_RESTRICTED = { toolCall: { id: "read-restricted", name: "executeCode", arguments: {
-  code: "export default async function(self, env) { console.log(await env.TEST_AMBIENT.readValue(true)); }",
-} } };
+const READ_RESTRICTED = {
+  toolCall: {
+    id: "read-restricted",
+    name: "executeCode",
+    arguments: {
+      code: "export default async function(self, env) { console.log(await env.TEST_AMBIENT.readValue(true)); }",
+    },
+  },
+};
 
-const fetchStep = (id: string, url: string) => ({ toolCall: { id, name: "webFetch", arguments: { url } } });
+const fetchStep = (id: string, url: string) => ({
+  toolCall: { id, name: "webFetch", arguments: { url } },
+});
 
-const toolResult = (id: string, content: string) => ({ messages: expect.arrayContaining([
-  expect.objectContaining({ role: "tool", tool_call_id: id, content: expect.stringContaining(content) }),
-]) });
+const toolResult = (id: string, content: string) => ({
+  messages: expect.arrayContaining([
+    expect.objectContaining({
+      role: "tool",
+      tool_call_id: id,
+      content: expect.stringContaining(content),
+    }),
+  ]),
+});
 
 // The workspace's record of each request it allowed, oldest first.
 const fetchObservations = async (session: WorkshopAgentSession) =>
   (await session.listActions({ filter: "observation" })).entries
-      .filter(entry => entry.description.title.startsWith("Fetched "))
-      .map(entry => entry.description.description).toReversed();
+    .filter((entry) => entry.description.title.startsWith("Fetched "))
+    .map((entry) => entry.description.description)
+    .toReversed();
 
-const openSession = (model: RoutedScriptedModel) => openAgentSession(harness.url, {
-  modelId: SCRIPTED_MODEL_ID,
-  userModel: model.userModel,
-  ambientVendorIds: [TEST_VENDOR_ID],
-  usernamePrefix: "restrictedfetch",
-});
+const openSession = (model: RoutedScriptedModel) =>
+  openAgentSession(harness.url, {
+    modelId: SCRIPTED_MODEL_ID,
+    userModel: model.userModel,
+    ambientVendorIds: [TEST_VENDOR_ID],
+    usernamePrefix: "restrictedfetch",
+  });
 
 it("refuses a web fetch once the workspace has read restricted data, with no trusted hosts", async () => {
   const model = models.script([
@@ -90,9 +121,13 @@ it("refuses a web fetch once the workspace has read restricted data, with no tru
 
   expect(turn.outcome).toEqual({ status: "completed" });
   expect(model.requests).toHaveLength(3);
-  expect(model.requests[2]).toMatchObject(toolResult("fetch-page",
+  expect(model.requests[2]).toMatchObject(
+    toolResult(
+      "fetch-page",
       "This workspace has observed sensitive data. To prevent leaks, the workspace is " +
-      "prohibited from fetching from public web sites."));
+        "prohibited from fetching from public web sites.",
+    ),
+  );
   expect(webRequests).toEqual([]);
 });
 
@@ -111,7 +146,9 @@ it("fetches only from trusted hosts once the workspace has read restricted data"
     expect(turn.outcome).toEqual({ status: "completed" });
     expect(model.requests).toHaveLength(4);
     expect(model.requests[2]).toMatchObject(toolResult("fetch-trusted", PAGE));
-    expect(model.requests[3]).toMatchObject(toolResult("fetch-other", `may only fetch from ${TRUSTED_HOST}`));
+    expect(model.requests[3]).toMatchObject(
+      toolResult("fetch-other", `may only fetch from ${TRUSTED_HOST}`),
+    );
     expect(webRequests).toEqual([TARGET]);
     expect(userAgents).toEqual(new Set(["Cloudflare-OS/1.0"]));
     expect(await fetchObservations(session)).toEqual([`GET \`${TARGET}\``]);
@@ -137,7 +174,7 @@ it("fetches a URL the trusted hosts refuse once the user approves it, if the adm
 
     expect(asked.outcome).toEqual({ status: "completed" });
     expect(model.requests).toHaveLength(2);
-    const requests = asked.history.filter(msg => msg.type === "webFetchRequest");
+    const requests = asked.history.filter((msg) => msg.type === "webFetchRequest");
     expect(requests).toEqual([expect.objectContaining({ url: approved, state: "pending" })]);
     expect(webRequests).not.toContain(approved);
 
@@ -147,8 +184,9 @@ it("fetches a URL the trusted hosts refuse once the user approves it, if the adm
     expect(model.requests).toHaveLength(4);
     expect(model.requests[3]).toMatchObject(toolResult("fetch-approved", PAGE));
     expect(webRequests).toContain(approved);
-    const pending = resumed.history.filter(msg => msg.type === "webFetchRequest")
-        .filter(msg => msg.state === "pending");
+    const pending = resumed.history
+      .filter((msg) => msg.type === "webFetchRequest")
+      .filter((msg) => msg.state === "pending");
     expect(pending).toEqual([expect.objectContaining({ url: denied })]);
 
     // A denial leaves the turn ended, and an approval ends with the turn it was given in.
@@ -157,12 +195,18 @@ it("fetches a URL the trusted hosts refuse once the user approves it, if the adm
 
     expect(next.outcome).toEqual({ status: "completed" });
     expect(model.requests).toHaveLength(5);
-    expect(model.requests[4]).toMatchObject({ messages: expect.arrayContaining([
-      expect.objectContaining({ role: "user", content: expect.stringContaining(`The user denied fetching ${denied}`) }),
-    ]) });
-    expect(next.history.filter(msg => msg.type === "webFetchRequest").at(-1))
-      .toEqual(expect.objectContaining({ url: approved, state: "pending" }));
-    expect(webRequests.filter(url => url === approved)).toHaveLength(1);
+    expect(model.requests[4]).toMatchObject({
+      messages: expect.arrayContaining([
+        expect.objectContaining({
+          role: "user",
+          content: expect.stringContaining(`The user denied fetching ${denied}`),
+        }),
+      ]),
+    });
+    expect(next.history.filter((msg) => msg.type === "webFetchRequest").at(-1)).toEqual(
+      expect.objectContaining({ url: approved, state: "pending" }),
+    );
+    expect(webRequests.filter((url) => url === approved)).toHaveLength(1);
     expect(webRequests).not.toContain(denied);
   } finally {
     await admin.setRestrictedWebFetchApprovals(false);
@@ -187,7 +231,7 @@ it("asks the user about a redirect the trusted hosts refuse, then fetches where 
     // The turn ends on the card, with no further model request.
     expect(asked.outcome).toEqual({ status: "completed" });
     expect(model.requests).toHaveLength(2);
-    const requests = asked.history.filter(msg => msg.type === "webFetchRequest");
+    const requests = asked.history.filter((msg) => msg.type === "webFetchRequest");
     expect(requests).toEqual([expect.objectContaining({ url: destination, state: "pending" })]);
     expect(webRequests).toContain(moved);
     expect(webRequests).not.toContain(destination);
@@ -198,7 +242,10 @@ it("asks the user about a redirect the trusted hosts refuse, then fetches where 
     expect(model.requests[3]).toMatchObject(toolResult("fetch-destination", PAGE));
     expect(webRequests).toContain(destination);
     // One record per request the workspace allowed.
-    expect(await fetchObservations(session)).toEqual([`GET \`${moved}\``, `GET \`${destination}\``]);
+    expect(await fetchObservations(session)).toEqual([
+      `GET \`${moved}\``,
+      `GET \`${destination}\``,
+    ]);
   } finally {
     await admin.setRestrictedWebFetchApprovals(false);
     await admin.setRestrictedWebFetchHosts([]);
@@ -218,7 +265,7 @@ it("reports where an approved URL's redirects led", async () => {
     ]);
     await using session = await openSession(model);
     const asked = await session.runTurn("Read the restricted value, then fetch the page.");
-    const [request] = asked.history.filter(msg => msg.type === "webFetchRequest");
+    const [request] = asked.history.filter((msg) => msg.type === "webFetchRequest");
     expect(request).toMatchObject({ url: approved, state: "pending" });
 
     // The approval covers the URL's redirects, though the landing page's host is not trusted.
@@ -251,11 +298,24 @@ it("asks the user before a sub-agent fetches a URL the trusted hosts refuse", as
     const url = `https://${OTHER_HOST}/sub-agent`;
     const model = models.script([
       READ_RESTRICTED,
-      { toolCalls: [
-        { id: "create", name: "createGadget", arguments: { title: "Researcher", bindingName: "RESEARCHER" } },
-        { id: "write", name: "writeFile",
-          arguments: { workpiece: "RESEARCHER", filename: "server.js", content: RESEARCHER_SERVER } },
-      ] },
+      {
+        toolCalls: [
+          {
+            id: "create",
+            name: "createGadget",
+            arguments: { title: "Researcher", bindingName: "RESEARCHER" },
+          },
+          {
+            id: "write",
+            name: "writeFile",
+            arguments: {
+              workpiece: "RESEARCHER",
+              filename: "server.js",
+              content: RESEARCHER_SERVER,
+            },
+          },
+        ],
+      },
       { text: "Built." },
       // The sub-agent's steps: it asks, and once approved, fetches.
       fetchStep("ask", url),
@@ -267,26 +327,33 @@ it("asks the user before a sub-agent fetches a URL the trusted hosts refuse", as
     expect(built.outcome).toEqual({ status: "completed" });
     await session.acceptChanges();
 
-    await withOwnerWorkspace(harness.url, session.username, async ws => {
+    await withOwnerWorkspace(harness.url, session.username, async (ws) => {
       const workpieces = new WorkpieceRecorder();
       using workpiecesStub = stubFor(workpieces);
       using _workpieces = await ws.subscribeToWorkpieces(workpiecesStub);
       await workpieces.loaded;
-      const summary = [...workpieces.summaries.values()]
-          .find(entry => entry.type === "gadget" && entry.title === "Researcher");
+      const summary = [...workpieces.summaries.values()].find(
+        (entry) => entry.type === "gadget" && entry.title === "Researcher",
+      );
       if (summary === undefined) throw new Error("The Researcher gadget was not created");
 
       using spawner = await ws.newAgentSpawnerGatekeeper({
-        displayName: "Research agents", modelId: SCRIPTED_MODEL_ID, env: {},
+        displayName: "Research agents",
+        modelId: SCRIPTED_MODEL_ID,
+        env: {},
       });
       const spawnerId = await spawner.getId();
       using gadget = await ws.getGadget(summary.id);
       await gadget.bind("SPAWNER", spawnerId);
-      using researcher = await gadget.connectToGadget() as RpcStub<Researcher>;
+      using researcher = (await gadget.connectToGadget()) as RpcStub<Researcher>;
       await researcher.research();
 
-      const chat = await waitFor("the sub-agent's chat", async () =>
-        (await ws.listChats()).find(({ spawnerName }) => spawnerName === "Research agents") ?? null);
+      const chat = await waitFor(
+        "the sub-agent's chat",
+        async () =>
+          (await ws.listChats()).find(({ spawnerName }) => spawnerName === "Research agents") ??
+          null,
+      );
       const asked = await ws.waitForAgent(chat.id);
       if (asked?.type !== "webFetchRequest") {
         throw new Error(`The sub-agent's turn ended on ${asked?.type}, not a web fetch request`);
@@ -298,7 +365,10 @@ it("asks the user before a sub-agent fetches a URL the trusted hosts refuse", as
       expect(await listed()).toMatchObject({ spawnerId, awaitingDecision: true });
 
       await ws.approveWebFetchRequest(asked.requestId);
-      expect(await ws.waitForAgent(chat.id)).toMatchObject({ type: "message", message: "Fetched." });
+      expect(await ws.waitForAgent(chat.id)).toMatchObject({
+        type: "message",
+        message: "Fetched.",
+      });
       expect(webRequests).toContain(url);
       expect((await listed())?.awaitingDecision).toBeUndefined();
     });

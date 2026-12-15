@@ -3,7 +3,7 @@
 // reports, and settling a submission an earlier activation never saw answered. Everything here is
 // additive, so the last block checks that the call sites written before it behave as they did.
 
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import type { BranchView } from "@gadgets/workshop-shared/gatekeeper";
 import {
   ActionApplyError,
@@ -43,51 +43,54 @@ type Options = {
 
 function declare(options: Options = {}) {
   const fail = options.fail ?? (() => undefined);
-  return defineActions<Host, Actions>({
-    create: {
-      ...policy,
-      kind: { tag: "create", label: "Create" },
-      describe: () => presentation,
-      provides: payload => [payload.ref],
-      apply: async (payload, host) => {
-        const error = fail(payload.name);
-        if (error) throw error;
-        host.applied.push(payload.name);
-        host.bound.set(payload.ref, `real-${payload.name}`);
+  return defineActions<Host, Actions>(
+    {
+      create: {
+        ...policy,
+        kind: { tag: "create", label: "Create" },
+        describe: () => presentation,
+        provides: (payload) => [payload.ref],
+        apply: async (payload, host) => {
+          const error = fail(payload.name);
+          if (error) throw error;
+          host.applied.push(payload.name);
+          host.bound.set(payload.ref, `real-${payload.name}`);
+        },
+        reject: async (payload, host) => {
+          await options.beforeReject?.();
+          host.rejected.push(payload.name);
+        },
       },
-      reject: async (payload, host) => {
-        await options.beforeReject?.();
-        host.rejected.push(payload.name);
+      rename: {
+        ...policy,
+        kind: { tag: "rename", label: "Rename" },
+        describe: () => presentation,
+        dependsOn: (payload) => [payload.target],
+        apply: async (payload, host) => {
+          const error = fail(payload.name);
+          if (error) throw error;
+          host.applied.push(payload.name);
+        },
+        reject: async (payload, host) => void host.rejected.push(payload.name),
+      },
+      note: {
+        ...policy,
+        kind: { tag: "note", label: "Note" },
+        describe: () => presentation,
+        apply: async (payload, host) => {
+          const error = fail(payload.text);
+          if (error) throw error;
+          host.applied.push(payload.text);
+        },
+        reject: async (payload, host) => void host.rejected.push(payload.text),
       },
     },
-    rename: {
-      ...policy,
-      kind: { tag: "rename", label: "Rename" },
-      describe: () => presentation,
-      dependsOn: payload => [payload.target],
-      apply: async (payload, host) => {
-        const error = fail(payload.name);
-        if (error) throw error;
-        host.applied.push(payload.name);
-      },
-      reject: async (payload, host) => void host.rejected.push(payload.name),
+    {
+      fence: "none",
+      isResolvedReference: (host, ref) => host.bound.has(ref),
+      ...(options.batch ? { batch: options.batch } : {}),
     },
-    note: {
-      ...policy,
-      kind: { tag: "note", label: "Note" },
-      describe: () => presentation,
-      apply: async (payload, host) => {
-        const error = fail(payload.text);
-        if (error) throw error;
-        host.applied.push(payload.text);
-      },
-      reject: async (payload, host) => void host.rejected.push(payload.text),
-    },
-  }, {
-    fence: "none",
-    isResolvedReference: (host, ref) => host.bound.has(ref),
-    ...(options.batch ? { batch: options.batch } : {}),
-  });
+  );
 }
 
 /** A queue that accepts every submission and holds what it was told to hold. */
@@ -95,7 +98,7 @@ function acceptingQueue(holds: (id: number) => boolean = () => true) {
   const submitted: number[] = [];
   const holdsAction = vi.fn(async (id: number) => holds(id));
   const queue: ActionSessionQueue = {
-    submitAction: async id => void submitted.push(id),
+    submitAction: async (id) => void submitted.push(id),
     // A stub's boolean result is typed as a union of promises, which a plain function's is not.
     holdsAction: holdsAction as ActionSessionQueue["holdsAction"],
   };
@@ -117,7 +120,7 @@ function activation(kv: FakeKv, options?: Options & { maxPending?: number }) {
 }
 
 const names = (entries: readonly { action: TaggedAction<Actions> }[]) =>
-  entries.map(entry => nameOf(entry.action));
+  entries.map((entry) => nameOf(entry.action));
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -127,7 +130,9 @@ describe("views on records", () => {
   it("shows each view staged actions and its own branch's, records with no view first", async () => {
     const { journal, set } = activation(fakeKv());
     const { queue } = acceptingQueue();
-    const [a, b, staged] = await Promise.all([A, B, STAGED].map(view => set.session(queue, view)));
+    const [a, b, staged] = await Promise.all(
+      [A, B, STAGED].map((view) => set.session(queue, view)),
+    );
     await a.submit("note", { text: "a1" });
     await staged.submit("note", { text: "s1" });
     await set.submit(queue, "note", { text: "legacy" });
@@ -139,8 +144,14 @@ describe("views on records", () => {
     expect(names(b.pending())).toEqual(["legacy", "s1", "s2", "b1"]);
     expect(names(staged.pending())).toEqual(["legacy", "s1", "s2"]);
     // Crossing branches is still possible, under a name that says so.
-    expect(names(journal.listPendingAcrossBranches()))
-      .toEqual(["a1", "s1", "legacy", "b1", "a2", "s2"]);
+    expect(names(journal.listPendingAcrossBranches())).toEqual([
+      "a1",
+      "s1",
+      "legacy",
+      "b1",
+      "a2",
+      "s2",
+    ]);
   });
 
   it("shows a fork its ancestors' actions up to each boundary, however deep", async () => {
@@ -155,12 +166,17 @@ describe("views on records", () => {
 
     // C forked from B after b1, and B from A after a1: the kernel flattens the lineage.
     const c = await set.session(queue, {
-      branch: "chat:c", ancestors: [{ branch: "chat:b", through: b1 }, { branch: "chat:a", through: a1 }],
+      branch: "chat:c",
+      ancestors: [
+        { branch: "chat:b", through: b1 },
+        { branch: "chat:a", through: a1 },
+      ],
     });
     await c.submit("note", { text: "c1" });
     expect(names(c.pending())).toEqual(["a1", "b1", "c1"]);
-    expect(journal.listPendingIn({ branch: "chat:c" }).map(entry => nameOf(entry.action)))
-      .toEqual(["c1"]);
+    expect(
+      journal.listPendingIn({ branch: "chat:c" }).map((entry) => nameOf(entry.action)),
+    ).toEqual(["c1"]);
   });
 
   it("stores the view a session submitted under, and keeps it through every transition", async () => {
@@ -171,7 +187,9 @@ describe("views on records", () => {
     const id = await session.submit("note", { text: "kept" });
     // An empty lineage is stored as none.
     expect(journal.get(id)).toEqual({
-      state: "pending", action: { kind: "note", payload: { text: "kept" } }, view: { branch: "chat:a" },
+      state: "pending",
+      action: { kind: "note", payload: { text: "kept" } },
+      view: { branch: "chat:a" },
     });
     journal.markClaimed(id);
     journal.restorePending(id);
@@ -226,11 +244,13 @@ describe("dependencies across branches", () => {
     await staged.submit("create", { ref: "~s", name: "made-staged" });
 
     await a.submit("rename", { target: "~a", name: "a-builds-on-a" });
-    await expect(b.submit("rename", { target: "~a", name: "b-builds-on-a" }))
-      .rejects.toThrow(/depends on ~a/);
+    await expect(b.submit("rename", { target: "~a", name: "b-builds-on-a" })).rejects.toThrow(
+      /depends on ~a/,
+    );
     // A staged action builds on nothing but staged actions; a chat may build on staging.
-    await expect(staged.submit("rename", { target: "~a", name: "staged-builds-on-a" }))
-      .rejects.toThrow(/depends on ~a/);
+    await expect(
+      staged.submit("rename", { target: "~a", name: "staged-builds-on-a" }),
+    ).rejects.toThrow(/depends on ~a/);
     await b.submit("rename", { target: "~s", name: "b-builds-on-staged" });
 
     host.bound.set("~a", "real-a");
@@ -246,7 +266,10 @@ describe("dependencies across branches", () => {
     // A record on another branch naming the same string, which `submit` would refuse: written
     // straight into the journal, as a store being ported might hold one.
     const elsewhere = journal.allocate(
-      { kind: "rename", payload: { target: "~r", name: "elsewhere" } }, undefined, B);
+      { kind: "rename", payload: { target: "~r", name: "elsewhere" } },
+      undefined,
+      B,
+    );
     journal.markSubmitted(elsewhere);
 
     expect(await set.rejectAction(maker)).toEqual({ restart: true, rejected: [sameBranch] });
@@ -284,7 +307,9 @@ describe("applyList", () => {
     const a = await set.session({ submitAction: async () => {}, holdsAction: async () => true }, A);
     const first = await a.submit("note", { text: "first" });
     const late = await set.session(
-      { submitAction: () => reply.promise, holdsAction: async () => true }, A);
+      { submitAction: () => reply.promise, holdsAction: async () => true },
+      A,
+    );
     const waiting = late.submit("note", { text: "second" });
     await vi.waitFor(() => expect(journal.get(first + 1)?.state).toBe("staged"));
 
@@ -297,47 +322,49 @@ describe("applyList", () => {
 
   it("stops at the first failure, retryable unless the record failed for good", async () => {
     let failures: Record<string, Error> = { second: new Error("try later") };
-    const { set, host } = activation(fakeKv(), { fail: name => failures[name] });
+    const { set, host } = activation(fakeKv(), { fail: (name) => failures[name] });
     const { queue } = acceptingQueue();
     const a = await set.session(queue, A);
     const ids = [];
     for (const text of ["first", "second", "third"]) ids.push(await a.submit("note", { text }));
 
     expect(await set.applyList(A, ids)).toEqual({
-      applied: [ids[0]], failed: { action: ids[1], message: "try later", retryable: true },
+      applied: [ids[0]],
+      failed: { action: ids[1], message: "try later", retryable: true },
     });
     expect(host.applied).toEqual(["first"]);
 
     failures = { second: new ActionApplyError("gone for good") };
     expect(await set.applyList(A, ids.slice(1))).toEqual({
-      applied: [], failed: { action: ids[1], message: "gone for good", retryable: false },
+      applied: [],
+      failed: { action: ids[1], message: "gone for good", retryable: false },
     });
     // A terminal failure answers again the same way, without the handler.
     failures = {};
     expect(await set.applyList(A, ids.slice(1))).toEqual({
-      applied: [], failed: { action: ids[1], message: "gone for good", retryable: false },
+      applied: [],
+      failed: { action: ids[1], message: "gone for good", retryable: false },
     });
     expect(host.applied).toEqual(["first"]);
   });
 
-  it("reports an unknown outcome as a failure only a rejection clears, and never redispatches it",
-    async () => {
-      let attempts = 0;
-      const { set } = activation(fakeKv(), {
-        fail: () => {
-          attempts += 1;
-          return new ActionOutcomeUnknownError("timed out");
-        },
-      });
-      const { queue } = acceptingQueue();
-      const id = await (await set.session(queue, A)).submit("note", { text: "lost" });
-      const failed = { action: id, message: "timed out", retryable: false, outcomeUnknown: true };
-      expect(await set.applyList(A, [id])).toEqual({ applied: [], failed });
-      // Named again, as the Workshop's next apply on the connection names it: the same answer,
-      // without the handler, which might apply it twice.
-      expect(await set.applyList(A, [id])).toEqual({ applied: [], failed });
-      expect(attempts).toBe(1);
+  it("reports an unknown outcome as a failure only a rejection clears, and never redispatches it", async () => {
+    let attempts = 0;
+    const { set } = activation(fakeKv(), {
+      fail: () => {
+        attempts += 1;
+        return new ActionOutcomeUnknownError("timed out");
+      },
     });
+    const { queue } = acceptingQueue();
+    const id = await (await set.session(queue, A)).submit("note", { text: "lost" });
+    const failed = { action: id, message: "timed out", retryable: false, outcomeUnknown: true };
+    expect(await set.applyList(A, [id])).toEqual({ applied: [], failed });
+    // Named again, as the Workshop's next apply on the connection names it: the same answer,
+    // without the handler, which might apply it twice.
+    expect(await set.applyList(A, [id])).toEqual({ applied: [], failed });
+    expect(attempts).toBe(1);
+  });
 
   it("leaves out what it does not hold, and reports again what it already applied", async () => {
     const { set, host } = activation(fakeKv());
@@ -376,7 +403,7 @@ describe("applyList", () => {
     const { set, host } = activation(fakeKv(), {
       batch: {
         kinds: ["note", "create"],
-        apply: async actions => {
+        apply: async (actions) => {
           batches.push(actions.map(({ action }) => nameOf(action)));
           for (const { action } of actions) {
             if (action.kind === "create") host.bound.set(action.payload.ref, "real");
@@ -401,39 +428,52 @@ describe("applyList", () => {
     expect(a.pending()).toEqual([]);
   });
 
-  it("applies a failed batch one action at a time, and pins an unknown outcome on all of it",
-    async () => {
-      let batchError: Error = new Error("batch refused");
-      const { journal, set, host } = activation(fakeKv(), {
-        fail: name => (name === "n2" ? new Error("n2 is bad") : undefined),
-        batch: { kinds: ["note"], apply: async () => { throw batchError; } },
-      });
-      const { queue } = acceptingQueue();
-      const a = await set.session(queue, A);
-      const ids = [];
-      for (const text of ["n1", "n2", "n3"]) ids.push(await a.submit("note", { text }));
-
-      expect(await set.applyList(A, ids)).toEqual({
-        applied: [ids[0]], failed: { action: ids[1], message: "n2 is bad", retryable: true },
-      });
-      expect(host.applied).toEqual(["n1"]);
-
-      batchError = new ActionOutcomeUnknownError("the batch timed out");
-      expect(await set.applyList(A, ids.slice(1))).toEqual({
-        applied: [],
-        failed: {
-          action: ids[1], message: "the batch timed out", retryable: false, outcomeUnknown: true,
+  it("applies a failed batch one action at a time, and pins an unknown outcome on all of it", async () => {
+    let batchError: Error = new Error("batch refused");
+    const { journal, set, host } = activation(fakeKv(), {
+      fail: (name) => (name === "n2" ? new Error("n2 is bad") : undefined),
+      batch: {
+        kinds: ["note"],
+        apply: async () => {
+          throw batchError;
         },
-      });
-      expect([journal.get(ids[1]!)?.state, journal.get(ids[2]!)?.state]).toEqual(["failed", "failed"]);
+      },
     });
+    const { queue } = acceptingQueue();
+    const a = await set.session(queue, A);
+    const ids = [];
+    for (const text of ["n1", "n2", "n3"]) ids.push(await a.submit("note", { text }));
+
+    expect(await set.applyList(A, ids)).toEqual({
+      applied: [ids[0]],
+      failed: { action: ids[1], message: "n2 is bad", retryable: true },
+    });
+    expect(host.applied).toEqual(["n1"]);
+
+    batchError = new ActionOutcomeUnknownError("the batch timed out");
+    expect(await set.applyList(A, ids.slice(1))).toEqual({
+      applied: [],
+      failed: {
+        action: ids[1],
+        message: "the batch timed out",
+        retryable: false,
+        outcomeUnknown: true,
+      },
+    });
+    expect([journal.get(ids[1]!)?.state, journal.get(ids[2]!)?.state]).toEqual([
+      "failed",
+      "failed",
+    ]);
+  });
 });
 
 describe("stageList", () => {
   it("stages a branch's records within the bound, for every view, in ID order", async () => {
     const { journal, set } = activation(fakeKv());
     const { queue } = acceptingQueue();
-    const [a, b, staged] = await Promise.all([A, B, STAGED].map(view => set.session(queue, view)));
+    const [a, b, staged] = await Promise.all(
+      [A, B, STAGED].map((view) => set.session(queue, view)),
+    );
     const a1 = await a.submit("note", { text: "a1" });
     await staged.submit("note", { text: "s1" });
     const a2 = await a.submit("note", { text: "a2" });
@@ -449,12 +489,11 @@ describe("stageList", () => {
     expect(journal.get(a3)?.view).toEqual(A);
   });
 
-  it("changes nothing when called again, nor for records it does not hold or that are staged",
-      async () => {
+  it("changes nothing when called again, nor for records it does not hold or that are staged", async () => {
     const kv = fakeKv();
     const { journal, set } = activation(kv);
     const { queue } = acceptingQueue();
-    const [a, staged] = await Promise.all([A, STAGED].map(view => set.session(queue, view)));
+    const [a, staged] = await Promise.all([A, STAGED].map((view) => set.session(queue, view)));
     const mine = await a.submit("note", { text: "mine" });
     const theirs = await staged.submit("note", { text: "theirs" });
     const legacy = await set.submit(queue, "note", { text: "legacy" });
@@ -465,13 +504,16 @@ describe("stageList", () => {
     expect(journal.get(legacy)?.view).toBeUndefined();
   });
 
-  it("confirms a record still waiting for its reply, which applyList then takes as staged",
-      async () => {
+  it("confirms a record still waiting for its reply, which applyList then takes as staged", async () => {
     const { journal, set, host } = activation(fakeKv());
     const release = Promise.withResolvers<void>();
-    const a = await set.session({
-      submitAction: () => release.promise, holdsAction: async () => true,
-    }, A);
+    const a = await set.session(
+      {
+        submitAction: () => release.promise,
+        holdsAction: async () => true,
+      },
+      A,
+    );
     const waiting = a.submit("note", { text: "unconfirmed" });
     await vi.waitFor(() => expect(journal.get(1)?.state).toBe("staged"));
 
@@ -488,9 +530,13 @@ describe("stageList", () => {
 
   it("confirms a record with no view that is still waiting for its reply", async () => {
     const { journal, set } = activation(fakeKv());
-    void set.submit({
-      submitAction: () => new Promise<void>(() => {}),
-    }, "note", { text: "legacy" });
+    void set.submit(
+      {
+        submitAction: () => new Promise<void>(() => {}),
+      },
+      "note",
+      { text: "legacy" },
+    );
     await vi.waitFor(() => expect(journal.get(1)?.state).toBe("staged"));
 
     await set.stageList(A, [1]);
@@ -502,24 +548,23 @@ describe("stageList", () => {
 });
 
 describe("rejectAction", () => {
-  it("rejects what could not apply without the action, across every branch for a staged one",
-    async () => {
-      const { journal, set, host } = activation(fakeKv());
-      const { queue } = acceptingQueue();
-      const staged = await set.session(queue, STAGED);
-      const a = await set.session(queue, A);
-      const b = await set.session(queue, B);
-      const maker = await staged.submit("create", { ref: "~s", name: "maker" });
-      const onA = await a.submit("rename", { target: "~s", name: "on-a" });
-      const onB = await b.submit("rename", { target: "~s", name: "on-b" });
-      const unrelated = await b.submit("note", { text: "unrelated" });
+  it("rejects what could not apply without the action, across every branch for a staged one", async () => {
+    const { journal, set, host } = activation(fakeKv());
+    const { queue } = acceptingQueue();
+    const staged = await set.session(queue, STAGED);
+    const a = await set.session(queue, A);
+    const b = await set.session(queue, B);
+    const maker = await staged.submit("create", { ref: "~s", name: "maker" });
+    const onA = await a.submit("rename", { target: "~s", name: "on-a" });
+    const onB = await b.submit("rename", { target: "~s", name: "on-b" });
+    const unrelated = await b.submit("note", { text: "unrelated" });
 
-      expect(await set.rejectAction(maker)).toEqual({ restart: true, rejected: [onA, onB] });
-      expect(host.rejected).toEqual(["maker", "on-a", "on-b"]);
-      expect(journal.listPendingAcrossBranches().map(({ id }) => id)).toEqual([unrelated]);
-      // Already gone: a later rejection of a dependent is a no-op.
-      expect(await set.rejectAction(onA)).toEqual({ restart: false, rejected: [] });
-    });
+    expect(await set.rejectAction(maker)).toEqual({ restart: true, rejected: [onA, onB] });
+    expect(host.rejected).toEqual(["maker", "on-a", "on-b"]);
+    expect(journal.listPendingAcrossBranches().map(({ id }) => id)).toEqual([unrelated]);
+    // Already gone: a later rejection of a dependent is a no-op.
+    expect(await set.rejectAction(onA)).toEqual({ restart: false, rejected: [] });
+  });
 
   it("asks for a restart only when something shown was built on", async () => {
     const { set } = activation(fakeKv());
@@ -535,18 +580,17 @@ describe("rejectAction", () => {
     expect(await set.rejectAction(first)).toEqual({ restart: true, rejected: [] });
   });
 
-  it("asks for a restart for a failed action that something was built on while it showed",
-    async () => {
-      const { set } = activation(fakeKv(), {
-        fail: name => (name === "first" ? new ActionApplyError("cannot") : undefined),
-      });
-      const { queue } = acceptingQueue();
-      const a = await set.session(queue, A);
-      const first = await a.submit("note", { text: "first" });
-      await a.submit("note", { text: "built on it" });
-      await set.applyList(A, [first]);
-      expect(await set.rejectAction(first)).toEqual({ restart: true, rejected: [] });
+  it("asks for a restart for a failed action that something was built on while it showed", async () => {
+    const { set } = activation(fakeKv(), {
+      fail: (name) => (name === "first" ? new ActionApplyError("cannot") : undefined),
     });
+    const { queue } = acceptingQueue();
+    const a = await set.session(queue, A);
+    const first = await a.submit("note", { text: "first" });
+    await a.submit("note", { text: "built on it" });
+    await set.applyList(A, [first]);
+    expect(await set.rejectAction(first)).toEqual({ restart: true, rejected: [] });
+  });
 
   it("takes what it rejects out of every read before a reject hook can yield", async () => {
     const parked = Promise.withResolvers<void>();
@@ -558,15 +602,16 @@ describe("rejectAction", () => {
 
     const rejecting = set.rejectAction(maker);
     await vi.waitFor(() => expect(a.pending()).toEqual([]));
-    await expect(a.submit("rename", { target: "~m", name: "racing" }))
-      .rejects.toThrow(/depends on ~m/);
+    await expect(a.submit("rename", { target: "~m", name: "racing" })).rejects.toThrow(
+      /depends on ~m/,
+    );
     parked.resolve();
     expect((await rejecting).rejected).toEqual([dependent]);
   });
 
   it("reports the dependents an earlier failure already stranded", async () => {
     const { journal, set } = activation(fakeKv(), {
-      fail: name => (name === "maker" ? new ActionApplyError("cannot create") : undefined),
+      fail: (name) => (name === "maker" ? new ActionApplyError("cannot create") : undefined),
     });
     const { queue } = acceptingQueue();
     const a = await set.session(queue, A);
@@ -611,22 +656,36 @@ describe("a submission an earlier activation never saw answered", () => {
   it("keeps a submission whose call failed when the Workshop holds it", async () => {
     const { journal, set } = activation(fakeKv());
     const failing = (holds: () => Promise<boolean>): ActionSessionQueue => ({
-      submitAction: async () => { throw new Error("Reply lost."); },
+      submitAction: async () => {
+        throw new Error("Reply lost.");
+      },
       holdsAction: holds as ActionSessionQueue["holdsAction"],
     });
-    const held = await set.session(failing(async () => true), A);
+    const held = await set.session(
+      failing(async () => true),
+      A,
+    );
     const id = await held.submit("note", { text: "held" });
     expect(journal.get(id)?.state).toBe("pending");
 
     // One the Workshop does not hold is rolled back, and one it gives no answer on stays
     // unconfirmed for the next session to settle.
-    const refused = await set.session(failing(async () => false), A);
+    const refused = await set.session(
+      failing(async () => false),
+      A,
+    );
     await expect(refused.submit("note", { text: "refused" })).rejects.toThrow("Reply lost.");
-    const silent = await set.session(failing(async () => { throw new Error("Down."); }), A);
+    const silent = await set.session(
+      failing(async () => {
+        throw new Error("Down.");
+      }),
+      A,
+    );
     await expect(silent.submit("note", { text: "unanswered" })).rejects.toThrow("Reply lost.");
     expect(names(held.pending())).toEqual(["held"]);
-    expect(journal.listUnconfirmed().map(other => journal.get(other)?.action.payload))
-      .toEqual([{ text: "unanswered" }]);
+    expect(journal.listUnconfirmed().map((other) => journal.get(other)?.action.payload)).toEqual([
+      { text: "unanswered" },
+    ]);
     const next = await set.session(acceptingQueue(() => true).queue, A);
     expect(names(next.pending())).toEqual(["held", "unanswered"]);
   });
@@ -636,8 +695,11 @@ describe("a submission an earlier activation never saw answered", () => {
     const earlier = activation(kv);
     const a = await earlier.set.session(acceptingQueue().queue, A);
     const maker = await a.submit("create", { ref: "~m", name: "maker" });
-    const edit = new ActionJournal<TaggedAction<Actions>>(kv, { namespace: "things" })
-      .allocate({ kind: "rename", payload: { target: "~m", name: "edit" } }, undefined, A);
+    const edit = new ActionJournal<TaggedAction<Actions>>(kv, { namespace: "things" }).allocate(
+      { kind: "rename", payload: { target: "~m", name: "edit" } },
+      undefined,
+      A,
+    );
     // The cascade passes over a record that is not confirmed.
     expect((await earlier.set.rejectAction(maker)).rejected).toEqual([]);
 
@@ -645,8 +707,11 @@ describe("a submission an earlier activation never saw answered", () => {
     const session = await set.session(acceptingQueue(() => true).queue, A);
     expect(session.pending()).toEqual([]);
     expect(journal.get(edit)?.state).toBe("failed");
-    expect((await set.applyList(A, [edit])).failed)
-      .toMatchObject({ action: edit, message: expect.stringContaining("~m"), retryable: false });
+    expect((await set.applyList(A, [edit])).failed).toMatchObject({
+      action: edit,
+      message: expect.stringContaining("~m"),
+      retryable: false,
+    });
   });
 
   it("fails it alike when an apply or a move to staging is what confirms it", async () => {
@@ -655,56 +720,75 @@ describe("a submission an earlier activation never saw answered", () => {
       const { journal, set } = activation(kv);
       const a = await set.session(acceptingQueue().queue, A);
       const maker = await a.submit("create", { ref: "~m", name: "maker" });
-      const edit = new ActionJournal<TaggedAction<Actions>>(kv, { namespace: "things" })
-        .allocate({ kind: "rename", payload: { target: "~m", name: "edit" } }, undefined, A);
+      const edit = new ActionJournal<TaggedAction<Actions>>(kv, { namespace: "things" }).allocate(
+        { kind: "rename", payload: { target: "~m", name: "edit" } },
+        undefined,
+        A,
+      );
       await set.rejectAction(maker);
 
       // No session has opened since, so this is what first confirms the edit.
       if (name === "stageList") await set.stageList(A, [edit]);
-      expect((await set.applyList(A, [edit])).failed)
-        .toMatchObject({ action: edit, retryable: false });
+      expect((await set.applyList(A, [edit])).failed).toMatchObject({
+        action: edit,
+        retryable: false,
+      });
       expect(journal.get(edit)?.state).toBe("failed");
       expect(a.pending()).toEqual([]);
     }
   });
 
-  it("asks again about a submission left unconfirmed while an earlier one was being settled",
-    async () => {
-      const { set } = activation(fakeKv());
-      const lost: ActionSessionQueue = {
-        submitAction: async () => { throw new Error("Reply lost."); },
-        holdsAction: (async () => { throw new Error("Down."); }) as
-          ActionSessionQueue["holdsAction"],
-      };
-      const existing = await set.session(lost, A);
-      await expect(existing.submit("note", { text: "first" })).rejects.toThrow("Reply lost.");
+  it("asks again about a submission left unconfirmed while an earlier one was being settled", async () => {
+    const { set } = activation(fakeKv());
+    const lost: ActionSessionQueue = {
+      submitAction: async () => {
+        throw new Error("Reply lost.");
+      },
+      holdsAction: (async () => {
+        throw new Error("Down.");
+      }) as ActionSessionQueue["holdsAction"],
+    };
+    const existing = await set.session(lost, A);
+    await expect(existing.submit("note", { text: "first" })).rejects.toThrow("Reply lost.");
 
-      // A session's scan is waiting for the first one's answer when the second is left.
-      const asked = Promise.withResolvers<void>();
-      const answer = Promise.withResolvers<boolean>();
-      const settling = set.session({
+    // A session's scan is waiting for the first one's answer when the second is left.
+    const asked = Promise.withResolvers<void>();
+    const answer = Promise.withResolvers<boolean>();
+    const settling = set.session(
+      {
         submitAction: async () => {},
-        holdsAction: (() => { asked.resolve(); return answer.promise; }) as
-          ActionSessionQueue["holdsAction"],
-      }, A);
-      await asked.promise;
-      await expect(existing.submit("note", { text: "second" })).rejects.toThrow("Reply lost.");
-      answer.resolve(true);
-      expect(names((await settling).pending())).toEqual(["first"]);
+        holdsAction: (() => {
+          asked.resolve();
+          return answer.promise;
+        }) as ActionSessionQueue["holdsAction"],
+      },
+      A,
+    );
+    await asked.promise;
+    await expect(existing.submit("note", { text: "second" })).rejects.toThrow("Reply lost.");
+    answer.resolve(true);
+    expect(names((await settling).pending())).toEqual(["first"]);
 
-      const next = await set.session(acceptingQueue(() => true).queue, A);
-      expect(names(next.pending())).toEqual(["first", "second"]);
-    });
+    const next = await set.session(acceptingQueue(() => true).queue, A);
+    expect(names(next.pending())).toEqual(["first", "second"]);
+  });
 
   it("counts a submission whose call failed as made once an apply names it", async () => {
     const { journal, set } = activation(fakeKv());
     const answer = Promise.withResolvers<boolean>();
     const asked = Promise.withResolvers<number>();
-    const session = await set.session({
-      submitAction: async () => { throw new Error("Reply lost."); },
-      holdsAction: (id => { asked.resolve(id); return answer.promise; }) as
-        ActionSessionQueue["holdsAction"],
-    }, A);
+    const session = await set.session(
+      {
+        submitAction: async () => {
+          throw new Error("Reply lost.");
+        },
+        holdsAction: ((id) => {
+          asked.resolve(id);
+          return answer.promise;
+        }) as ActionSessionQueue["holdsAction"],
+      },
+      A,
+    );
     const submitted = session.submit("note", { text: "applied meanwhile" });
     const id = await asked.promise;
     expect((await set.applyList(A, [id])).applied).toEqual([id]);
@@ -714,33 +798,34 @@ describe("a submission an earlier activation never saw answered", () => {
     expect(journal.wasApplied(id)).toBe(true);
   });
 
-  it("lets no session read or submit until the answer is in, and asks once for all of them",
-    async () => {
-      const kv = fakeKv();
-      crashedSubmission(kv);
-      const { set } = activation(kv);
-      const answer = Promise.withResolvers<boolean>();
-      const holdsAction = vi.fn(() => answer.promise);
-      const queue: ActionSessionQueue = {
-        submitAction: async () => {},
-        holdsAction: holdsAction as ActionSessionQueue["holdsAction"],
-      };
-      let started = 0;
-      const sessions = [A, B].map(view => set.session(queue, view).then(session => {
+  it("lets no session read or submit until the answer is in, and asks once for all of them", async () => {
+    const kv = fakeKv();
+    crashedSubmission(kv);
+    const { set } = activation(kv);
+    const answer = Promise.withResolvers<boolean>();
+    const holdsAction = vi.fn(() => answer.promise);
+    const queue: ActionSessionQueue = {
+      submitAction: async () => {},
+      holdsAction: holdsAction as ActionSessionQueue["holdsAction"],
+    };
+    let started = 0;
+    const sessions = [A, B].map((view) =>
+      set.session(queue, view).then((session) => {
         started += 1;
         return session;
-      }));
-      await new Promise(resolve => setTimeout(resolve, 0));
-      expect(started).toBe(0);
-      answer.resolve(true);
-      const [a, b] = await Promise.all(sessions);
-      expect(holdsAction).toHaveBeenCalledTimes(1);
-      expect(names(a!.pending())).toEqual(["unconfirmed"]);
-      expect(b!.pending()).toEqual([]);
-      // Settled for this activation: a later session asks nothing.
-      await set.session(queue, A);
-      expect(holdsAction).toHaveBeenCalledTimes(1);
-    });
+      }),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(started).toBe(0);
+    answer.resolve(true);
+    const [a, b] = await Promise.all(sessions);
+    expect(holdsAction).toHaveBeenCalledTimes(1);
+    expect(names(a!.pending())).toEqual(["unconfirmed"]);
+    expect(b!.pending()).toEqual([]);
+    // Settled for this activation: a later session asks nothing.
+    await set.session(queue, A);
+    expect(holdsAction).toHaveBeenCalledTimes(1);
+  });
 
   it("fails the session when the question fails, and asks again for the next", async () => {
     const kv = fakeKv();
@@ -748,7 +833,9 @@ describe("a submission an earlier activation never saw answered", () => {
     const { set } = activation(kv);
     const failing: ActionSessionQueue = {
       submitAction: async () => {},
-      holdsAction: async () => { throw new Error("queue gone"); },
+      holdsAction: async () => {
+        throw new Error("queue gone");
+      },
     };
     await expect(set.session(failing, A)).rejects.toThrow("queue gone");
     const { queue, holdsAction } = acceptingQueue(() => true);
@@ -781,36 +868,40 @@ describe("a submission an earlier activation never saw answered", () => {
 });
 
 describe("call sites written before views", () => {
-  it("stores no view, simulates to every session first, and applies when a list names it",
-    async () => {
-      const { journal, set, host } = activation(fakeKv());
-      const { queue } = acceptingQueue();
-      const a = await set.session(queue, A);
-      const mine = await a.submit("note", { text: "mine" });
-      const legacy = await set.submit(queue, "note", { text: "legacy" });
-      expect(journal.get(legacy)).toEqual({
-        state: "pending", action: { kind: "note", payload: { text: "legacy" } },
-      });
-      expect(names(a.pending())).toEqual(["legacy", "mine"]);
-      expect(await set.applyList(A, [legacy, mine])).toEqual({ applied: [legacy, mine] });
-      expect(host.applied).toEqual(["legacy", "mine"]);
+  it("stores no view, simulates to every session first, and applies when a list names it", async () => {
+    const { journal, set, host } = activation(fakeKv());
+    const { queue } = acceptingQueue();
+    const a = await set.session(queue, A);
+    const mine = await a.submit("note", { text: "mine" });
+    const legacy = await set.submit(queue, "note", { text: "legacy" });
+    expect(journal.get(legacy)).toEqual({
+      state: "pending",
+      action: { kind: "note", payload: { text: "legacy" } },
     });
+    expect(names(a.pending())).toEqual(["legacy", "mine"]);
+    expect(await set.applyList(A, [legacy, mine])).toEqual({ applied: [legacy, mine] });
+    expect(host.applied).toEqual(["legacy", "mine"]);
+  });
 
   it("pins the fence as it was when submit was called, not once describe returns", async () => {
     const described = Promise.withResolvers<void>();
-    const journal = new ActionJournal<TaggedAction<{ note: { text: string } }>>(fakeKv(),
-      { namespace: "fenced" });
-    const set = defineActions<object, { note: { text: string } }>({
-      note: {
-        ...policy,
-        kind: { tag: "note", label: "Note" },
-        describe: async () => {
-          await described.promise;
-          return presentation;
+    const journal = new ActionJournal<TaggedAction<{ note: { text: string } }>>(fakeKv(), {
+      namespace: "fenced",
+    });
+    const set = defineActions<object, { note: { text: string } }>(
+      {
+        note: {
+          ...policy,
+          kind: { tag: "note", label: "Note" },
+          describe: async () => {
+            await described.promise;
+            return presentation;
+          },
+          apply: async () => {},
         },
-        apply: async () => {},
       },
-    }, { fence: "authority" }).bind(journal, {});
+      { fence: "authority" },
+    ).bind(journal, {});
     const read = { generation: "before" };
     const { queue } = acceptingQueue();
     const session = await set.session(queue, A);
@@ -821,8 +912,10 @@ describe("call sites written before views", () => {
     read.generation = "after";
     described.resolve();
     const ids = await Promise.all(submitted);
-    expect(ids.map(id => journal.get(id)?.fence)).toEqual(
-      [{ generation: "before" }, { generation: "before" }]);
+    expect(ids.map((id) => journal.get(id)?.fence)).toEqual([
+      { generation: "before" },
+      { generation: "before" },
+    ]);
   });
 
   it("keeps reject marking stranded dependents failed and reporting nothing", async () => {

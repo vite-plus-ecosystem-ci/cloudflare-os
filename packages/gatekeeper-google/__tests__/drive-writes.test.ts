@@ -1,15 +1,37 @@
 import { ActionApplyError, ActionOutcomeUnknownError } from "@gadgets/gatekeeper-kit/actions";
-import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vite-plus/test";
 import {
-  DriveApiDisabledError, DriveApiRequestError, FOLDER_MIME_TYPE, type DriveApi,
+  DriveApiDisabledError,
+  DriveApiRequestError,
+  FOLDER_MIME_TYPE,
+  type DriveApi,
   type DriveScopeNode,
 } from "../src/drive-api";
 import type { DriveBindingScope } from "../src/drive-session";
 import {
-  actorFence, addressDomain, CREDENTIALS_NOT_ACCEPTED, DEPLOYMENT_READ_ONLY, driveAccessCap,
-  driveRefusal, isLiftable, isPendingId, PENDING_PREFIX, pendingId, provePath, proveTarget,
-  readOnlyRefusal, requireWritable, sendOnce, shownFileName, WRITE_ATTEMPT_PREFIX, writeAttempts,
-  writeRefusal, WRITES_GRANT_MISSING, type DriveWritesHost, type WriteAttempt, type WriteStep,
+  actorFence,
+  addressDomain,
+  CREDENTIALS_NOT_ACCEPTED,
+  DEPLOYMENT_READ_ONLY,
+  driveAccessCap,
+  driveRefusal,
+  isLiftable,
+  isPendingId,
+  PENDING_PREFIX,
+  pendingId,
+  provePath,
+  proveTarget,
+  readOnlyRefusal,
+  requireWritable,
+  sendOnce,
+  shownFileName,
+  WRITE_ATTEMPT_PREFIX,
+  writeAttempts,
+  writeRefusal,
+  WRITES_GRANT_MISSING,
+  type DriveWritesHost,
+  type WriteAttempt,
+  type WriteStep,
 } from "../src/drive-writes";
 import { obsContext } from "../src/observability";
 
@@ -21,7 +43,11 @@ const RATE_LIMITED =
 /** A live folder the account can list, as a scope proof reads it. */
 function folder(id: string, parent: string): DriveScopeNode {
   return {
-    id, mimeType: FOLDER_MIME_TYPE, parents: [parent], trashed: false, canListChildren: true,
+    id,
+    mimeType: FOLDER_MIME_TYPE,
+    parents: [parent],
+    trashed: false,
+    canListChildren: true,
   };
 }
 
@@ -41,7 +67,7 @@ const unexpected = async (): Promise<never> => {
 
 /** A host of `scope` whose batch read answers from `nodes`: an ID it lacks reads as invisible. */
 function scoped(scope: DriveBindingScope, nodes: Partial<Record<string, DriveScopeNode>>) {
-  let getScopeNodes = vi.fn<DriveApi["getScopeNodes"]>(async ids => ids.map(id => nodes[id]));
+  let getScopeNodes = vi.fn<DriveApi["getScopeNodes"]>(async (ids) => ids.map((id) => nodes[id]));
   let host: Pick<DriveWritesHost, "api" | "scope"> = {
     api: {
       getScopeNodes,
@@ -92,8 +118,9 @@ describe("Drive write scope proofs at apply", () => {
 
     expect(await proveTarget(host, { fileId: "gone" })).toBeUndefined();
     expect(getScopeNodes).toHaveBeenCalledTimes(3);
-    expect(await proveTarget(host, { fileId: "A", folderIds: ["R", "A"], self: true }))
-      .toBeUndefined();
+    expect(
+      await proveTarget(host, { fileId: "A", folderIds: ["R", "A"], self: true }),
+    ).toBeUndefined();
     expect(getScopeNodes).toHaveBeenCalledTimes(3);
   });
 
@@ -105,8 +132,9 @@ describe("Drive write scope proofs at apply", () => {
 
     // A path that is missing, empty or starts elsewhere than the bound root: Drive is not asked.
     for (let folderIds of [undefined, [], ["A"], ["above", "R", "A"]]) {
-      expect(await proveTarget(host, { fileId: "F", ...(folderIds ? { folderIds } : {}) }))
-        .toBeUndefined();
+      expect(
+        await proveTarget(host, { fileId: "F", ...(folderIds ? { folderIds } : {}) }),
+      ).toBeUndefined();
     }
     expect(getScopeNodes).toHaveBeenCalledTimes(1);
 
@@ -130,8 +158,10 @@ describe("Drive write scope proofs at apply", () => {
   it("proves a saved path with whatever else is asked, in one batch", async () => {
     let nodes = tree();
     let { host, getScopeNodes } = scoped(AT_R, { R: nodes.R, A: nodes.A, F: nodes.F });
-    expect(await provePath(host, ["R", "A"], ["F", "B"]))
-      .toEqual({ path: [nodes.R, nodes.A], extras: [nodes.F, undefined] });
+    expect(await provePath(host, ["R", "A"], ["F", "B"])).toEqual({
+      path: [nodes.R, nodes.A],
+      extras: [nodes.F, undefined],
+    });
     expect(getScopeNodes.mock.calls).toEqual([[["R", "A", "F", "B"]]]);
     expect(await provePath(host, ["R"], [])).toEqual({ path: [nodes.R], extras: [] });
 
@@ -156,8 +186,9 @@ describe("Drive write scope proofs at apply", () => {
   it("proves the positioned folder itself", async () => {
     let nodes = tree();
     let { host, getScopeNodes } = scoped(AT_R, nodes);
-    expect(await proveTarget(host, { fileId: "A", folderIds: ["R", "A"], self: true }))
-      .toBe(nodes.A);
+    expect(await proveTarget(host, { fileId: "A", folderIds: ["R", "A"], self: true })).toBe(
+      nodes.A,
+    );
     // The target is the path's last node, so no ID beyond the path is read.
     expect(getScopeNodes.mock.calls).toEqual([[["R", "A"]]]);
     expect(await proveTarget(host, { fileId: "R", folderIds: ["R"], self: true })).toBe(nodes.R);
@@ -165,8 +196,9 @@ describe("Drive write scope proofs at apply", () => {
     getScopeNodes.mockClear();
     // A path that ends elsewhere than the target, or is missing: Drive is not asked.
     expect(await proveTarget(host, { fileId: "A", folderIds: ["R"], self: true })).toBeUndefined();
-    expect(await proveTarget(host, { fileId: "B", folderIds: ["R", "A"], self: true }))
-      .toBeUndefined();
+    expect(
+      await proveTarget(host, { fileId: "B", folderIds: ["R", "A"], self: true }),
+    ).toBeUndefined();
     expect(await proveTarget(host, { fileId: "A", self: true })).toBeUndefined();
     expect(getScopeNodes).not.toHaveBeenCalled();
 
@@ -193,9 +225,13 @@ function markerStore(prior?: WriteAttempt) {
   let markers = new Map<number, WriteAttempt>(prior ? [[7, prior]] : []);
   let host: Pick<DriveWritesHost, "attempts"> = {
     attempts: {
-      get: id => markers.get(id),
-      put: (id, attempt) => { markers.set(id, attempt); },
-      delete: id => { markers.delete(id); },
+      get: (id) => markers.get(id),
+      put: (id, attempt) => {
+        markers.set(id, attempt);
+      },
+      delete: (id) => {
+        markers.delete(id);
+      },
     },
   };
   return { markers, host };
@@ -207,20 +243,31 @@ function markerStore(prior?: WriteAttempt) {
  */
 function fakeStep(overrides: Partial<Omit<WriteStep<string>, "log" | "refusal">> = {}) {
   let look = vi.fn<WriteStep<string>["look"]>(
-    overrides.look ?? (async () => ({ conclusive: true })));
+    overrides.look ?? (async () => ({ conclusive: true })),
+  );
   let check = vi.fn<WriteStep<string>["check"]>(overrides.check ?? (async () => ({})));
   let send = vi.fn<WriteStep<string>["send"]>(overrides.send ?? (async () => "made"));
   let refusal = vi.fn<WriteStep<string>["refusal"]>(() => REFUSED);
   let step: WriteStep<string> = {
-    events: "drive.test", repeatable: true, unconfirmed: UNCONFIRMED, ...overrides,
-    log: logger, look, check, send, refusal,
+    events: "drive.test",
+    repeatable: true,
+    unconfirmed: UNCONFIRMED,
+    ...overrides,
+    log: logger,
+    look,
+    check,
+    send,
+    refusal,
   };
   return { step, look, check, send, refusal };
 }
 
 /** The error `attempt` rejects with. */
 async function failureOf(attempt: Promise<unknown>): Promise<Error> {
-  let failure = await attempt.then(() => undefined, (error: unknown) => error);
+  let failure = await attempt.then(
+    () => undefined,
+    (error: unknown) => error,
+  );
   if (!(failure instanceof Error)) throw new Error("the write did not fail");
   return failure;
 }
@@ -261,17 +308,24 @@ describe("Drive write sends and their markers", () => {
   it("binds what an earlier send made without sending again", async () => {
     let { markers, host } = markerStore({ at: 1000 });
     let { step, look, check, send } = fakeStep({
-      look: async () => ({ found: "earlier" }), logFields: commentId => ({ commentId }),
+      look: async () => ({ found: "earlier" }),
+      logFields: (commentId) => ({ commentId }),
     });
     expect(await sendOnce(host, 7, step)).toBe("earlier");
     expect(look.mock.calls).toEqual([[{ at: 1000 }]]);
     expect(check).not.toHaveBeenCalled();
     expect(send).not.toHaveBeenCalled();
     expect(markers.get(7)).toEqual({ at: 1000 });
-    expect(info.mock.calls.map(([line]) => line)).toEqual([expect.objectContaining({
-      event: "drive.test.reconciled", outcome: "found", actionId: 7, actionKind: "test",
-      fileId: "F", commentId: "earlier",
-    })]);
+    expect(info.mock.calls.map(([line]) => line)).toEqual([
+      expect.objectContaining({
+        event: "drive.test.reconciled",
+        outcome: "found",
+        actionId: 7,
+        actionKind: "test",
+        fileId: "F",
+        commentId: "earlier",
+      }),
+    ]);
     expect(warn).not.toHaveBeenCalled();
   });
 
@@ -310,13 +364,22 @@ describe("Drive write sends and their markers", () => {
 
     // A kind can name its own event and outcome, and add a field to the line.
     info.mockClear();
-    await sendOnce(markerStore().host, 7, fakeStep({
-      events: "drive.comments", applied: { event: "posted", outcome: "posted" },
-      logFields: commentId => ({ commentId }),
-    }).step);
-    expect(info.mock.calls.map(([line]) => line)).toEqual([expect.objectContaining({
-      event: "drive.comments.posted", outcome: "posted", commentId: "made",
-    })]);
+    await sendOnce(
+      markerStore().host,
+      7,
+      fakeStep({
+        events: "drive.comments",
+        applied: { event: "posted", outcome: "posted" },
+        logFields: (commentId) => ({ commentId }),
+      }).step,
+    );
+    expect(info.mock.calls.map(([line]) => line)).toEqual([
+      expect.objectContaining({
+        event: "drive.comments.posted",
+        outcome: "posted",
+        commentId: "made",
+      }),
+    ]);
   });
 
   it("sends again once a look proves the earlier send empty, however often", async () => {
@@ -348,7 +411,12 @@ describe("Drive write sends and their markers", () => {
     let later = new Error("Not yet.");
     for (let repeatable of [false, true]) {
       let { markers, host } = markerStore({ at: 1000, existing: ["reply-1"] });
-      let { step, send } = fakeStep({ repeatable, check: async () => { throw later; } });
+      let { step, send } = fakeStep({
+        repeatable,
+        check: async () => {
+          throw later;
+        },
+      });
       expect(await failureOf(sendOnce(host, 7, step)), String(repeatable)).toBe(later);
       expect(await failureOf(sendOnce(host, 7, step)), String(repeatable)).toBe(later);
       expect(send, String(repeatable)).not.toHaveBeenCalled();
@@ -361,13 +429,19 @@ describe("Drive write sends and their markers", () => {
     let exhausted = { sends: 3, message: EXHAUSTED };
     let { markers, host } = markerStore();
     let { step, send } = fakeStep({
-      repeatable: false, exhausted, send: async () => { throw new Error("no answer"); },
+      repeatable: false,
+      exhausted,
+      send: async () => {
+        throw new Error("no answer");
+      },
     });
     for (let sends = 1; sends <= 3; sends++) {
       expect((await failureOf(sendOnce(host, 7, step))).message).toBe(UNCONFIRMED);
       expect(send).toHaveBeenCalledTimes(sends);
-      expect(markers.get(7)).toEqual(
-        { at: expect.any(Number), ...(sends > 1 ? { failedSends: sends - 1 } : {}) });
+      expect(markers.get(7)).toEqual({
+        at: expect.any(Number),
+        ...(sends > 1 ? { failedSends: sends - 1 } : {}),
+      });
     }
     // The look finds the third send empty too: failed for good, unsent, with no marker left.
     let failure = await failureOf(sendOnce(host, 7, step));
@@ -378,7 +452,11 @@ describe("Drive write sends and their markers", () => {
 
     // A write with no limit is sent as often as it is approved, and counts nothing.
     let free = markerStore({ at: 1000 });
-    let unlimited = fakeStep({ send: async () => { throw new Error("no answer"); } });
+    let unlimited = fakeStep({
+      send: async () => {
+        throw new Error("no answer");
+      },
+    });
     for (let sends = 1; sends <= 5; sends++) {
       expect((await failureOf(sendOnce(free.host, 7, unlimited.step))).message).toBe(UNCONFIRMED);
       expect(free.markers.get(7)).toEqual({ at: expect.any(Number) });
@@ -391,7 +469,8 @@ describe("Drive write sends and their markers", () => {
     for (let repeatable of [false, true]) {
       let { markers, host } = markerStore({ at: 1000 });
       let { step, check, send } = fakeStep({
-        repeatable, look: async () => ({ conclusive: false, retry }),
+        repeatable,
+        look: async () => ({ conclusive: false, retry }),
       });
       expect(await failureOf(sendOnce(host, 7, step)), String(repeatable)).toBe(retry);
       expect(check, String(repeatable)).not.toHaveBeenCalled();
@@ -413,7 +492,12 @@ describe("Drive write sends and their markers", () => {
     let unknown = new ActionOutcomeUnknownError("This was changed again on Google Drive.");
     for (let repeatable of [false, true]) {
       let { markers, host } = markerStore({ at: 1000 });
-      let { step, check, send } = fakeStep({ repeatable, look: async () => { throw unknown; } });
+      let { step, check, send } = fakeStep({
+        repeatable,
+        look: async () => {
+          throw unknown;
+        },
+      });
       expect(await failureOf(sendOnce(host, 7, step)), String(repeatable)).toBe(unknown);
       expect(check, String(repeatable)).not.toHaveBeenCalled();
       expect(send, String(repeatable)).not.toHaveBeenCalled();
@@ -437,74 +521,135 @@ describe("Drive write sends and their markers", () => {
   let pending = { forGood: false };
   let answers: Answer[] = [false, true].flatMap((repeatable): Answer[] => [
     {
-      answer: "a 503", error: new DriveApiRequestError(503, "backendError"), repeatable,
-      message: UNCONFIRMED, ...pending, kept: true, outcome: "unknown",
+      answer: "a 503",
+      error: new DriveApiRequestError(503, "backendError"),
+      repeatable,
+      message: UNCONFIRMED,
+      ...pending,
+      kept: true,
+      outcome: "unknown",
     },
     {
-      answer: "a 429", error: new DriveApiRequestError(429, "rateLimitExceeded"), repeatable,
-      message: RATE_LIMITED, ...pending, kept: repeatable, outcome: "rateLimited",
+      answer: "a 429",
+      error: new DriveApiRequestError(429, "rateLimitExceeded"),
+      repeatable,
+      message: RATE_LIMITED,
+      ...pending,
+      kept: repeatable,
+      outcome: "rateLimited",
     },
     {
       answer: "a 403 for the rate of sharing",
-      error: new DriveApiRequestError(403, "sharingRateLimitExceeded"), repeatable,
-      message: RATE_LIMITED, ...pending, kept: repeatable, outcome: "rateLimited",
+      error: new DriveApiRequestError(403, "sharingRateLimitExceeded"),
+      repeatable,
+      message: RATE_LIMITED,
+      ...pending,
+      kept: repeatable,
+      outcome: "rateLimited",
     },
     {
       answer: "a 403 for a missing scope",
-      error: new DriveApiRequestError(403, "insufficientPermissions"), repeatable,
-      message: WRITES_GRANT_MISSING, ...pending, kept: repeatable, outcome: "absent",
+      error: new DriveApiRequestError(403, "insufficientPermissions"),
+      repeatable,
+      message: WRITES_GRANT_MISSING,
+      ...pending,
+      kept: repeatable,
+      outcome: "absent",
     },
     {
-      answer: "a 401", error: new DriveApiRequestError(401, "authError"), repeatable,
-      message: CREDENTIALS_NOT_ACCEPTED, ...pending, kept: repeatable, outcome: "unauthorized",
+      answer: "a 401",
+      error: new DriveApiRequestError(401, "authError"),
+      repeatable,
+      message: CREDENTIALS_NOT_ACCEPTED,
+      ...pending,
+      kept: repeatable,
+      outcome: "unauthorized",
     },
     {
       answer: "a 403 Google gives for the change itself",
-      error: new DriveApiRequestError(403, "cannotDeletePermission"), repeatable,
-      message: REFUSED, forGood: true, kept: false, outcome: "absent",
+      error: new DriveApiRequestError(403, "cannotDeletePermission"),
+      repeatable,
+      message: REFUSED,
+      forGood: true,
+      kept: false,
+      outcome: "absent",
     },
-    repeatable ? {
-      answer: "a 400", error: new DriveApiRequestError(400, "invalidSharingRequest"), repeatable,
-      message: REFUSED, forGood: true, kept: false, outcome: "absent",
-    } : {
-      answer: "a 400", error: new DriveApiRequestError(400, "invalidSharingRequest"), repeatable,
-      message: UNCONFIRMED, ...pending, kept: true, outcome: "unknown",
-    },
+    repeatable
+      ? {
+          answer: "a 400",
+          error: new DriveApiRequestError(400, "invalidSharingRequest"),
+          repeatable,
+          message: REFUSED,
+          forGood: true,
+          kept: false,
+          outcome: "absent",
+        }
+      : {
+          answer: "a 400",
+          error: new DriveApiRequestError(400, "invalidSharingRequest"),
+          repeatable,
+          message: UNCONFIRMED,
+          ...pending,
+          kept: true,
+          outcome: "unknown",
+        },
     {
       answer: "a 400 for the response mask",
-      error: new DriveApiRequestError(400, "invalidParameter"), repeatable,
-      message: UNCONFIRMED, ...pending, kept: true, outcome: "unknown",
+      error: new DriveApiRequestError(400, "invalidParameter"),
+      repeatable,
+      message: UNCONFIRMED,
+      ...pending,
+      kept: true,
+      outcome: "unknown",
     },
   ]);
 
-  it.each(answers)("classifies a send's answer: $answer, repeatable $repeatable",
+  it.each(answers)(
+    "classifies a send's answer: $answer, repeatable $repeatable",
     async ({ error, repeatable, message, forGood, kept, outcome }) => {
       let { markers, host } = markerStore();
-      let { step, refusal } = fakeStep({ repeatable, send: async () => { throw error; } });
+      let { step, refusal } = fakeStep({
+        repeatable,
+        send: async () => {
+          throw error;
+        },
+      });
       let failure = await failureOf(sendOnce(host, 7, step));
       expect(failure.message).toBe(message);
       expect(failure instanceof ActionApplyError).toBe(forGood);
       expect(markers.get(7)).toEqual(kept ? { at: expect.any(Number) } : undefined);
       if (forGood) expect(refusal).toHaveBeenCalledWith(error);
       else expect(refusal).not.toHaveBeenCalled();
-      expect(warn.mock.calls.map(([line]) => line)).toEqual([expect.objectContaining({
-        event: "drive.test.send.failed", outcome, httpStatus: error.status,
-        providerReasons: [error.reason], actionId: 7,
-      })]);
+      expect(warn.mock.calls.map(([line]) => line)).toEqual([
+        expect.objectContaining({
+          event: "drive.test.send.failed",
+          outcome,
+          httpStatus: error.status,
+          providerReasons: [error.reason],
+          actionId: 7,
+        }),
+      ]);
       expect(info).not.toHaveBeenCalled();
-    });
+    },
+  );
 
   it("says a send Google answered 401 was not accepted, in these words", () => {
     expect(CREDENTIALS_NOT_ACCEPTED).toBe(
       "Google did not accept this connection's credentials for this change. Approve it again, " +
-      "which first checks the file; if it is refused the same way, reconnect the Google account.");
+        "which first checks the file; if it is refused the same way, reconnect the Google account.",
+    );
   });
 
   it("leaves the outcome open when a send fails without an answer from Drive", async () => {
     for (let repeatable of [false, true]) {
       let { markers, host } = markerStore();
       let lost = new TypeError("fetch failed");
-      let { step } = fakeStep({ repeatable, send: async () => { throw lost; } });
+      let { step } = fakeStep({
+        repeatable,
+        send: async () => {
+          throw lost;
+        },
+      });
       let failure = await failureOf(sendOnce(host, 7, step));
       expect(failure.message, String(repeatable)).toBe(UNCONFIRMED);
       expect(failure.cause, String(repeatable)).toBe(lost);
@@ -515,7 +660,12 @@ describe("Drive write sends and their markers", () => {
   it("drops the marker when a check fails the write for good", async () => {
     let gone = new ActionApplyError("That file is no longer in this connection's scope.");
     let { markers, host } = markerStore({ at: 1000 });
-    let { step, send } = fakeStep({ repeatable: true, check: async () => { throw gone; } });
+    let { step, send } = fakeStep({
+      repeatable: true,
+      check: async () => {
+        throw gone;
+      },
+    });
     expect(await failureOf(sendOnce(host, 7, step))).toBe(gone);
     expect(send).not.toHaveBeenCalled();
     expect(markers.size).toBe(0);
@@ -535,7 +685,9 @@ describe("Drive write sends and their markers", () => {
     attempts.put(9, { at: 3000 });
     kv.put("drive:action:9", { state: "pending" });
     expect([...kv.entries.keys()]).toEqual([
-      "driveComments:attempt:7", "driveComments:attempt:8", "driveComments:attempt:9",
+      "driveComments:attempt:7",
+      "driveComments:attempt:8",
+      "driveComments:attempt:9",
       "drive:action:9",
     ]);
     attempts.delete(8);
@@ -564,23 +716,33 @@ describe("a deployment that keeps Google Drive read-only", () => {
     let refused = await writeRefusal({ deployment: "read", access: "write", scope, holdsGrant });
     expect(refused).toBe(
       "This deployment keeps Google Drive read-only, so no Google Drive connection can make " +
-      "changes, and none can be connected with read and write access. Only the deployment's " +
-      "administrator can change that.");
+        "changes, and none can be connected with read and write access. Only the deployment's " +
+        "administrator can change that.",
+    );
     expect(refused).toBe(DEPLOYMENT_READ_ONLY);
     // A read-only binding is told of the deployment too, and not of a URL it would refuse.
-    expect(await writeRefusal({ deployment: "read", scope, holdsGrant })).toBe(DEPLOYMENT_READ_ONLY);
+    expect(await writeRefusal({ deployment: "read", scope, holdsGrant })).toBe(
+      DEPLOYMENT_READ_ONLY,
+    );
     expect(DEPLOYMENT_READ_ONLY).not.toBe(readOnlyRefusal(scope));
     expect(DEPLOYMENT_READ_ONLY).not.toContain("https:");
     expect(holdsGrant).not.toHaveBeenCalled();
 
     // Where the deployment lets Drive connections write, the binding and the account decide.
-    expect(await writeRefusal({ deployment: "write", scope, holdsGrant }))
-      .toBe(readOnlyRefusal(scope));
-    expect(await writeRefusal({ deployment: "write", access: "write", scope, holdsGrant }))
-      .toBeUndefined();
-    expect(await writeRefusal({
-      deployment: "write", access: "write", scope, holdsGrant: async () => false,
-    })).toBe(WRITES_GRANT_MISSING);
+    expect(await writeRefusal({ deployment: "write", scope, holdsGrant })).toBe(
+      readOnlyRefusal(scope),
+    );
+    expect(
+      await writeRefusal({ deployment: "write", access: "write", scope, holdsGrant }),
+    ).toBeUndefined();
+    expect(
+      await writeRefusal({
+        deployment: "write",
+        access: "write",
+        scope,
+        holdsGrant: async () => false,
+      }),
+    ).toBe(WRITES_GRANT_MISSING);
   });
 });
 
@@ -590,8 +752,9 @@ describe("Drive write refusals a later approval can pass", () => {
     expect(isLiftable(DEPLOYMENT_READ_ONLY)).toBe(true);
     expect(isLiftable(readOnlyRefusal({ kind: "account" }))).toBe(false);
 
-    let capped =
-      await failureOf(requireWritable({ writeRefusal: async () => DEPLOYMENT_READ_ONLY }));
+    let capped = await failureOf(
+      requireWritable({ writeRefusal: async () => DEPLOYMENT_READ_ONLY }),
+    );
     expect(capped.message).toBe(DEPLOYMENT_READ_ONLY);
     expect(capped).not.toBeInstanceOf(ActionApplyError);
   });
@@ -601,8 +764,9 @@ describe("Drive write refusals a later approval can pass", () => {
     expect(isLiftable(WRITES_GRANT_MISSING)).toBe(true);
     expect(isLiftable(readOnly)).toBe(false);
 
-    let missing =
-      await failureOf(requireWritable({ writeRefusal: async () => WRITES_GRANT_MISSING }));
+    let missing = await failureOf(
+      requireWritable({ writeRefusal: async () => WRITES_GRANT_MISSING }),
+    );
     expect(missing.message).toBe(WRITES_GRANT_MISSING);
     expect(missing).not.toBeInstanceOf(ActionApplyError);
 
@@ -614,8 +778,15 @@ describe("Drive write refusals a later approval can pass", () => {
 
     // A failure of the refusal's own read is passed on as it came, which leaves the write pending.
     let unreachable = new Error("account unreachable");
-    expect(await failureOf(requireWritable({ writeRefusal: async () => { throw unreachable; } })))
-      .toBe(unreachable);
+    expect(
+      await failureOf(
+        requireWritable({
+          writeRefusal: async () => {
+            throw unreachable;
+          },
+        }),
+      ),
+    ).toBe(unreachable);
   });
 });
 
@@ -631,26 +802,30 @@ describe("Drive write names, IDs and refusal texts", () => {
   it("reads the domain of an address", () => {
     expect(addressDomain("Bob@Example.COM")).toBe("example.com");
     // What follows the last `@` is the domain, whatever a quoted local part holds.
-    expect(addressDomain("\"a@b\"@Corp.example")).toBe("corp.example");
+    expect(addressDomain('"a@b"@Corp.example')).toBe("corp.example");
   });
 
   it("fences a write on the account's Drive permission ID", () => {
-    expect(actorFence({ permissionId: "0123456789", emailAddress: "ada@example.com" }))
-      .toEqual({ generation: "0123456789" });
+    expect(actorFence({ permissionId: "0123456789", emailAddress: "ada@example.com" })).toEqual({
+      generation: "0123456789",
+    });
     expect(actorFence({ permissionId: "0123456789" })).toEqual({ generation: "0123456789" });
   });
 
   it("ends every refusal with Google's code", () => {
     let rows = [{ status: 403, reason: "shareOutNotPermitted", message: "No." }];
     let refusal = (error: unknown) => driveRefusal(error, rows, "Refused.");
-    expect(refusal(new DriveApiRequestError(403, "shareOutNotPermitted")))
-      .toBe("No. [http=403 reason=shareOutNotPermitted]");
-    expect(refusal(new DriveApiRequestError(403, "somethingNew")))
-      .toBe("Refused. [http=403 reason=somethingNew]");
+    expect(refusal(new DriveApiRequestError(403, "shareOutNotPermitted"))).toBe(
+      "No. [http=403 reason=shareOutNotPermitted]",
+    );
+    expect(refusal(new DriveApiRequestError(403, "somethingNew"))).toBe(
+      "Refused. [http=403 reason=somethingNew]",
+    );
     expect(refusal(new DriveApiRequestError(403))).toBe("Refused. [http=403]");
     // A row answers for its status and its reason together.
-    expect(refusal(new DriveApiRequestError(400, "shareOutNotPermitted")))
-      .toBe("Refused. [http=400 reason=shareOutNotPermitted]");
+    expect(refusal(new DriveApiRequestError(400, "shareOutNotPermitted"))).toBe(
+      "Refused. [http=400 reason=shareOutNotPermitted]",
+    );
     expect(refusal(new TypeError("fetch failed"))).toBe("Refused.");
 
     // The two refusals every kind shares, whatever the kind's own rows say of them.
@@ -661,10 +836,12 @@ describe("Drive write names, IDs and refusal texts", () => {
     for (let own of [rows, shared]) {
       expect(driveRefusal(new DriveApiRequestError(403, "domainPolicy"), own, "Refused.")).toBe(
         "Your organization's administrator does not allow this app to use Google Drive. " +
-        "[http=403 reason=domainPolicy]");
+          "[http=403 reason=domainPolicy]",
+      );
       expect(driveRefusal(new DriveApiDisabledError("disabled"), own, "Refused.")).toBe(
         "The Google Drive API is not enabled for this deployment's Google project. " +
-        "[http=403 reason=accessNotConfigured]");
+          "[http=403 reason=accessNotConfigured]",
+      );
     }
   });
 

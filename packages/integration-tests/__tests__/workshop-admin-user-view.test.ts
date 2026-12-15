@@ -1,20 +1,39 @@
 import type { RpcStub } from "capnweb";
-import { afterAll, beforeAll, expect, it } from "vitest";
+import { afterAll, beforeAll, expect, it } from "vite-plus/test";
 import {
-  ADMIN_ACCESS_ERROR_CODES, ADMIN_USER_METHODS, getAdminAccessErrorCode,
-  MAX_ADMIN_ACCESS_REASON_LENGTH, MAX_ADMIN_VIEW_LIFETIME_SECONDS, type AdminAccessErrorCode,
-  type AdminApi, type AdminUserAccessRecord, type AdminUserView, type AiChatAuthorInfo,
-  type AuthenticatedApi, type WorkpieceId,
+  ADMIN_ACCESS_ERROR_CODES,
+  ADMIN_USER_METHODS,
+  getAdminAccessErrorCode,
+  MAX_ADMIN_ACCESS_REASON_LENGTH,
+  MAX_ADMIN_VIEW_LIFETIME_SECONDS,
+  type AdminAccessErrorCode,
+  type AdminApi,
+  type AdminUserAccessRecord,
+  type AdminUserView,
+  type AiChatAuthorInfo,
+  type AuthenticatedApi,
+  type WorkpieceId,
 } from "@gadgets/workshop-shared/api";
 import { diffFiles } from "@gadgets/workshop-shared/code-change";
 import {
-  ADMIN_USERNAME, startHarness, TEST_GATEKEEPER_BINDING, TEST_GATEKEEPER_DIR, TEST_VENDOR_ID,
+  ADMIN_USERNAME,
+  startHarness,
+  TEST_GATEKEEPER_BINDING,
+  TEST_GATEKEEPER_DIR,
+  TEST_VENDOR_ID,
   type Harness,
 } from "../src/harness.js";
 import { NetworkInterceptor } from "../src/network-interceptor.js";
 import {
-  connect, listConnectedAccounts, logIn, nextUsernames, signUp, stubFor, waitFor,
-  WorkpieceRecorder, type ConnectedAccount,
+  connect,
+  listConnectedAccounts,
+  logIn,
+  nextUsernames,
+  signUp,
+  stubFor,
+  waitFor,
+  WorkpieceRecorder,
+  type ConnectedAccount,
 } from "../src/rpc-client.js";
 
 const REASON = "Support ticket 123";
@@ -29,7 +48,9 @@ const MODEL_SECRETS = [MODEL_TOKEN, MODEL_URL_PASSWORD, MODEL_URL_KEY, MODEL_HEA
 const MODEL = {
   profile: { type: "agent" as const, id: "support-model", name: "Support model" },
   config: {
-    provider: "openai" as const, model: "example-model", apiToken: MODEL_TOKEN,
+    provider: "openai" as const,
+    model: "example-model",
+    apiToken: MODEL_TOKEN,
     apiUrl: `https://user:${MODEL_URL_PASSWORD}@llm.example.test/v1?key=${MODEL_URL_KEY}`,
     extraHeaders: { "x-proxy-auth": MODEL_HEADER_VALUE },
   },
@@ -46,7 +67,7 @@ beforeAll(async () => {
   network.install();
   harness = await startHarness({
     gatekeepers: [{ binding: TEST_GATEKEEPER_BINDING, dir: TEST_GATEKEEPER_DIR }],
-    patchWorkshop: config => {
+    patchWorkshop: (config) => {
       config.vars = { ...config.vars, ADMINS: [ADMIN_USERNAME] };
     },
   });
@@ -77,7 +98,9 @@ async function refusalOf(call: PromiseLike<unknown>): Promise<AdminAccessErrorCo
 }
 
 /** The code `call` is refused with, or null when it succeeds: for polling until a refusal. */
-async function outcomeOf(call: PromiseLike<unknown>): Promise<AdminAccessErrorCode | undefined | null> {
+async function outcomeOf(
+  call: PromiseLike<unknown>,
+): Promise<AdminAccessErrorCode | undefined | null> {
   try {
     await call;
     return null;
@@ -89,7 +112,7 @@ async function outcomeOf(call: PromiseLike<unknown>): Promise<AdminAccessErrorCo
 /** Every record of the deployment-wide audit log about the account of user `id`, newest first. */
 async function userRecords(id: string): Promise<AdminUserAccessRecord[]> {
   const { records } = await admin.listAdminAudit({ kind: "user", owner: id, limit: 200 });
-  return records.map(record => {
+  return records.map((record) => {
     if (record.kind !== "user") throw new Error("Expected a user access record");
     return record;
   });
@@ -97,7 +120,9 @@ async function userRecords(id: string): Promise<AdminUserAccessRecord[]> {
 
 /** The storage of the account of user `name`, which is the Durable Object of that name. */
 const accountStorage = (name: string) =>
-  harness.server.getWorker("workshop-backend").getDurableObjectStorage("UserDurableObject", { name });
+  harness.server
+    .getWorker("workshop-backend")
+    .getDurableObjectStorage("UserDurableObject", { name });
 
 /**
  * How many rows the account of user `name` has written since its Durable Object started: its
@@ -105,8 +130,9 @@ const accountStorage = (name: string) =>
  * show that the call wrote nothing there.
  */
 async function writes(name: string): Promise<number> {
-  const rows = await (await accountStorage(name))
-      .exec<{ n: number }>("SELECT total_changes() AS n");
+  const rows = await (
+    await accountStorage(name)
+  ).exec<{ n: number }>("SELECT total_changes() AS n");
   return rows[0]!.n;
 }
 
@@ -117,13 +143,16 @@ async function writes(name: string): Promise<number> {
  * itself cannot be read (SQLITE_AUTH), hence sqlite_master.
  */
 async function tables(name: string): Promise<string[]> {
-  const rows = await (await accountStorage(name)).exec<{ name: string }>(
-      `SELECT name FROM sqlite_master
-      WHERE type = 'table' AND name NOT GLOB '__miniflare*' ORDER BY name`);
-  return rows.map(row => row.name);
+  const rows = await (
+    await accountStorage(name)
+  ).exec<{ name: string }>(
+    `SELECT name FROM sqlite_master
+      WHERE type = 'table' AND name NOT GLOB '__miniflare*' ORDER BY name`,
+  );
+  return rows.map((row) => row.name);
 }
 
-const pause = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms));
+const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 /**
  * Waits until the account of user `name` has stopped writing (three reads of its write count,
@@ -141,15 +170,18 @@ function quiet(name: string): Promise<number> {
     await pause(100);
     const second = await writes(name);
     await pause(100);
-    return first === second && second === await writes(name) ? first : null;
+    return first === second && second === (await writes(name)) ? first : null;
   });
 }
 
 const headOf = (workpieces: WorkpieceRecorder, gadgetId: WorkpieceId, after?: string) =>
   waitFor(`a new head for gadget ${gadgetId}`, async () => {
     const summary = workpieces.summaries.get(gadgetId);
-    return summary?.type === "gadget" && summary.commitId !== undefined &&
-        summary.commitId !== after ? summary.commitId : null;
+    return summary?.type === "gadget" &&
+      summary.commitId !== undefined &&
+      summary.commitId !== after
+      ? summary.commitId
+      : null;
   });
 
 /** What a user sees of their own account: who they are, their workspaces, their connections. */
@@ -209,23 +241,34 @@ async function seededUser(prefix: string): Promise<SeededUser> {
   const empty = await headOf(workpieces, gadgetId);
   const seedChatId = await ws.newChat("Seed", null, "auto");
   await ws.submitCodeChange(seedChatId, {
-    generation: 0, revision: 0, clientId: "seed", seq: 1,
+    generation: 0,
+    revision: 0,
+    clientId: "seed",
+    seq: 1,
     pins: [{ gadgetId, baseCommit: empty }],
-    change: diffFiles(new Map([[gadgetId, new Map()]]),
-        new Map([[gadgetId, new Map([["notes.txt", NOTES]])]])),
+    change: diffFiles(
+      new Map([[gadgetId, new Map()]]),
+      new Map([[gadgetId, new Map([["notes.txt", NOTES]])]]),
+    ),
   });
   expect(await ws.mergeChanges(seedChatId)).toEqual({ outcome: "merged" });
   await headOf(workpieces, gadgetId, empty);
 
   const published = await gadget.createBlueprint();
-  await waitFor("the blueprint to reach its owner's account", async () =>
-    (await api.listOwnBlueprints()).some(entry => entry.id === published.id) || null);
+  await waitFor(
+    "the blueprint to reach its owner's account",
+    async () => (await api.listOwnBlueprints()).some((entry) => entry.id === published.id) || null,
+  );
   // The account lists a workspace once it has heard of activity in it.
-  await waitFor("the workspace to be listed in its owner's account", async () =>
-    (await api.listWorkspaces()).some(entry => entry.id === workspace.id) || null);
+  await waitFor(
+    "the workspace to be listed in its owner's account",
+    async () => (await api.listWorkspaces()).some((entry) => entry.id === workspace.id) || null,
+  );
 
   return {
-    id: id!, seen: await seenBy(api), workspace,
+    id: id!,
+    seen: await seenBy(api),
+    workspace,
     blueprint: { id: published.id, title: published.title },
   };
 }
@@ -283,15 +326,17 @@ it("refuses a user that does not exist without creating an account", async () =>
   expect(await tables(ghost!)).toEqual([]);
 
   for (let attempt = 0; attempt < 2; attempt++) {
-    expect(await refusalOf(admin.inspectUser(ghost!, REASON)))
-        .toBe(ADMIN_ACCESS_ERROR_CODES.userNotFound);
+    expect(await refusalOf(admin.inspectUser(ghost!, REASON))).toBe(
+      ADMIN_ACCESS_ERROR_CODES.userNotFound,
+    );
   }
   expect(await tables(ghost!)).toEqual([]);
   expect((await admin.listUsers({ query: ghost })).users).toEqual([]);
   expect((await admin.listAdminAudit({ owner: ghost })).records).toEqual([]);
 
-  expect(await refusalOf(admin.inspectUser("", REASON)))
-      .toBe(ADMIN_ACCESS_ERROR_CODES.userNotFound);
+  expect(await refusalOf(admin.inspectUser("", REASON))).toBe(
+    ADMIN_ACCESS_ERROR_CODES.userNotFound,
+  );
 });
 
 it("records every call into an account, and withholds what its user can read", async () => {
@@ -301,11 +346,18 @@ it("records every call into an account, and withholds what its user can read", a
   // The account is one the Workshop itself provisioned, and `autoProvisioned` is set by that
   // provisioning alone.
   const ambient = {
-    id: connected!.id, vendorId: TEST_VENDOR_ID, autoProvisioned: true, credentialsExpired: false,
+    id: connected!.id,
+    vendorId: TEST_VENDOR_ID,
+    autoProvisioned: true,
+    credentialsExpired: false,
   };
   const published = {
-    held: "published", title: user.blueprint.title, version: expect.any(Number),
-    lastUpdated: expect.any(Date), workspaceId: user.workspace.id, featured: false,
+    held: "published",
+    title: user.blueprint.title,
+    version: expect.any(Number),
+    lastUpdated: expect.any(Date),
+    workspaceId: user.workspace.id,
+    featured: false,
   };
   // Each part a view withholds, as the user's own session gave it to them: it is in the account,
   // so its absence from the view's answers below is the view withholding it.
@@ -317,35 +369,60 @@ it("records every call into an account, and withholds what its user can read", a
   const answers = await answersOf(view);
 
   const logged = await userRecords(user.id);
-  expect(logged.map(record => record.method)).toEqual(ADMIN_USER_METHODS.toReversed());
+  expect(logged.map((record) => record.method)).toEqual(ADMIN_USER_METHODS.toReversed());
   const { sessionId } = logged[0]!;
   for (const record of logged) {
     expect(record).toMatchObject({
-      kind: "user", userId: user.id, admin: ADMIN_USERNAME, reason: REASON, sessionId,
-      via: "api", access: "metadata",
+      kind: "user",
+      userId: user.id,
+      admin: ADMIN_USERNAME,
+      reason: REASON,
+      sessionId,
+      via: "api",
+      access: "metadata",
     });
     expect(record.refused).toBeUndefined();
     expect(Object.keys(record)).not.toContain("requested");
     expect(Object.keys(record)).not.toContain("exposed");
-    expect(record.args).toEqual(record.method === "inspectUser"
-        ? { expiresAt: answers.describe.expiresAt.toISOString() } : {});
+    expect(record.args).toEqual(
+      record.method === "inspectUser"
+        ? { expiresAt: answers.describe.expiresAt.toISOString() }
+        : {},
+    );
   }
 
   expect(answers.describe).toMatchObject({
-    profile: user.seen.profile, created: expect.any(Date), isAdmin: false, hasPassword: true,
+    profile: user.seen.profile,
+    created: expect.any(Date),
+    isAdmin: false,
+    hasPassword: true,
     counts: {
-      ownedWorkspaces: 1, sharedWorkspaces: 0, connectedAccounts: 1, models: 1, sessions: 1,
-      ownBlueprints: 1, libraryBlueprints: 0,
+      ownedWorkspaces: 1,
+      sharedWorkspaces: 0,
+      connectedAccounts: 1,
+      models: 1,
+      sessions: 1,
+      ownBlueprints: 1,
+      libraryBlueprints: 0,
     },
   });
   expect(answers.describe).not.toHaveProperty("access");
-  expect(answers.listWorkspaces).toEqual([{
-    ...user.workspace, created: expect.any(Date), lastActive: expect.any(Date),
-  }]);
-  expect(answers.listModels.models).toEqual([{
-    id: MODEL.profile.id, name: MODEL.profile.name, provider: MODEL.config.provider,
-    model: MODEL.config.model, customApiUrl: true,
-  }]);
+  expect(answers.listWorkspaces).toEqual([
+    {
+      ...user.workspace,
+      created: expect.any(Date),
+      lastActive: expect.any(Date),
+    },
+  ]);
+  expect(answers.listModels.models).toEqual([
+    {
+      id: MODEL.profile.id,
+      name: MODEL.profile.name,
+      provider: MODEL.config.provider,
+      model: MODEL.config.model,
+      customApiUrl: true,
+    },
+  ]);
   // The account and the blueprint are listed, without what the gatekeeper says of the one and
   // without the id of the other.
   expect(answers.listConnectedAccounts).toEqual([ambient]);
@@ -361,14 +438,16 @@ it("records every call into an account, and withholds what its user can read", a
   expect(answers.listSessions.sessions).toHaveLength(1);
   for (const session of answers.listSessions.sessions) {
     expect(session.created).toBeInstanceOf(Date);
-    expect(Object.keys(session)
-        .filter(key => !["created", "expiresAt", "pendingUntil"].includes(key))).toEqual([]);
+    expect(
+      Object.keys(session).filter((key) => !["created", "expiresAt", "pendingUntil"].includes(key)),
+    ).toEqual([]);
   }
 
   // A user's records are those of their account and of the workspaces they own.
   using _workspaceView = await admin.inspectWorkspace(user.workspace.id, REASON);
-  const kinds = (await admin.listAdminAudit({ owner: user.id, limit: 200 })).records
-      .map(record => record.kind);
+  const kinds = (await admin.listAdminAudit({ owner: user.id, limit: 200 })).records.map(
+    (record) => record.kind,
+  );
   expect(new Set(kinds)).toEqual(new Set(["user", "workspace"]));
 });
 
@@ -383,8 +462,12 @@ it("has no level above metadata", async () => {
   }
   for (const blueprint of await view.listBlueprints()) expect(blueprint).not.toHaveProperty("id");
   const logged = await userRecords(user.id);
-  expect(logged.map(record => record.method))
-      .toEqual(["listBlueprints", "listConnectedAccounts", "describe", "inspectUser"]);
+  expect(logged.map((record) => record.method)).toEqual([
+    "listBlueprints",
+    "listConnectedAccounts",
+    "describe",
+    "inspectUser",
+  ]);
   for (const record of logged) {
     expect(record).toMatchObject({ access: "metadata" });
     expect(Object.keys(record)).not.toContain("requested");
@@ -392,13 +475,15 @@ it("has no level above metadata", async () => {
 
   // Nor is there one to set: nothing is stored, and the view answers as it did.
   await expect(admin.setAdminWorkspaceAccess("full" as never)).rejects.toThrow(TypeError);
-  expect((await admin.getSettings()).adminWorkspaceAccess)
-      .toEqual({ effective: "metadata", chosen: "metadata", max: "metadata" });
+  expect((await admin.getSettings()).adminWorkspaceAccess).toEqual({
+    effective: "metadata",
+    chosen: "metadata",
+    max: "metadata",
+  });
   expect((await view.listConnectedAccounts())[0]).not.toHaveProperty("description");
 });
 
-it("turns a live view off and on with the deployment's level, recording what that refuses",
-    async () => {
+it("turns a live view off and on with the deployment's level, recording what that refuses", async () => {
   const user = await seededUser("levels");
   const viewReason = "Opened before access was turned off";
   const { accessOff } = ADMIN_ACCESS_ERROR_CODES;
@@ -411,21 +496,35 @@ it("turns a live view off and on with the deployment's level, recording what tha
     const offReason = "Off-mode check";
     expect(await refusalOf(admin.inspectUser(user.id, offReason))).toBe(accessOff);
     expect((await userRecords(user.id))[0]).toMatchObject({
-      kind: "user", userId: user.id, method: "inspectUser", admin: ADMIN_USERNAME,
-      reason: offReason, access: "off", refused: accessOff,
+      kind: "user",
+      userId: user.id,
+      method: "inspectUser",
+      admin: ADMIN_USERNAME,
+      reason: offReason,
+      access: "off",
+      refused: accessOff,
     });
-    await waitFor("the live view to be turned off", async () =>
-      await outcomeOf(view.listWorkspaces()) === accessOff || null);
+    await waitFor(
+      "the live view to be turned off",
+      async () => (await outcomeOf(view.listWorkspaces())) === accessOff || null,
+    );
     expect((await userRecords(user.id))[0]).toMatchObject({
-      method: "listWorkspaces", reason: viewReason, access: "off", refused: accessOff,
+      method: "listWorkspaces",
+      reason: viewReason,
+      access: "off",
+      refused: accessOff,
     });
 
     // The same view answers again once the level is back, within its lifetime.
     await admin.setAdminWorkspaceAccess("metadata");
-    await waitFor("the live view to answer again", async () =>
-      await outcomeOf(view.listWorkspaces()) === null || null);
+    await waitFor(
+      "the live view to answer again",
+      async () => (await outcomeOf(view.listWorkspaces())) === null || null,
+    );
     expect((await userRecords(user.id))[0]).toMatchObject({
-      method: "listWorkspaces", reason: viewReason, access: "metadata",
+      method: "listWorkspaces",
+      reason: viewReason,
+      access: "metadata",
     });
     expect((await userRecords(user.id))[0]).not.toHaveProperty("refused");
 
@@ -433,12 +532,16 @@ it("turns a live view off and on with the deployment's level, recording what tha
     // inspection on, where a well-formed open would succeed.
     const logged = await userRecords(user.id);
     for (const reason of ["", "   ", "x".repeat(MAX_ADMIN_ACCESS_REASON_LENGTH + 1)]) {
-      await expect(admin.inspectUser(user.id, reason), `reason of ${reason.length}`)
-          .rejects.toThrow();
+      await expect(
+        admin.inspectUser(user.id, reason),
+        `reason of ${reason.length}`,
+      ).rejects.toThrow();
     }
     for (const lifetimeSeconds of [0, MAX_ADMIN_VIEW_LIFETIME_SECONDS + 1, 1.5]) {
-      await expect(admin.inspectUser(user.id, REASON, { lifetimeSeconds }),
-          `lifetime ${lifetimeSeconds}`).rejects.toThrow();
+      await expect(
+        admin.inspectUser(user.id, REASON, { lifetimeSeconds }),
+        `lifetime ${lifetimeSeconds}`,
+      ).rejects.toThrow();
     }
     expect(await userRecords(user.id)).toEqual(logged);
   } finally {
@@ -457,8 +560,7 @@ it("turns a live view off and on with the deployment's level, recording what tha
 //     The unit suite evicts an account with nothing queued and inspects it as it wakes, and evicts
 //     one with a notification queued, which the wake delivers: the one exception to "changes
 //     nothing", and the wake's doing, not the view's.
-it("writes nothing to the account it inspects, and leaves what its user sees as it was",
-    async () => {
+it("writes nothing to the account it inspects, and leaves what its user sees as it was", async () => {
   using stack = new DisposableStack();
   const user = await seededUser("untouched");
   const { accessOff } = ADMIN_ACCESS_ERROR_CODES;
@@ -468,8 +570,10 @@ it("writes nothing to the account it inspects, and leaves what its user sees as 
   // that wakes the account during the brackets has anything to deliver.
   {
     using premise = await admin.inspectUser(user.id, REASON);
-    expect((await premise.getDiagnostics()).queuedNotifications,
-        "notifications the seeding left queued, which any wake would deliver").toBe(0);
+    expect(
+      (await premise.getDiagnostics()).queuedNotifications,
+      "notifications the seeding left queued, which any wake would deliver",
+    ).toBe(0);
   }
 
   // The proof is a bracket around each admin call: the account's write count before it and after.
@@ -486,21 +590,33 @@ it("writes nothing to the account it inspects, and leaves what its user sees as 
     const first = await answersOf(view, (method, call) => unchangedBy(`${method}()`, call));
 
     await unchangedBy("setting the level to off", () => admin.setAdminWorkspaceAccess("off"));
-    expect(await unchangedBy("an open refused at off",
-        () => refusalOf(admin.inspectUser(user.id, REASON)))).toBe(accessOff);
-    await unchangedBy("a live view's calls until one is refused at off",
-        () => waitFor("the live view to be turned off", async () =>
-          await outcomeOf(view.describe()) === accessOff || null));
-    await unchangedBy("an open with a blank reason",
-        () => expect(admin.inspectUser(user.id, "  ")).rejects.toThrow());
+    expect(
+      await unchangedBy("an open refused at off", () =>
+        refusalOf(admin.inspectUser(user.id, REASON)),
+      ),
+    ).toBe(accessOff);
+    await unchangedBy("a live view's calls until one is refused at off", () =>
+      waitFor(
+        "the live view to be turned off",
+        async () => (await outcomeOf(view.describe())) === accessOff || null,
+      ),
+    );
+    await unchangedBy("an open with a blank reason", () =>
+      expect(admin.inspectUser(user.id, "  ")).rejects.toThrow(),
+    );
 
-    await unchangedBy("setting the level to metadata",
-        () => admin.setAdminWorkspaceAccess("metadata"));
-    await unchangedBy("a live view's calls until one answers again",
-        () => waitFor("the live view to answer again", async () =>
-          await outcomeOf(view.describe()) === null || null));
-    const last = await unchangedBy("listSessions() on the view that answers again",
-        () => view.listSessions());
+    await unchangedBy("setting the level to metadata", () =>
+      admin.setAdminWorkspaceAccess("metadata"),
+    );
+    await unchangedBy("a live view's calls until one answers again", () =>
+      waitFor(
+        "the live view to answer again",
+        async () => (await outcomeOf(view.describe())) === null || null,
+      ),
+    );
+    const last = await unchangedBy("listSessions() on the view that answers again", () =>
+      view.listSessions(),
+    );
 
     // No session was started for any of it, and nothing was written between the brackets.
     expect(last.total).toBe(first.listSessions.total);
@@ -520,16 +636,16 @@ it("writes nothing to the account it inspects, and leaves what its user sees as 
   expect(await writes(user.id)).toBeGreaterThan(before);
 });
 
-it("fails a call whose audit record cannot be written, returning nothing and writing nothing",
-    async () => {
+it("fails a call whose audit record cannot be written, returning nothing and writing nothing", async () => {
   const user = await seededUser("unaudited");
   // Addresses the deployment-wide log, which is always getByName("").
-  const audit = await harness.server.getWorker("workshop-backend")
-      .getDurableObjectStorage("AdminAuditDurableObject", { name: "" });
+  const audit = await harness.server
+    .getWorker("workshop-backend")
+    .getDurableObjectStorage("AdminAuditDurableObject", { name: "" });
 
   using view = await admin.inspectUser(user.id, REASON);
   const logged = await userRecords(user.id);
-  expect(logged.map(record => record.method)).toEqual(["inspectUser"]);
+  expect(logged.map((record) => record.method)).toEqual(["inspectUser"]);
   const written = await quiet(user.id);
 
   try {
@@ -545,6 +661,8 @@ it("fails a call whose audit record cannot be written, returning nothing and wri
 
   // The same view answers once its call can be recorded, so it was the record that failed.
   expect(await view.listConnectedAccounts()).toHaveLength(1);
-  expect((await userRecords(user.id)).map(record => record.method))
-      .toEqual(["listConnectedAccounts", "inspectUser"]);
+  expect((await userRecords(user.id)).map((record) => record.method)).toEqual([
+    "listConnectedAccounts",
+    "inspectUser",
+  ]);
 });

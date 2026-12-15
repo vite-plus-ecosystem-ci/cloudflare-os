@@ -3,11 +3,11 @@
 import { act, createElement, Fragment } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import ReactMarkdown from "react-markdown";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import type { Overseer } from "@gadgets/workshop-shared/api";
 import { AgentAnswer, MarkdownMessage } from "./ChatInterface";
 
-vi.mock("react-markdown", async importOriginal => {
+vi.mock("react-markdown", async (importOriginal) => {
   const original = await importOriginal<typeof import("react-markdown")>();
   return { ...original, default: vi.fn<typeof original.default>(original.default) };
 });
@@ -39,7 +39,8 @@ describe("MarkdownMessage line breaks", () => {
     document.body.append(container);
     root = createRoot(container);
     await act(async () =>
-      root.render(createElement(MarkdownMessage, { message, preserveLineBreaks })));
+      root.render(createElement(MarkdownMessage, { message, preserveLineBreaks })),
+    );
   }
 
   it("renders a user's single newline as a hard break", async () => {
@@ -92,9 +93,7 @@ describe("MarkdownMessage line breaks", () => {
     vi.stubGlobal("navigator", { clipboard: { writeText } });
     await render("```ts\nconst answer = 42;\n```");
 
-    const button = container.querySelector<HTMLButtonElement>(
-      'button[aria-label="Copy code"]',
-    );
+    const button = container.querySelector<HTMLButtonElement>('button[aria-label="Copy code"]');
     expect(button?.title).toBe("Copy code");
 
     await act(async () => button?.click());
@@ -107,17 +106,31 @@ describe("MarkdownMessage line breaks", () => {
     const message = `[Source](${source})`;
     const oids = { [source]: "a".repeat(40) };
     const readBlob = vi.fn<Overseer["readBlob"]>();
-    const blocks = { onSendMessage: async () => {}, onHeightChange: () => {}, scrollRoot: { current: null } };
+    const blocks = {
+      onSendMessage: async () => {},
+      onHeightChange: () => {},
+      scrollRoot: { current: null },
+    };
     await render("");
     vi.mocked(ReactMarkdown).mockClear();
     const update = async (text: string, pins: typeof oids | Record<string, null> = oids) => {
-      await act(async () => root.render(createElement(Fragment, null,
-        createElement(AgentAnswer, { message, streaming: false,
-          blocks: { ...blocks, files: { oids: pins, readBlob } } }),
-        createElement(MarkdownMessage, { message: text }),
-      )));
+      await act(async () =>
+        root.render(
+          createElement(
+            Fragment,
+            null,
+            createElement(AgentAnswer, {
+              message,
+              streaming: false,
+              blocks: { ...blocks, files: { oids: pins, readBlob } },
+            }),
+            createElement(MarkdownMessage, { message: text }),
+          ),
+        ),
+      );
     };
-    const parses = () => vi.mocked(ReactMarkdown).mock.calls.filter(([props]) => props.children === message).length;
+    const parses = () =>
+      vi.mocked(ReactMarkdown).mock.calls.filter(([props]) => props.children === message).length;
     await update("Next");
     await update("Next reply");
     expect(parses()).toBe(1);

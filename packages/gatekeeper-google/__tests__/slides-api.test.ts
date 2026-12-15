@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { GoogleSlidesApi } from "../src/slides-api";
 import { LABEL_FIELDS, SLIDE_FIELDS } from "../src/slides-fields";
 import { titleOf } from "../src/slides-model";
@@ -22,26 +22,39 @@ type Asked = {
 function holdPages() {
   let asked: Asked[] = [];
   let most: Record<string, number> = { [SLIDE_FIELDS]: 0, [LABEL_FIELDS]: 0 };
-  let open = (fields: string | null) => asked.filter(page => page.open && page.fields === fields).length;
-  vi.stubGlobal("fetch", vi.fn((input: RequestInfo | URL) => new Promise<Response>(resolve => {
-    let url = new URL(String(input));
-    let id = decodeURIComponent(url.pathname.split("/").at(-1)!);
-    let fields = url.searchParams.get("fields");
-    asked.push({
-      id, fields, open: true,
-      answer(status = 200) {
-        this.open = false;
-        resolve(status === 200 ? Response.json({ objectId: id })
-          : Response.json({ error: { code: status } }, { status }));
-      },
-    });
-    most[fields!] = Math.max(most[fields!], open(fields));
-  })));
+  let open = (fields: string | null) =>
+    asked.filter((page) => page.open && page.fields === fields).length;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(
+      (input: RequestInfo | URL) =>
+        new Promise<Response>((resolve) => {
+          let url = new URL(String(input));
+          let id = decodeURIComponent(url.pathname.split("/").at(-1)!);
+          let fields = url.searchParams.get("fields");
+          asked.push({
+            id,
+            fields,
+            open: true,
+            answer(status = 200) {
+              this.open = false;
+              resolve(
+                status === 200
+                  ? Response.json({ objectId: id })
+                  : Response.json({ error: { code: status } }, { status }),
+              );
+            },
+          });
+          most[fields!] = Math.max(most[fields!], open(fields));
+        }),
+    ),
+  );
   /** Resolves once `count` requests have been made, and fails if more were. */
-  let reaches = (count: number) => vi.waitFor(() => expect(asked).toHaveLength(count), { interval: 1 });
+  let reaches = (count: number) =>
+    vi.waitFor(() => expect(asked).toHaveLength(count), { interval: 1 });
   /** Answers the open requests one by one, oldest first, each as `status` says, until none is made. */
   let answerAll = async (status: (page: Asked) => number = () => 200) => {
-    for (let page: Asked | undefined; (page = asked.find(next => next.open));) {
+    for (let page: Asked | undefined; (page = asked.find((next) => next.open));) {
       page.answer(status(page));
       await turns();
     }
@@ -51,12 +64,15 @@ function holdPages() {
 
 /** Lets the client run as far as it can on the answers it has. */
 async function turns(): Promise<void> {
-  for (let turn = 0; turn < 5; turn++) await new Promise(resolve => setTimeout(resolve, 0));
+  for (let turn = 0; turn < 5; turn++) await new Promise((resolve) => setTimeout(resolve, 0));
 }
 
 /** The message `read` fails with. It is caught at once, so a failure the test has yet to await is handled. */
 const failureOf = (read: Promise<unknown>) =>
-  read.then(() => "the read did not fail", (error: Error) => error.message);
+  read.then(
+    () => "the read did not fail",
+    (error: Error) => error.message,
+  );
 
 const ids = (count: number) => Array.from({ length: count }, (_page, at) => `s${at + 1}`);
 
@@ -71,13 +87,19 @@ describe("GoogleSlidesApi.getSlides", () => {
     let pages = holdPages();
     let wanted = ids(30);
     let whole = ["s3", "s8", "s12", "s17", "s24", "s30"];
-    let read = api.getSlides("deck-1", wanted, wanted, new Set(wanted.filter(id => !whole.includes(id))));
+    let read = api.getSlides(
+      "deck-1",
+      wanted,
+      wanted,
+      new Set(wanted.filter((id) => !whole.includes(id))),
+    );
 
     await pages.reaches(30);
     await turns();
     expect(pages.asked).toHaveLength(30);
-    expect(pages.asked.map(page => [page.id, page.fields]))
-      .toEqual(wanted.map(id => [id, whole.includes(id) ? SLIDE_FIELDS : LABEL_FIELDS]));
+    expect(pages.asked.map((page) => [page.id, page.fields])).toEqual(
+      wanted.map((id) => [id, whole.includes(id) ? SLIDE_FIELDS : LABEL_FIELDS]),
+    );
     expect(pages.most).toEqual({ [SLIDE_FIELDS]: 6, [LABEL_FIELDS]: 24 });
 
     for (let page of pages.asked.toReversed()) page.answer();
@@ -93,32 +115,62 @@ describe("GoogleSlidesApi.getSlides", () => {
     for (let page of pages.asked.toReversed()) page.answer();
 
     let labelled = new Set(["s1", "s5"]);
-    expect([...await read]).toEqual(wanted.map(id =>
-      [id, labelled.has(id) ? { objectId: id, pageElements: [] } : { objectId: id }]));
+    expect([...(await read)]).toEqual(
+      wanted.map((id) => [
+        id,
+        labelled.has(id) ? { objectId: id, pageElements: [] } : { objectId: id },
+      ]),
+    );
   });
 
   it("keeps of a label page the title and the slide numbers, and lets the rest of its text go", async () => {
     // Twenty label pages, each a title that shows its number and a body of about 1 MiB of text.
-    let body = Array.from({ length: 10_000 }, (_run, at) => ({ textRun: { content: `${"x".repeat(99)}${at}\n` } }));
+    let body = Array.from({ length: 10_000 }, (_run, at) => ({
+      textRun: { content: `${"x".repeat(99)}${at}\n` },
+    }));
     let page = (id: string, number: number) => ({
       objectId: id,
       slideProperties: { isSkipped: number % 2 === 0 },
       pageElements: [
-        { objectId: `${id}-body`, shape: { placeholder: { type: "BODY" }, text: { textElements: body } } },
-        { objectId: `${id}-title`, shape: { placeholder: { type: "TITLE" }, text: { textElements: [
-          { textRun: { content: "Part " } }, { autoText: { type: "SLIDE_NUMBER", content: `${number}` } },
-          { textRun: { content: `${"y".repeat(300)}\n` } },
-        ] } } },
-        { objectId: `${id}-footer`, shape: { placeholder: { type: "FOOTER" }, text: { textElements: [
-          { textRun: { content: "Page " } }, { autoText: { type: "SLIDE_NUMBER", content: `${number}` } },
-        ] } } },
+        {
+          objectId: `${id}-body`,
+          shape: { placeholder: { type: "BODY" }, text: { textElements: body } },
+        },
+        {
+          objectId: `${id}-title`,
+          shape: {
+            placeholder: { type: "TITLE" },
+            text: {
+              textElements: [
+                { textRun: { content: "Part " } },
+                { autoText: { type: "SLIDE_NUMBER", content: `${number}` } },
+                { textRun: { content: `${"y".repeat(300)}\n` } },
+              ],
+            },
+          },
+        },
+        {
+          objectId: `${id}-footer`,
+          shape: {
+            placeholder: { type: "FOOTER" },
+            text: {
+              textElements: [
+                { textRun: { content: "Page " } },
+                { autoText: { type: "SLIDE_NUMBER", content: `${number}` } },
+              ],
+            },
+          },
+        },
       ],
     });
     let ids = Array.from({ length: 20 }, (_id, at) => `s${at + 1}`);
-    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
-      let id = decodeURIComponent(new URL(String(input)).pathname.split("/").at(-1)!);
-      return Response.json(page(id, ids.indexOf(id) + 1));
-    }));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        let id = decodeURIComponent(new URL(String(input)).pathname.split("/").at(-1)!);
+        return Response.json(page(id, ids.indexOf(id) + 1));
+      }),
+    );
 
     let read = await api.getSlides("deck-1", ids, ids, new Set(ids));
 
@@ -126,9 +178,15 @@ describe("GoogleSlidesApi.getSlides", () => {
       let whole = page(id, ids.indexOf(id) + 1);
       expect(titleOf(kept)).toBe(titleOf(whole));
       expect(kept.slideProperties).toEqual({ isSkipped: whole.slideProperties.isSkipped });
-      let numbers = kept.pageElements!.flatMap(element =>
-        (element.shape?.text?.textElements ?? []).filter(text => text.autoText?.type === "SLIDE_NUMBER"));
-      expect(numbers.map(text => text.autoText!.content)).toEqual([`${ids.indexOf(id) + 1}`, `${ids.indexOf(id) + 1}`]);
+      let numbers = kept.pageElements!.flatMap((element) =>
+        (element.shape?.text?.textElements ?? []).filter(
+          (text) => text.autoText?.type === "SLIDE_NUMBER",
+        ),
+      );
+      expect(numbers.map((text) => text.autoText!.content)).toEqual([
+        `${ids.indexOf(id) + 1}`,
+        `${ids.indexOf(id) + 1}`,
+      ]);
       expect(JSON.stringify(kept).length).toBeLessThan(1_024);
     }
   });
@@ -140,9 +198,11 @@ describe("GoogleSlidesApi.getSlides", () => {
     await pages.answerAll();
 
     expect([...(await read).keys()]).toEqual(["s1", "s2"]);
-    expect(pages.asked.map(page => page.id)).toEqual(["s1", "s2"]);
+    expect(pages.asked.map((page) => page.id)).toEqual(["s1", "s2"]);
 
-    expect(await api.getSlides("deck-1", ["gone", "s9"], ["s1", "s2"], new Set(["s9"]))).toEqual(new Map());
+    expect(await api.getSlides("deck-1", ["gone", "s9"], ["s1", "s2"], new Set(["s9"]))).toEqual(
+      new Map(),
+    );
     expect(await api.getSlides("deck-1", [], ["s1", "s2"])).toEqual(new Map());
     expect(pages.asked).toHaveLength(2);
   });
@@ -167,7 +227,9 @@ describe("GoogleSlidesApi.getSlides", () => {
     let pages = holdPages();
     let wanted = ids(10);
     let settled = false;
-    let failure = failureOf(api.getSlides("deck-1", wanted, wanted)).finally(() => { settled = true; });
+    let failure = failureOf(api.getSlides("deck-1", wanted, wanted)).finally(() => {
+      settled = true;
+    });
     await pages.reaches(10);
 
     // s1 and s2 are still held, before it, and s4 to s10 after it.
@@ -178,7 +240,7 @@ describe("GoogleSlidesApi.getSlides", () => {
     expect(pages.open(SLIDE_FIELDS)).toBe(9);
 
     // Their answers, a failure among them, are dropped.
-    await pages.answerAll(page => page.id === "s1" ? 403 : 200);
+    await pages.answerAll((page) => (page.id === "s1" ? 403 : 200));
     expect(pages.asked).toHaveLength(10);
   });
 
@@ -190,8 +252,11 @@ describe("GoogleSlidesApi.getSlides", () => {
     await pages.answerAll();
 
     expect([...(await read).keys()]).toEqual(wanted);
-    expect(pages.asked.map(page => [page.id, page.fields])).toEqual([
-      ["s1", SLIDE_FIELDS], ["s2", LABEL_FIELDS], ["s3", SLIDE_FIELDS], ["s4", LABEL_FIELDS],
+    expect(pages.asked.map((page) => [page.id, page.fields])).toEqual([
+      ["s1", SLIDE_FIELDS],
+      ["s2", LABEL_FIELDS],
+      ["s3", SLIDE_FIELDS],
+      ["s4", LABEL_FIELDS],
     ]);
   });
 
@@ -200,30 +265,41 @@ describe("GoogleSlidesApi.getSlides", () => {
     for (let whole of ["s2", "s5"]) {
       let pages = holdPages();
       let wanted = ids(8);
-      let failure = failureOf(api.getSlides("deck-1", wanted, wanted, new Set(wanted.filter(id => id !== whole))));
+      let failure = failureOf(
+        api.getSlides("deck-1", wanted, wanted, new Set(wanted.filter((id) => id !== whole))),
+      );
       await pages.reaches(8);
       pages.asked[4].answer(404);
       await turns();
-      await pages.answerAll(page => page.id === "s2" ? 403 : 200);
+      await pages.answerAll((page) => (page.id === "s2" ? 403 : 200));
 
       expect(await failure).toBe("Google Slides get slide failed [http=404]");
-      expect(pages.asked.filter(page => page.fields === SLIDE_FIELDS).map(page => page.id)).toEqual([whole]);
+      expect(
+        pages.asked.filter((page) => page.fields === SLIDE_FIELDS).map((page) => page.id),
+      ).toEqual([whole]);
       vi.unstubAllGlobals();
     }
   });
 });
 
 /** Drive's 403, for `reason`. */
-const refusal = (reason: string) => Response.json({ error: { code: 403, errors: [{ reason }] } }, { status: 403 });
+const refusal = (reason: string) =>
+  Response.json({ error: { code: 403, errors: [{ reason }] } }, { status: 403 });
 
 describe("GoogleSlidesApi.exportPptx", () => {
   afterEach(() => vi.unstubAllGlobals());
 
   it("tells a file larger than Drive exports from a refusal for any other reason", async () => {
     let api = new GoogleSlidesApi(token);
-    vi.stubGlobal("fetch", vi.fn(async () => refusal("exportSizeLimitExceeded")));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => refusal("exportSizeLimitExceeded")),
+    );
     expect(await api.exportPptx("deck-1")).toBe("too-large");
-    vi.stubGlobal("fetch", vi.fn(async () => refusal("insufficientPermissions")));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => refusal("insufficientPermissions")),
+    );
     expect(await api.exportPptx("deck-1")).toBe("http-4xx");
   });
 });

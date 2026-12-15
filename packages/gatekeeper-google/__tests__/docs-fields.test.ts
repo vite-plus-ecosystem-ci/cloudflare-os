@@ -1,17 +1,25 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { DOCUMENT_FIELDS, GoogleDocsApi, type GoogleDocsTab } from "../src/docs-api";
 import {
-  DOCS_API_FIELD_NAMES, docsGetResponse, InvalidFieldMask, parseFieldMask, poisonOutsideMask,
-  rawDocsDocument, requestedFieldMask, selectFields, type FieldSelection,
+  DOCS_API_FIELD_NAMES,
+  docsGetResponse,
+  InvalidFieldMask,
+  parseFieldMask,
+  poisonOutsideMask,
+  rawDocsDocument,
+  requestedFieldMask,
+  selectFields,
+  type FieldSelection,
 } from "./docs-fields";
 
 /** A selection as nested objects, `null` for a field asked whole. */
 function shape(selection: FieldSelection): Record<string, unknown> {
   return Object.fromEntries(
-    [...selection].map(([name, inside]) => [name, inside && shape(inside)]));
+    [...selection].map(([name, inside]) => [name, inside && shape(inside)]),
+  );
 }
 
 /** `answer` under `mask`. */
@@ -24,10 +32,12 @@ function answerOf(content: unknown[]) {
   return {
     documentId: "doc-1",
     title: "Plan",
-    tabs: [{
-      tabProperties: { tabId: "t.0", title: "Tab", index: 0 },
-      documentTab: { body: { content }, lists: {}, namedRanges: {} },
-    }],
+    tabs: [
+      {
+        tabProperties: { tabId: "t.0", title: "Tab", index: 0 },
+        documentTab: { body: { content }, lists: {}, namedRanges: {} },
+      },
+    ],
     revisionId: "revision-1",
   };
 }
@@ -38,9 +48,13 @@ function paragraph(text: string, startIndex: number) {
     startIndex,
     endIndex: startIndex + text.length,
     paragraph: {
-      elements: [{
-        startIndex, endIndex: startIndex + text.length, textRun: { content: text, textStyle: {} },
-      }],
+      elements: [
+        {
+          startIndex,
+          endIndex: startIndex + text.length,
+          textRun: { content: text, textStyle: {} },
+        },
+      ],
       paragraphStyle: { namedStyleType: "NORMAL_TEXT", direction: "LEFT_TO_RIGHT" },
     },
   };
@@ -66,17 +80,32 @@ describe("the fake of Google's field masks", () => {
       expect(shape(parseFieldMask(mask)), mask).toEqual(selection);
     }
     // A slash ends at the next comma, and a field named twice selects what both name.
-    expect(shape(parseFieldMask("tabs/tabProperties/tabId,title,tabs(tabProperties(title),childTabs)")))
-      .toEqual({ tabs: { tabProperties: { tabId: null, title: null }, childTabs: null }, title: null });
+    expect(
+      shape(parseFieldMask("tabs/tabProperties/tabId,title,tabs(tabProperties(title),childTabs)")),
+    ).toEqual({
+      tabs: { tabProperties: { tabId: null, title: null }, childTabs: null },
+      title: null,
+    });
     // A field asked whole and also in part is whole, whichever comes first.
-    expect(shape(parseFieldMask("tabs,tabs(childTabs),body(content),body")))
-      .toEqual({ tabs: null, body: null });
+    expect(shape(parseFieldMask("tabs,tabs(childTabs),body(content),body"))).toEqual({
+      tabs: null,
+      body: null,
+    });
   });
 
   it("refuses a mask that is not well formed", () => {
     for (let mask of [
-      "", "title,", ",title", "tabs(title),", "tabs(", "tabs)", "tabs(,)", "tabs()", "tabs(title",
-      "tabs title", "tabs/",
+      "",
+      "title,",
+      ",title",
+      "tabs(title),",
+      "tabs(",
+      "tabs)",
+      "tabs(,)",
+      "tabs()",
+      "tabs(title",
+      "tabs title",
+      "tabs/",
     ]) {
       expect(() => parseFieldMask(mask), JSON.stringify(mask)).toThrow(InvalidFieldMask);
     }
@@ -96,10 +125,23 @@ describe("the fake of Google's field masks", () => {
   it("takes a known name wherever it stands", () => {
     let answer = answerOf([SECTION_BREAK, paragraph("One\n", 1), paragraph("Two\n", 5)]);
     expect(masked(answer, "tabs(title)")).toEqual({ tabs: [{}] });
-    expect(masked(answer, "tabs(documentTab(body(content(paragraph(paragraphStyle(bold))))))"))
-      .toEqual({ tabs: [{ documentTab: { body: { content: [
-        {}, { paragraph: { paragraphStyle: {} } }, { paragraph: { paragraphStyle: {} } },
-      ] } } }] });
+    expect(
+      masked(answer, "tabs(documentTab(body(content(paragraph(paragraphStyle(bold))))))"),
+    ).toEqual({
+      tabs: [
+        {
+          documentTab: {
+            body: {
+              content: [
+                {},
+                { paragraph: { paragraphStyle: {} } },
+                { paragraph: { paragraphStyle: {} } },
+              ],
+            },
+          },
+        },
+      ],
+    });
   });
 
   it("refuses a wildcard and a selection inside the lists or the named ranges of a tab", () => {
@@ -115,33 +157,59 @@ describe("the fake of Google's field masks", () => {
       expect(() => parseFieldMask(mask), mask).toThrow(InvalidFieldMask);
     }
     // The two maps whole, and the list of ranges that a collection of the map holds.
-    expect(shape(parseFieldMask("tabs(documentTab(lists,namedRanges)),namedRanges(name)"))).toEqual({
-      tabs: { documentTab: { lists: null, namedRanges: null } }, namedRanges: { name: null },
-    });
+    expect(shape(parseFieldMask("tabs(documentTab(lists,namedRanges)),namedRanges(name)"))).toEqual(
+      {
+        tabs: { documentTab: { lists: null, namedRanges: null } },
+        namedRanges: { name: null },
+      },
+    );
   });
 
   it("keeps every item of a list and selects inside each", () => {
     let answer = answerOf([SECTION_BREAK, paragraph("One\n", 1), paragraph("Two\n", 5)]);
-    expect(masked(answer, "tabs(documentTab(body(content(startIndex,paragraph(elements(textRun(content)))))))"))
-      .toEqual({ tabs: [{ documentTab: { body: { content: [
-        {},
-        { startIndex: 1, paragraph: { elements: [{ textRun: { content: "One\n" } }] } },
-        { startIndex: 5, paragraph: { elements: [{ textRun: { content: "Two\n" } }] } },
-      ] } } }] });
-    expect(masked([{ tabId: "a", title: "A" }, { title: "B" }, { tabId: "c" }], "tabId"))
-      .toEqual([{ tabId: "a" }, {}, { tabId: "c" }]);
+    expect(
+      masked(
+        answer,
+        "tabs(documentTab(body(content(startIndex,paragraph(elements(textRun(content)))))))",
+      ),
+    ).toEqual({
+      tabs: [
+        {
+          documentTab: {
+            body: {
+              content: [
+                {},
+                { startIndex: 1, paragraph: { elements: [{ textRun: { content: "One\n" } }] } },
+                { startIndex: 5, paragraph: { elements: [{ textRun: { content: "Two\n" } }] } },
+              ],
+            },
+          },
+        },
+      ],
+    });
+    expect(masked([{ tabId: "a", title: "A" }, { title: "B" }, { tabId: "c" }], "tabId")).toEqual([
+      { tabId: "a" },
+      {},
+      { tabId: "c" },
+    ]);
     // A value that is no object has nothing to select inside, and is returned as it is.
-    expect(masked({ title: null, tabs: [null, 3, "text"] }, "title(name),tabs(tabId)"))
-      .toEqual({ title: null, tabs: [null, 3, "text"] });
+    expect(masked({ title: null, tabs: [null, 3, "text"] }, "title(name),tabs(tabId)")).toEqual({
+      title: null,
+      tabs: [null, 3, "text"],
+    });
   });
 
   it("keeps an object none of whose selected fields is set, as {}", () => {
     let presence = "tabs(documentTab(body(content(sectionBreak(suggestedInsertionIds)))))";
     let content = (answer: unknown) =>
       (masked(answer, presence) as ReturnType<typeof answerOf>).tabs[0].documentTab.body.content;
-    expect(content(answerOf([SECTION_BREAK, paragraph("One\n", 1)]))).toEqual([{ sectionBreak: {} }, {}]);
+    expect(content(answerOf([SECTION_BREAK, paragraph("One\n", 1)]))).toEqual([
+      { sectionBreak: {} },
+      {},
+    ]);
     let suggested = {
-      endIndex: 1, sectionBreak: { suggestedInsertionIds: ["suggest.1"], sectionStyle: {} },
+      endIndex: 1,
+      sectionBreak: { suggestedInsertionIds: ["suggest.1"], sectionStyle: {} },
     };
     expect(content(answerOf([suggested]))).toEqual([
       { sectionBreak: { suggestedInsertionIds: ["suggest.1"] } },
@@ -149,18 +217,26 @@ describe("the fake of Google's field masks", () => {
 
     // The sample of Google's guide to field masks.
     let first = paragraph("One\n", 1);
-    expect(masked(answerOf([SECTION_BREAK, first]), "title,tabs(documentTab(body.content(paragraph))),revisionId"))
-      .toEqual({
-        title: "Plan",
-        tabs: [{ documentTab: { body: { content: [{}, { paragraph: first.paragraph }] } } }],
-        revisionId: "revision-1",
-      });
+    expect(
+      masked(
+        answerOf([SECTION_BREAK, first]),
+        "title,tabs(documentTab(body.content(paragraph))),revisionId",
+      ),
+    ).toEqual({
+      title: "Plan",
+      tabs: [{ documentTab: { body: { content: [{}, { paragraph: first.paragraph }] } } }],
+      revisionId: "revision-1",
+    });
   });
 
   it("leaves out a field the answer does not hold, and keeps the answer's own key order", () => {
-    let selected = masked(answerOf([SECTION_BREAK]), "revisionId,suggestedInsertionIds,title,documentId");
-    expect(JSON.stringify(selected))
-      .toBe('{"documentId":"doc-1","title":"Plan","revisionId":"revision-1"}');
+    let selected = masked(
+      answerOf([SECTION_BREAK]),
+      "revisionId,suggestedInsertionIds,title,documentId",
+    );
+    expect(JSON.stringify(selected)).toBe(
+      '{"documentId":"doc-1","title":"Plan","revisionId":"revision-1"}',
+    );
     expect(JSON.stringify(masked({ title: "Plan" }, "revisionId"))).toBe("{}");
   });
 
@@ -168,10 +244,15 @@ describe("the fake of Google's field masks", () => {
     let first = paragraph("One\n", 1);
     let answer = answerOf([SECTION_BREAK, first]);
     let before = JSON.stringify(answer);
-    let selected = masked(answer, "tabs(tabProperties,documentTab(body(content(paragraph)),lists))") as typeof answer;
+    let selected = masked(
+      answer,
+      "tabs(tabProperties,documentTab(body(content(paragraph)),lists))",
+    ) as typeof answer;
     expect(selected.tabs[0].tabProperties).toBe(answer.tabs[0].tabProperties);
     expect(selected.tabs[0].documentTab.lists).toBe(answer.tabs[0].documentTab.lists);
-    expect((selected.tabs[0].documentTab.body.content[1] as typeof first).paragraph).toBe(first.paragraph);
+    expect((selected.tabs[0].documentTab.body.content[1] as typeof first).paragraph).toBe(
+      first.paragraph,
+    );
     // What is selected in part is built anew, and the answer is as it was.
     expect(selected.tabs[0]).not.toBe(answer.tabs[0]);
     expect(JSON.stringify(answer)).toBe(before);
@@ -194,29 +275,49 @@ describe("the fake of Google's field masks", () => {
     expect(whole.status).toBe(200);
     expect(await whole.json()).toEqual(answer);
 
-    let queried = docsGetResponse(url("?fields=documentId,title,revisionId"), new Headers(), answer);
+    let queried = docsGetResponse(
+      url("?fields=documentId,title,revisionId"),
+      new Headers(),
+      answer,
+    );
     expect(queried.status).toBe(200);
-    expect(await queried.text()).toBe('{"documentId":"doc-1","title":"Plan","revisionId":"revision-1"}');
+    expect(await queried.text()).toBe(
+      '{"documentId":"doc-1","title":"Plan","revisionId":"revision-1"}',
+    );
 
     let byHeader = docsGetResponse(
-      url("?includeTabsContent=true"), new Headers({ "X-Goog-FieldMask": "revisionId" }), answer);
+      url("?includeTabsContent=true"),
+      new Headers({ "X-Goog-FieldMask": "revisionId" }),
+      answer,
+    );
     expect(await byHeader.text()).toBe('{"revisionId":"revision-1"}');
 
     // A document that cannot be edited has no revision: the probe's answer is empty.
     let readOnly = { documentId: "doc-1", title: "Plan", tabs: answer.tabs };
-    expect(await docsGetResponse(url("?fields=revisionId"), new Headers(), readOnly).text()).toBe("{}");
+    expect(await docsGetResponse(url("?fields=revisionId"), new Headers(), readOnly).text()).toBe(
+      "{}",
+    );
 
     for (let refused of [
       docsGetResponse(url("?fields=documentId,noSuchField"), new Headers(), answer),
-      docsGetResponse(url(""), new Headers({ "X-Goog-FieldMask": "tabs(documentTab(lists(*)))" }), answer),
+      docsGetResponse(
+        url(""),
+        new Headers({ "X-Goog-FieldMask": "tabs(documentTab(lists(*)))" }),
+        answer,
+      ),
       docsGetResponse(url("?fields="), new Headers(), answer),
     ]) {
       expect(refused.status).toBe(400);
       let text = await refused.text();
       expect(JSON.parse(text)).toEqual({
-        error: { code: 400, status: "INVALID_ARGUMENT", message: "Request contains an invalid argument." },
+        error: {
+          code: 400,
+          status: "INVALID_ARGUMENT",
+          message: "Request contains an invalid argument.",
+        },
       });
-      for (let held of ["doc-1", "Plan", "Confidential", "revision-1"]) expect(text).not.toContain(held);
+      for (let held of ["doc-1", "Plan", "Confidential", "revision-1"])
+        expect(text).not.toContain(held);
     }
   });
 
@@ -224,9 +325,14 @@ describe("the fake of Google's field masks", () => {
     expect(DOCS_API_FIELD_NAMES.size).toBe(90);
     expect([...DOCS_API_FIELD_NAMES]).toEqual([...DOCS_API_FIELD_NAMES].toSorted());
     // The set drops a name written twice, so the names are read as the source writes them.
-    let source = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "docs-fields.ts"), "utf8");
-    let literal = /DOCS_API_FIELD_NAMES: ReadonlySet<string> = new Set\(\[([^\]]*)\]\)/.exec(source);
-    let written = Array.from(literal?.[1].matchAll(/"([^"]*)"/g) ?? [], match => match[1]);
+    let source = readFileSync(
+      join(dirname(fileURLToPath(import.meta.url)), "docs-fields.ts"),
+      "utf8",
+    );
+    let literal = /DOCS_API_FIELD_NAMES: ReadonlySet<string> = new Set\(\[([^\]]*)\]\)/.exec(
+      source,
+    );
+    let written = Array.from(literal?.[1].matchAll(/"([^"]*)"/g) ?? [], (match) => match[1]);
     expect(written).toEqual([...DOCS_API_FIELD_NAMES]);
   });
 });
@@ -236,7 +342,8 @@ describe("the fake of Google's field masks", () => {
  * does not ask Google for.
  */
 function tabOf(
-  tabId: string, place: Pick<GoogleDocsTab, "parentTabId" | "index" | "nestingLevel">,
+  tabId: string,
+  place: Pick<GoogleDocsTab, "parentTabId" | "index" | "nestingLevel">,
 ): GoogleDocsTab {
   let endIndex = tabId.length + 2;
   return {
@@ -244,14 +351,19 @@ function tabOf(
     title: `Tab ${tabId}`,
     ...place,
     body: {
-      content: [{ startIndex: 0, endIndex: 1, sectionBreak: {} }, {
-        startIndex: 1,
-        endIndex,
-        paragraph: {
-          elements: [{ startIndex: 1, endIndex, textRun: { content: `${tabId}\n`, textStyle: {} } }],
-          paragraphStyle: { namedStyleType: "NORMAL_TEXT" },
+      content: [
+        { startIndex: 0, endIndex: 1, sectionBreak: {} },
+        {
+          startIndex: 1,
+          endIndex,
+          paragraph: {
+            elements: [
+              { startIndex: 1, endIndex, textRun: { content: `${tabId}\n`, textStyle: {} } },
+            ],
+            paragraphStyle: { namedStyleType: "NORMAL_TEXT" },
+          },
         },
-      }],
+      ],
     },
     lists: {},
     namedRanges: {},
@@ -278,18 +390,20 @@ describe("the documents the fake answers with", () => {
       documentId: "doc-1",
       title: "Plan",
       revisionId: "revision-1",
-      tabs: [{
-        tabProperties: properties(tabs[0]),
-        documentTab: content(tabs[0]),
-        childTabs: [
-          {
-            tabProperties: properties(tabs[1]),
-            documentTab: content(tabs[1]),
-            childTabs: [{ tabProperties: properties(tabs[2]), documentTab: content(tabs[2]) }],
-          },
-          { tabProperties: properties(tabs[3]), documentTab: content(tabs[3]) },
-        ],
-      }],
+      tabs: [
+        {
+          tabProperties: properties(tabs[0]),
+          documentTab: content(tabs[0]),
+          childTabs: [
+            {
+              tabProperties: properties(tabs[1]),
+              documentTab: content(tabs[1]),
+              childTabs: [{ tabProperties: properties(tabs[2]), documentTab: content(tabs[2]) }],
+            },
+            { tabProperties: properties(tabs[3]), documentTab: content(tabs[3]) },
+          ],
+        },
+      ],
     });
     // A document Google withholds the revision of, and a tab whose parent the document lacks.
     let { revisionId: _, ...withheld } = document;
@@ -300,9 +414,11 @@ describe("the documents the fake answers with", () => {
     });
 
     vi.stubGlobal("fetch", async (input: string | URL, init?: RequestInit) =>
-      docsGetResponse(new URL(input), new Headers(init?.headers), raw));
-    expect(await new GoogleDocsApi(async () => "token").getDocument("doc-1"))
-      .toStrictEqual(document);
+      docsGetResponse(new URL(input), new Headers(init?.headers), raw),
+    );
+    expect(await new GoogleDocsApi(async () => "token").getDocument("doc-1")).toStrictEqual(
+      document,
+    );
   });
 
   it("poisons what a mask does not ask for, and nothing it asks for", () => {
@@ -317,17 +433,27 @@ describe("the documents the fake answers with", () => {
     expect(poisoned.title).toStrictEqual({ unasked: true });
     expect(poisoned.revisionId).toStrictEqual({ unasked: true });
     expect(tab.tabProperties).toStrictEqual({
-      tabId: "t.0", title: { unasked: true }, index: { unasked: true }, unasked: "unasked",
+      tabId: "t.0",
+      title: { unasked: true },
+      index: { unasked: true },
+      unasked: "unasked",
     });
     expect(tab.documentTab.namedRanges).toBe("unasked");
     expect(tab.documentTab.body.content[0]).toStrictEqual({
-      endIndex: { unasked: true }, sectionBreak: "unasked", unasked: "unasked",
+      endIndex: { unasked: true },
+      sectionBreak: "unasked",
+      unasked: "unasked",
     });
-    expect(poisonOutsideMask({ tabs: [{ childTabs: [{}] }] }, "tabs(tabProperties)"))
-      .toStrictEqual({ tabs: [{ childTabs: "unasked", unasked: "unasked" }], unasked: "unasked" });
+    expect(poisonOutsideMask({ tabs: [{ childTabs: [{}] }] }, "tabs(tabProperties)")).toStrictEqual(
+      { tabs: [{ childTabs: "unasked", unasked: "unasked" }], unasked: "unasked" },
+    );
     // Every object the mask selects inside gained the field, and no other did.
     for (let selected of [
-      poisoned, tab, tab.tabProperties, tab.documentTab, tab.documentTab.body,
+      poisoned,
+      tab,
+      tab.tabProperties,
+      tab.documentTab,
+      tab.documentTab.body,
       ...tab.documentTab.body.content,
     ]) {
       expect(selected.unasked).toBe("unasked");
@@ -346,7 +472,8 @@ describe("the documents the fake answers with", () => {
     // A tab with fields the gatekeeper does not ask for, at every depth the mask selects inside.
     let unread = paragraph("One\n", 1);
     Object.assign(unread.paragraph.elements[0].textRun.textStyle, {
-      bold: true, weightedFontFamily: { fontFamily: "Arial", weight: 400 },
+      bold: true,
+      weightedFontFamily: { fontFamily: "Arial", weight: 400 },
     });
     let table = {
       startIndex: 5,
@@ -354,27 +481,35 @@ describe("the documents the fake answers with", () => {
       table: {
         rows: 1,
         columns: 1,
-        tableRows: [{
-          startIndex: 6,
-          endIndex: 11,
-          tableCells: [{
-            startIndex: 7, endIndex: 11, content: [paragraph("Two\n", 8)],
-            tableCellStyle: { rowSpan: 1, columnSpan: 1, zzUnread: true },
-          }],
-          tableRowStyle: { minRowHeight: { magnitude: 12, unit: "PT" }, preventOverflow: false },
-        }],
+        tableRows: [
+          {
+            startIndex: 6,
+            endIndex: 11,
+            tableCells: [
+              {
+                startIndex: 7,
+                endIndex: 11,
+                content: [paragraph("Two\n", 8)],
+                tableCellStyle: { rowSpan: 1, columnSpan: 1, zzUnread: true },
+              },
+            ],
+            tableRowStyle: { minRowHeight: { magnitude: 12, unit: "PT" }, preventOverflow: false },
+          },
+        ],
       },
     };
     let whole = rawDocsDocument({
       documentId: "doc-1",
       title: "Plan",
       revisionId: "revision-1",
-      tabs: [{
-        ...tabOf("t.0", { index: 0, nestingLevel: 0 }),
-        body: { content: [SECTION_BREAK, unread, table] },
-        namedRanges: { mark: { namedRanges: [{ namedRangeId: "range.1", name: "mark" }] } },
-        documentStyle: { pageSize: {} },
-      } as GoogleDocsTab],
+      tabs: [
+        {
+          ...tabOf("t.0", { index: 0, nestingLevel: 0 }),
+          body: { content: [SECTION_BREAK, unread, table] },
+          namedRanges: { mark: { namedRanges: [{ namedRangeId: "range.1", name: "mark" }] } },
+          documentStyle: { pageSize: {} },
+        } as GoogleDocsTab,
+      ],
     });
     let poisoned = poisonOutsideMask(whole, DOCUMENT_FIELDS) as Record<string, any>;
     expect(masked(poisoned, DOCUMENT_FIELDS)).toStrictEqual(masked(whole, DOCUMENT_FIELDS));
@@ -387,10 +522,14 @@ describe("the documents the fake answers with", () => {
     expect(grid.table.rows).toStrictEqual({ unasked: true });
     expect(grid.table.tableRows[0].tableRowStyle.preventOverflow).toStrictEqual({ unasked: true });
     // A section break, a cell's style and the named ranges are asked for whole.
-    expect(sectionBreak.sectionBreak)
-      .toStrictEqual((whole.tabs as any[])[0].documentTab.body.content[0].sectionBreak);
-    expect(grid.table.tableRows[0].tableCells[0].tableCellStyle)
-      .toStrictEqual({ rowSpan: 1, columnSpan: 1, zzUnread: true });
+    expect(sectionBreak.sectionBreak).toStrictEqual(
+      (whole.tabs as any[])[0].documentTab.body.content[0].sectionBreak,
+    );
+    expect(grid.table.tableRows[0].tableCells[0].tableCellStyle).toStrictEqual({
+      rowSpan: 1,
+      columnSpan: 1,
+      zzUnread: true,
+    });
     expect(documentTab.namedRanges).toStrictEqual((whole.tabs as any[])[0].documentTab.namedRanges);
   });
 });

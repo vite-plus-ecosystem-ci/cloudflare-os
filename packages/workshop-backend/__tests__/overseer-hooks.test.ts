@@ -1,18 +1,23 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vite-plus/test";
 import { serializeAdminConfig } from "../src/admin-config.js";
 import { DEFAULT_ADMIN_CONFIG } from "../src/storage-schema/admin-settings-storage.js";
 import { OverseerDurableObject } from "../src/overseer.js";
 import { openFakeOverseer } from "./fixtures.js";
 import { SessionWatchers } from "../src/session-watchers";
 
-vi.mock("capnweb-validate", () => ({ validateRpc: () => () => undefined, skipRpcValidation: () => () => undefined }));
+vi.mock("capnweb-validate", () => ({
+  validateRpc: () => () => undefined,
+  skipRpcValidation: () => () => undefined,
+}));
 
 function makeOverseer(
-    getConfig: () => Promise<string | null>,
-    hook: { enabled: boolean; vendorId?: string; callback?: object } | null =
-        { enabled: true, vendorId: "email" },
-    legacyVendorId?: string,
-    creationSpec?: object,
+  getConfig: () => Promise<string | null>,
+  hook: { enabled: boolean; vendorId?: string; callback?: object } | null = {
+    enabled: true,
+    vendorId: "email",
+  },
+  legacyVendorId?: string,
+  creationSpec?: object,
 ): OverseerDurableObject {
   let overseer = Object.create(OverseerDurableObject.prototype) as OverseerDurableObject;
   Object.assign(overseer, {
@@ -24,16 +29,19 @@ function makeOverseer(
       settleMoves: async () => {},
       sessionWatchers: new SessionWatchers(),
       storage: {
-        boundHooks: { get: () => hook && ({ ...hook, gatekeeperId: 1 }) },
+        boundHooks: { get: () => hook && { ...hook, gatekeeperId: 1 } },
         gatekeepers: {
-          get: () => creationSpec ? { creationSpec } : legacyVendorId && {
-            creationSpec: {
-              type: "gatekeeper",
-              vendorId: legacyVendorId,
-              resourceUrl: "https://example.com",
-              typeUrlPattern: "https://*",
-            },
-          },
+          get: () =>
+            creationSpec
+              ? { creationSpec }
+              : legacyVendorId && {
+                  creationSpec: {
+                    type: "gatekeeper",
+                    vendorId: legacyVendorId,
+                    resourceUrl: "https://example.com",
+                    typeUrlPattern: "https://*",
+                  },
+                },
         },
       },
     },
@@ -44,15 +52,21 @@ function makeOverseer(
 describe("OverseerDurableObject.startHook", () => {
   it.each([
     ["ordinary", DEFAULT_ADMIN_CONFIG, "email"],
-    ["ambient", {
-      ...DEFAULT_ADMIN_CONFIG,
-      ambientGatekeeperModes: { scheduler: "optional" as const },
-    }, "scheduler"],
+    [
+      "ambient",
+      {
+        ...DEFAULT_ADMIN_CONFIG,
+        ambientGatekeeperModes: { scheduler: "optional" as const },
+      },
+      "scheduler",
+    ],
   ])("allows delivery for an enabled %s vendor", async (_kind, config, vendorId) => {
     let deliver = vi.fn(async (payload: string) => `delivered:${payload}`);
-    let overseer = makeOverseer(
-        async () => serializeAdminConfig(config),
-        { enabled: true, vendorId, callback: { deliver } });
+    let overseer = makeOverseer(async () => serializeAdminConfig(config), {
+      enabled: true,
+      vendorId,
+      callback: { deliver },
+    });
 
     // The returned callback is a per-firing wrapper over the stored persistent stub (see
     // makeHookFiringCallback), never the stored stub itself -- so identity doesn't hold; what
@@ -70,9 +84,11 @@ describe("OverseerDurableObject.startHook", () => {
     // function type, delivered by calling the firing's callback itself rather than a method on
     // it -- so the per-firing wrapper must be callable too.
     let deliver = vi.fn(async (payload: string) => `delivered:${payload}`);
-    let overseer = makeOverseer(
-        async () => serializeAdminConfig(DEFAULT_ADMIN_CONFIG),
-        { enabled: true, vendorId: "email", callback: deliver });
+    let overseer = makeOverseer(async () => serializeAdminConfig(DEFAULT_ADMIN_CONFIG), {
+      enabled: true,
+      vendorId: "email",
+      callback: deliver,
+    });
 
     let { callback } = await overseer.startHook(1);
     await expect((callback as any)("evt")).resolves.toBe("delivered:evt");
@@ -91,8 +107,10 @@ describe("OverseerDurableObject.startHook", () => {
       ...DEFAULT_ADMIN_CONFIG,
       ambientGatekeeperModes: { scheduler: "disabled" as const },
     };
-    let overseer = makeOverseer(
-        async () => serializeAdminConfig(config), { enabled: true, vendorId: "scheduler" });
+    let overseer = makeOverseer(async () => serializeAdminConfig(config), {
+      enabled: true,
+      vendorId: "scheduler",
+    });
 
     await expect(overseer.startHook(1)).rejects.toThrow("Gatekeeper is disabled.");
   });
@@ -100,16 +118,23 @@ describe("OverseerDurableObject.startHook", () => {
   it("enforces vendor policy for legacy hooks without a denormalized vendor ID", async () => {
     let config = { ...DEFAULT_ADMIN_CONFIG, disabledGatekeepers: ["email"] };
     let overseer = makeOverseer(
-        async () => serializeAdminConfig(config), { enabled: true }, "email");
+      async () => serializeAdminConfig(config),
+      { enabled: true },
+      "email",
+    );
 
     await expect(overseer.startHook(1)).rejects.toThrow("Gatekeeper is disabled.");
   });
 
-  it("fires the admin connection's hooks under its id, the one the deployment turns it off by",
-      async () => {
+  it("fires the admin connection's hooks under its id, the one the deployment turns it off by", async () => {
     let deliver = vi.fn(async () => "delivered");
-    let admin = (config: object) => makeOverseer(async () => serializeAdminConfig(config),
-        { enabled: true, callback: { deliver } }, undefined, { type: "admin" });
+    let admin = (config: object) =>
+      makeOverseer(
+        async () => serializeAdminConfig(config),
+        { enabled: true, callback: { deliver } },
+        undefined,
+        { type: "admin" },
+      );
     let { callback } = await admin(DEFAULT_ADMIN_CONFIG).startHook(1);
     await expect((callback as any).deliver()).resolves.toBe("delivered");
 
@@ -118,22 +143,24 @@ describe("OverseerDurableObject.startHook", () => {
   });
 
   it("rejects delivery when admin-config KV access fails", async () => {
-    let overseer = makeOverseer(async () => { throw new Error("KV unavailable"); });
+    let overseer = makeOverseer(async () => {
+      throw new Error("KV unavailable");
+    });
 
     await expect(overseer.startHook(1)).rejects.toThrow("KV unavailable");
   });
 
   it("rejects delivery when the hook was disabled", async () => {
-    let overseer = makeOverseer(
-        async () => serializeAdminConfig(DEFAULT_ADMIN_CONFIG),
-        { enabled: false, vendorId: "email" });
+    let overseer = makeOverseer(async () => serializeAdminConfig(DEFAULT_ADMIN_CONFIG), {
+      enabled: false,
+      vendorId: "email",
+    });
 
     await expect(overseer.startHook(1)).rejects.toThrow("Hook has been deleted or disabled.");
   });
 
   it("rejects delivery when the hook was deleted", async () => {
-    let overseer = makeOverseer(
-        async () => serializeAdminConfig(DEFAULT_ADMIN_CONFIG), null);
+    let overseer = makeOverseer(async () => serializeAdminConfig(DEFAULT_ADMIN_CONFIG), null);
 
     await expect(overseer.startHook(1)).rejects.toThrow("Hook has been deleted or disabled.");
   });
@@ -144,7 +171,12 @@ describe("OverseerDurableObject.startHook", () => {
   async function expectRejection(call: Promise<unknown>, pattern: RegExp): Promise<void> {
     let caught: unknown;
     let rejected = false;
-    try { await call; } catch (err) { rejected = true; caught = err; }
+    try {
+      await call;
+    } catch (err) {
+      rejected = true;
+      caught = err;
+    }
     expect(rejected).toBe(true);
     expect(String(caught)).toMatch(pattern);
   }
@@ -167,8 +199,11 @@ describe("OverseerDurableObject.startHook", () => {
 
   it("a firing's callback refuses once the hook is deleted", async () => {
     let deliver = vi.fn();
-    let overseer = makeOverseer(async () => serializeAdminConfig(DEFAULT_ADMIN_CONFIG),
-        { enabled: true, vendorId: "email", callback: { deliver } });
+    let overseer = makeOverseer(async () => serializeAdminConfig(DEFAULT_ADMIN_CONFIG), {
+      enabled: true,
+      vendorId: "email",
+      callback: { deliver },
+    });
     let { callback } = await overseer.startHook(1);
 
     // The record is gone: every lookup now finds nothing, as after deleteHook/removeGatekeeper.
@@ -199,20 +234,26 @@ describe("OverseerDurableObject.startHook", () => {
 
     hook.enabled = false;
 
-    expect(() => approvalQueue.authorizeObservation({ title: "t", description: "d" }))
-        .toThrow(/deleted or disabled/);
+    expect(() => approvalQueue.authorizeObservation({ title: "t", description: "d" })).toThrow(
+      /deleted or disabled/,
+    );
   });
 
   it("re-checks the record after the admin-config read", async () => {
     let release!: (config: string) => void;
     let hook = { enabled: true, vendorId: "email", callback: {} };
     let overseer = makeOverseer(
-        () => new Promise<string | null>(resolve => { release = resolve; }), hook);
+      () =>
+        new Promise<string | null>((resolve) => {
+          release = resolve;
+        }),
+      hook,
+    );
 
     // The KV read leaves the input gate open; the hook is disabled while it is parked. The firing
     // must not be issued from the stale pre-await record (the enableHookRecord/disableHook idiom).
     let pending = overseer.startHook(1);
-    await new Promise(resolve => setTimeout(resolve, 0));
+    await new Promise((resolve) => setTimeout(resolve, 0));
     hook.enabled = false;
     release(serializeAdminConfig(DEFAULT_ADMIN_CONFIG));
 
@@ -227,75 +268,92 @@ async function makeTargetOverseer(gadgetId?: number) {
     actionId: 12,
     gatekeeperId: 1,
     gadgetId,
-    controller: {enable: controllerEnable},
+    controller: { enable: controllerEnable },
     callback: {},
-    description: {title: "Incoming email", description: "Receives email"},
+    description: { title: "Incoming email", description: "Receives email" },
     enabled: false,
   };
   let enableHookRecord = vi.fn();
-  let client = await openFakeOverseer({
-    boundHooks: {get: () => record, put: vi.fn()},
-    actions: {get: () => undefined, put: vi.fn()},
-  }, {
-    exports: {GatekeeperHookLoopback: ({props}: {props: object}) => props},
-    // The record flip (and its scope-widening check) lives in the impl; these tests cover only
-    // what the interface passes to the gatekeeper-side enable().
-    impl: {enableHookRecord},
-  });
-  return {client, controllerEnable, enableHookRecord};
+  let client = await openFakeOverseer(
+    {
+      boundHooks: { get: () => record, put: vi.fn() },
+      actions: { get: () => undefined, put: vi.fn() },
+    },
+    {
+      exports: { GatekeeperHookLoopback: ({ props }: { props: object }) => props },
+      // The record flip (and its scope-widening check) lives in the impl; these tests cover only
+      // what the interface passes to the gatekeeper-side enable().
+      impl: { enableHookRecord },
+    },
+  );
+  return { client, controllerEnable, enableHookRecord };
 }
 
 describe("hook target", () => {
-
   it("passes the workspace and gadget IDs to enable()", async () => {
-    let {client, controllerEnable, enableHookRecord} = await makeTargetOverseer(17);
+    let { client, controllerEnable, enableHookRecord } = await makeTargetOverseer(17);
 
     await client.enableHook(4);
 
     expect(controllerEnable).toHaveBeenCalledTimes(1);
-    expect(controllerEnable.mock.calls[0][1]).toEqual({workspaceId: "workspace-id", gadgetId: 17});
+    expect(controllerEnable.mock.calls[0][1]).toEqual({
+      workspaceId: "workspace-id",
+      gadgetId: 17,
+    });
     // The record flip happens only after the gatekeeper-side enable succeeded.
     expect(enableHookRecord).toHaveBeenCalledTimes(1);
   });
 
   it("omits the gadget ID for a hook that is not pinned to one", async () => {
-    let {client, controllerEnable} = await makeTargetOverseer();
+    let { client, controllerEnable } = await makeTargetOverseer();
 
     await client.enableHook(4);
 
-    expect(controllerEnable.mock.calls[0][1]).toEqual({workspaceId: "workspace-id"});
+    expect(controllerEnable.mock.calls[0][1]).toEqual({ workspaceId: "workspace-id" });
   });
-
 });
 
 describe("listHooks", () => {
   it("names each hook's vendor and the chat that bound it", async () => {
     let hook = (id: number, actionId: number, vendorId?: string) => ({
-      id, actionId, gatekeeperId: 1, gadgetId: 2, ...(vendorId ? {vendorId} : {}),
-      controller: {}, callback: {}, description: {title: `Hook ${id}`, description: ""},
+      id,
+      actionId,
+      gatekeeperId: 1,
+      gadgetId: 2,
+      ...(vendorId ? { vendorId } : {}),
+      controller: {},
+      callback: {},
+      description: { title: `Hook ${id}`, description: "" },
       enabled: true,
     });
     let callers: Record<number, object> = {
-      10: {from: "agent", chatId: 7},
-      11: {from: "gadget", chatId: 8, gadgetId: 2},
-      12: {from: "hook", gadgetId: 2},
+      10: { from: "agent", chatId: 7 },
+      11: { from: "gadget", chatId: 8, gadgetId: 2 },
+      12: { from: "hook", gadgetId: 2 },
     };
     let client = await openFakeOverseer({
       // The third was recorded before hooks kept their vendor, which its connection names.
-      boundHooks: {list: () => [hook(1, 10, "scheduler"), hook(2, 11, "email"), hook(3, 12)]},
-      actions: {get: (id: number) => ({id, caller: callers[id]})},
-      gatekeepers: {get: () => ({
-        resourceTitle: "Inbox",
-        creationSpec: {type: "gatekeeper", vendorId: "Email", resourceUrl: "https://example.com",
-                       typeUrlPattern: "https://*"},
-      })},
+      boundHooks: { list: () => [hook(1, 10, "scheduler"), hook(2, 11, "email"), hook(3, 12)] },
+      actions: { get: (id: number) => ({ id, caller: callers[id] }) },
+      gatekeepers: {
+        get: () => ({
+          resourceTitle: "Inbox",
+          creationSpec: {
+            type: "gatekeeper",
+            vendorId: "Email",
+            resourceUrl: "https://example.com",
+            typeUrlPattern: "https://*",
+          },
+        }),
+      },
     });
 
-    expect((await client.listHooks()).map(({id, vendorId, chatId}) => ({id, vendorId, chatId})))
-        .toEqual([
-          {id: 1, vendorId: "scheduler", chatId: 7},
-          {id: 2, vendorId: "email", chatId: 8},
-          {id: 3, vendorId: "email", chatId: undefined},
-        ]);
+    expect(
+      (await client.listHooks()).map(({ id, vendorId, chatId }) => ({ id, vendorId, chatId })),
+    ).toEqual([
+      { id: 1, vendorId: "scheduler", chatId: 7 },
+      { id: 2, vendorId: "email", chatId: 8 },
+      { id: 3, vendorId: "email", chatId: undefined },
+    ]);
   });
 });

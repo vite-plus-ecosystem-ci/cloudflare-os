@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { GMAIL_PDF, type PdfPageRange } from "../src/drive-pdf";
 import { forwardRangeReader, type PdfOpener } from "../src/pdf-forward-reader";
 
@@ -37,21 +37,26 @@ type Opened = {
  */
 function fakeFile(plans: Plan[] = []) {
   let opens: Opened[] = [];
-  let open: PdfOpener = async purpose => {
+  let open: PdfOpener = async (purpose) => {
     let plan = plans[opens.length] ?? {};
     let opened: Opened = { purpose, handed: 0, cancelled: false };
     opens.push(opened);
     await plan.wait;
     if (plan.refuse) throw plan.refuse;
-    opened.stream = new ReadableStream<Uint8Array>({
-      pull(controller) {
-        if (opened.handed === plan.breakAt) throw BROKE;
-        if (opened.handed === plan.stallAt) return new Promise<void>(() => {});
-        if (opened.handed >= (plan.endAt ?? FILE.byteLength)) return controller.close();
-        controller.enqueue(FILE.slice(opened.handed, opened.handed += CHUNK));
+    opened.stream = new ReadableStream<Uint8Array>(
+      {
+        pull(controller) {
+          if (opened.handed === plan.breakAt) throw BROKE;
+          if (opened.handed === plan.stallAt) return new Promise<void>(() => {});
+          if (opened.handed >= (plan.endAt ?? FILE.byteLength)) return controller.close();
+          controller.enqueue(FILE.slice(opened.handed, (opened.handed += CHUNK)));
+        },
+        cancel() {
+          opened.cancelled = true;
+        },
       },
-      cancel() { opened.cancelled = true; },
-    }, { highWaterMark: 0 });
+      { highWaterMark: 0 },
+    );
     return opened.stream;
   };
   return { open, opens };
@@ -83,13 +88,15 @@ function purposes(opens: Opened[]) {
 
 /** A pause long enough for anything read ahead of what was asked for to show. */
 function settled(): Promise<void> {
-  return new Promise(resolve => setTimeout(resolve, 20));
+  return new Promise((resolve) => setTimeout(resolve, 20));
 }
 
 /** A promise, and what resolves it. */
 function deferred() {
   let resolve!: () => void;
-  let promise = new Promise<void>(settle => { resolve = settle; });
+  let promise = new Promise<void>((settle) => {
+    resolve = settle;
+  });
   return { promise, resolve };
 }
 
@@ -105,8 +112,15 @@ describe("forwardRangeReader", () => {
     expect(opens).toEqual([]);
 
     // Ranges with bytes between them, one after another, inside one chunk, and at the file's end.
-    for (let [page, offset, length] of [[1, 120, 60], [2, 180, 250], [3, 440, 5], [4, 990, 10]] as const) {
-      expect(await bytes(await readRange(range(page, offset, length)))).toEqual(FILE.slice(offset, offset + length));
+    for (let [page, offset, length] of [
+      [1, 120, 60],
+      [2, 180, 250],
+      [3, 440, 5],
+      [4, 990, 10],
+    ] as const) {
+      expect(await bytes(await readRange(range(page, offset, length)))).toEqual(
+        FILE.slice(offset, offset + length),
+      );
     }
     expect(purposes(opens)).toEqual([{ page: 1, again: false }]);
     expect(opens[0]!.cancelled).toBe(false);
@@ -154,17 +168,23 @@ describe("forwardRangeReader", () => {
   it.each([
     ["under a range", 300, 6],
     ["on the way to one", 100, 4],
-  ])("opens the file again, once, when the pass breaks %s, and goes on from where the range had got to", async (_label, breakAt, moves) => {
-    let { open, opens } = fakeFile([{ breakAt }]);
-    let { readRange } = forwardRangeReader(open, GMAIL_PDF);
-    let moved = vi.fn();
+  ])(
+    "opens the file again, once, when the pass breaks %s, and goes on from where the range had got to",
+    async (_label, breakAt, moves) => {
+      let { open, opens } = fakeFile([{ breakAt }]);
+      let { readRange } = forwardRangeReader(open, GMAIL_PDF);
+      let moved = vi.fn();
 
-    expect(await bytes(await readRange(range(2, 250, 170), moved))).toEqual(FILE.slice(250, 420));
-    expect(purposes(opens)).toEqual([{ page: 2, again: false }, { page: 2, again: true }]);
-    // What the new pass gives before the range's place is dropped, chunk by chunk.
-    expect(moved).toHaveBeenCalledTimes(moves);
-    expect(opens[1]!.handed).toBe(500);
-  });
+      expect(await bytes(await readRange(range(2, 250, 170), moved))).toEqual(FILE.slice(250, 420));
+      expect(purposes(opens)).toEqual([
+        { page: 2, again: false },
+        { page: 2, again: true },
+      ]);
+      // What the new pass gives before the range's place is dropped, chunk by chunk.
+      expect(moved).toHaveBeenCalledTimes(moves);
+      expect(opens[1]!.handed).toBe(500);
+    },
+  );
 
   it("fails a range under which the pass breaks a second time, with what the read failed with", async () => {
     let { open, opens } = fakeFile([{ breakAt: 300 }, { breakAt: 400 }]);
@@ -192,7 +212,9 @@ describe("forwardRangeReader", () => {
     expect(await bytes(await readRange(range(1, 250, 170)))).toEqual(FILE.slice(250, 420));
     expect(await bytes(await readRange(range(2, 550, 100)))).toEqual(FILE.slice(550, 650));
     expect(purposes(opens)).toEqual([
-      { page: 1, again: false }, { page: 1, again: true }, { page: 2, again: true },
+      { page: 1, again: false },
+      { page: 1, again: true },
+      { page: 2, again: true },
     ]);
   });
 
@@ -206,7 +228,10 @@ describe("forwardRangeReader", () => {
     expect(opens).toHaveLength(1);
     await vi.advanceTimersByTimeAsync(1);
     expect(await reading).toEqual(FILE.slice(250, 420));
-    expect(purposes(opens)).toEqual([{ page: 1, again: false }, { page: 1, again: true }]);
+    expect(purposes(opens)).toEqual([
+      { page: 1, again: false },
+      { page: 1, again: true },
+    ]);
     expect(opens[0]!.cancelled).toBe(true);
     expect(vi.getTimerCount()).toBe(0);
   });
@@ -219,7 +244,14 @@ describe("forwardRangeReader", () => {
     let reader = (await readRange(range(1, 250, 170))).getReader();
     expect((await reader.read()).value).toEqual(FILE.slice(250, 300));
     let outcome: unknown = "waiting";
-    reader.read().then(() => { outcome = "read"; }, (error: unknown) => { outcome = error; });
+    reader.read().then(
+      () => {
+        outcome = "read";
+      },
+      (error: unknown) => {
+        outcome = error;
+      },
+    );
     await vi.advanceTimersByTimeAsync(99);
     expect(outcome).toBe("waiting");
     await vi.advanceTimersByTimeAsync(1);
@@ -256,7 +288,9 @@ describe("forwardRangeReader", () => {
     expect(await bytes(await readRange(range(2, 649, 20)))).toEqual(FILE.slice(649, 669));
     expect(await bytes(await readRange(range(3, 200, 50)))).toEqual(FILE.slice(200, 250));
     expect(purposes(opens)).toEqual([
-      { page: 1, again: false }, { page: 2, again: false }, { page: 3, again: false },
+      { page: 1, again: false },
+      { page: 2, again: false },
+      { page: 3, again: false },
     ]);
     expect(opens.map(({ cancelled }) => cancelled)).toEqual([true, true, false]);
   });
@@ -272,7 +306,9 @@ describe("forwardRangeReader", () => {
     }
     expect(opens).toHaveLength(5);
     await bytes(await readRange(range(9, 600, 50)));
-    await expect(readRange(range(10, 200, 50))).rejects.toThrow(new Error(GMAIL_PDF.transcriptionFailed));
+    await expect(readRange(range(10, 200, 50))).rejects.toThrow(
+      new Error(GMAIL_PDF.transcriptionFailed),
+    );
     expect(opens).toHaveLength(5);
     expect(opens.every(({ cancelled }) => cancelled)).toBe(true);
   });
@@ -297,37 +333,51 @@ describe("forwardRangeReader", () => {
     }
     expect(opens).toHaveLength(11);
     await bytes(await readRange(range(11, 700, 50)));
-    await expect(readRange(range(12, 200, 50))).rejects.toThrow(new Error(GMAIL_PDF.transcriptionFailed));
+    await expect(readRange(range(12, 200, 50))).rejects.toThrow(
+      new Error(GMAIL_PDF.transcriptionFailed),
+    );
     expect(opens).toHaveLength(11);
   });
 
   it.each([
     ["under a range", 300],
     ["before one", 200],
-  ])("fails a range as a changed file when the file ends %s, having opened it again once", async (_label, endAt) => {
-    let { open, opens } = fakeFile([{ endAt }, { endAt }]);
-    let { readRange } = forwardRangeReader(open, GMAIL_PDF);
+  ])(
+    "fails a range as a changed file when the file ends %s, having opened it again once",
+    async (_label, endAt) => {
+      let { open, opens } = fakeFile([{ endAt }, { endAt }]);
+      let { readRange } = forwardRangeReader(open, GMAIL_PDF);
 
-    let read = readRange(range(1, 250, 170)).then(bytes);
-    await expect(read).rejects.toThrow(new Error(GMAIL_PDF.changed));
-    expect(purposes(opens)).toEqual([{ page: 1, again: false }, { page: 1, again: true }]);
-  });
+      let read = readRange(range(1, 250, 170)).then(bytes);
+      await expect(read).rejects.toThrow(new Error(GMAIL_PDF.changed));
+      expect(purposes(opens)).toEqual([
+        { page: 1, again: false },
+        { page: 1, again: true },
+      ]);
+    },
+  );
 
   it.each([
     ["partway", 1],
     ["before any of it was read", 0],
-  ])("lets the pass go when a range is cancelled %s, and opens a new one for the next", async (_label, reads) => {
-    let { open, opens } = fakeFile();
-    let { readRange } = forwardRangeReader(open, GMAIL_PDF);
+  ])(
+    "lets the pass go when a range is cancelled %s, and opens a new one for the next",
+    async (_label, reads) => {
+      let { open, opens } = fakeFile();
+      let { readRange } = forwardRangeReader(open, GMAIL_PDF);
 
-    let reader = (await readRange(range(1, 250, 170))).getReader();
-    for (let read = 0; read < reads; read++) await reader.read();
-    await reader.cancel();
-    expect(opens[0]!.cancelled).toBe(true);
+      let reader = (await readRange(range(1, 250, 170))).getReader();
+      for (let read = 0; read < reads; read++) await reader.read();
+      await reader.cancel();
+      expect(opens[0]!.cancelled).toBe(true);
 
-    expect(await bytes(await readRange(range(2, 500, 50)))).toEqual(FILE.slice(500, 550));
-    expect(purposes(opens)).toEqual([{ page: 1, again: false }, { page: 2, again: false }]);
-  });
+      expect(await bytes(await readRange(range(2, 500, 50)))).toEqual(FILE.slice(500, 550));
+      expect(purposes(opens)).toEqual([
+        { page: 1, again: false },
+        { page: 2, again: false },
+      ]);
+    },
+  );
 
   it("leaves no timer behind, and opens nothing again, when a range is cancelled with a read outstanding", async () => {
     vi.useFakeTimers();
@@ -355,7 +405,10 @@ describe("forwardRangeReader", () => {
     await first.read();
     expect(await bytes(await readRange(range(2, 500, 50)))).toEqual(FILE.slice(500, 550));
     await expect(first.read()).rejects.toThrow(LET_GO);
-    expect(purposes(opens)).toEqual([{ page: 1, again: false }, { page: 2, again: false }]);
+    expect(purposes(opens)).toEqual([
+      { page: 1, again: false },
+      { page: 2, again: false },
+    ]);
     expect(opens[0]!.cancelled).toBe(true);
   });
 
@@ -374,13 +427,17 @@ describe("forwardRangeReader", () => {
 
   it("passes on what an open rejects with as it is, and does not open again", async () => {
     let first = fakeFile([{ refuse: REFUSED }, { refuse: REFUSED }]);
-    await expect(forwardRangeReader(first.open, GMAIL_PDF).readRange(range(1, 250, 170))).rejects.toBe(REFUSED);
+    await expect(
+      forwardRangeReader(first.open, GMAIL_PDF).readRange(range(1, 250, 170)),
+    ).rejects.toBe(REFUSED);
     await expect(forwardRangeReader(first.open, GMAIL_PDF).readRange(WHOLE)).rejects.toBe(REFUSED);
     expect(first.opens).toHaveLength(2);
 
     // The open after a break is refused: the range fails with that, not with the break.
     let again = fakeFile([{ breakAt: 300 }, { refuse: REFUSED }]);
-    let reader = (await forwardRangeReader(again.open, GMAIL_PDF).readRange(range(1, 250, 170))).getReader();
+    let reader = (
+      await forwardRangeReader(again.open, GMAIL_PDF).readRange(range(1, 250, 170))
+    ).getReader();
     await reader.read();
     await expect(reader.read()).rejects.toBe(REFUSED);
     expect(again.opens).toHaveLength(2);
@@ -407,7 +464,14 @@ describe("forwardRangeReader", () => {
     let { readRange, release } = forwardRangeReader(open, GMAIL_PDF);
 
     let outcome: unknown = "waiting";
-    readRange(range(1, 250, 50)).then(() => { outcome = "read"; }, (error: unknown) => { outcome = error; });
+    readRange(range(1, 250, 50)).then(
+      () => {
+        outcome = "read";
+      },
+      (error: unknown) => {
+        outcome = error;
+      },
+    );
     await vi.advanceTimersByTimeAsync(1);
     expect([outcome, vi.getTimerCount()]).toEqual(["waiting", 1]);
     release();
@@ -421,22 +485,25 @@ describe("forwardRangeReader", () => {
   it.each([
     ["a page image", range(1, 250, 50)],
     ["the whole file", WHOLE],
-  ])("cancels the stream an open for %s answers with after the reader was released", async (_label, asked) => {
-    let wait = deferred();
-    let { open, opens } = fakeFile([{ wait: wait.promise }]);
-    let { readRange, release } = forwardRangeReader(open, GMAIL_PDF);
+  ])(
+    "cancels the stream an open for %s answers with after the reader was released",
+    async (_label, asked) => {
+      let wait = deferred();
+      let { open, opens } = fakeFile([{ wait: wait.promise }]);
+      let { readRange, release } = forwardRangeReader(open, GMAIL_PDF);
 
-    let pending = readRange(asked);
-    release();
-    wait.resolve();
-    await expect(pending).rejects.toThrow(LET_GO);
-    expect(opens).toHaveLength(1);
-    expect(opens[0]).toMatchObject({ handed: 0, cancelled: true });
-  });
+      let pending = readRange(asked);
+      release();
+      wait.resolve();
+      await expect(pending).rejects.toThrow(LET_GO);
+      expect(opens).toHaveLength(1);
+      expect(opens[0]).toMatchObject({ handed: 0, cancelled: true });
+    },
+  );
 
   it.each(Array.from({ length: 12 }, (_, turns) => turns))(
     "cancels the stream of an open that answered as the reader was released, %i turns of the queue after the range was asked for",
-    async turns => {
+    async (turns) => {
       let { open, opens } = fakeFile();
       let { readRange, release } = forwardRangeReader(open, GMAIL_PDF);
 
@@ -449,7 +516,8 @@ describe("forwardRangeReader", () => {
       await settled();
       expect(opens).toHaveLength(1);
       expect(opens[0]!.cancelled).toBe(true);
-    });
+    },
+  );
 
   it("gives nothing of a range that was given up while its bytes were on their way, and still guards the pass for the next", async () => {
     let { open } = fakeFile();
@@ -491,7 +559,8 @@ describe("forwardRangeReader", () => {
     await expect(first).rejects.toThrow(LET_GO);
     expect(await bytes(await second)).toEqual(FILE.slice(500, 550));
     expect(opens.map(({ handed, cancelled }) => ({ handed, cancelled }))).toEqual([
-      { handed: 0, cancelled: true }, { handed: 600, cancelled: false },
+      { handed: 0, cancelled: true },
+      { handed: 600, cancelled: false },
     ]);
   });
 });

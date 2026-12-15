@@ -1,18 +1,32 @@
 import { ActionJournal, defineActions } from "@gadgets/gatekeeper-kit/actions";
 import type { ActionDescription } from "@gadgets/workshop-shared/gatekeeper";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import {
-  DriveApiDisabledError, DriveApiRequestError, FOLDER_MIME_TYPE, type DriveApi,
+  DriveApiDisabledError,
+  DriveApiRequestError,
+  FOLDER_MIME_TYPE,
+  type DriveApi,
   type DriveScopeNode,
 } from "../src/drive-api";
 import {
-  DRIVE_MOVE_DEFINITIONS, DRIVE_MOVES, hasPendingMove, MOVE_DESTINATION_WAITING, MOVE_PENDING,
-  MOVE_WAITING, proveMove, type DriveMoveAction, type DriveMoveActions,
+  DRIVE_MOVE_DEFINITIONS,
+  DRIVE_MOVES,
+  hasPendingMove,
+  MOVE_DESTINATION_WAITING,
+  MOVE_PENDING,
+  MOVE_WAITING,
+  proveMove,
+  type DriveMoveAction,
+  type DriveMoveActions,
 } from "../src/drive-moves";
 import type { DriveBindingScope } from "../src/drive-session";
 import {
-  CREDENTIALS_NOT_ACCEPTED, readOnlyRefusal, WRITES_GRANT_MISSING, type DriveWritesHost,
-  type QueuedWrite, type WriteAttempt,
+  CREDENTIALS_NOT_ACCEPTED,
+  readOnlyRefusal,
+  WRITES_GRANT_MISSING,
+  type DriveWritesHost,
+  type QueuedWrite,
+  type WriteAttempt,
 } from "../src/drive-writes";
 import { FakeKv } from "./fake-kv";
 
@@ -59,15 +73,23 @@ const TAKES_SHARING =
 /** A live folder the account can list, add to and move, as a scope proof reads it. */
 function folder(id: string, parent: string): DriveScopeNode {
   return {
-    id, mimeType: FOLDER_MIME_TYPE, parents: [parent], trashed: false, canListChildren: true,
-    canAddChildren: true, canMoveItemWithinDrive: true,
+    id,
+    mimeType: FOLDER_MIME_TYPE,
+    parents: [parent],
+    trashed: false,
+    canListChildren: true,
+    canAddChildren: true,
+    canMoveItemWithinDrive: true,
   };
 }
 
 /** A live file the account can move, as a scope proof reads it. */
 function file(id: string, parent: string): DriveScopeNode {
   return {
-    id, mimeType: "application/pdf", parents: [parent], trashed: false,
+    id,
+    mimeType: "application/pdf",
+    parents: [parent],
+    trashed: false,
     canMoveItemWithinDrive: true,
   };
 }
@@ -85,7 +107,11 @@ function intoB(
   overrides: Partial<DriveMoveActions["moveFile"]> = {},
 ): DriveMoveActions["moveFile"] {
   return {
-    fileId: "F", fileName: "Budget 2026", fromFolderId: "A", toFolderId: "B", toName: "Archive",
+    fileId: "F",
+    fileName: "Budget 2026",
+    fromFolderId: "A",
+    toFolderId: "B",
+    toName: "Archive",
     ...overrides,
   };
 }
@@ -120,8 +146,10 @@ afterEach(() => {
 });
 
 /** The move definitions as a set of their own; the gatekeeper binds them among the others. */
-const MOVE_ACTIONS = defineActions<DriveWritesHost, DriveMoveActions>(
-  DRIVE_MOVE_DEFINITIONS, { fence: "none", vendorId: "google" });
+const MOVE_ACTIONS = defineActions<DriveWritesHost, DriveMoveActions>(DRIVE_MOVE_DEFINITIONS, {
+  fence: "none",
+  vendorId: "google",
+});
 
 /** A Drive call no move makes. */
 const unexpected = async (): Promise<never> => {
@@ -130,11 +158,21 @@ const unexpected = async (): Promise<never> => {
 
 /** The Docs API, through which no sharing change or move is sent. */
 const NO_DOCS: DriveWritesHost["docs"] = {
-  getDocumentWithSuggestions: async () => { throw new Error("Unexpected call"); },
-  getRevisionId: async () => { throw new Error("Unexpected call"); },
-  insertComment: async () => { throw new Error("Unexpected call"); },
-  suggest: async () => { throw new Error("Unexpected call"); },
-  replyToSuggestion: async () => { throw new Error("Unexpected call"); },
+  getDocumentWithSuggestions: async () => {
+    throw new Error("Unexpected call");
+  },
+  getRevisionId: async () => {
+    throw new Error("Unexpected call");
+  },
+  insertComment: async () => {
+    throw new Error("Unexpected call");
+  },
+  suggest: async () => {
+    throw new Error("Unexpected call");
+  },
+  replyToSuggestion: async () => {
+    throw new Error("Unexpected call");
+  },
 };
 
 /**
@@ -151,15 +189,17 @@ function harness(scope: DriveBindingScope = ACCOUNT) {
   let relocate: DriveApi["swapParent"] = async (fileId, { addParent, removeParent }) => {
     let node = nodes[fileId];
     if (!node) throw new DriveApiRequestError(404, "notFound");
-    let parents = [...(node.parents ?? []).filter(parent => parent !== removeParent), addParent];
+    let parents = [...(node.parents ?? []).filter((parent) => parent !== removeParent), addParent];
     nodes[fileId] = { ...node, parents };
     return { id: fileId, parents };
   };
   let api = {
-    getScopeNodes: vi.fn<DriveApi["getScopeNodes"]>(async ids => ids.map(id => {
-      let node = nodes[id];
-      return node && !hidden.has(id) ? structuredClone(node) : undefined;
-    })),
+    getScopeNodes: vi.fn<DriveApi["getScopeNodes"]>(async (ids) =>
+      ids.map((id) => {
+        let node = nodes[id];
+        return node && !hidden.has(id) ? structuredClone(node) : undefined;
+      }),
+    ),
     getComment: vi.fn<DriveApi["getComment"]>(unexpected),
     listComments: vi.fn<DriveApi["listComments"]>(unexpected),
     listReplies: vi.fn<DriveApi["listReplies"]>(unexpected),
@@ -178,19 +218,33 @@ function harness(scope: DriveBindingScope = ACCOUNT) {
     scope: () => scope,
     writeRefusal: async () => refused,
     attempts: {
-      get: id => attempts.get(id),
-      put: (id, attempt) => { attempts.set(id, attempt); },
-      delete: id => { attempts.delete(id); },
+      get: (id) => attempts.get(id),
+      put: (id, attempt) => {
+        attempts.set(id, attempt);
+      },
+      delete: (id) => {
+        attempts.delete(id);
+      },
     },
   };
   let journal = new ActionJournal<DriveMoveAction>(new FakeKv(), { namespace: "drive" });
   let actions = MOVE_ACTIONS.bind(journal, host);
   let queue = {
-    submitAction: async (_id: number, description: ActionDescription) => { described = description; },
+    submitAction: async (_id: number, description: ActionDescription) => {
+      described = description;
+    },
   };
-  let submit = (payload: DriveMoveActions["moveFile"]) => actions.submit(queue, "moveFile", payload);
+  let submit = (payload: DriveMoveActions["moveFile"]) =>
+    actions.submit(queue, "moveFile", payload);
   return {
-    api, host, journal, actions, attempts, nodes, submit, relocate,
+    api,
+    host,
+    journal,
+    actions,
+    attempts,
+    nodes,
+    submit,
+    relocate,
     /** Submits one move and returns what its approval shows. */
     async card(payload: DriveMoveActions["moveFile"]): Promise<ActionDescription> {
       await submit(payload);
@@ -199,9 +253,14 @@ function harness(scope: DriveBindingScope = ACCOUNT) {
     },
     /** Applies an action, answering `null` when it applied and the failure's message otherwise. */
     apply: (id: number): Promise<string | null> =>
-      actions.apply(id).then(() => null, (error: Error) => error.message),
+      actions.apply(id).then(
+        () => null,
+        (error: Error) => error.message,
+      ),
     /** Sets what the binding's write refusal answers from here on. */
-    refuse(message: string | undefined): void { refused = message; },
+    refuse(message: string | undefined): void {
+      refused = message;
+    },
     /** Makes Drive stop showing `ids` to the account, or show all of the tree again. */
     hide(...ids: string[]): void {
       hidden.clear();
@@ -222,7 +281,10 @@ describe("Drive move verdict and approval card", () => {
     let { actions, card } = harness();
     expect(DRIVE_MOVES).toEqual(KIND);
     expect(await card(intoB())).toMatchObject({
-      autoApprovable: false, actionKind: KIND, awaitDecision: true, implementsRevert: false,
+      autoApprovable: false,
+      actionKind: KIND,
+      awaitDecision: true,
+      implementsRevert: false,
     });
     expect(actions.autoApprovableKinds()).toEqual([]);
   });
@@ -256,15 +318,21 @@ describe("Drive move verdict and approval card", () => {
     expect(aFolder.title).toBe("Move a Google Drive folder");
     expect(aFolder.description).toBe(
       "**Moving changes who has access.** Move Google Drive folder `F` from folder `A` into " +
-      `folder \`B\`, as the connected account.\n\n${WITH_IT}\n\n${TAKES_SHARING}`);
+        `folder \`B\`, as the connected account.\n\n${WITH_IT}\n\n${TAKES_SHARING}`,
+    );
     expect(fromAccount.description).not.toContain(WITH_IT);
   });
 
   it("names the top level of the account's own My Drive in its own words", async () => {
     let leaving = await harness().card(intoB({ fromMyDrive: true }));
     expect(leaving.description).toBe(`${OPENING}\n\n${LEAVES_MY_DRIVE}\n\n${TAKES_SHARING}`);
-    expect(leaving.fields?.map(field => field.label))
-      .toEqual(["File", "File name", "From folder", "To folder", "To folder name"]);
+    expect(leaving.fields?.map((field) => field.label)).toEqual([
+      "File",
+      "File name",
+      "From folder",
+      "To folder",
+      "To folder name",
+    ]);
 
     let { toName: _toName, ...unnamed } = intoB({ toMyDrive: true });
     let entering = await harness().card(unnamed);
@@ -279,7 +347,10 @@ describe("Drive move verdict and approval card", () => {
     // A folder moved to the top level: each sentence is a paragraph of its own.
     let folderToTop = await harness().card({ ...unnamed, isFolder: true });
     expect(folderToTop.description.split("\n\n")).toEqual([
-      OPENING.replace("file `F`", "folder `F`"), WITH_IT, ENTERS_MY_DRIVE, TAKES_SHARING,
+      OPENING.replace("file `F`", "folder `F`"),
+      WITH_IT,
+      ENTERS_MY_DRIVE,
+      TAKES_SHARING,
     ]);
   });
 
@@ -303,7 +374,7 @@ describe("Drive move verdict and approval card", () => {
 
     // A move queued without names shows the IDs alone.
     let bare = await harness().card({ fileId: "F", fromFolderId: "A", toFolderId: "B" });
-    expect(bare.fields?.map(field => field.label)).toEqual(["File", "From folder", "To folder"]);
+    expect(bare.fields?.map((field) => field.label)).toEqual(["File", "From folder", "To folder"]);
   });
 });
 
@@ -312,15 +383,23 @@ describe("Drive move proofs at apply", () => {
     // An account binding: where the file is, among folders the account can see.
     let account = harness();
     let { F, A, B } = account.nodes;
-    expect(await proveMove(account.host, intoB()))
-      .toEqual({ at: "source", file: F, source: A, destination: B });
+    expect(await proveMove(account.host, intoB())).toEqual({
+      at: "source",
+      file: F,
+      source: A,
+      destination: B,
+    });
     expect(account.api.getScopeNodes).toHaveBeenCalledTimes(1);
     expect(account.api.getScopeNodes).toHaveBeenCalledWith(["F", "A", "B"]);
 
     let moved = harness();
     moved.nodes.F = file("F", "B");
-    expect(await proveMove(moved.host, intoB()))
-      .toEqual({ at: "destination", file: moved.nodes.F, source: A, destination: B });
+    expect(await proveMove(moved.host, intoB())).toEqual({
+      at: "destination",
+      file: moved.nodes.F,
+      source: A,
+      destination: B,
+    });
     expect(moved.api.getScopeNodes).toHaveBeenCalledTimes(1);
 
     let elsewhere: [string, DriveScopeNode][] = [
@@ -354,7 +433,10 @@ describe("Drive move proofs at apply", () => {
       let { host, nodes } = harness();
       nodes[id] = { ...nodes[id], ...change };
       expect(await proveMove(host, intoB()), what).toEqual({
-        at: "source", file: nodes.F, source: nodes.A, destination: nodes.B,
+        at: "source",
+        file: nodes.F,
+        source: nodes.A,
+        destination: nodes.B,
       });
     }
 
@@ -367,22 +449,38 @@ describe("Drive move proofs at apply", () => {
   it("proves a folder binding's move down into a child folder and up to the folder it was opened from", async () => {
     let down = harness(AT_R);
     let { R, A, B, F } = down.nodes;
-    expect(await proveMove(down.host, intoBFromA()))
-      .toEqual({ at: "source", file: F, source: A, destination: B });
+    expect(await proveMove(down.host, intoBFromA())).toEqual({
+      at: "source",
+      file: F,
+      source: A,
+      destination: B,
+    });
     expect(down.api.getScopeNodes).toHaveBeenCalledTimes(1);
     expect(down.api.getScopeNodes).toHaveBeenCalledWith(["R", "A", "F", "B"]);
     down.nodes.F = file("F", "B");
-    expect(await proveMove(down.host, intoBFromA()))
-      .toEqual({ at: "destination", file: down.nodes.F, source: A, destination: B });
+    expect(await proveMove(down.host, intoBFromA())).toEqual({
+      at: "destination",
+      file: down.nodes.F,
+      source: A,
+      destination: B,
+    });
 
     let up = harness(AT_R);
-    expect(await proveMove(up.host, upToR()))
-      .toEqual({ at: "source", file: F, source: A, destination: R });
+    expect(await proveMove(up.host, upToR())).toEqual({
+      at: "source",
+      file: F,
+      source: A,
+      destination: R,
+    });
     expect(up.api.getScopeNodes).toHaveBeenCalledTimes(1);
     expect(up.api.getScopeNodes).toHaveBeenCalledWith(["R", "A", "F", "R"]);
     up.nodes.F = file("F", "R");
-    expect(await proveMove(up.host, upToR()))
-      .toEqual({ at: "destination", file: up.nodes.F, source: A, destination: R });
+    expect(await proveMove(up.host, upToR())).toEqual({
+      at: "destination",
+      file: up.nodes.F,
+      source: A,
+      destination: R,
+    });
   });
 
   it("proves nothing for a folder binding's move outside what its saved path reaches", async () => {
@@ -396,32 +494,97 @@ describe("Drive move proofs at apply", () => {
     }
 
     let cases: [string, (nodes: Tree) => void, DriveMoveActions["moveFile"]][] = [
-      ["the positioned folder left the bound root",
-        nodes => { nodes.A = folder("A", "elsewhere"); }, intoBFromA()],
-      ["the positioned folder is in the trash",
-        nodes => { nodes.A = { ...nodes.A, trashed: true }; }, intoBFromA()],
+      [
+        "the positioned folder left the bound root",
+        (nodes) => {
+          nodes.A = folder("A", "elsewhere");
+        },
+        intoBFromA(),
+      ],
+      [
+        "the positioned folder is in the trash",
+        (nodes) => {
+          nodes.A = { ...nodes.A, trashed: true };
+        },
+        intoBFromA(),
+      ],
       // The file is in the positioned folder, and the move names another folder to take it out of.
-      ["the folder to leave is not the positioned one",
-        nodes => { nodes.C = folder("C", "R"); }, intoBFromA({ fromFolderId: "C" })],
-      ["the destination is a grandchild",
-        nodes => { nodes.G = folder("G", "B"); }, intoBFromA({ toFolderId: "G" })],
-      ["the destination is a sibling of the positioned folder",
-        nodes => { nodes.C = folder("C", "R"); }, intoBFromA({ toFolderId: "C" })],
-      ["the destination is above the bound root",
-        nodes => { nodes.above = folder("above", "top"); }, intoBFromA({ toFolderId: "above" })],
-      ["the destination is the positioned folder itself", () => {}, intoBFromA({ toFolderId: "A" })],
-      ["the destination cannot be listed",
-        nodes => { nodes.B = { ...nodes.B, canListChildren: false }; }, intoBFromA()],
-      ["the destination is in the trash",
-        nodes => { nodes.B = { ...nodes.B, trashed: true }; }, intoBFromA()],
-      ["the destination is a file",
-        nodes => { nodes.B = file("B", "A"); }, intoBFromA()],
-      ["the file is elsewhere",
-        nodes => { nodes.C = folder("C", "R"); nodes.F = file("F", "C"); }, intoBFromA()],
-      ["the file is in the trash",
-        nodes => { nodes.F = { ...nodes.F, trashed: true }; }, intoBFromA()],
-      ["the file is in the trash in the folder it was to enter",
-        nodes => { nodes.F = { ...file("F", "B"), trashed: true }; }, intoBFromA()],
+      [
+        "the folder to leave is not the positioned one",
+        (nodes) => {
+          nodes.C = folder("C", "R");
+        },
+        intoBFromA({ fromFolderId: "C" }),
+      ],
+      [
+        "the destination is a grandchild",
+        (nodes) => {
+          nodes.G = folder("G", "B");
+        },
+        intoBFromA({ toFolderId: "G" }),
+      ],
+      [
+        "the destination is a sibling of the positioned folder",
+        (nodes) => {
+          nodes.C = folder("C", "R");
+        },
+        intoBFromA({ toFolderId: "C" }),
+      ],
+      [
+        "the destination is above the bound root",
+        (nodes) => {
+          nodes.above = folder("above", "top");
+        },
+        intoBFromA({ toFolderId: "above" }),
+      ],
+      [
+        "the destination is the positioned folder itself",
+        () => {},
+        intoBFromA({ toFolderId: "A" }),
+      ],
+      [
+        "the destination cannot be listed",
+        (nodes) => {
+          nodes.B = { ...nodes.B, canListChildren: false };
+        },
+        intoBFromA(),
+      ],
+      [
+        "the destination is in the trash",
+        (nodes) => {
+          nodes.B = { ...nodes.B, trashed: true };
+        },
+        intoBFromA(),
+      ],
+      [
+        "the destination is a file",
+        (nodes) => {
+          nodes.B = file("B", "A");
+        },
+        intoBFromA(),
+      ],
+      [
+        "the file is elsewhere",
+        (nodes) => {
+          nodes.C = folder("C", "R");
+          nodes.F = file("F", "C");
+        },
+        intoBFromA(),
+      ],
+      [
+        "the file is in the trash",
+        (nodes) => {
+          nodes.F = { ...nodes.F, trashed: true };
+        },
+        intoBFromA(),
+      ],
+      [
+        "the file is in the trash in the folder it was to enter",
+        (nodes) => {
+          nodes.F = { ...file("F", "B"), trashed: true };
+        },
+        intoBFromA(),
+      ],
     ];
     for (let [what, change, payload] of cases) {
       let { host, nodes, api } = harness(AT_R);
@@ -443,7 +606,10 @@ describe("Drive move proofs at apply", () => {
     root.nodes.above = folder("above", "top");
     expect(await proveMove(root.host, fromRoot)).toBeUndefined();
     expect(await proveMove(root.host, { ...fromRoot, toFolderId: "A" })).toEqual({
-      at: "source", file: root.nodes.F, source: root.nodes.R, destination: root.nodes.A,
+      at: "source",
+      file: root.nodes.F,
+      source: root.nodes.R,
+      destination: root.nodes.A,
     });
   });
 });
@@ -451,7 +617,9 @@ describe("Drive move proofs at apply", () => {
 describe("Drive move checks at apply", () => {
   it("moves a file exactly as approved, and keeps nothing of it", async () => {
     for (let [scope, payload, into] of [
-      [ACCOUNT, intoB(), "B"], [AT_R, intoBFromA(), "B"], [AT_R, upToR(), "R"],
+      [ACCOUNT, intoB(), "B"],
+      [AT_R, intoBFromA(), "B"],
+      [AT_R, upToR(), "R"],
     ] as const) {
       let { api, journal, attempts, nodes, submit, apply, relocate } = harness(scope);
       let id = await submit(payload);
@@ -521,32 +689,79 @@ describe("Drive move checks at apply", () => {
 
   it("fails a move the account can no longer make, and one of a file in the trash", async () => {
     let onAccount: [string, (nodes: Tree) => void, string][] = [
-      ["the file put in the trash", nodes => { nodes.F = { ...nodes.F, trashed: true }; },
-        FILE_IN_TRASH],
+      [
+        "the file put in the trash",
+        (nodes) => {
+          nodes.F = { ...nodes.F, trashed: true };
+        },
+        FILE_IN_TRASH,
+      ],
       // What a folder put in the trash holds can read as live for some seconds: moved out then,
       // the file would stay in the trash in the folder it enters.
-      ["the folder it is in put in the trash", nodes => { nodes.A = { ...nodes.A, trashed: true }; },
-        FILE_IN_TRASH],
-      ["a file that does not say whether it is in the trash",
-        nodes => { nodes.F = { id: "F", parents: ["A"], canMoveItemWithinDrive: true }; },
-        FILE_IN_TRASH],
+      [
+        "the folder it is in put in the trash",
+        (nodes) => {
+          nodes.A = { ...nodes.A, trashed: true };
+        },
+        FILE_IN_TRASH,
+      ],
+      [
+        "a file that does not say whether it is in the trash",
+        (nodes) => {
+          nodes.F = { id: "F", parents: ["A"], canMoveItemWithinDrive: true };
+        },
+        FILE_IN_TRASH,
+      ],
       // Google still reports that the account can add to a folder that is in the trash.
-      ["the destination put in the trash",
-        nodes => { nodes.B = { ...nodes.B, trashed: true, canAddChildren: true }; },
-        DESTINATION_IN_TRASH],
-      ["the destination in the trash, to an account that cannot add to it",
-        nodes => { nodes.B = { ...nodes.B, trashed: true, canAddChildren: false }; },
-        DESTINATION_IN_TRASH],
-      ["a file the account can no longer move",
-        nodes => { nodes.F = { ...nodes.F, canMoveItemWithinDrive: false }; }, CANNOT_MOVE],
-      ["a file that carries no such capability",
-        nodes => { nodes.F = { id: "F", parents: ["A"], trashed: false }; }, CANNOT_MOVE],
-      ["a destination the account can no longer add to",
-        nodes => { nodes.B = { ...nodes.B, canAddChildren: false }; }, CANNOT_MOVE],
-      ["a destination in another drive",
-        nodes => { nodes.B = { ...nodes.B, driveId: "team" }; }, CANNOT_MOVE],
-      ["a destination that is no longer a folder",
-        nodes => { nodes.B = { ...file("B", "A"), canAddChildren: true }; }, CANNOT_MOVE],
+      [
+        "the destination put in the trash",
+        (nodes) => {
+          nodes.B = { ...nodes.B, trashed: true, canAddChildren: true };
+        },
+        DESTINATION_IN_TRASH,
+      ],
+      [
+        "the destination in the trash, to an account that cannot add to it",
+        (nodes) => {
+          nodes.B = { ...nodes.B, trashed: true, canAddChildren: false };
+        },
+        DESTINATION_IN_TRASH,
+      ],
+      [
+        "a file the account can no longer move",
+        (nodes) => {
+          nodes.F = { ...nodes.F, canMoveItemWithinDrive: false };
+        },
+        CANNOT_MOVE,
+      ],
+      [
+        "a file that carries no such capability",
+        (nodes) => {
+          nodes.F = { id: "F", parents: ["A"], trashed: false };
+        },
+        CANNOT_MOVE,
+      ],
+      [
+        "a destination the account can no longer add to",
+        (nodes) => {
+          nodes.B = { ...nodes.B, canAddChildren: false };
+        },
+        CANNOT_MOVE,
+      ],
+      [
+        "a destination in another drive",
+        (nodes) => {
+          nodes.B = { ...nodes.B, driveId: "team" };
+        },
+        CANNOT_MOVE,
+      ],
+      [
+        "a destination that is no longer a folder",
+        (nodes) => {
+          nodes.B = { ...file("B", "A"), canAddChildren: true };
+        },
+        CANNOT_MOVE,
+      ],
     ];
     for (let [what, change, message] of onAccount) {
       let { api, journal, attempts, nodes, submit, apply } = harness();
@@ -561,14 +776,25 @@ describe("Drive move checks at apply", () => {
 
     // A file and a folder of one shared drive are in the same drive.
     let shared = harness();
-    for (let id of ["A", "B", "F"] as const) shared.nodes[id] = { ...shared.nodes[id], driveId: "team" };
+    for (let id of ["A", "B", "F"] as const)
+      shared.nodes[id] = { ...shared.nodes[id], driveId: "team" };
     expect(await shared.apply(await shared.submit(intoB()))).toBeNull();
 
     // On a folder binding a file in the trash, and a child folder in the trash, are no live
     // direct children: out of scope, as in every folder call.
     let onFolder: [string, (nodes: Tree) => void][] = [
-      ["the file put in the trash", nodes => { nodes.F = { ...nodes.F, trashed: true }; }],
-      ["the child folder put in the trash", nodes => { nodes.B = { ...nodes.B, trashed: true }; }],
+      [
+        "the file put in the trash",
+        (nodes) => {
+          nodes.F = { ...nodes.F, trashed: true };
+        },
+      ],
+      [
+        "the child folder put in the trash",
+        (nodes) => {
+          nodes.B = { ...nodes.B, trashed: true };
+        },
+      ],
     ];
     for (let [what, change] of onFolder) {
       let { api, journal, nodes, submit, apply } = harness(AT_R);
@@ -644,32 +870,44 @@ describe("Drive move sends and their markers", () => {
   it("withdraws a move from every state approving can leave it in", async () => {
     type Run = ReturnType<typeof harness>;
     let states: [string, (run: Run) => Promise<number>][] = [
-      ["never approved", run => run.submit(intoB())],
-      ["a send Google did not confirm", async run => {
-        run.api.swapParent.mockRejectedValueOnce(unconfirmed());
-        let id = await run.submit(intoB());
-        expect(await run.apply(id)).toBe(UNCONFIRMED_MOVE);
-        return id;
-      }],
-      ["an outcome that cannot be told", async run => {
-        run.api.swapParent.mockRejectedValueOnce(unconfirmed());
-        let id = await run.submit(intoB());
-        expect(await run.apply(id)).toBe(UNCONFIRMED_MOVE);
-        run.nodes.F = file("F", "C");
-        expect(await run.apply(id)).toBe(MOVED_AGAIN);
-        return id;
-      }],
-      ["failed for good at a check", async run => {
-        let id = await run.submit(intoB());
-        run.refuse("This Google Drive connection is read-only.");
-        expect(await run.apply(id)).toBe("This Google Drive connection is read-only.");
-        return id;
-      }],
-      ["an approval interrupted after its claim", async run => {
-        let id = await run.submit(intoB());
-        run.journal.markClaimed(id);
-        return id;
-      }],
+      ["never approved", (run) => run.submit(intoB())],
+      [
+        "a send Google did not confirm",
+        async (run) => {
+          run.api.swapParent.mockRejectedValueOnce(unconfirmed());
+          let id = await run.submit(intoB());
+          expect(await run.apply(id)).toBe(UNCONFIRMED_MOVE);
+          return id;
+        },
+      ],
+      [
+        "an outcome that cannot be told",
+        async (run) => {
+          run.api.swapParent.mockRejectedValueOnce(unconfirmed());
+          let id = await run.submit(intoB());
+          expect(await run.apply(id)).toBe(UNCONFIRMED_MOVE);
+          run.nodes.F = file("F", "C");
+          expect(await run.apply(id)).toBe(MOVED_AGAIN);
+          return id;
+        },
+      ],
+      [
+        "failed for good at a check",
+        async (run) => {
+          let id = await run.submit(intoB());
+          run.refuse("This Google Drive connection is read-only.");
+          expect(await run.apply(id)).toBe("This Google Drive connection is read-only.");
+          return id;
+        },
+      ],
+      [
+        "an approval interrupted after its claim",
+        async (run) => {
+          let id = await run.submit(intoB());
+          run.journal.markClaimed(id);
+          return id;
+        },
+      ],
     ];
     for (let [name, reach] of states) {
       let run = harness();
@@ -773,10 +1011,18 @@ describe("Drive move sends and their markers", () => {
   it("keeps a move pending, with its marker, when the look cannot read for a missing scope", async () => {
     // A batch part Google refuses for a missing scope reads as a file the account cannot see.
     let unreadable: [string, (api: ReturnType<typeof harness>["api"]) => void][] = [
-      ["every part refused", api => {
-        api.getScopeNodes.mockResolvedValueOnce([undefined, undefined, undefined]);
-      }],
-      ["the read refused", api => { api.getScopeNodes.mockRejectedValueOnce(missingScope()); }],
+      [
+        "every part refused",
+        (api) => {
+          api.getScopeNodes.mockResolvedValueOnce([undefined, undefined, undefined]);
+        },
+      ],
+      [
+        "the read refused",
+        (api) => {
+          api.getScopeNodes.mockRejectedValueOnce(missingScope());
+        },
+      ],
     ];
     for (let [what, refuseRead] of unreadable) {
       let { api, journal, attempts, nodes, submit, apply, refuse, moveThenAnswer } = harness();
@@ -842,49 +1088,73 @@ describe("Drive move sends and their markers", () => {
   });
 
   it.each([
-    [400, "badRequest",
+    [
+      400,
+      "badRequest",
       "Google Drive refused this move as invalid. A folder cannot be moved into itself or into " +
-      "a folder inside it."],
+        "a folder inside it.",
+    ],
     [403, "parentNotAFolder", "The destination is not a folder."],
-    [404, "notFound",
-      "Google Drive no longer shows the file or the destination folder to the connected account."],
+    [
+      404,
+      "notFound",
+      "Google Drive no longer shows the file or the destination folder to the connected account.",
+    ],
     [403, "insufficientFilePermissions", CANNOT_MOVE],
-    [403, "teamDrivesFolderMoveInNotSupported",
-      "Google does not allow that folder to be moved into a shared drive."],
-    [403, "teamDriveHierarchyTooDeep", "That would nest folders deeper than a shared drive allows."],
-    [403, "teamDriveFileLimitExceeded",
-      "That shared drive already holds as many items as Google allows."],
+    [
+      403,
+      "teamDrivesFolderMoveInNotSupported",
+      "Google does not allow that folder to be moved into a shared drive.",
+    ],
+    [
+      403,
+      "teamDriveHierarchyTooDeep",
+      "That would nest folders deeper than a shared drive allows.",
+    ],
+    [
+      403,
+      "teamDriveFileLimitExceeded",
+      "That shared drive already holds as many items as Google allows.",
+    ],
     [403, "storageQuotaExceeded", "There is no Drive storage left for this move."],
-    [403, "domainPolicy",
-      "Your organization's administrator does not allow this app to use Google Drive."],
+    [
+      403,
+      "domainPolicy",
+      "Your organization's administrator does not allow this app to use Google Drive.",
+    ],
     [403, "somethingNew", "Google Drive refused this move."],
     [400, "invalid", "Google Drive refused this move."],
     // A reason known for another status is not that row's.
     [403, "badRequest", "Google Drive refused this move."],
-  ])("turns Google's refusal into words and keeps its code: %i %s", async (status, reason, message) => {
-    let { api, journal, attempts, nodes, submit, apply } = harness();
-    api.swapParent.mockRejectedValueOnce(new DriveApiRequestError(status, reason));
-    let id = await submit(intoB());
-    expect(await apply(id)).toBe(`${message} [http=${status} reason=${reason}]`);
-    expect(journal.get(id)?.state).toBe("failed");
-    // A refusal changed nothing, so no send of it is in doubt.
-    expect(attempts.has(id)).toBe(false);
-    expect(nodes.F.parents).toEqual(["A"]);
-    expect(api.swapParent).toHaveBeenCalledTimes(1);
-  });
+  ])(
+    "turns Google's refusal into words and keeps its code: %i %s",
+    async (status, reason, message) => {
+      let { api, journal, attempts, nodes, submit, apply } = harness();
+      api.swapParent.mockRejectedValueOnce(new DriveApiRequestError(status, reason));
+      let id = await submit(intoB());
+      expect(await apply(id)).toBe(`${message} [http=${status} reason=${reason}]`);
+      expect(journal.get(id)?.state).toBe("failed");
+      // A refusal changed nothing, so no send of it is in doubt.
+      expect(attempts.has(id)).toBe(false);
+      expect(nodes.F.parents).toEqual(["A"]);
+      expect(api.swapParent).toHaveBeenCalledTimes(1);
+    },
+  );
 
   it("keeps the status of a refusal Google gave no reason for, and says when the Drive API is off", async () => {
     let bare = harness();
     bare.api.swapParent.mockRejectedValueOnce(new DriveApiRequestError(403));
-    expect(await bare.apply(await bare.submit(intoB())))
-      .toBe("Google Drive refused this move. [http=403]");
+    expect(await bare.apply(await bare.submit(intoB()))).toBe(
+      "Google Drive refused this move. [http=403]",
+    );
 
     let disabled = harness();
     disabled.api.swapParent.mockRejectedValueOnce(new DriveApiDisabledError("disabled"));
     let id = await disabled.submit(intoB());
     expect(await disabled.apply(id)).toBe(
       "The Google Drive API is not enabled for this deployment's Google project. " +
-      "[http=403 reason=accessNotConfigured]");
+        "[http=403 reason=accessNotConfigured]",
+    );
     expect(disabled.journal.get(id)?.state).toBe("failed");
   });
 });
@@ -895,7 +1165,13 @@ describe("Drive moves awaiting a decision", () => {
       id: 3,
       action: {
         kind: "moveFile",
-        payload: { fileId: "A", isFolder: true, fromFolderId: "R", toFolderId: "B", folderIds: ["R"] },
+        payload: {
+          fileId: "A",
+          isFolder: true,
+          fromFolderId: "R",
+          toFolderId: "B",
+          folderIds: ["R"],
+        },
       },
     };
     expect(hasPendingMove(["A"], [move])).toBe(true);
@@ -922,21 +1198,25 @@ describe("Drive moves awaiting a decision", () => {
   it("words the refusals behind a waiting move", () => {
     expect(MOVE_PENDING).toBe(
       "That file already has a move waiting for approval. To move it somewhere else instead, " +
-      "have the user reject that move first.");
+        "have the user reject that move first.",
+    );
     expect(MOVE_WAITING).toBe(
       "That file, or a folder it is in, has a move waiting for approval, which takes it out of " +
-      "where this binding reaches it now. Queue this once the move is decided, from the folder " +
-      "the file is then in.");
+        "where this binding reaches it now. Queue this once the move is decided, from the folder " +
+        "the file is then in.",
+    );
     expect(MOVE_DESTINATION_WAITING).toBe(
       "That destination folder has a move waiting for approval. Queue this once that move is " +
-      "decided.");
+        "decided.",
+    );
   });
 });
 
 describe("Drive move logs", () => {
   it("logs IDs and outcomes only", async () => {
-    let spies = (["debug", "info", "warn", "error"] as const)
-      .map(level => vi.spyOn(console, level).mockImplementation(() => {}));
+    let spies = (["debug", "info", "warn", "error"] as const).map((level) =>
+      vi.spyOn(console, level).mockImplementation(() => {}),
+    );
     let ids: number[] = [];
     /** A harness whose file and folders have IDs no other text holds, and a move between them. */
     let named = async (scope: DriveBindingScope = ACCOUNT) => {
@@ -945,8 +1225,12 @@ describe("Drive move logs", () => {
       made.nodes["fld-to"] = folder("fld-to", "fld-from");
       made.nodes["doc-9"] = file("doc-9", "fld-from");
       let id = await made.submit({
-        fileId: "doc-9", fileName: "Budget 2026", fromFolderId: "fld-from", fromName: "Finance",
-        toFolderId: "fld-to", toName: "Archive",
+        fileId: "doc-9",
+        fileName: "Budget 2026",
+        fromFolderId: "fld-from",
+        fromName: "Finance",
+        toFolderId: "fld-to",
+        toName: "Archive",
         ...(scope.kind === "folder" ? { folderIds: ["R", "fld-from"] } : {}),
       });
       ids.push(id);
@@ -968,7 +1252,9 @@ describe("Drive move logs", () => {
     refused.api.swapParent.mockRejectedValueOnce(new DriveApiRequestError(403, "parentNotAFolder"));
     expect(await refused.apply(refused.id)).toMatch(/^The destination is not a folder\./);
     let limited = await named();
-    limited.api.swapParent.mockRejectedValueOnce(new DriveApiRequestError(429, "rateLimitExceeded"));
+    limited.api.swapParent.mockRejectedValueOnce(
+      new DriveApiRequestError(429, "rateLimitExceeded"),
+    );
     expect(await limited.apply(limited.id)).toBe(RATE_LIMITED);
     let unauthorized = await named();
     unauthorized.api.swapParent.mockRejectedValueOnce(new DriveApiRequestError(401));
@@ -994,14 +1280,16 @@ describe("Drive move logs", () => {
     unseen.hide("fld-to");
     expect(await unseen.apply(unseen.id)).toBe(NO_LONGER_SHOWN);
 
-    let lines = spies.flatMap(spy => spy.mock.calls.map(([line]): Record<string, unknown> => {
-      expect(typeof line === "object" && line !== null).toBe(true);
-      // A stack is the code's own text under the error's, which `error` carries.
-      let { errorStack: _stack, ...fields } = line as Record<string, unknown>;
-      return fields;
-    }));
-    let own = lines.filter(line => line.component === "gatekeeper.google.drive.moves");
-    expect(own.map(line => [line.event, line.outcome])).toEqual([
+    let lines = spies.flatMap((spy) =>
+      spy.mock.calls.map(([line]): Record<string, unknown> => {
+        expect(typeof line === "object" && line !== null).toBe(true);
+        // A stack is the code's own text under the error's, which `error` carries.
+        let { errorStack: _stack, ...fields } = line as Record<string, unknown>;
+        return fields;
+      }),
+    );
+    let own = lines.filter((line) => line.component === "gatekeeper.google.drive.moves");
+    expect(own.map((line) => [line.event, line.outcome])).toEqual([
       ["drive.moves.applied", "applied"],
       ["drive.moves.applied", "applied"],
       ["drive.moves.reconciled", "found"],
@@ -1014,16 +1302,26 @@ describe("Drive move logs", () => {
       ["drive.moves.send.failed", "unknown"],
     ]);
     let allowed = new Set([
-      "component", "vendorId", "actionId", "actionKind", "fileId", "event", "outcome", "message",
-      "error", "httpStatus", "providerReasons",
+      "component",
+      "vendorId",
+      "actionId",
+      "actionKind",
+      "fileId",
+      "event",
+      "outcome",
+      "message",
+      "error",
+      "httpStatus",
+      "providerReasons",
     ]);
     for (let line of own) {
       expect(line).toMatchObject({ vendorId: "google", actionKind: "moveFile", fileId: "doc-9" });
       expect(ids).toContain(line.actionId);
-      expect(Object.keys(line).filter(key => !allowed.has(key))).toEqual([]);
+      expect(Object.keys(line).filter((key) => !allowed.has(key))).toEqual([]);
     }
-    expect(own.find(line => line.outcome === "absent")).toMatchObject({
-      httpStatus: 403, providerReasons: ["parentNotAFolder"],
+    expect(own.find((line) => line.outcome === "absent")).toMatchObject({
+      httpStatus: 403,
+      providerReasons: ["parentNotAFolder"],
     });
 
     // No line, the kit's own among them, holds a name or the ID of a folder.

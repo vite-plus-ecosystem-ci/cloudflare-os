@@ -1,36 +1,65 @@
 // The editor's commands, driven the way a person drives them. client.ts is a gadget entry whose
 // state is the module's own, so it is booted once, through main(gadget, host), against a fake
 // `gadget` stub and a host that records the focus it is told, and driven through the DOM.
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import type { GadgetFocus, GadgetHost } from "@gadgets/bundled-blueprints/libraries/ui/client";
 import type { Deck, GadgetStub, Slide } from "../files/lib/protocol.ts";
 import type slides from "../files/client.ts";
 
 const IMAGE = `data:image/png;base64,${"A".repeat(4000)}`;
 const deck: Deck = {
-  rev: 1, logo: null,
-  slides: [{
-    id: "s1", background: { color: "#FFFFFF" },
-    blocks: [
-      { id: "t1", type: "text", x: 36, y: 204, w: 760, props: { text: "old" } },
-      { id: "l1", type: "bulletList", x: 36, y: 300, w: 500, props: { text: "one\ntwo" } },
-      { id: "i1", type: "image", x: 800, y: 100, w: 200, h: 100, props: { src: "asset:abc" } },
-      { id: "h1", type: "title", x: 36, y: 500, w: 700, props: { text: "My title", highlight: "title" } },
-    ],
-  }, {
-    id: "s2", background: { color: "#FFFFFF" },
-    blocks: [
-      { id: "h2", type: "title", x: 36, y: 80, w: 700, props: { text: "Results" } },
-      { id: "c1", type: "card", x: 36, y: 200, w: 300, h: 200, props: { eyebrow: "Q3", title: "Revenue", body: "Up 12%" } },
-      { id: "sh1", type: "shape", x: 400, y: 200, w: 100, h: 100, props: { kind: "ellipse" } },
-      { id: "a1", type: "arrow", x: 0, y: 0, props: { x1: 100, y1: 600, x2: 500, y2: 600, label: "next" } },
-    ],
-  }],
+  rev: 1,
+  logo: null,
+  slides: [
+    {
+      id: "s1",
+      background: { color: "#FFFFFF" },
+      blocks: [
+        { id: "t1", type: "text", x: 36, y: 204, w: 760, props: { text: "old" } },
+        { id: "l1", type: "bulletList", x: 36, y: 300, w: 500, props: { text: "one\ntwo" } },
+        { id: "i1", type: "image", x: 800, y: 100, w: 200, h: 100, props: { src: "asset:abc" } },
+        {
+          id: "h1",
+          type: "title",
+          x: 36,
+          y: 500,
+          w: 700,
+          props: { text: "My title", highlight: "title" },
+        },
+      ],
+    },
+    {
+      id: "s2",
+      background: { color: "#FFFFFF" },
+      blocks: [
+        { id: "h2", type: "title", x: 36, y: 80, w: 700, props: { text: "Results" } },
+        {
+          id: "c1",
+          type: "card",
+          x: 36,
+          y: 200,
+          w: 300,
+          h: 200,
+          props: { eyebrow: "Q3", title: "Revenue", body: "Up 12%" },
+        },
+        { id: "sh1", type: "shape", x: 400, y: 200, w: 100, h: 100, props: { kind: "ellipse" } },
+        {
+          id: "a1",
+          type: "arrow",
+          x: 0,
+          y: 0,
+          props: { x1: 100, y1: 600, x2: 500, y2: 600, label: "next" },
+        },
+      ],
+    },
+  ],
 };
 // The subscriber the client hands the server, which the server calls with each broadcast.
 let subscriber: { deckPatched: (patch: unknown, meta: unknown) => void };
 const gadget = {
-  subscribe: vi.fn(async (s: typeof subscriber) => { subscriber = s; }),
+  subscribe: vi.fn(async (s: typeof subscriber) => {
+    subscriber = s;
+  }),
   getDeck: vi.fn(async () => structuredClone(deck)),
   getUndoState: vi.fn(async () => ({ canUndo: false, canRedo: false })),
   getBrandAssets: vi.fn(async () => ({ coverOrange: "" })),
@@ -49,8 +78,14 @@ let focused: GadgetFocus | null = null;
 let navigate!: (anchor: string) => boolean | Promise<boolean>;
 let coldLanded: boolean | undefined;
 const host: GadgetHost = {
-  reportFocus: (focus) => { reports.push(focus); focused = focus; },
-  onNavigate: async (fn) => { navigate = fn; coldLanded = await fn("s2#c1"); },
+  reportFocus: (focus) => {
+    reports.push(focus);
+    focused = focus;
+  },
+  onNavigate: async (fn) => {
+    navigate = fn;
+    coldLanded = await fn("s2#c1");
+  },
 };
 // The blocks of each slide frame animated, in order: the first is the deck being revealed.
 const revealed: string[][] = [];
@@ -59,9 +94,22 @@ let bootDeckReads = 0;
 
 beforeAll(async () => {
   Object.assign(globalThis, {
-    matchMedia: (query: string) => ({ matches: false, media: query, addEventListener() {}, removeEventListener() {} }),
-    ResizeObserver: class { observe() {} unobserve() {} disconnect() {} },
-    IntersectionObserver: class { observe() {} unobserve() {} disconnect() {} },
+    matchMedia: (query: string) => ({
+      matches: false,
+      media: query,
+      addEventListener() {},
+      removeEventListener() {},
+    }),
+    ResizeObserver: class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+    IntersectionObserver: class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
     CSS: { escape: (v: string) => v, supports: () => false },
   });
   Element.prototype.scrollIntoView = () => {};
@@ -69,13 +117,24 @@ beforeAll(async () => {
   Range.prototype.getClientRects = () => [] as unknown as DOMRectList;
   Range.prototype.getBoundingClientRect = () => new DOMRect();
   Element.prototype.animate = function (this: Element) {
-    if (this.matches(".slide-frame")) revealed.push([...this.querySelectorAll("[data-block-id]")].map((n) => n.getAttribute("data-block-id")!));
+    if (this.matches(".slide-frame"))
+      revealed.push(
+        [...this.querySelectorAll("[data-block-id]")].map((n) => n.getAttribute("data-block-id")!),
+      );
     return { finished: Promise.resolve(), cancel() {} } as unknown as Animation;
   };
   // jsdom has no editing (`contentEditable` is a plain property there) and no `innerText`.
   Object.defineProperties(HTMLElement.prototype, {
-    isContentEditable: { get(this: HTMLElement) { return ["true", "plaintext-only"].includes(this.contentEditable); } },
-    innerText: { get(this: HTMLElement) { return this.textContent; } },
+    isContentEditable: {
+      get(this: HTMLElement) {
+        return ["true", "plaintext-only"].includes(this.contentEditable);
+      },
+    },
+    innerText: {
+      get(this: HTMLElement) {
+        return this.textContent;
+      },
+    },
   });
   // Imported only now: the module reads matchMedia as it loads, which jsdom lacks until stubbed above.
   const entry = "../files/client.ts";
@@ -91,14 +150,20 @@ beforeEach(() => vi.clearAllMocks());
 
 const settle = () => new Promise((r) => setTimeout(r, 20));
 const button = (label: string) => {
-  const found = [...document.querySelectorAll("button")].find((b) => b.getAttribute("aria-label") === label);
+  const found = [...document.querySelectorAll("button")].find(
+    (b) => b.getAttribute("aria-label") === label,
+  );
   if (!found) throw new Error(`No "${label}" button`);
   return found;
 };
-const onStage = (id: string) => document.querySelector<HTMLElement>(`.stage-wrap [data-block-id="${id}"]`)!;
+const onStage = (id: string) =>
+  document.querySelector<HTMLElement>(`.stage-wrap [data-block-id="${id}"]`)!;
 // The stage's zoom, as its transform shows it: the slide's scale and its centre's offset.
 function stageView() {
-  const m = /calc\(-50% ([+-]) ([\d.]+)px\), calc\(-50% ([+-]) ([\d.]+)px\)\) scale\(([\d.]+)\)/.exec(document.getElementById("stage")!.style.transform)!;
+  const m =
+    /calc\(-50% ([+-]) ([\d.]+)px\), calc\(-50% ([+-]) ([\d.]+)px\)\) scale\(([\d.]+)\)/.exec(
+      document.getElementById("stage")!.style.transform,
+    )!;
   return { panX: Number(m[1] + m[2]), panY: Number(m[3] + m[4]), scale: Number(m[5]) };
 }
 async function select(id: string, keys: MouseEventInit = {}) {
@@ -113,10 +178,19 @@ function type(field: HTMLElement, text: string) {
   field.textContent = text;
 }
 const calls = (...mocks: Array<ReturnType<typeof vi.fn>>) =>
-  mocks.flatMap((m) => m.mock.calls.map((args, i) => ({ order: m.mock.invocationCallOrder[i], args }))).toSorted((a, b) => a.order - b.order).map((c) => c.args);
+  mocks
+    .flatMap((m) => m.mock.calls.map((args, i) => ({ order: m.mock.invocationCallOrder[i], args })))
+    .toSorted((a, b) => a.order - b.order)
+    .map((c) => c.args);
 // The slide with props of one block changed.
-const withProps = (slide: Slide, id: string, props: Record<string, string | number | boolean>): Slide =>
-  ({ ...slide, blocks: slide.blocks.map((b) => b.id === id ? { ...b, props: { ...b.props, ...props } } : b) });
+const withProps = (
+  slide: Slide,
+  id: string,
+  props: Record<string, string | number | boolean>,
+): Slide => ({
+  ...slide,
+  blocks: slide.blocks.map((b) => (b.id === id ? { ...b, props: { ...b.props, ...props } } : b)),
+});
 
 describe("in-place edits are saved before a command acts on the block", () => {
   it("Duplicate copies the text being typed", async () => {
@@ -126,13 +200,18 @@ describe("in-place edits are saved before a command acts on the block", () => {
     await settle();
     expect(calls(gadget.updateBlock, gadget.addBlock)).toEqual([
       ["s1", "t1", { props: { text: "new" } }],
-      ["s1", expect.objectContaining({ type: "text", props: expect.objectContaining({ text: "new" }) })],
+      [
+        "s1",
+        expect.objectContaining({ type: "text", props: expect.objectContaining({ text: "new" }) }),
+      ],
     ]);
   });
 
   it("Duplicate copies the text being typed in Format", async () => {
     await select("t1");
-    document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+    document.body.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
+    );
     await settle();
     const field = document.querySelector<HTMLTextAreaElement>(".insp-scroll textarea")!;
     field.focus();
@@ -141,7 +220,13 @@ describe("in-place edits are saved before a command acts on the block", () => {
     await settle();
     expect(calls(gadget.updateBlock, gadget.addBlock)).toEqual([
       ["s1", "t1", { props: { text: "from format" } }],
-      ["s1", expect.objectContaining({ type: "text", props: expect.objectContaining({ text: "from format" }) })],
+      [
+        "s1",
+        expect.objectContaining({
+          type: "text",
+          props: expect.objectContaining({ text: "from format" }),
+        }),
+      ],
     ]);
   });
 
@@ -159,7 +244,9 @@ describe("in-place edits are saved before a command acts on the block", () => {
   it("a quick action on a bullet list saves the list's text first, so undo takes the formatting off first", async () => {
     await select("l1");
     type(onStage("l1").querySelector<HTMLElement>(".inline-edit")!, "uno");
-    const compact = [...document.querySelectorAll("button")].find((b) => /compact/i.test(b.getAttribute("aria-label") ?? ""))!;
+    const compact = [...document.querySelectorAll("button")].find((b) =>
+      /compact/i.test(b.getAttribute("aria-label") ?? ""),
+    )!;
     compact.click();
     await settle();
     expect(calls(gadget.updateBlock)).toEqual([
@@ -171,15 +258,27 @@ describe("in-place edits are saved before a command acts on the block", () => {
 
 it("copied media is pasted as its data, so it survives the source's asset being deleted", async () => {
   await select("i1");
-  document.dispatchEvent(new KeyboardEvent("keydown", { key: "c", metaKey: true, ctrlKey: true, bubbles: true }));
-  document.dispatchEvent(new KeyboardEvent("keydown", { key: "v", metaKey: true, ctrlKey: true, bubbles: true }));
+  document.dispatchEvent(
+    new KeyboardEvent("keydown", { key: "c", metaKey: true, ctrlKey: true, bubbles: true }),
+  );
+  document.dispatchEvent(
+    new KeyboardEvent("keydown", { key: "v", metaKey: true, ctrlKey: true, bubbles: true }),
+  );
   await settle();
-  expect(gadget.addBlock).toHaveBeenCalledWith("s1", expect.objectContaining({ type: "image", props: expect.objectContaining({ src: IMAGE }) }));
+  expect(gadget.addBlock).toHaveBeenCalledWith(
+    "s1",
+    expect.objectContaining({ type: "image", props: expect.objectContaining({ src: IMAGE }) }),
+  );
 });
 
 it("a slow bullet-list save doesn't redraw over text being typed in another block", async () => {
   let reply!: (ok: boolean) => void;
-  gadget.updateBlock.mockImplementationOnce(() => new Promise((resolve) => { reply = resolve; }));
+  gadget.updateBlock.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        reply = resolve;
+      }),
+  );
   await select("l1");
   const row = onStage("l1").querySelector<HTMLElement>(".inline-edit")!;
   type(row, "late");
@@ -232,25 +331,40 @@ describe("in-place text", () => {
   it("saves text typed while a duplicate is being made", async () => {
     await select("t1");
     let reply!: () => void;
-    gadget.addBlock.mockImplementationOnce(() => new Promise((resolve) => { reply = () => resolve("n2"); }));
+    gadget.addBlock.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          reply = () => resolve("n2");
+        }),
+    );
     button("Duplicate").click();
     await vi.waitFor(() => expect(reply).toBeDefined());
     const field = onStage("t1").querySelector<HTMLElement>(".inline-edit")!;
     type(field, "typed meanwhile");
     reply();
     await settle();
-    expect(gadget.updateBlock).toHaveBeenCalledWith("s1", "t1", { props: { text: "typed meanwhile" } });
+    expect(gadget.updateBlock).toHaveBeenCalledWith("s1", "t1", {
+      props: { text: "typed meanwhile" },
+    });
   });
 
   // A number set back to where it started is a change of its own.
   it("saves a Format number changed back to its first value", async () => {
     await select("t1");
-    document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+    document.body.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
+    );
     await settle();
     document.querySelector<HTMLButtonElement>(".adv-toggle")!.click();
     const x = document.querySelector<HTMLInputElement>('input[data-key="pos-x"]')!;
-    for (const v of ["37", "36"]) { x.value = v; x.dispatchEvent(new Event("change")); }
-    expect(calls(gadget.updateBlock)).toEqual([["s1", "t1", { x: 37 }], ["s1", "t1", { x: 36 }]]);
+    for (const v of ["37", "36"]) {
+      x.value = v;
+      x.dispatchEvent(new Event("change"));
+    }
+    expect(calls(gadget.updateBlock)).toEqual([
+      ["s1", "t1", { x: 37 }],
+      ["s1", "t1", { x: 36 }],
+    ]);
     await settle();
     document.querySelector<HTMLButtonElement>(".adv-toggle")!.click();
   });
@@ -259,7 +373,12 @@ describe("in-place text", () => {
     await select("t1");
     const field = onStage("t1").querySelector<HTMLElement>(".inline-edit")!;
     type(field, "saved now");
-    const key = new KeyboardEvent("keydown", { key: "s", ctrlKey: true, bubbles: true, cancelable: true });
+    const key = new KeyboardEvent("keydown", {
+      key: "s",
+      ctrlKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
     field.dispatchEvent(key);
     expect(key.defaultPrevented).toBe(true);
     await settle();
@@ -269,7 +388,12 @@ describe("in-place text", () => {
   // A second drop while the first reconnect is still loading: live updates must resume.
   it("subscribes again when dropped during a reconnect", async () => {
     let deliver!: () => void;
-    gadget.getDeck.mockImplementationOnce(() => new Promise((resolve) => { deliver = () => resolve(structuredClone(deck)); }));
+    gadget.getDeck.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          deliver = () => resolve(structuredClone(deck));
+        }),
+    );
     (subscriber as unknown as Disposable)[Symbol.dispose]();
     await vi.waitFor(() => expect(deliver).toBeDefined());
     expect(gadget.subscribe).toHaveBeenCalledTimes(1);
@@ -297,8 +421,15 @@ describe("in-place text", () => {
   it("keeps a field being typed in when a Format save finishes", async () => {
     await select("t1");
     let reply!: () => void;
-    gadget.updateBlock.mockImplementationOnce(() => new Promise((resolve) => { reply = () => resolve(true); }));
-    document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+    gadget.updateBlock.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          reply = () => resolve(true);
+        }),
+    );
+    document.body.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
+    );
     await settle();
     const advanced = () => document.querySelector<HTMLButtonElement>(".adv-toggle")!;
     advanced().click();
@@ -328,14 +459,18 @@ describe("in-place text", () => {
     getSelection()!.removeAllRanges();
     getSelection()!.addRange(range);
     const paste = Object.assign(new Event("beforeinput", { bubbles: true, cancelable: true }), {
-      inputType: "insertFromPaste", data: null, isComposing: false,
+      inputType: "insertFromPaste",
+      data: null,
+      isComposing: false,
       dataTransfer: { getData: (type: string) => (type === "text/plain" ? " A\r\nB" : "") },
     });
     row.dispatchEvent(paste);
     expect(paste.defaultPrevented).toBe(true);
     (document.activeElement as HTMLElement).blur();
     await settle();
-    expect(gadget.updateBlock).toHaveBeenCalledWith("s1", "l1", { props: { text: "one A\nB\ntwo" } });
+    expect(gadget.updateBlock).toHaveBeenCalledWith("s1", "l1", {
+      props: { text: "one A\nB\ntwo" },
+    });
   });
 
   // Chromium inserts pasted lines as <div>s; a highlighted title must keep them as lines.
@@ -351,14 +486,18 @@ describe("in-place text", () => {
     getSelection()!.removeAllRanges();
     getSelection()!.addRange(range);
     const paste = Object.assign(new Event("beforeinput", { bubbles: true, cancelable: true }), {
-      inputType: "insertFromPaste", data: null, isComposing: false,
+      inputType: "insertFromPaste",
+      data: null,
+      isComposing: false,
       dataTransfer: { getData: (type: string) => (type === "text/plain" ? "\r\nsecond line" : "") },
     });
     field.dispatchEvent(paste);
     expect(paste.defaultPrevented).toBe(true);
     field.blur();
     await settle();
-    expect(gadget.updateBlock).toHaveBeenCalledWith("s1", "h1", { props: { text: "My title\nsecond line" } });
+    expect(gadget.updateBlock).toHaveBeenCalledWith("s1", "h1", {
+      props: { text: "My title\nsecond line" },
+    });
   });
 
   // A field stays up through a save while another field is being edited; typing its text back
@@ -367,7 +506,10 @@ describe("in-place text", () => {
     await select("t1");
     const field = onStage("t1").querySelector<HTMLElement>(".inline-edit")!;
     const before = field.textContent!;
-    const other = Object.assign(document.createElement("div"), { contentEditable: "true", tabIndex: 0 });
+    const other = Object.assign(document.createElement("div"), {
+      contentEditable: "true",
+      tabIndex: 0,
+    });
     onStage("t1").parentElement!.appendChild(other);
     type(field, "changed");
     other.focus();
@@ -388,7 +530,12 @@ describe("in-place text", () => {
     await select("t1");
     const field = onStage("t1").querySelector<HTMLElement>(".inline-edit")!;
     type(field, "日本");
-    const enter = new KeyboardEvent("keydown", { key: "Enter", isComposing: true, bubbles: true, cancelable: true });
+    const enter = new KeyboardEvent("keydown", {
+      key: "Enter",
+      isComposing: true,
+      bubbles: true,
+      cancelable: true,
+    });
     field.dispatchEvent(enter);
     expect(enter.defaultPrevented).toBe(false);
     expect(document.activeElement).toBe(field);
@@ -411,11 +558,21 @@ describe("edits racing the server's broadcasts", () => {
   let rev = 1;
   // The server's broadcast of the slide as `blocks` (fresh objects, as a real patch brings).
   const broadcast = async (blocks: Deck["slides"][number]["blocks"]) => {
-    subscriber.deckPatched({ rev: rev + 1, base: rev, slides: { s1: { ...structuredClone(deck.slides[0]!), blocks: structuredClone(blocks) } } }, { canUndo: true, canRedo: false });
+    subscriber.deckPatched(
+      {
+        rev: rev + 1,
+        base: rev,
+        slides: { s1: { ...structuredClone(deck.slides[0]!), blocks: structuredClone(blocks) } },
+      },
+      { canUndo: true, canRedo: false },
+    );
     rev++;
     await settle();
   };
-  const press = (key: string) => document.body.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+  const press = (key: string) =>
+    document.body.dispatchEvent(
+      new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }),
+    );
   const nudgeSaved = () => new Promise((r) => setTimeout(r, 450));
 
   // A broadcast of an earlier nudge save, arriving after more presses, must not be where the next
@@ -425,12 +582,16 @@ describe("edits racing the server's broadcasts", () => {
     await select("i1");
     press("ArrowRight");
     await nudgeSaved();
-    expect(gadget.updateBlocks).toHaveBeenLastCalledWith("s1", [{ id: "i1", patch: { x: 801, y: 100 } }]);
+    expect(gadget.updateBlocks).toHaveBeenLastCalledWith("s1", [
+      { id: "i1", patch: { x: 801, y: 100 } },
+    ]);
     press("ArrowRight");
-    await broadcast(deck.slides[0]!.blocks.map((b) => b.id === "i1" ? { ...b, x: 801 } : b));
+    await broadcast(deck.slides[0]!.blocks.map((b) => (b.id === "i1" ? { ...b, x: 801 } : b)));
     press("ArrowRight");
     await nudgeSaved();
-    expect(gadget.updateBlocks).toHaveBeenLastCalledWith("s1", [{ id: "i1", patch: { x: 803, y: 100 } }]);
+    expect(gadget.updateBlocks).toHaveBeenLastCalledWith("s1", [
+      { id: "i1", patch: { x: 803, y: 100 } },
+    ]);
   });
 
   // Undo right after a nudge restores the block: its broadcast is the server's word, not the
@@ -440,18 +601,33 @@ describe("edits racing the server's broadcasts", () => {
     await select("i1");
     // The server broadcasts each change before it replies.
     let replyToNudge!: () => void;
-    gadget.updateBlocks.mockImplementationOnce(() => new Promise((resolve) => { replyToNudge = () => resolve(true); }));
+    gadget.updateBlocks.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          replyToNudge = () => resolve(true);
+        }),
+    );
     press("ArrowRight");
-    document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "z", metaKey: true, ctrlKey: true, bubbles: true, cancelable: true }));
+    document.body.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "z",
+        metaKey: true,
+        ctrlKey: true,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
     await settle();
     expect(gadget.undo).toHaveBeenCalled();
-    await broadcast(deck.slides[0]!.blocks.map((b) => b.id === "i1" ? { ...b, x: 801 } : b));
+    await broadcast(deck.slides[0]!.blocks.map((b) => (b.id === "i1" ? { ...b, x: 801 } : b)));
     await broadcast(deck.slides[0]!.blocks);
     replyToNudge();
     await settle();
     press("ArrowRight");
     await nudgeSaved();
-    expect(gadget.updateBlocks).toHaveBeenLastCalledWith("s1", [{ id: "i1", patch: { x: 801, y: 100 } }]);
+    expect(gadget.updateBlocks).toHaveBeenLastCalledWith("s1", [
+      { id: "i1", patch: { x: 801, y: 100 } },
+    ]);
   });
 
   // The editor outlives a broadcast that replaces its block; Duplicate must copy what was typed.
@@ -462,7 +638,10 @@ describe("edits racing the server's broadcasts", () => {
     await broadcast(deck.slides[0]!.blocks);
     button("Duplicate").click();
     await settle();
-    expect(gadget.addBlock).toHaveBeenCalledWith("s1", expect.objectContaining({ props: expect.objectContaining({ text: "draft" }) }));
+    expect(gadget.addBlock).toHaveBeenCalledWith(
+      "s1",
+      expect.objectContaining({ props: expect.objectContaining({ text: "draft" }) }),
+    );
   });
 
   // A Format field that outlives a broadcast edits the deck's block, not the one it was drawn for.
@@ -477,7 +656,7 @@ describe("edits racing the server's broadcasts", () => {
     x.focus();
     x.value = "101";
     x.dispatchEvent(new Event("change", { bubbles: true }));
-    await broadcast(deck.slides[0]!.blocks.map((b) => b.id === "t1" ? { ...b, x: 101 } : b));
+    await broadcast(deck.slides[0]!.blocks.map((b) => (b.id === "t1" ? { ...b, x: 101 } : b)));
     expect(document.activeElement).toBe(x);
     x.value = "102";
     x.dispatchEvent(new Event("change", { bubbles: true }));
@@ -499,9 +678,20 @@ describe("edits racing the server's broadcasts", () => {
     range.setStart(first.firstChild!, 1);
     getSelection()!.removeAllRanges();
     getSelection()!.addRange(range);
-    first.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+    first.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
+    );
     expect(rows().map((r) => r.textContent)).toEqual(["o", "ne", "two"]);
-    const undo = (shiftKey = false) => (document.activeElement as HTMLElement).dispatchEvent(new KeyboardEvent("keydown", { key: "z", metaKey: true, shiftKey, bubbles: true, cancelable: true }));
+    const undo = (shiftKey = false) =>
+      (document.activeElement as HTMLElement).dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "z",
+          metaKey: true,
+          shiftKey,
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
     undo();
     expect(rows().map((r) => r.textContent)).toEqual(["one", "two"]);
     undo(true);
@@ -513,39 +703,70 @@ describe("edits racing the server's broadcasts", () => {
   // The asset sweep may delete the raster of artwork gone from the deck and its history: when the
   // artwork comes back, the server is asked again whether it has one.
   it("asks about an SVG's raster again when the artwork returns", async () => {
-    const svg = { id: "v1", type: "svg", x: 0, y: 0, w: 100, h: 100, props: { markup: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10"/></svg>' } };
+    const svg = {
+      id: "v1",
+      type: "svg",
+      x: 0,
+      y: 0,
+      w: 100,
+      h: 100,
+      props: {
+        markup:
+          '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10"/></svg>',
+      },
+    };
     const rasterPass = () => new Promise((r) => setTimeout(r, 1700));
     await broadcast([...deck.slides[0]!.blocks, svg]);
-    await vi.waitFor(() => expect(gadget.missingSvgRasters).toHaveBeenCalledTimes(1), { timeout: 3000 });
+    await vi.waitFor(() => expect(gadget.missingSvgRasters).toHaveBeenCalledTimes(1), {
+      timeout: 3000,
+    });
     await broadcast(deck.slides[0]!.blocks);
     await rasterPass();
     await broadcast([...deck.slides[0]!.blocks, svg]);
-    await vi.waitFor(() => expect(gadget.missingSvgRasters).toHaveBeenCalledTimes(2), { timeout: 3000 });
+    await vi.waitFor(() => expect(gadget.missingSvgRasters).toHaveBeenCalledTimes(2), {
+      timeout: 3000,
+    });
     await broadcast(deck.slides[0]!.blocks);
   }, 10_000);
 });
 
 describe("focus", () => {
   let rev = 1;
-  const s1 = deck.slides[0]!, s2 = deck.slides[1]!;
+  const s1 = deck.slides[0]!,
+    s2 = deck.slides[1]!;
   // The server's broadcast of these slides (and slide order, when given).
   const broadcast = async (slides: Record<string, Slide>, order?: string[]) => {
-    subscriber.deckPatched({ rev: rev + 1, base: rev, slides: structuredClone(slides), ...(order && { order }) }, { canUndo: true, canRedo: false });
+    subscriber.deckPatched(
+      { rev: rev + 1, base: rev, slides: structuredClone(slides), ...(order && { order }) },
+      { canUndo: true, canRedo: false },
+    );
     rev++;
     await settle();
   };
-  const without = (slide: Slide, id: string): Slide => ({ ...slide, blocks: slide.blocks.filter((b) => b.id !== id) });
+  const without = (slide: Slide, id: string): Slide => ({
+    ...slide,
+    blocks: slide.blocks.filter((b) => b.id !== id),
+  });
   // A broadcast after a missed one: the editor re-reads the deck, which the server now has as `slides`.
   const reread = async (slides: Slide[]) => {
     rev += 2;
-    gadget.getDeck.mockResolvedValueOnce({ ...structuredClone(deck), rev, slides: structuredClone(slides) });
+    gadget.getDeck.mockResolvedValueOnce({
+      ...structuredClone(deck),
+      rev,
+      slides: structuredClone(slides),
+    });
     subscriber.deckPatched({ rev, base: rev - 1, slides: {} }, { canUndo: true, canRedo: false });
     await settle();
   };
-  const key = (k: string) => document.body.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true }));
-  const click = (node: Element) => node.dispatchEvent(new MouseEvent("click", { bubbles: true, button: 0 }));
+  const key = (k: string) =>
+    document.body.dispatchEvent(
+      new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true }),
+    );
+  const click = (node: Element) =>
+    node.dispatchEvent(new MouseEvent("click", { bubbles: true, button: 0 }));
   const frame = () => document.querySelector<HTMLElement>("#stage .slide-frame")!;
-  const textIn = (root: Node) => document.createTreeWalker(root, NodeFilter.SHOW_TEXT).nextNode() as Text;
+  const textIn = (root: Node) =>
+    document.createTreeWalker(root, NodeFilter.SHOW_TEXT).nextNode() as Text;
   const selectText = (node: Node, start: number, end: number) => {
     const range = document.createRange();
     range.setStart(node, start);
@@ -575,7 +796,9 @@ describe("focus", () => {
 
   it("opens at the spot it was linked to before revealing the deck, reporting nothing before", () => {
     expect(coldLanded).toBe(true);
-    expect(bootReports).toEqual([{ anchor: "s2#c1", label: "Slide 2 › “Q3 Revenue Up 12%”", context: "Q3\nRevenue\nUp 12%" }]);
+    expect(bootReports).toEqual([
+      { anchor: "s2#c1", label: "Slide 2 › “Q3 Revenue Up 12%”", context: "Q3\nRevenue\nUp 12%" },
+    ]);
     expect(revealed[0]).toContain("c1");
     expect(bootDeckReads).toBe(1);
   });
@@ -583,21 +806,35 @@ describe("focus", () => {
   describe("editing", () => {
     it("reports the selected block, and every block of a multi-selection", async () => {
       await select("h1");
-      expect(focused).toEqual({ anchor: "s1#h1", label: "Slide 1 › “My title”", context: "My title" });
+      expect(focused).toEqual({
+        anchor: "s1#h1",
+        label: "Slide 1 › “My title”",
+        context: "My title",
+      });
       await select("t1", { shiftKey: true });
-      expect(focused).toEqual({ anchor: "s1#t1,h1", label: "Slide 1 › 2 blocks", context: "Text: old\nTitle: My title" });
+      expect(focused).toEqual({
+        anchor: "s1#t1,h1",
+        label: "Slide 1 › 2 blocks",
+        context: "Text: old\nTitle: My title",
+      });
     });
 
     it("describes an image by its size, never by its data", async () => {
       await select("i1");
-      expect(focused).toEqual({ anchor: "s1#i1", label: "Slide 1 › Image", context: "Image (200×100)" });
+      expect(focused).toEqual({
+        anchor: "s1#i1",
+        label: "Slide 1 › Image",
+        context: "Image (200×100)",
+      });
       expect(JSON.stringify(reports)).not.toContain("base64");
     });
 
     it("gives text selected in a block as the context", async () => {
       await select("t1");
       selectText(textIn(onStage("t1").querySelector(".inline-edit")!), 0, 2);
-      await vi.waitFor(() => expect(focused).toEqual({ anchor: "s1#t1", label: "Slide 1 › “old”", context: "ol" }));
+      await vi.waitFor(() =>
+        expect(focused).toEqual({ anchor: "s1#t1", label: "Slide 1 › “old”", context: "ol" }),
+      );
       clearText();
       await vi.waitFor(() => expect(focused?.context).toBe("old"));
     });
@@ -617,8 +854,19 @@ describe("focus", () => {
 
     it("follows remote changes: new words, and a deleted block falls back to its slide", async () => {
       await select("h1");
-      await broadcast({ s1: { ...s1, blocks: s1.blocks.map((b) => b.id === "h1" ? { ...b, props: { ...b.props, text: "Fresh title" } } : b) } });
-      expect(focused).toEqual({ anchor: "s1#h1", label: "Slide 1 › “Fresh title”", context: "Fresh title" });
+      await broadcast({
+        s1: {
+          ...s1,
+          blocks: s1.blocks.map((b) =>
+            b.id === "h1" ? { ...b, props: { ...b.props, text: "Fresh title" } } : b,
+          ),
+        },
+      });
+      expect(focused).toEqual({
+        anchor: "s1#h1",
+        label: "Slide 1 › “Fresh title”",
+        context: "Fresh title",
+      });
       await broadcast({ s1: without(s1, "h1") });
       expect(focused).toEqual({ anchor: "s1", label: "Slide 1" });
       await broadcast({ s1 });
@@ -641,10 +889,17 @@ describe("focus", () => {
       key("Enter");
       await settle();
       const rows = [...document.querySelectorAll(".insp-scroll .frow")];
-      const eyebrow = rows.find((r) => r.querySelector("label")?.textContent === "Eyebrow")!.querySelector("input")!;
-      const body = rows.find((r) => r.querySelector("label")?.textContent === "Body")!.querySelector("textarea")!;
+      const eyebrow = rows
+        .find((r) => r.querySelector("label")?.textContent === "Eyebrow")!
+        .querySelector("input")!;
+      const body = rows
+        .find((r) => r.querySelector("label")?.textContent === "Body")!
+        .querySelector("textarea")!;
       expect([eyebrow.value, body.value]).toEqual(["true", "0"]);
-      for (const field of [eyebrow, body]) { field.focus(); field.blur(); }
+      for (const field of [eyebrow, body]) {
+        field.focus();
+        field.blur();
+      }
       await settle();
       expect(gadget.updateBlock).not.toHaveBeenCalled();
       await broadcast({ s2 });
@@ -667,7 +922,11 @@ describe("focus", () => {
       await settle();
       expect(gadget.updateBlock).not.toHaveBeenCalled();
       expect(onStage("t1").textContent).toBe("Remote words");
-      expect(focused).toEqual({ anchor: "s1#t1", label: "Slide 1 › “Remote words”", context: "Remote words" });
+      expect(focused).toEqual({
+        anchor: "s1#t1",
+        label: "Slide 1 › “Remote words”",
+        context: "Remote words",
+      });
       await broadcast({ s1 });
     });
 
@@ -682,7 +941,11 @@ describe("focus", () => {
       await settle();
       expect(gadget.updateBlock).toHaveBeenCalledWith("s1", "t1", { props: { text: "My draft" } });
       expect(onStage("t1").textContent).toBe("My draft");
-      expect(focused).toEqual({ anchor: "s1#t1", label: "Slide 1 › “My draft”", context: "My draft" });
+      expect(focused).toEqual({
+        anchor: "s1#t1",
+        label: "Slide 1 › “My draft”",
+        context: "My draft",
+      });
       await broadcast({ s1 });
     });
 
@@ -700,14 +963,20 @@ describe("focus", () => {
       field.blur();
       await settle();
       expect(onStage("t1").textContent).toBe("Remote words");
-      expect(focused).toEqual({ anchor: "s1#t1", label: "Slide 1 › “Remote words”", context: "Remote words" });
+      expect(focused).toEqual({
+        anchor: "s1#t1",
+        label: "Slide 1 › “Remote words”",
+        context: "Remote words",
+      });
       await broadcast({ s1 });
     });
 
     it("holds the report while a remote change waits on a drag, then catches up", async () => {
       await navigate("s1");
       await select("i1");
-      onStage("i1").dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, button: 0, clientX: 0, clientY: 0 }));
+      onStage("i1").dispatchEvent(
+        new MouseEvent("pointerdown", { bubbles: true, button: 0, clientX: 0, clientY: 0 }),
+      );
       window.dispatchEvent(new MouseEvent("pointermove", { clientX: 40, clientY: 0 }));
       expect(document.getElementById("root")!.classList).toContain("dragging");
       const before = reports.length;
@@ -716,14 +985,20 @@ describe("focus", () => {
       expect(focused?.label).toBe("Slide 1 › Image");
       window.dispatchEvent(new MouseEvent("pointerup", { clientX: 40, clientY: 0 }));
       await settle();
-      expect(focused).toEqual({ anchor: "s1#i1", label: "Slide 1 › “Remote words”", context: "Remote words" });
+      expect(focused).toEqual({
+        anchor: "s1#i1",
+        label: "Slide 1 › “Remote words”",
+        context: "Remote words",
+      });
       await broadcast({ s1 });
     });
 
     // A drag redraws the stage itself, catching it up: the report follows, off a block deleted meanwhile.
     it("catches the report up when a drag's own redraw shows a remote change", async () => {
       expect(await navigate("s2#a1")).toBe(true);
-      onStage("a1").lastElementChild!.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, button: 0, clientX: 0, clientY: 0 }));
+      onStage("a1").lastElementChild!.dispatchEvent(
+        new MouseEvent("pointerdown", { bubbles: true, button: 0, clientX: 0, clientY: 0 }),
+      );
       await broadcast({ s2: without(s2, "a1") });
       expect(focused?.anchor).toBe("s2#a1");
       window.dispatchEvent(new MouseEvent("pointermove", { clientX: 40, clientY: 0 }));
@@ -737,11 +1012,19 @@ describe("focus", () => {
 
     it("follows a link to a slide, a block, or several blocks, selecting them", async () => {
       expect(await navigate("s2#c1,sh1")).toBe(true);
-      expect(focused).toEqual({ anchor: "s2#c1,sh1", label: "Slide 2 › 2 blocks", context: "Card: Q3 Revenue Up 12%\nShape (ellipse)" });
+      expect(focused).toEqual({
+        anchor: "s2#c1,sh1",
+        label: "Slide 2 › 2 blocks",
+        context: "Card: Q3 Revenue Up 12%\nShape (ellipse)",
+      });
       expect(onStage("c1").style.outline).toContain("solid");
       expect(onStage("sh1").style.outline).toContain("solid");
       expect(await navigate("s2#sh1")).toBe(true);
-      expect(focused).toEqual({ anchor: "s2#sh1", label: "Slide 2 › Shape", context: "Shape (ellipse)" });
+      expect(focused).toEqual({
+        anchor: "s2#sh1",
+        label: "Slide 2 › Shape",
+        context: "Shape (ellipse)",
+      });
       expect(await navigate("s2")).toBe(true);
       expect(focused).toEqual({ anchor: "s2", label: "Slide 2 › “Results”" });
       expect(onStage("c1").style.outline).not.toContain("solid");
@@ -759,13 +1042,28 @@ describe("focus", () => {
       expect(await navigate("s1#gone,also-gone")).toBe(true);
       expect(focused).toEqual(s1Focus);
       expect(onStage("t1")).not.toBeNull();
-      expect([...document.querySelectorAll<HTMLElement>("#stage [data-block-id]")].filter((n) => n.style.outline.includes("solid"))).toEqual([]);
+      expect(
+        [...document.querySelectorAll<HTMLElement>("#stage [data-block-id]")].filter((n) =>
+          n.style.outline.includes("solid"),
+        ),
+      ).toEqual([]);
     });
 
     it("refuses a link to a slide that is gone, or one it didn't write, and stays put", async () => {
       await navigate("s2#c1");
       const before = focused;
-      for (const anchor of ["gone", "gone#c1", "", "#c1", "s2#", "s2##c1", "s2#c1#sh1", "s2#c1,", "s2 #c1", `s2#${"x".repeat(300)}`]) {
+      for (const anchor of [
+        "gone",
+        "gone#c1",
+        "",
+        "#c1",
+        "s2#",
+        "s2##c1",
+        "s2#c1#sh1",
+        "s2#c1,",
+        "s2 #c1",
+        `s2#${"x".repeat(300)}`,
+      ]) {
         expect(await navigate(anchor)).toBe(false);
       }
       expect(focused).toEqual(before);
@@ -814,7 +1112,9 @@ describe("focus", () => {
     });
 
     it("leaves a drag alone", async () => {
-      onStage("i1").dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, button: 0, clientX: 0, clientY: 0 }));
+      onStage("i1").dispatchEvent(
+        new MouseEvent("pointerdown", { bubbles: true, button: 0, clientX: 0, clientY: 0 }),
+      );
       window.dispatchEvent(new MouseEvent("pointermove", { clientX: 40, clientY: 0 }));
       expect(document.getElementById("root")!.classList).toContain("dragging");
       expect(await navigate("s2")).toBe(false);
@@ -827,7 +1127,9 @@ describe("focus", () => {
 
     it("leaves a press on a block alone until it is released", async () => {
       await navigate("s1");
-      onStage("t1").dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, button: 0, clientX: 0, clientY: 0 }));
+      onStage("t1").dispatchEvent(
+        new MouseEvent("pointerdown", { bubbles: true, button: 0, clientX: 0, clientY: 0 }),
+      );
       expect(await navigate("s2#c1")).toBe(false);
       expect(onStage("t1")).not.toBeNull();
       expect(focused?.anchor).toBe("s1");
@@ -841,7 +1143,9 @@ describe("focus", () => {
     // Let go of outside the frame (in the Workshop), a press sends no release: the frame's blur ends it.
     it("lets go of a press released outside the frame", async () => {
       await navigate("s1");
-      onStage("t1").dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, button: 0, clientX: 0, clientY: 0 }));
+      onStage("t1").dispatchEvent(
+        new MouseEvent("pointerdown", { bubbles: true, button: 0, clientX: 0, clientY: 0 }),
+      );
       expect(await navigate("s2#c1")).toBe(false);
       window.dispatchEvent(new Event("blur"));
       expect(await navigate("s2#c1")).toBe(true);
@@ -852,34 +1156,62 @@ describe("focus", () => {
     it.each([
       ["a block drag", "s1", () => onStage("i1")],
       ["a box selection", "s1", () => document.querySelector(".stage-wrap")!],
-      ["a resize", "s1#i1", () => [...onStage("i1").children].find((n) => (n as HTMLElement).style.cursor === "nwse-resize")!],
+      [
+        "a resize",
+        "s1#i1",
+        () =>
+          [...onStage("i1").children].find(
+            (n) => (n as HTMLElement).style.cursor === "nwse-resize",
+          )!,
+      ],
       ["an arrow end's drag", "s2#a1", () => onStage("a1").lastElementChild!],
     ])("ends %s let go of outside the frame", async (_, at, target) => {
       const wrap = document.querySelector<HTMLElement>(".stage-wrap")!;
       const root = document.getElementById("root")!;
       // (jsdom has no pointer capture.)
-      Object.assign(wrap, { setPointerCapture() {}, hasPointerCapture: () => true, releasePointerCapture() {} });
+      Object.assign(wrap, {
+        setPointerCapture() {},
+        hasPointerCapture: () => true,
+        releasePointerCapture() {},
+      });
       try {
         for (const end of ["blur", "lostpointercapture"]) {
           expect(await navigate(at)).toBe(true);
-          target().dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, clientX: 0, clientY: 0, pointerId: 1 }));
+          target().dispatchEvent(
+            new PointerEvent("pointerdown", {
+              bubbles: true,
+              button: 0,
+              clientX: 0,
+              clientY: 0,
+              pointerId: 1,
+            }),
+          );
           window.dispatchEvent(new MouseEvent("pointermove", { clientX: 40, clientY: 40 }));
           expect(root.classList).toContain("dragging");
           expect(await navigate("s2#c1")).toBe(false);
           if (end === "blur") window.dispatchEvent(new Event("blur"));
           else {
             // The hold passing to the stage from what was pressed (as on touch), or another pointer's, is no loss.
-            wrap.querySelector("[data-block-id]")!.dispatchEvent(new PointerEvent("lostpointercapture", { bubbles: true, pointerId: 1 }));
-            wrap.dispatchEvent(new PointerEvent("lostpointercapture", { bubbles: true, pointerId: 2 }));
+            wrap
+              .querySelector("[data-block-id]")!
+              .dispatchEvent(
+                new PointerEvent("lostpointercapture", { bubbles: true, pointerId: 1 }),
+              );
+            wrap.dispatchEvent(
+              new PointerEvent("lostpointercapture", { bubbles: true, pointerId: 2 }),
+            );
             expect(root.classList).toContain("dragging");
             expect(await navigate("s2#c1")).toBe(false);
-            wrap.dispatchEvent(new PointerEvent("lostpointercapture", { bubbles: true, pointerId: 1 }));
+            wrap.dispatchEvent(
+              new PointerEvent("lostpointercapture", { bubbles: true, pointerId: 1 }),
+            );
           }
           expect(root.classList).not.toContain("dragging");
           expect(await navigate("s2#c1")).toBe(true);
         }
       } finally {
-        for (const method of ["setPointerCapture", "hasPointerCapture", "releasePointerCapture"]) delete (wrap as unknown as Record<string, unknown>)[method];
+        for (const method of ["setPointerCapture", "hasPointerCapture", "releasePointerCapture"])
+          delete (wrap as unknown as Record<string, unknown>)[method];
         await broadcast({ s1, s2 });
       }
     });
@@ -932,17 +1264,29 @@ describe("focus", () => {
       const before = reports.length;
       expect(await navigate("s2#c1")).toBe(false);
       key("Escape");
-      await vi.waitFor(() => expect(reports.slice(before).at(-1)).toEqual({ anchor: "s1#t1", label: "Slide 1 › “old”", context: "old" }));
+      await vi.waitFor(() =>
+        expect(reports.slice(before).at(-1)).toEqual({
+          anchor: "s1#t1",
+          label: "Slide 1 › “old”",
+          context: "old",
+        }),
+      );
     });
 
     it("rebuilds the floating bar for a block with the same id on another slide", async () => {
       await broadcast({ s2: s2Shared });
       await navigate("s1#t1");
       expect(await navigate("s2#t1")).toBe(true);
-      document.querySelector<HTMLButtonElement>('.blockbar:not(.closing) [aria-label="Bring forward"]')!.click();
+      document
+        .querySelector<HTMLButtonElement>('.blockbar:not(.closing) [aria-label="Bring forward"]')!
+        .click();
       await settle();
       expect(gadget.reorderBlock).toHaveBeenCalledWith("s2", "t1", expect.any(Number));
-      expect(gadget.reorderBlock).not.toHaveBeenCalledWith("s1", expect.anything(), expect.anything());
+      expect(gadget.reorderBlock).not.toHaveBeenCalledWith(
+        "s1",
+        expect.anything(),
+        expect.anything(),
+      );
       await broadcast({ s2 });
     });
 
@@ -953,7 +1297,9 @@ describe("focus", () => {
       await broadcast({ "a#b": slideAB, a: slideA }, ["s1", "s2", "a#b", "a"]);
       expect(await navigate("a%23b#c")).toBe(true);
       expect(await navigate("a#b%23c")).toBe(true);
-      document.querySelector<HTMLButtonElement>('.blockbar:not(.closing) [aria-label="Bring forward"]')!.click();
+      document
+        .querySelector<HTMLButtonElement>('.blockbar:not(.closing) [aria-label="Bring forward"]')!
+        .click();
       await settle();
       expect(gadget.reorderBlock.mock.calls).toEqual([["a", "b#c", 1]]);
       await broadcast({ s1, s2 }, ["s1", "s2"]);
@@ -964,7 +1310,11 @@ describe("focus", () => {
       await navigate("s1#t1");
       await broadcast({ s2: s2Shared, s3 }, ["s2", "s3"]);
       expect(focused).toEqual(s2Alone);
-      expect([...document.querySelectorAll<HTMLElement>("#stage [data-block-id]")].filter((n) => n.style.outline.includes("solid"))).toEqual([]);
+      expect(
+        [...document.querySelectorAll<HTMLElement>("#stage [data-block-id]")].filter((n) =>
+          n.style.outline.includes("solid"),
+        ),
+      ).toEqual([]);
       await broadcast({ s1, s2 }, ["s1", "s2"]);
     });
 
@@ -973,16 +1323,35 @@ describe("focus", () => {
       await broadcast({ s2: withProps(s2, "a1", { y1: 400, y2: 400 }) });
       await navigate("s2");
       const wrap = document.querySelector<HTMLElement>(".stage-wrap")!;
-      Object.defineProperties(wrap, { clientWidth: { value: 1000, configurable: true }, clientHeight: { value: 200, configurable: true } });
+      Object.defineProperties(wrap, {
+        clientWidth: { value: 1000, configurable: true },
+        clientHeight: { value: 200, configurable: true },
+      });
       button("Show the whole slide").click();
-      for (let i = 0; i < 4; i++) document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "=", ctrlKey: true, metaKey: true, bubbles: true, cancelable: true }));
+      for (let i = 0; i < 4; i++)
+        document.body.dispatchEvent(
+          new KeyboardEvent("keydown", {
+            key: "=",
+            ctrlKey: true,
+            metaKey: true,
+            bubbles: true,
+            cancelable: true,
+          }),
+        );
       expect(stageView().scale).toBe(1);
-      wrap.dispatchEvent(new WheelEvent("wheel", { deltaY: 1000, bubbles: true, cancelable: true }));
+      wrap.dispatchEvent(
+        new WheelEvent("wheel", { deltaY: 1000, bubbles: true, cancelable: true }),
+      );
       // Where slide y lands, from the stage's centre.
-      const screenY = (y: number) => { const v = stageView(); return (y - 337.5) * v.scale + v.panY; };
+      const screenY = (y: number) => {
+        const v = stageView();
+        return (y - 337.5) * v.scale + v.panY;
+      };
       expect(screenY(400)).toBeLessThan(-100);
       // The label "next", as the browser lays it out (jsdom lays nothing out).
-      Object.assign(SVGElement.prototype, { getBBox: () => ({ x: 285, y: 380, width: 30, height: 15 }) });
+      Object.assign(SVGElement.prototype, {
+        getBBox: () => ({ x: 285, y: 380, width: 30, height: 15 }),
+      });
       try {
         expect(await navigate("s2#a1")).toBe(true);
       } finally {
@@ -997,19 +1366,41 @@ describe("focus", () => {
 
     // The slide clips a label running off it: what it hides never pulls the stage off another block.
     it("brings on screen only as much of an arrow's label as the slide shows", async () => {
-      const shapeRight = { ...s2, blocks: s2.blocks.map((b) => b.id === "sh1" ? { ...b, x: 840 } : b) };
+      const shapeRight = {
+        ...s2,
+        blocks: s2.blocks.map((b) => (b.id === "sh1" ? { ...b, x: 840 } : b)),
+      };
       await broadcast({ s2: withProps(shapeRight, "a1", { x1: 20, y1: 100, x2: 120, y2: 100 }) });
       await navigate("s2");
       const wrap = document.querySelector<HTMLElement>(".stage-wrap")!;
-      Object.defineProperties(wrap, { clientWidth: { value: 1000, configurable: true }, clientHeight: { value: 600, configurable: true } });
+      Object.defineProperties(wrap, {
+        clientWidth: { value: 1000, configurable: true },
+        clientHeight: { value: 600, configurable: true },
+      });
       button("Show the whole slide").click();
-      document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "=", ctrlKey: true, metaKey: true, bubbles: true, cancelable: true }));
+      document.body.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "=",
+          ctrlKey: true,
+          metaKey: true,
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
       expect(stageView().scale).toBe(1);
       // Where slide x lands, from the stage's centre.
-      const screenX = (x: number) => { const v = stageView(); return (x - 600) * v.scale + v.panX; };
+      const screenX = (x: number) => {
+        const v = stageView();
+        return (x - 600) * v.scale + v.panX;
+      };
       // Running off the slide's left edge, then wholly off it.
-      for (const label of [{ x: -80, y: 100, width: 210, height: 15 }, { x: -200, y: 100, width: 50, height: 15 }]) {
-        wrap.dispatchEvent(new WheelEvent("wheel", { deltaX: -1000, bubbles: true, cancelable: true }));
+      for (const label of [
+        { x: -80, y: 100, width: 210, height: 15 },
+        { x: -200, y: 100, width: 50, height: 15 },
+      ]) {
+        wrap.dispatchEvent(
+          new WheelEvent("wheel", { deltaX: -1000, bubbles: true, cancelable: true }),
+        );
         Object.assign(SVGElement.prototype, { getBBox: () => label });
         try {
           expect(await navigate("s2#a1,sh1")).toBe(true);
@@ -1037,12 +1428,28 @@ describe("focus", () => {
       await broadcast({ s2: offSlide });
       await navigate("s2");
       const wrap = document.querySelector<HTMLElement>(".stage-wrap")!;
-      Object.defineProperties(wrap, { clientWidth: { value: 1000, configurable: true }, clientHeight: { value: 600, configurable: true } });
+      Object.defineProperties(wrap, {
+        clientWidth: { value: 1000, configurable: true },
+        clientHeight: { value: 600, configurable: true },
+      });
       button("Show the whole slide").click();
-      document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "=", ctrlKey: true, metaKey: true, bubbles: true, cancelable: true }));
+      document.body.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "=",
+          ctrlKey: true,
+          metaKey: true,
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
       expect(stageView().scale).toBe(1);
-      const screenX = (x: number) => { const v = stageView(); return (x - 600) * v.scale + v.panX; };
-      wrap.dispatchEvent(new WheelEvent("wheel", { deltaX: -1000, bubbles: true, cancelable: true }));
+      const screenX = (x: number) => {
+        const v = stageView();
+        return (x - 600) * v.scale + v.panX;
+      };
+      wrap.dispatchEvent(
+        new WheelEvent("wheel", { deltaX: -1000, bubbles: true, cancelable: true }),
+      );
       expect(await navigate("s2#leftClip,rightBox")).toBe(true);
       // Clipped visible span [0, 950] fits inside 1000px stage with 24px reveal margins on both sides.
       expect(screenX(0)).toBeGreaterThanOrEqual(-500 + 24);
@@ -1056,10 +1463,23 @@ describe("focus", () => {
     it("pans a zoomed-in stage to bring the block a link names on screen", async () => {
       await navigate("s1");
       const wrap = document.querySelector<HTMLElement>(".stage-wrap")!;
-      Object.defineProperties(wrap, { clientWidth: { value: 1000, configurable: true }, clientHeight: { value: 600, configurable: true } });
+      Object.defineProperties(wrap, {
+        clientWidth: { value: 1000, configurable: true },
+        clientHeight: { value: 600, configurable: true },
+      });
       button("Show the whole slide").click();
-      document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "=", ctrlKey: true, metaKey: true, bubbles: true, cancelable: true }));
-      wrap.dispatchEvent(new WheelEvent("wheel", { deltaX: -1000, deltaY: -1000, bubbles: true, cancelable: true }));
+      document.body.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "=",
+          ctrlKey: true,
+          metaKey: true,
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+      wrap.dispatchEvent(
+        new WheelEvent("wheel", { deltaX: -1000, deltaY: -1000, bubbles: true, cancelable: true }),
+      );
       const away = stageView();
       expect(away.scale).toBe(1);
       // i1 spans x 800–1000 of the slide: off the stage's right edge (500px from its centre).
@@ -1123,12 +1543,19 @@ describe("focus", () => {
     // The stage clips the slide's edges: the view ring (8px off a block, its halo 4px beyond) comes in there.
     it("brings the view ring in from the slide's edges, inside a block that fills the slide", async () => {
       const image = s1.blocks.find((b) => b.id === "i1")!;
-      const edge = { ...image, id: "edge", x: 4, y: 4, w: 1192, h: 667 }, full = { ...image, id: "full", x: 0, y: 0, w: 1200, h: 675 };
+      const edge = { ...image, id: "edge", x: 4, y: 4, w: 1192, h: 667 },
+        full = { ...image, id: "full", x: 0, y: 0, w: 1200, h: 675 };
       await broadcast({ s1: { ...s1, blocks: [...s1.blocks, edge, full] } });
       expect(await navigate("s1#full")).toBe(true);
       // Untouched inside the slide; at its 4px margin, on the block's edge; filling it, 4px inside.
-      for (const [id, inset] of [["i1", ""], ["edge", "0px"], ["full", "4px"]] as const) {
-        expect(["t", "r", "b", "l"].map((side) => onStage(id).style.getPropertyValue(`--pick-${side}`))).toEqual([inset, inset, inset, inset]);
+      for (const [id, inset] of [
+        ["i1", ""],
+        ["edge", "0px"],
+        ["full", "4px"],
+      ] as const) {
+        expect(
+          ["t", "r", "b", "l"].map((side) => onStage(id).style.getPropertyValue(`--pick-${side}`)),
+        ).toEqual([inset, inset, inset, inset]);
       }
       await broadcast({ s1 });
     });
@@ -1139,7 +1566,11 @@ describe("focus", () => {
       await broadcast({ s1: { ...s1, blocks: [...s1.blocks, logo] } });
       expect(await navigate("s1#lg")).toBe(true);
       expect(onStage("lg").textContent).toBe("Workspace");
-      expect(focused).toEqual({ anchor: "s1#lg", label: "Slide 1 › “Workspace”", context: "Workspace" });
+      expect(focused).toEqual({
+        anchor: "s1#lg",
+        label: "Slide 1 › “Workspace”",
+        context: "Workspace",
+      });
       // A collaborator empties it: the pick goes, and a link to it lands on the slide.
       await broadcast({ s1: { ...s1, blocks: [...s1.blocks, { ...logo, props: { text: "" } }] } });
       expect(document.querySelector(".focus-pick")).toBeNull();
@@ -1159,16 +1590,27 @@ describe("focus", () => {
     });
 
     it("shows and reports a card's eyebrow of 0, and an image's alt only with its picture", async () => {
-      await broadcast({ s1: withProps(s1, "i1", { alt: true }), s2: withProps(s2, "c1", { eyebrow: 0 }) });
+      await broadcast({
+        s1: withProps(s1, "i1", { alt: true }),
+        s2: withProps(s2, "c1", { eyebrow: 0 }),
+      });
       expect(await navigate("s2#c1")).toBe(true);
       expect(onStage("c1").textContent).toBe("0RevenueUp 12%");
-      expect(focused).toEqual({ anchor: "s2#c1", label: "Slide 2 › “0 Revenue Up 12%”", context: "0\nRevenue\nUp 12%" });
+      expect(focused).toEqual({
+        anchor: "s2#c1",
+        label: "Slide 2 › “0 Revenue Up 12%”",
+        context: "0\nRevenue\nUp 12%",
+      });
       expect(await navigate("s1#i1")).toBe(true);
       expect(onStage("i1").querySelector("img")!.getAttribute("alt")).toBe("true");
       expect(focused).toEqual({ anchor: "s1#i1", label: "Slide 1 › “true”", context: "true" });
       await broadcast({ s1: withProps(s1, "i1", { src: "", alt: 42 }) });
       expect(onStage("i1").textContent).toBe("No image");
-      expect(focused).toEqual({ anchor: "s1#i1", label: "Slide 1 › Image", context: "Image (200×100)" });
+      expect(focused).toEqual({
+        anchor: "s1#i1",
+        label: "Slide 1 › Image",
+        context: "Image (200×100)",
+      });
       await broadcast({ s1, s2 });
     });
 
@@ -1179,7 +1621,9 @@ describe("focus", () => {
       expect(focused).toEqual({ anchor: "s1#t1", label: "Slide 1 › “old”", context: "ld" });
       expect(onStage("t1").classList.contains("focus-pick")).toBe(true);
       clearText();
-      await vi.waitFor(() => expect(focused).toEqual({ anchor: "s1#t1", label: "Slide 1 › “old”", context: "old" }));
+      await vi.waitFor(() =>
+        expect(focused).toEqual({ anchor: "s1#t1", label: "Slide 1 › “old”", context: "old" }),
+      );
     });
 
     it("picks the block text is selected in, over an earlier pick", async () => {
@@ -1187,9 +1631,17 @@ describe("focus", () => {
       selectText(textIn(onStage("h1")), 0, 2);
       expect(onStage("h1").classList).toContain("focus-pick");
       expect(onStage("t1").classList).not.toContain("focus-pick");
-      await vi.waitFor(() => expect(focused).toEqual({ anchor: "s1#h1", label: "Slide 1 › “My title”", context: "My" }));
+      await vi.waitFor(() =>
+        expect(focused).toEqual({ anchor: "s1#h1", label: "Slide 1 › “My title”", context: "My" }),
+      );
       clearText();
-      await vi.waitFor(() => expect(focused).toEqual({ anchor: "s1#h1", label: "Slide 1 › “My title”", context: "My title" }));
+      await vi.waitFor(() =>
+        expect(focused).toEqual({
+          anchor: "s1#h1",
+          label: "Slide 1 › “My title”",
+          context: "My title",
+        }),
+      );
     });
 
     it("picks every block a cross-block text selection covers and reopens all of them from the focus anchor", async () => {
@@ -1204,7 +1656,13 @@ describe("focus", () => {
       expect(onStage("t1").classList).toContain("focus-pick");
       expect(onStage("l1").classList).toContain("focus-pick");
       expect(onStage("h1").classList).toContain("focus-pick");
-      await vi.waitFor(() => expect(focused).toEqual({ anchor: "s1#t1,l1,h1", label: "Slide 1 › 3 blocks", context: "oldonetwoMy" }));
+      await vi.waitFor(() =>
+        expect(focused).toEqual({
+          anchor: "s1#t1,l1,h1",
+          label: "Slide 1 › 3 blocks",
+          context: "oldonetwoMy",
+        }),
+      );
       const link = focused!.anchor;
       clearText();
       await navigate("s2");
@@ -1212,7 +1670,11 @@ describe("focus", () => {
       expect(onStage("t1").classList).toContain("focus-pick");
       expect(onStage("l1").classList).toContain("focus-pick");
       expect(onStage("h1").classList).toContain("focus-pick");
-      expect(focused).toEqual({ anchor: "s1#t1,l1,h1", label: "Slide 1 › 3 blocks", context: "Text: old\nBullet list: one two\nTitle: My title" });
+      expect(focused).toEqual({
+        anchor: "s1#t1,l1,h1",
+        label: "Slide 1 › 3 blocks",
+        context: "Text: old\nBullet list: one two\nTitle: My title",
+      });
       // A triple-click ending at offset 0 of the next block must not pull that block into the pick.
       const boundary = document.createRange();
       boundary.setStart(textIn(onStage("t1")), 0);
@@ -1222,32 +1684,46 @@ describe("focus", () => {
       document.dispatchEvent(new Event("selectionchange"));
       expect(onStage("t1").classList).toContain("focus-pick");
       expect(onStage("l1").classList).not.toContain("focus-pick");
-      await vi.waitFor(() => expect(focused).toEqual({ anchor: "s1#t1", label: "Slide 1 › “old”", context: "old" }));
+      await vi.waitFor(() =>
+        expect(focused).toEqual({ anchor: "s1#t1", label: "Slide 1 › “old”", context: "old" }),
+      );
       clearText();
     });
 
     it("ignores non-rendered SVG metadata and CSS-hidden labels while keeping visible SVG text in anchor and context", async () => {
       const graphic = {
-        id: "gfx", type: "svg", x: 50, y: 100, w: 120, h: 80,
+        id: "gfx",
+        type: "svg",
+        x: 50,
+        y: 100,
+        w: 120,
+        h: 80,
         props: {
-          markup: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">'
-            + '<title>Hidden title</title><desc>Hidden desc</desc>'
-            + '<defs><text>Hidden def</text><svg><text>Nested hidden</text></svg></defs>'
-            + '<text style="display: none">Style display none</text>'
-            + '<g style="display: none"><text>Group display none</text></g>'
-            + '<text style="visibility: hidden">Style vis hidden</text>'
-            + '<g style="visibility: hidden"><text>Inherited vis hidden</text></g>'
-            + '<rect width="100" height="100"/></svg>',
+          markup:
+            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">' +
+            "<title>Hidden title</title><desc>Hidden desc</desc>" +
+            "<defs><text>Hidden def</text><svg><text>Nested hidden</text></svg></defs>" +
+            '<text style="display: none">Style display none</text>' +
+            '<g style="display: none"><text>Group display none</text></g>' +
+            '<text style="visibility: hidden">Style vis hidden</text>' +
+            '<g style="visibility: hidden"><text>Inherited vis hidden</text></g>' +
+            '<rect width="100" height="100"/></svg>',
         },
       };
       const labelled = {
-        id: "lbl", type: "svg", x: 50, y: 200, w: 120, h: 80,
+        id: "lbl",
+        type: "svg",
+        x: 50,
+        y: 200,
+        w: 120,
+        h: 80,
         props: {
-          markup: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">'
-            + '<title>Meta</title><defs><svg><text>Def only</text></svg></defs>'
-            + '<text style="display: none">Skip me</text>'
-            + '<text display="none" style="display: inline" x="10" y="20">Chart label</text>'
-            + '<g visibility="hidden" style="visibility: hidden"><text style="visibility: visible" x="10" y="40">Shown</text></g></svg>',
+          markup:
+            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">' +
+            "<title>Meta</title><defs><svg><text>Def only</text></svg></defs>" +
+            '<text style="display: none">Skip me</text>' +
+            '<text display="none" style="display: inline" x="10" y="20">Chart label</text>' +
+            '<g visibility="hidden" style="visibility: hidden"><text style="visibility: visible" x="10" y="40">Shown</text></g></svg>',
         },
       };
       const slide: Slide = {
@@ -1272,9 +1748,17 @@ describe("focus", () => {
         expect(onStage("start").classList).toContain("focus-pick");
         expect(onStage("gfx").classList).not.toContain("focus-pick");
         expect(onStage("end").classList).toContain("focus-pick");
-        await vi.waitFor(() => expect(focused).toEqual({ anchor: "s1#start,end", label: "Slide 1 › 2 blocks", context: "First\nLast" }));
+        await vi.waitFor(() =>
+          expect(focused).toEqual({
+            anchor: "s1#start,end",
+            label: "Slide 1 › 2 blocks",
+            context: "First\nLast",
+          }),
+        );
         // An SVG block with visible <text> between start and end IS picked, with hidden/def text stripped from context.
-        await broadcast({ s1: { ...slide, blocks: [slide.blocks[0]!, labelled, slide.blocks[2]!] } });
+        await broadcast({
+          s1: { ...slide, blocks: [slide.blocks[0]!, labelled, slide.blocks[2]!] },
+        });
         const r2 = document.createRange();
         r2.setStart(textIn(onStage("start")), 0);
         r2.setEnd(textIn(onStage("end")), 4);
@@ -1282,7 +1766,13 @@ describe("focus", () => {
         sel.addRange(r2);
         document.dispatchEvent(new Event("selectionchange"));
         expect(onStage("lbl").classList).toContain("focus-pick");
-        await vi.waitFor(() => expect(focused).toEqual({ anchor: "s1#start,lbl,end", label: "Slide 1 › 3 blocks", context: "First\nChart label\nShown\nLast" }));
+        await vi.waitFor(() =>
+          expect(focused).toEqual({
+            anchor: "s1#start,lbl,end",
+            label: "Slide 1 › 3 blocks",
+            context: "First\nChart label\nShown\nLast",
+          }),
+        );
       } finally {
         clearText();
         await broadcast({ s1 });
@@ -1294,10 +1784,26 @@ describe("focus", () => {
         id: "s1",
         background: s1.background,
         blocks: [
-          { id: "c1", type: "card", x: 36, y: 20, w: 300, h: 200, props: { eyebrow: "Q3", title: "Revenue", body: "Up 12%" } },
           {
-            id: "gfx", type: "svg", x: 50, y: 240, w: 120, h: 60,
-            props: { markup: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><defs><svg><text>DefOnly</text></svg></defs><rect width="100" height="100"/></svg>' },
+            id: "c1",
+            type: "card",
+            x: 36,
+            y: 20,
+            w: 300,
+            h: 200,
+            props: { eyebrow: "Q3", title: "Revenue", body: "Up 12%" },
+          },
+          {
+            id: "gfx",
+            type: "svg",
+            x: 50,
+            y: 240,
+            w: 120,
+            h: 60,
+            props: {
+              markup:
+                '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><defs><svg><text>DefOnly</text></svg></defs><rect width="100" height="100"/></svg>',
+            },
           },
           { id: "end", type: "text", x: 50, y: 320, w: 200, h: 40, props: { text: "Last" } },
         ],
@@ -1312,7 +1818,13 @@ describe("focus", () => {
         sel.removeAllRanges();
         sel.addRange(r);
         document.dispatchEvent(new Event("selectionchange"));
-        await vi.waitFor(() => expect(focused).toEqual({ anchor: "s1#c1,end", label: "Slide 1 › 2 blocks", context: "Q3\nRevenue\nUp 12%\nLast" }));
+        await vi.waitFor(() =>
+          expect(focused).toEqual({
+            anchor: "s1#c1,end",
+            label: "Slide 1 › 2 blocks",
+            context: "Q3\nRevenue\nUp 12%\nLast",
+          }),
+        );
       } finally {
         clearText();
         await broadcast({ s1 });
@@ -1325,7 +1837,11 @@ describe("focus", () => {
       expect(onStage("h1").classList).toContain("focus-pick");
       expect(onStage("t1").classList).toContain("focus-pick");
       expect(document.querySelectorAll(".focus-pick")).toHaveLength(2);
-      expect(focused).toEqual({ anchor: "s1#t1,h1", label: "Slide 1 › 2 blocks", context: "Text: old\nTitle: My title" });
+      expect(focused).toEqual({
+        anchor: "s1#t1,h1",
+        label: "Slide 1 › 2 blocks",
+        context: "Text: old\nTitle: My title",
+      });
       // Editing selects them all; a click picks just one again.
       key("e");
       expect(focused?.anchor).toBe("s1#t1,h1");
@@ -1342,7 +1858,9 @@ describe("focus", () => {
       selectText(textIn(onStage("t1")), 0, 2);
       const before = reports.length;
       expect(await navigate("s2#c1")).toBe(true);
-      expect(reports.slice(before)).toEqual([{ anchor: "s2#c1", label: "Slide 2 › “Q3 Revenue Up 12%”", context: "Q3\nRevenue\nUp 12%" }]);
+      expect(reports.slice(before)).toEqual([
+        { anchor: "s2#c1", label: "Slide 2 › “Q3 Revenue Up 12%”", context: "Q3\nRevenue\nUp 12%" },
+      ]);
       clearText();
     });
 
@@ -1398,8 +1916,18 @@ describe("focus", () => {
 
     it("follows a re-read deck: the picked block's new words, then its removal", async () => {
       await navigate("s1#t1");
-      await reread([{ ...s1, blocks: s1.blocks.map((b) => b.id === "t1" ? { ...b, props: { text: "renamed" } } : b) }, s2]);
-      expect(focused).toEqual({ anchor: "s1#t1", label: "Slide 1 › “renamed”", context: "renamed" });
+      await reread([
+        {
+          ...s1,
+          blocks: s1.blocks.map((b) => (b.id === "t1" ? { ...b, props: { text: "renamed" } } : b)),
+        },
+        s2,
+      ]);
+      expect(focused).toEqual({
+        anchor: "s1#t1",
+        label: "Slide 1 › “renamed”",
+        context: "renamed",
+      });
       expect(onStage("t1").classList).toContain("focus-pick");
       await reread([without(s1, "t1"), s2]);
       expect(focused).toEqual(s1Focus);
@@ -1424,11 +1952,22 @@ describe("focus", () => {
 
     it("rings the exact block named, whatever its id", async () => {
       const text = (id: string, y: number) => ({ ...structuredClone(s1.blocks[0]!), id, y });
-      await broadcast({ z: { ...s1, id: "z", blocks: [text("\uFFFD", 100), text("\u0000", 300)] } }, ["s1", "s2", "z"]);
+      await broadcast(
+        { z: { ...s1, id: "z", blocks: [text("\uFFFD", 100), text("\u0000", 300)] } },
+        ["s1", "s2", "z"],
+      );
       expect(await navigate("z#%00")).toBe(true);
-      expect([...document.querySelectorAll<HTMLElement>("#stage .focus-pick")].map((n) => n.dataset.blockId)).toEqual(["\u0000"]);
+      expect(
+        [...document.querySelectorAll<HTMLElement>("#stage .focus-pick")].map(
+          (n) => n.dataset.blockId,
+        ),
+      ).toEqual(["\u0000"]);
       expect(await navigate("z#\uFFFD")).toBe(true);
-      expect([...document.querySelectorAll<HTMLElement>("#stage .focus-pick")].map((n) => n.dataset.blockId)).toEqual(["\uFFFD"]);
+      expect(
+        [...document.querySelectorAll<HTMLElement>("#stage .focus-pick")].map(
+          (n) => n.dataset.blockId,
+        ),
+      ).toEqual(["\uFFFD"]);
       await broadcast({ s1, s2 }, ["s1", "s2"]);
     });
 
@@ -1443,8 +1982,16 @@ describe("focus", () => {
 
     it("ignores arbitrary data-block-id attributes inside imported SVG descendants", async () => {
       const spoofSvg = {
-        id: "svg1", type: "svg", x: 50, y: 50, w: 200, h: 200,
-        props: { markup: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><g data-block-id="a1"><rect width="100" height="100"/></g></svg>' },
+        id: "svg1",
+        type: "svg",
+        x: 50,
+        y: 50,
+        w: 200,
+        h: 200,
+        props: {
+          markup:
+            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><g data-block-id="a1"><rect width="100" height="100"/></g></svg>',
+        },
       };
       const slideWithSpoof: Slide = { ...s2, blocks: [spoofSvg, ...s2.blocks] };
       await broadcast({ s2: slideWithSpoof });
@@ -1467,7 +2014,9 @@ describe("focus", () => {
       const css = [...document.querySelectorAll("style")].map((s) => s.textContent).join("\n");
       expect(css).toContain("var(--pick-color, #e1632e)");
       expect(css).not.toContain("var(--pick-color, var(--accent))");
-      await broadcast({ s1: { ...s1, background: { color: "#F6821F", inset: false, coverOrange: true } } });
+      await broadcast({
+        s1: { ...s1, background: { color: "#F6821F", inset: false, coverOrange: true } },
+      });
       expect(frame().style.getPropertyValue("--pick-color")).toBe("#111111");
       await broadcast({ s1: { ...s1, background: { color: "#C0392B", inset: false } } });
       expect(frame().style.getPropertyValue("--pick-color")).toBe("#FFFFFF");

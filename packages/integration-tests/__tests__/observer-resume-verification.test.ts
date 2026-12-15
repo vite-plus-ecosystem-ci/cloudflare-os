@@ -6,17 +6,24 @@
 // This lives in its own file -- with its own harness, like every suite here -- because accepting
 // the connection widens collaborators' verification scope, which can restart the workspace.
 
-import { afterAll, beforeAll, expect, it } from "vitest";
+import { afterAll, beforeAll, expect, it } from "vite-plus/test";
 import type { RpcStub } from "capnweb";
 import {
-  ACCESS_CONFIRMATION_ERROR_CODES, createAccessConfirmationError, type AuthenticatedApi,
+  ACCESS_CONFIRMATION_ERROR_CODES,
+  createAccessConfirmationError,
+  type AuthenticatedApi,
 } from "@gadgets/workshop-shared/api";
 import { loadAllChatHistory } from "../src/agent-session.js";
 import { startTestGatekeeperHarness, TEST_VENDOR_ID, type Harness } from "../src/harness.js";
 import { SCRIPTED_MODEL_ID, scriptedModelRouter } from "../src/mock-model.js";
 import { NetworkInterceptor } from "../src/network-interceptor.js";
 import {
-  connect, listConnectedAccounts, nextUsernames, signUp, waitFor, waitForIdleChat,
+  connect,
+  listConnectedAccounts,
+  nextUsernames,
+  signUp,
+  waitFor,
+  waitForIdleChat,
   type ConnectedAccount,
 } from "../src/rpc-client.js";
 
@@ -42,18 +49,25 @@ async function provisionAccount(api: RpcStub<AuthenticatedApi>): Promise<Connect
   await api.provisionAmbientAccount(TEST_VENDOR_ID);
   return waitFor("the test account to be provisioned", async () => {
     const accounts = await listConnectedAccounts(api);
-    return accounts.find(a => a.vendorId === TEST_VENDOR_ID) ?? null;
+    return accounts.find((a) => a.vendorId === TEST_VENDOR_ID) ?? null;
   });
 }
 
-it("a collaborator's resumed turn ends with an error when a new connection needs their account",
-    async () => {
+it("a collaborator's resumed turn ends with an error when a new connection needs their account", async () => {
   const THING_URL = "https://gadgets-test.example/things/resume-verification";
   const model = models.script([
-    { toolCall: { id: "request", name: "requestConnection", arguments: {
-      vendorId: TEST_VENDOR_ID, resourceUrl: THING_URL, reason: "Read the thing.",
-      bindingName: "THING",
-    } } },
+    {
+      toolCall: {
+        id: "request",
+        name: "requestConnection",
+        arguments: {
+          vendorId: TEST_VENDOR_ID,
+          resourceUrl: THING_URL,
+          reason: "Read the thing.",
+          bindingName: "THING",
+        },
+      },
+    },
     // Reached only if the resumed turn were admitted.
     { text: "Read it." },
   ]);
@@ -71,7 +85,7 @@ it("a collaborator's resumed turn ends with an error when a new connection needs
   await provisionAccount(bobApi);
   await bobApi.addModel(model.userModel.profile, model.userModel.config);
   await bobApi.setQuickModel(null);
-  if (!await ws.addCollaborator(bob, "workspace")) throw new Error(`Failed to share with ${bob}`);
+  if (!(await ws.addCollaborator(bob, "workspace"))) throw new Error(`Failed to share with ${bob}`);
 
   // Bob's agent asks for a connection, which pauses his turn on the owner's decision.
   const chatId = await (async () => {
@@ -81,8 +95,8 @@ it("a collaborator's resumed turn ends with an error when a new connection needs
     return id;
   })();
   expect(model.requests).toHaveLength(1);
-  const history = () => loadAllChatHistory(before => ws.getChatHistory(chatId, before));
-  const card = (await history()).find(message => message.type === "connectionRequest");
+  const history = () => loadAllChatHistory((before) => ws.getChatHistory(chatId, before));
+  const card = (await history()).find((message) => message.type === "connectionRequest");
   if (card?.type !== "connectionRequest") throw new Error("The agent did not request a connection");
   expect(card.state).toBe("pending");
 
@@ -94,14 +108,22 @@ it("a collaborator's resumed turn ends with an error when a new connection needs
   await ws.acceptConnectionRequest(card.requestId, { gatekeeperId: await gatekeeper.getId() });
 
   // Waits for either outcome, so a turn wrongly admitted fails here rather than timing out.
-  const ended = await waitFor("the resumed turn to end", async () =>
-    (await history()).find(message => message.sequence > card.sequence && (message.type === "error" ||
-        (message.type === "message" && message.author.type === "agent"))) ?? null);
+  const ended = await waitFor(
+    "the resumed turn to end",
+    async () =>
+      (await history()).find(
+        (message) =>
+          message.sequence > card.sequence &&
+          (message.type === "error" ||
+            (message.type === "message" && message.author.type === "agent")),
+      ) ?? null,
+  );
   // The resume could not ask him, so the denial is the not-asked access confirmation.
   expect(ended).toMatchObject({
     type: "error",
     message: `The agent could not be resumed: ${
-      createAccessConfirmationError(ACCESS_CONFIRMATION_ERROR_CODES.notAsked).message}`,
+      createAccessConfirmationError(ACCESS_CONFIRMATION_ERROR_CODES.notAsked).message
+    }`,
   });
   await waitForIdleChat(ws, chatId);
   expect(model.requests).toHaveLength(1);

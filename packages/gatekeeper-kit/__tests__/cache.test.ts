@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import {
   CacheAuthorityChangedError,
   KvTtlCache,
@@ -35,7 +35,7 @@ function connectedSource() {
   });
   const source = new CredentialSource<{ token: string }>({
     account: () => ({ getCredentials, reportCredentialsRejected: async () => "expired" as const }),
-    isAuthError: error => error instanceof Error && error.message === "401",
+    isAuthError: (error) => error instanceof Error && error.message === "401",
     expiredMessage: "Reconnect.",
   });
   return { source, account, getCredentials };
@@ -65,11 +65,15 @@ describe("KvTtlCache", () => {
     vi.useFakeTimers();
     const fence = Promise.withResolvers<void>();
     let reads = 0;
-    const cache = new KvTtlCache(makeKv(), async () => {
-      // The entry read runs first; only the one after `load()` is parked.
-      if (++reads === 2) await fence.promise;
-      return "authority";
-    }, { legacyUnnamed: true });
+    const cache = new KvTtlCache(
+      makeKv(),
+      async () => {
+        // The entry read runs first; only the one after `load()` is parked.
+        if (++reads === 2) await fence.promise;
+        return "authority";
+      },
+      { legacyUnnamed: true },
+    );
 
     const loading = cache.cached("project", 60_000, async () => "loaded");
     // The load has resolved and the fence read is parked; the clock runs while it waits.
@@ -94,7 +98,7 @@ describe("KvTtlCache", () => {
     answered.resolve(["a", "b"]);
     expect(await loading).toEqual(["a", "b"]);
 
-    const reload = vi.fn(async (keys: string[]) => keys.map(key => `${key} again`));
+    const reload = vi.fn(async (keys: string[]) => keys.map((key) => `${key} again`));
     await vi.advanceTimersByTimeAsync(4999);
     expect(await cache.cachedMany(["a", "b"], 15_000, reload)).toEqual(["a", "b"]);
     await vi.advanceTimersByTimeAsync(1);
@@ -106,8 +110,13 @@ describe("KvTtlCache", () => {
     await cache.cached("existing", 60_000, async () => false);
 
     // The cached `false` is refused a TTL, after "missing" was found absent.
-    await expect(cache.cachedMany<boolean>(["missing", "existing"], allowed => allowed ? 60_000 : 0,
-      async keys => keys.map(() => true))).rejects.toThrow("ttlMs must be a positive");
+    await expect(
+      cache.cachedMany<boolean>(
+        ["missing", "existing"],
+        (allowed) => (allowed ? 60_000 : 0),
+        async (keys) => keys.map(() => true),
+      ),
+    ).rejects.toThrow("ttlMs must be a positive");
     // A claim stranded by that throw would leave this joining a load that never settles.
     expect(await cache.cached("missing", 60_000, async () => true)).toBe(true);
   });
@@ -134,10 +143,12 @@ describe("KvTtlCache", () => {
     const issues = new KvTtlCache(kv, () => "authority", { name: "issues" });
 
     // Concurrent, so a load key missing the cache's own prefix would collapse them into one.
-    expect(await Promise.all([
-      projects.cached("a", 60_000, async () => "from projects"),
-      issues.cached("a", 60_000, async () => "from issues"),
-    ])).toEqual(["from projects", "from issues"]);
+    expect(
+      await Promise.all([
+        projects.cached("a", 60_000, async () => "from projects"),
+        issues.cached("a", 60_000, async () => "from issues"),
+      ]),
+    ).toEqual(["from projects", "from issues"]);
   });
 
   it("reloads every entry after invalidating all", async () => {
@@ -180,10 +191,12 @@ describe("KvTtlCache", () => {
 
     authority = undefined;
     // A stored entry is not served, and every caller loads for itself.
-    expect(await cache.cached("project", 60_000, async () => "unpartitioned 1"))
-      .toBe("unpartitioned 1");
-    expect(await cache.cached("project", 60_000, async () => "unpartitioned 2"))
-      .toBe("unpartitioned 2");
+    expect(await cache.cached("project", 60_000, async () => "unpartitioned 1")).toBe(
+      "unpartitioned 1",
+    );
+    expect(await cache.cached("project", 60_000, async () => "unpartitioned 2")).toBe(
+      "unpartitioned 2",
+    );
 
     // Nothing was stored either: back under a known authority, its own entry still stands.
     authority = "a";
@@ -241,7 +254,8 @@ describe("KvTtlCache", () => {
 
     expect(await ported.cached("home", 60_000, async () => "legacy")).toBe("legacy");
     expect(await ported.cached("generation", 60_000, async () => "counter-shaped")).toBe(
-      "counter-shaped");
+      "counter-shaped",
+    );
     expect(await named.cached("home", 60_000, async () => "named")).toBe("named");
     named.invalidateAll();
 
@@ -324,10 +338,14 @@ describe("KvTtlCache", () => {
   it("loads only the missing keys of a batch, together, and answers in the order asked", async () => {
     const cache = new KvTtlCache(makeKv(), () => "authority", { name: "access" });
     await cache.cached("a", 60_000, async () => "cached a");
-    const load = vi.fn(async (keys: string[]) => keys.map(key => `loaded ${key}`));
+    const load = vi.fn(async (keys: string[]) => keys.map((key) => `loaded ${key}`));
 
-    expect(await cache.cachedMany(["b", "a", "c", "b"], 60_000, load))
-      .toEqual(["loaded b", "cached a", "loaded c", "loaded b"]);
+    expect(await cache.cachedMany(["b", "a", "c", "b"], 60_000, load)).toEqual([
+      "loaded b",
+      "cached a",
+      "loaded c",
+      "loaded b",
+    ]);
     expect(load).toHaveBeenCalledExactlyOnceWith(["b", "c"]);
 
     // Each key was stored on its own, so a differently shaped batch reuses them.
@@ -337,17 +355,18 @@ describe("KvTtlCache", () => {
 
   it("cuts batches from the missing keys alone, loading one batch at a time", async () => {
     const cache = new KvTtlCache(makeKv(), () => "authority", { name: "access" });
-    await cache.cachedMany(["a", "c"], 60_000, async keys => keys.map(key => `cached ${key}`));
+    await cache.cachedMany(["a", "c"], 60_000, async (keys) => keys.map((key) => `cached ${key}`));
     let loading = 0;
     const load = vi.fn(async (keys: string[]) => {
       expect(++loading).toBe(1);
       await Promise.resolve();
       loading--;
-      return keys.map(key => `loaded ${key}`);
+      return keys.map((key) => `loaded ${key}`);
     });
 
-    expect(await cache.cachedMany(["a", "b", "c", "d", "e"], 60_000, load, { batchSize: 2 }))
-      .toEqual(["cached a", "loaded b", "cached c", "loaded d", "loaded e"]);
+    expect(
+      await cache.cachedMany(["a", "b", "c", "d", "e"], 60_000, load, { batchSize: 2 }),
+    ).toEqual(["cached a", "loaded b", "cached c", "loaded d", "loaded e"]);
     expect(load.mock.calls).toEqual([[["b", "d"]], [["e"]]]);
   });
 
@@ -358,13 +377,17 @@ describe("KvTtlCache", () => {
       return [key];
     });
 
-    await expect(cache.cachedMany(["a", "b", "c"], 60_000, failing, { batchSize: 1 }))
-      .rejects.toThrow("b failed");
+    await expect(
+      cache.cachedMany(["a", "b", "c"], 60_000, failing, { batchSize: 1 }),
+    ).rejects.toThrow("b failed");
     expect(failing.mock.calls).toEqual([[["a"]], [["b"]]]);
 
     const retry = vi.fn(async (keys: string[]) => keys);
-    expect(await cache.cachedMany(["a", "b", "c"], 60_000, retry, { batchSize: 1 }))
-      .toEqual(["a", "b", "c"]);
+    expect(await cache.cachedMany(["a", "b", "c"], 60_000, retry, { batchSize: 1 })).toEqual([
+      "a",
+      "b",
+      "c",
+    ]);
     expect(retry.mock.calls).toEqual([[["b"]], [["c"]]]);
   });
 
@@ -372,24 +395,30 @@ describe("KvTtlCache", () => {
     const cache = new KvTtlCache(makeKv(), () => undefined, { name: "access" });
     const load = vi.fn(async (keys: string[]) => keys);
 
-    expect(await cache.cachedMany(["a", "b", "a", "c"], 60_000, load, { batchSize: 2 }))
-      .toEqual(["a", "b", "a", "c"]);
+    expect(await cache.cachedMany(["a", "b", "a", "c"], 60_000, load, { batchSize: 2 })).toEqual([
+      "a",
+      "b",
+      "a",
+      "c",
+    ]);
     expect(load.mock.calls).toEqual([[["a", "b"]], [["c"]]]);
   });
 
   it("refuses a batch size that is not a positive integer", async () => {
     const cache = new KvTtlCache(makeKv(), () => "authority", { name: "access" });
 
-    await expect(cache.cachedMany(["a"], 60_000, async keys => keys, { batchSize: 0 }))
-      .rejects.toThrow("batchSize must be a positive");
+    await expect(
+      cache.cachedMany(["a"], 60_000, async (keys) => keys, { batchSize: 0 }),
+    ).rejects.toThrow("batchSize must be a positive");
   });
 
   it("fails a load whose value its TTL refuses, storing nothing", async () => {
     const cache = new KvTtlCache(makeKv(), () => "authority", { name: "access" });
-    const ttl = (allowed: boolean) => allowed ? 60_000 : 0;
+    const ttl = (allowed: boolean) => (allowed ? 60_000 : 0);
 
-    await expect(cache.cachedMany(["key"], ttl, async () => [false]))
-      .rejects.toThrow("ttlMs must be a positive");
+    await expect(cache.cachedMany(["key"], ttl, async () => [false])).rejects.toThrow(
+      "ttlMs must be a positive",
+    );
     // Stored, the refused value would fail every later read of the key without loading it again.
     expect(await cache.cachedMany(["key"], ttl, async () => [true])).toEqual([true]);
   });
@@ -415,9 +444,10 @@ describe("KvTtlCache", () => {
   it("refuses a batch answer of the wrong length, storing none of it", async () => {
     const cache = new KvTtlCache(makeKv(), () => "authority", { name: "access" });
 
-    await expect(cache.cachedMany(["a", "b"], 60_000, async () => ["a"]))
-      .rejects.toThrow("different number of values");
-    expect(await cache.cachedMany(["a", "b"], 60_000, async keys => keys)).toEqual(["a", "b"]);
+    await expect(cache.cachedMany(["a", "b"], 60_000, async () => ["a"])).rejects.toThrow(
+      "different number of values",
+    );
+    expect(await cache.cachedMany(["a", "b"], 60_000, async (keys) => keys)).toEqual(["a", "b"]);
   });
 
   it("does not store a batch whose authority was replaced during the load", async () => {
@@ -431,14 +461,15 @@ describe("KvTtlCache", () => {
     expect(await loading).toEqual(["from a", "from a"]);
 
     authority = "a";
-    expect(await cache.cachedMany(["x", "y"], 60_000, async keys => keys.map(() => "fresh a")))
-      .toEqual(["fresh a", "fresh a"]);
+    expect(
+      await cache.cachedMany(["x", "y"], 60_000, async (keys) => keys.map(() => "fresh a")),
+    ).toEqual(["fresh a", "fresh a"]);
   });
 
   it("expires each entry by the TTL its value is given", async () => {
     vi.useFakeTimers();
     const cache = new KvTtlCache(makeKv(), () => "authority", { name: "access" });
-    const load = vi.fn(async (keys: string[]) => keys.map(key => key === "allowed"));
+    const load = vi.fn(async (keys: string[]) => keys.map((key) => key === "allowed"));
 
     expect(await cache.cachedMany(["allowed", "denied"], accessTtl, load)).toEqual([true, false]);
     vi.advanceTimersByTime(999);
@@ -468,7 +499,9 @@ describe("KvTtlCache", () => {
     await expect(cache.cached("a", 0, load)).rejects.toThrow("ttlMs must be a positive");
     // One chosen by the value is checked for each entry it is asked about.
     await cache.cached("b", 60_000, async () => 2);
-    await expect(cache.cached("b", () => Infinity, load)).rejects.toThrow("ttlMs must be a positive");
+    await expect(cache.cached("b", () => Infinity, load)).rejects.toThrow(
+      "ttlMs must be a positive",
+    );
     expect(load).not.toHaveBeenCalled();
   });
 });
@@ -492,7 +525,11 @@ describe("KvTtlCache.partitionedBy", () => {
   it("returns a load whose fence moved during it, without caching the value", async () => {
     let generation = "gen-a";
     const kv = fakeKv();
-    const cache = KvTtlCache.partitionedBy(kv, { cacheAuthority: async () => generation }, { legacyUnnamed: true });
+    const cache = KvTtlCache.partitionedBy(
+      kv,
+      { cacheAuthority: async () => generation },
+      { legacyUnnamed: true },
+    );
     const { promise, resolve } = Promise.withResolvers<string>();
 
     const loading = cache.cached("project", 60_000, () => promise);
@@ -509,12 +546,16 @@ describe("KvTtlCache.partitionedBy", () => {
     const kv = fakeKv();
     const parked = Promise.withResolvers<void>();
     let reads = 0;
-    const cache = KvTtlCache.partitionedBy(kv, {
-      cacheAuthority: async () => {
-        if (++reads === 2) await parked.promise;
-        return "gen-a";
+    const cache = KvTtlCache.partitionedBy(
+      kv,
+      {
+        cacheAuthority: async () => {
+          if (++reads === 2) await parked.promise;
+          return "gen-a";
+        },
       },
-    }, { legacyUnnamed: true });
+      { legacyUnnamed: true },
+    );
 
     const loading = cache.cached("project", 60_000, async () => "loaded");
     await vi.waitFor(() => expect(reads).toBe(2));
@@ -547,10 +588,12 @@ describe("KvTtlCache.partitionedBy", () => {
     getCredentials.mockClear();
     const load = vi.fn(async () => "reloaded");
 
-    expect(await Promise.all([
-      cache.cached("project", 60_000, load),
-      cache.cached("project", 60_000, load),
-    ])).toEqual(["from a", "from a"]);
+    expect(
+      await Promise.all([
+        cache.cached("project", 60_000, load),
+        cache.cached("project", 60_000, load),
+      ]),
+    ).toEqual(["from a", "from a"]);
     expect(getCredentials).toHaveBeenCalledOnce();
     expect(load).not.toHaveBeenCalled();
   });
@@ -562,8 +605,11 @@ describe("KvTtlCache.partitionedBy", () => {
 
     // The account may keep serving a dead grant until reconnect. The source already knows that
     // identity is dead, so a cache hit must not hide the outage for the rest of the entry's TTL.
-    await expect(source.run(async () => { throw new Error("401"); }))
-      .rejects.toThrow(CredentialsExpiredError);
+    await expect(
+      source.run(async () => {
+        throw new Error("401");
+      }),
+    ).rejects.toThrow(CredentialsExpiredError);
     const load = vi.fn(async () => "reloaded");
     expect(await cache.cached("project", 60_000, load)).toBe("reloaded");
     expect(load).toHaveBeenCalledOnce();
@@ -600,7 +646,10 @@ describe("KvTtlCache.partitionedBy", () => {
 
 describe("strict authority fencing (onAuthorityChange: throw and fenced())", () => {
   it("throws without running load when authority is undefined", async () => {
-    const cache = new KvTtlCache(makeKv(), () => undefined, { name: "access", onAuthorityChange: "throw" });
+    const cache = new KvTtlCache(makeKv(), () => undefined, {
+      name: "access",
+      onAuthorityChange: "throw",
+    });
     const load = vi.fn(async () => true);
 
     await expect(cache.cached("obj:1", 60_000, load)).rejects.toThrow(CacheAuthorityChangedError);
@@ -610,7 +659,10 @@ describe("strict authority fencing (onAuthorityChange: throw and fenced())", () 
   it("throws and caches nothing when authority moves during a load, rejecting coalesced waiters too", async () => {
     const kv = fakeKv();
     let authority = "gen-a";
-    const cache = new KvTtlCache(kv, () => authority, { name: "access", onAuthorityChange: "throw" });
+    const cache = new KvTtlCache(kv, () => authority, {
+      name: "access",
+      onAuthorityChange: "throw",
+    });
     const gate = Promise.withResolvers<boolean>();
 
     const first = cache.cached("obj:1", 60_000, () => gate.promise);
@@ -626,22 +678,31 @@ describe("strict authority fencing (onAuthorityChange: throw and fenced())", () 
   it("rethrows an authority-read error after load instead of returning stale values", async () => {
     const kv = fakeKv();
     let dead = false;
-    const cache = new KvTtlCache(kv, () => {
-      if (dead) throw new CredentialsExpiredError("Disconnected.");
-      return "gen-a";
-    }, { name: "access", onAuthorityChange: "throw" });
+    const cache = new KvTtlCache(
+      kv,
+      () => {
+        if (dead) throw new CredentialsExpiredError("Disconnected.");
+        return "gen-a";
+      },
+      { name: "access", onAuthorityChange: "throw" },
+    );
 
-    await expect(cache.cached("obj:1", 60_000, async () => {
-      dead = true;
-      return true;
-    })).rejects.toThrow(CredentialsExpiredError);
+    await expect(
+      cache.cached("obj:1", 60_000, async () => {
+        dead = true;
+        return true;
+      }),
+    ).rejects.toThrow(CredentialsExpiredError);
     expect(kv.keys()).toEqual([]);
   });
 
   it("fenced() rejects when authority moves between two cache hits", async () => {
     const kv = fakeKv();
     let authority = "gen-a";
-    const cache = new KvTtlCache(kv, () => authority, { name: "access", onAuthorityChange: "throw" });
+    const cache = new KvTtlCache(kv, () => authority, {
+      name: "access",
+      onAuthorityChange: "throw",
+    });
 
     await cache.cached("a", 60_000, async () => true);
     authority = "gen-b";
@@ -649,28 +710,35 @@ describe("strict authority fencing (onAuthorityChange: throw and fenced())", () 
 
     // Re-enter under gen-a, hit "a", reconnect to gen-b mid-check, hit "b": must fail closed.
     authority = "gen-a";
-    await expect(cache.fenced(async () => {
-      const first = await cache.cached("a", 60_000, async () => false);
-      authority = "gen-b";
-      const second = await cache.cached("b", 60_000, async () => false);
-      return [first, second];
-    })).rejects.toThrow(CacheAuthorityChangedError);
+    await expect(
+      cache.fenced(async () => {
+        const first = await cache.cached("a", 60_000, async () => false);
+        authority = "gen-b";
+        const second = await cache.cached("b", 60_000, async () => false);
+        return [first, second];
+      }),
+    ).rejects.toThrow(CacheAuthorityChangedError);
   });
 
   it("keeps an answer derived under one partition from poisoning the partition after it", async () => {
     let authority = "A";
-    const cache = new KvTtlCache(fakeKv(), () => authority, { name: "access", onAuthorityChange: "throw" });
+    const cache = new KvTtlCache(fakeKv(), () => authority, {
+      name: "access",
+      onAuthorityChange: "throw",
+    });
 
     // Step 2's loader answers from what step 1 learned under A, after the account moved to B.
-    await expect(cache.fenced(async access => {
-      const summary = await access.cached("summary", 60_000, async () => true);
-      authority = "B";
-      return await access.cached("derived", 60_000, async () => summary);
-    })).rejects.toThrow(CacheAuthorityChangedError);
+    await expect(
+      cache.fenced(async (access) => {
+        const summary = await access.cached("summary", 60_000, async () => true);
+        authority = "B";
+        return await access.cached("derived", 60_000, async () => summary);
+      }),
+    ).rejects.toThrow(CacheAuthorityChangedError);
 
     // B's own check runs its loader rather than hitting A's answer stored under B.
     const denying = vi.fn(async () => false);
-    expect(await cache.fenced(access => access.cached("derived", 60_000, denying))).toBe(false);
+    expect(await cache.fenced((access) => access.cached("derived", 60_000, denying))).toBe(false);
     expect(denying).toHaveBeenCalledOnce();
   });
 
@@ -680,43 +748,61 @@ describe("strict authority fencing (onAuthorityChange: throw and fenced())", () 
   });
 
   it("refuses a fenced handle used after its check settled, without loading", async () => {
-    const cache = new KvTtlCache(fakeKv(), () => "A", { name: "access", onAuthorityChange: "throw" });
+    const cache = new KvTtlCache(fakeKv(), () => "A", {
+      name: "access",
+      onAuthorityChange: "throw",
+    });
     const load = vi.fn(async () => true);
     let leaked!: FencedCache;
 
-    await cache.fenced(async access => { leaked = access; });
+    await cache.fenced(async (access) => {
+      leaked = access;
+    });
     await expect(leaked.cached("k", 60_000, load)).rejects.toThrow(CacheAuthorityChangedError);
 
-    await expect(cache.fenced(async access => {
-      leaked = access;
-      throw new Error("check failed");
-    })).rejects.toThrow("check failed");
-    await expect(leaked.cachedMany(["k"], 60_000, async keys => keys.map(() => true)))
-      .rejects.toThrow(CacheAuthorityChangedError);
+    await expect(
+      cache.fenced(async (access) => {
+        leaked = access;
+        throw new Error("check failed");
+      }),
+    ).rejects.toThrow("check failed");
+    await expect(
+      leaked.cachedMany(["k"], 60_000, async (keys) => keys.map(() => true)),
+    ).rejects.toThrow(CacheAuthorityChangedError);
     expect(load).not.toHaveBeenCalled();
   });
 
   it("refuses a fenced lookup after the cache was invalidated during the check, without loading", async () => {
-    const cache = new KvTtlCache(fakeKv(), () => "A", { name: "access", onAuthorityChange: "throw" });
+    const cache = new KvTtlCache(fakeKv(), () => "A", {
+      name: "access",
+      onAuthorityChange: "throw",
+    });
     const load = vi.fn(async () => true);
 
-    await expect(cache.fenced(async access => {
-      cache.invalidateAll();
-      return await access.cached("k", 60_000, load);
-    })).rejects.toThrow(CacheAuthorityChangedError);
+    await expect(
+      cache.fenced(async (access) => {
+        cache.invalidateAll();
+        return await access.cached("k", 60_000, load);
+      }),
+    ).rejects.toThrow(CacheAuthorityChangedError);
     expect(load).not.toHaveBeenCalled();
   });
 
   it("reads the authority once on entry and once on exit, however many hits a fenced check makes", async () => {
     const authority = vi.fn(() => "A");
-    const cache = new KvTtlCache(fakeKv(), authority, { name: "access", onAuthorityChange: "throw" });
-    await cache.cachedMany(["a", "b", "c"], 60_000, async keys => keys.map(() => true));
+    const cache = new KvTtlCache(fakeKv(), authority, {
+      name: "access",
+      onAuthorityChange: "throw",
+    });
+    await cache.cachedMany(["a", "b", "c"], 60_000, async (keys) => keys.map(() => true));
     authority.mockClear();
 
-    expect(await cache.fenced(async access => [
-      await access.cached("a", 60_000, async () => false),
-      ...await access.cachedMany(["b", "c"], 60_000, async keys => keys.map(() => false)),
-    ])).toEqual([true, true, true]);
+    expect(
+      await cache.fenced(async (access) => [
+        await access.cached("a", 60_000, async () => false),
+        ...(await access.cachedMany(["b", "c"], 60_000, async (keys) => keys.map(() => false))),
+      ]),
+    ).toEqual([true, true, true]);
     expect(authority).toHaveBeenCalledTimes(2);
   });
 
@@ -724,50 +810,65 @@ describe("strict authority fencing (onAuthorityChange: throw and fenced())", () 
     type Scoped = { token: string; expiresAt: number; scopes: string[] };
     const kv = fakeKv();
     const creds = new CredentialCoordinator<Scoped>(kv, {
-      expiresAt: c => c.expiresAt,
-      authority: c => scopeAuthority(c.scopes),
+      expiresAt: (c) => c.expiresAt,
+      authority: (c) => scopeAuthority(c.scopes),
     });
-    let nextRefresh: (current: Scoped) => Promise<Scoped> = async current => current;
-    const cache = new KvTtlCache(kv,
-      async () => (await creds.snapshot(current => nextRefresh(current))).generation,
-      { name: "access", onAuthorityChange: "throw" });
+    let nextRefresh: (current: Scoped) => Promise<Scoped> = async (current) => current;
+    const cache = new KvTtlCache(
+      kv,
+      async () => (await creds.snapshot((current) => nextRefresh(current))).generation,
+      { name: "access", onAuthorityChange: "throw" },
+    );
 
-    creds.connect({ token: "t1", expiresAt: Date.now() + 60 * 60 * 1000, scopes: ["read", "admin"] });
+    creds.connect({
+      token: "t1",
+      expiresAt: Date.now() + 60 * 60 * 1000,
+      scopes: ["read", "admin"],
+    });
     const probe = vi.fn(async () => true);
-    expect(await cache.fenced(access => access.cached("obj:1", 60_000, probe))).toBe(true);
+    expect(await cache.fenced((access) => access.cached("obj:1", 60_000, probe))).toBe(true);
     expect(probe).toHaveBeenCalledOnce();
 
     // Force token past expiry while the cached allow is still within TTL; refresh narrows scopes.
     const raw = kv.get<Scoped>("credentials")!;
     kv.put<Scoped>("credentials", { ...raw, expiresAt: Date.now() - 1000 });
-    nextRefresh = async current => ({
+    nextRefresh = async (current) => ({
       ...current,
       token: "t2",
       expiresAt: Date.now() + 60 * 60 * 1000,
       scopes: ["read"],
     });
     const narrowedProbe = vi.fn(async () => false);
-    expect(await cache.fenced(access => access.cached("obj:1", 60_000, narrowedProbe))).toBe(false);
+    expect(await cache.fenced((access) => access.cached("obj:1", 60_000, narrowedProbe))).toBe(
+      false,
+    );
     expect(narrowedProbe).toHaveBeenCalledOnce();
 
     // Expire again; refresh now proves the grant dead -> all-cache-hit check throws CredentialsExpiredError.
     const raw2 = kv.get<Scoped>("credentials")!;
     kv.put<Scoped>("credentials", { ...raw2, expiresAt: Date.now() - 1000 });
-    nextRefresh = async () => { throw new CredentialsExpiredError("Revoked."); };
-    await expect(cache.fenced(access => access.cached("obj:1", 60_000, async () => true)))
-      .rejects.toThrow(CredentialsExpiredError);
+    nextRefresh = async () => {
+      throw new CredentialsExpiredError("Revoked.");
+    };
+    await expect(
+      cache.fenced((access) => access.cached("obj:1", 60_000, async () => true)),
+    ).rejects.toThrow(CredentialsExpiredError);
   });
 
   it("starts no further batch once a strict batch's fence moves", async () => {
     let authority = "gen-a";
-    const cache = new KvTtlCache(fakeKv(), () => authority, { name: "access", onAuthorityChange: "throw" });
+    const cache = new KvTtlCache(fakeKv(), () => authority, {
+      name: "access",
+      onAuthorityChange: "throw",
+    });
     const load = vi.fn(async (keys: string[]) => {
       authority = "gen-b";
       return keys;
     });
 
-    await expect(cache.cachedMany(["a", "b", "c"], 60_000, load, { batchSize: 1 }))
-      .rejects.toThrow(CacheAuthorityChangedError);
+    await expect(cache.cachedMany(["a", "b", "c"], 60_000, load, { batchSize: 1 })).rejects.toThrow(
+      CacheAuthorityChangedError,
+    );
     expect(load).toHaveBeenCalledOnce();
   });
 
@@ -776,10 +877,13 @@ describe("strict authority fencing (onAuthorityChange: throw and fenced())", () 
     const cache = new KvTtlCache(fakeKv(), () => authority, { name: "shared" });
     const load = vi.fn(async (keys: string[]) => {
       authority = "gen-b";
-      return keys.map(key => `v-${key}`);
+      return keys.map((key) => `v-${key}`);
     });
 
-    expect(await cache.cachedMany(["a", "b"], 60_000, load, { batchSize: 1 })).toEqual(["v-a", "v-b"]);
+    expect(await cache.cachedMany(["a", "b"], 60_000, load, { batchSize: 1 })).toEqual([
+      "v-a",
+      "v-b",
+    ]);
     expect(load).toHaveBeenCalledTimes(2);
   });
 });

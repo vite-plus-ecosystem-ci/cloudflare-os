@@ -1,12 +1,19 @@
 import { ActionJournal } from "@gadgets/gatekeeper-kit/actions";
 import type { ActionDescription, ActionKind } from "@gadgets/workshop-shared/gatekeeper";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import {
-  DRIVE_ACTIONS, type DriveAction, type DriveActions, type DriveHost,
+  DRIVE_ACTIONS,
+  type DriveAction,
+  type DriveActions,
+  type DriveHost,
 } from "../src/drive-actions";
 import {
-  DriveApiRequestError, FOLDER_MIME_TYPE, type DriveApi, type DriveCommentRecord,
-  type DrivePermissionRecord, type DriveScopeNode,
+  DriveApiRequestError,
+  FOLDER_MIME_TYPE,
+  type DriveApi,
+  type DriveCommentRecord,
+  type DrivePermissionRecord,
+  type DriveScopeNode,
 } from "../src/drive-api";
 import type { WriteAttempt } from "../src/drive-writes";
 import type { GoogleDocEdits } from "../src/doc-actions";
@@ -23,8 +30,10 @@ const EXPORT_COPIES: ActionKind = { tag: "driveExportCopies", label: "Drive expo
 const UPLOADS: ActionKind = { tag: "driveUploads", label: "Drive uploads" };
 
 /** The writes of the Drive API itself, apart from the edits of native files. */
-type DriveWrite =
-  Exclude<keyof DriveActions, keyof SlidesActions | keyof SheetsActions | keyof GoogleDocEdits>;
+type DriveWrite = Exclude<
+  keyof DriveActions,
+  keyof SlidesActions | keyof SheetsActions | keyof GoogleDocEdits
+>;
 
 /** What each definition declares, by the name its records are stored under. */
 const DECLARED: Record<DriveWrite, { actionKind: ActionKind; autoApprovable: boolean }> = {
@@ -49,16 +58,38 @@ const DECLARED: Record<DriveWrite, { actionKind: ActionKind; autoApprovable: boo
 
 /** The names the seventeen definitions' records are stored under. */
 const NAMES = [
-  "createComment", "createReply", "resolveComment", "suggestEdit", "createPermission",
+  "createComment",
+  "createReply",
+  "resolveComment",
+  "suggestEdit",
+  "createPermission",
   "updatePermission",
-  "deletePermission", "moveFile", "renameFile", "copyFile", "copyNative", "copyNativeSheet",
-  "exportCopy", "uploadFile", "uploadConverted", "uploadConvertedSheet", "replaceFile",
+  "deletePermission",
+  "moveFile",
+  "renameFile",
+  "copyFile",
+  "copyNative",
+  "copyNativeSheet",
+  "exportCopy",
+  "uploadFile",
+  "uploadConverted",
+  "uploadConvertedSheet",
+  "replaceFile",
 ] as const satisfies readonly DriveWrite[];
 
 /** The kinds made as one Google account, which are staged and applied under a fence. */
 const FENCED: ReadonlySet<keyof DriveActions> = new Set([
-  "createPermission", "updatePermission", "deletePermission", "moveFile", "copyFile", "copyNative",
-  "copyNativeSheet", "exportCopy", "uploadFile", "uploadConverted", "uploadConvertedSheet",
+  "createPermission",
+  "updatePermission",
+  "deletePermission",
+  "moveFile",
+  "copyFile",
+  "copyNative",
+  "copyNativeSheet",
+  "exportCopy",
+  "uploadFile",
+  "uploadConverted",
+  "uploadConvertedSheet",
   "replaceFile",
 ]);
 
@@ -74,77 +105,128 @@ const ZOE_ID = "44444444444444444444";
 const TARGET = { fileId: "F", fileName: "Plan.pdf" };
 const QUEUED = { fileId: "F", queuedAt: "2026-10-20T10:00:00.000Z" };
 const PARENT = {
-  author: "Ada Lovelace", excerpt: "Is this date right?",
+  author: "Ada Lovelace",
+  excerpt: "Is this date right?",
   // SHA-256 of the excerpt, which is the whole comment.
   sha256: "6037d22871e6e0fd5e8ea393fe71f57d38f12391d7e5f6507097e05108177f6c",
 };
 
 const COMMENT: DriveActions["createComment"] = { ...QUEUED, content: "Looks good." };
-const SUGGESTION: DriveActions["suggestEdit"] =
-  { ...QUEUED, tabId: "t.0", oldText: "May", newText: "June" };
-const REPLY: DriveActions["createReply"] =
-  { ...QUEUED, commentId: "doco.c1", content: "Yes.", parent: PARENT };
+const SUGGESTION: DriveActions["suggestEdit"] = {
+  ...QUEUED,
+  tabId: "t.0",
+  oldText: "May",
+  newText: "June",
+};
+const REPLY: DriveActions["createReply"] = {
+  ...QUEUED,
+  commentId: "doco.c1",
+  content: "Yes.",
+  parent: PARENT,
+};
 const RESOLVE: DriveActions["resolveComment"] = { ...QUEUED, commentId: "doco.c1", parent: PARENT };
 const SHARE: DriveActions["createPermission"] = {
-  ...TARGET, grantee: { type: "user", emailAddress: "zoe@example.com" }, role: "reader",
+  ...TARGET,
+  grantee: { type: "user", emailAddress: "zoe@example.com" },
+  role: "reader",
 };
 const RAISE: DriveActions["updatePermission"] = {
-  ...TARGET, permissionId: BOB_ID,
+  ...TARGET,
+  permissionId: BOB_ID,
   grantee: { type: "user", emailAddress: "bob@example.com", displayName: "Bob Example" },
-  fromRole: "reader", toRole: "writer",
+  fromRole: "reader",
+  toRole: "writer",
 };
 const REMOVAL: DriveActions["deletePermission"] = {
-  ...TARGET, permissionId: CAROL_ID,
+  ...TARGET,
+  permissionId: CAROL_ID,
   grantee: { type: "user", emailAddress: "carol@example.com", displayName: "Carol Example" },
   role: "commenter",
 };
-const MOVE: DriveActions["moveFile"] =
-  { ...TARGET, fromFolderId: "A", toFolderId: "B", toName: "Archive" };
-const RENAME: DriveActions["renameFile"] =
-  { fileId: "F", fromName: "Plan.pdf", toName: "Plan 2026.pdf" };
+const MOVE: DriveActions["moveFile"] = {
+  ...TARGET,
+  fromFolderId: "A",
+  toFolderId: "B",
+  toName: "Archive",
+};
+const RENAME: DriveActions["renameFile"] = {
+  fileId: "F",
+  fromName: "Plan.pdf",
+  toName: "Plan 2026.pdf",
+};
 const COPY_TO = {
-  ...TARGET, name: "Copy of Plan.pdf", mimeType: "application/pdf", toFolderId: "B",
+  ...TARGET,
+  name: "Copy of Plan.pdf",
+  mimeType: "application/pdf",
+  toFolderId: "B",
   queuedAt: "2026-10-20T10:00:00.000Z",
 };
 const COPY: DriveActions["copyFile"] = { ...COPY_TO, copyId: "C" };
 const NATIVE_COPY: DriveActions["copyNative"] = {
-  ...COPY_TO, name: "Copy of Notes", mimeType: "application/vnd.google-apps.document",
+  ...COPY_TO,
+  name: "Copy of Notes",
+  mimeType: "application/vnd.google-apps.document",
   token: "t0k3n",
 };
 const EXPORT_COPY: DriveActions["exportCopy"] = {
-  ...COPY_TO, name: "Notes.pdf", copyId: "E", format: "pdf",
+  ...COPY_TO,
+  name: "Notes.pdf",
+  copyId: "E",
+  format: "pdf",
 };
 const UPLOAD_TO = {
-  name: "notes.txt", contentType: "text/plain", toFolderId: "B",
+  name: "notes.txt",
+  contentType: "text/plain",
+  toFolderId: "B",
   file: { handle: "00000000-0000-4000-8000-000000000000", size: 2, digest: "ab".repeat(32) },
   queuedAt: "2026-10-20T10:00:00.000Z",
 };
 const UPLOAD: DriveActions["uploadFile"] = { ...UPLOAD_TO, fileId: "U" };
 const CONVERTED_UPLOAD: DriveActions["uploadConverted"] = {
-  ...UPLOAD_TO, name: "Plan", contentType: "application/msword", convertTo: "document",
+  ...UPLOAD_TO,
+  name: "Plan",
+  contentType: "application/msword",
+  convertTo: "document",
   token: "t0k3n",
 };
 const SHEET_UPLOAD: DriveActions["uploadConvertedSheet"] = {
-  ...UPLOAD_TO, name: "report", contentType: "text/csv", convertTo: "spreadsheet", token: "t0k3n",
+  ...UPLOAD_TO,
+  name: "report",
+  contentType: "text/csv",
+  convertTo: "spreadsheet",
+  token: "t0k3n",
 };
 const REPLACEMENT: DriveActions["replaceFile"] = {
-  ...UPLOAD_TO, fileId: "F", replaced: { headRevisionId: "r1", sha256Checksum: "cd".repeat(32) },
+  ...UPLOAD_TO,
+  fileId: "F",
+  replaced: { headRevisionId: "r1", sha256Checksum: "cd".repeat(32) },
 };
 
 /** A person's permission given on the file itself, as Drive lists one. */
 function person(
-  id: string, name: string, role: DrivePermissionRecord["role"],
+  id: string,
+  name: string,
+  role: DrivePermissionRecord["role"],
 ): DrivePermissionRecord {
   return {
-    id, type: "user", role, emailAddress: `${name.toLowerCase()}@example.com`,
-    displayName: `${name} Example`, deleted: false, details: [{ role, inherited: false }],
+    id,
+    type: "user",
+    role,
+    emailAddress: `${name.toLowerCase()}@example.com`,
+    displayName: `${name} Example`,
+    deleted: false,
+    details: [{ role, inherited: false }],
   };
 }
 
 /** A live folder the account can list and add to, as a scope proof reads it. */
 function folder(id: string): DriveScopeNode {
   return {
-    id, mimeType: FOLDER_MIME_TYPE, parents: ["R"], trashed: false, canListChildren: true,
+    id,
+    mimeType: FOLDER_MIME_TYPE,
+    parents: ["R"],
+    trashed: false,
+    canListChildren: true,
     canAddChildren: true,
   };
 }
@@ -165,11 +247,21 @@ afterEach(() => {
 
 /** The Docs API, through which no sharing change or move is sent. */
 const NO_DOCS: DriveHost["docs"] = {
-  getDocumentWithSuggestions: async () => { throw new Error("Unexpected call"); },
-  getRevisionId: async () => { throw new Error("Unexpected call"); },
-  insertComment: async () => { throw new Error("Unexpected call"); },
-  suggest: async () => { throw new Error("Unexpected call"); },
-  replyToSuggestion: async () => { throw new Error("Unexpected call"); },
+  getDocumentWithSuggestions: async () => {
+    throw new Error("Unexpected call");
+  },
+  getRevisionId: async () => {
+    throw new Error("Unexpected call");
+  },
+  insertComment: async () => {
+    throw new Error("Unexpected call");
+  },
+  suggest: async () => {
+    throw new Error("Unexpected call");
+  },
+  replyToSuggestion: async () => {
+    throw new Error("Unexpected call");
+  },
 };
 
 /**
@@ -180,37 +272,58 @@ const NO_DOCS: DriveHost["docs"] = {
  */
 function harness() {
   let nodes: Record<string, DriveScopeNode> = {
-    A: folder("A"), B: folder("B"),
+    A: folder("A"),
+    B: folder("B"),
     F: {
-      id: "F", mimeType: "application/pdf", parents: ["A"], trashed: false, canComment: true,
-      canShare: true, canMoveItemWithinDrive: true, canRename: true,
+      id: "F",
+      mimeType: "application/pdf",
+      parents: ["A"],
+      trashed: false,
+      canComment: true,
+      canShare: true,
+      canMoveItemWithinDrive: true,
+      canRename: true,
     },
   };
   let names: Record<string, string> = { F: "Plan.pdf" };
   let permissions = [
-    person(OWNER_ID, "Me", "owner"), person(BOB_ID, "Bob", "reader"),
+    person(OWNER_ID, "Me", "owner"),
+    person(BOB_ID, "Bob", "reader"),
     person(CAROL_ID, "Carol", "commenter"),
   ];
   /** The permission of `F` with ID `permissionId`, or Drive's answer for one that is not there. */
   let held = (permissionId: string): DrivePermissionRecord => {
-    let listed = permissions.find(permission => permission.id === permissionId);
+    let listed = permissions.find((permission) => permission.id === permissionId);
     if (!listed) throw new DriveApiRequestError(404, "notFound");
     return listed;
   };
   let posted: DriveCommentRecord = {
-    id: "doco.posted", content: COMMENT.content, author: { displayName: "Me", me: true },
-    createdTime: "2026-10-20T10:00:01.000Z", resolved: false, deleted: false, replies: [],
+    id: "doco.posted",
+    content: COMMENT.content,
+    author: { displayName: "Me", me: true },
+    createdTime: "2026-10-20T10:00:01.000Z",
+    resolved: false,
+    deleted: false,
+    replies: [],
   };
   let api = {
-    getScopeNodes: vi.fn<DriveApi["getScopeNodes"]>(async (ids, options) => ids.map(id =>
-      nodes[id] && { ...structuredClone(nodes[id]), ...(id === options?.nameOf ? { name: names[id] } : {}) })),
+    getScopeNodes: vi.fn<DriveApi["getScopeNodes"]>(async (ids, options) =>
+      ids.map(
+        (id) =>
+          nodes[id] && {
+            ...structuredClone(nodes[id]),
+            ...(id === options?.nameOf ? { name: names[id] } : {}),
+          },
+      ),
+    ),
     getComment: vi.fn<DriveApi["getComment"]>(unexpected),
     listComments: vi.fn<DriveApi["listComments"]>(unexpected),
     listReplies: vi.fn<DriveApi["listReplies"]>(unexpected),
     createComment: vi.fn<DriveApi["createComment"]>(async () => posted),
     createReply: vi.fn<DriveApi["createReply"]>(unexpected),
-    listPermissions: vi.fn<DriveApi["listPermissions"]>(
-      async () => ({ permissions: structuredClone(permissions) })),
+    listPermissions: vi.fn<DriveApi["listPermissions"]>(async () => ({
+      permissions: structuredClone(permissions),
+    })),
     createPermission: vi.fn<DriveApi["createPermission"]>(async (_fileId, grant) => {
       let made = person(ZOE_ID, "Zoe", grant.role);
       permissions.push(made);
@@ -248,19 +361,33 @@ function harness() {
     api,
     docs: NO_DOCS,
     editors: {
-      slides: () => { throw new Error("No Slides edit is applied here."); },
-      sheets: () => { throw new Error("No Sheets edit is applied here."); },
-      docs: () => { throw new Error("No Doc edit is applied here."); },
+      slides: () => {
+        throw new Error("No Slides edit is applied here.");
+      },
+      sheets: () => {
+        throw new Error("No Sheets edit is applied here.");
+      },
+      docs: () => {
+        throw new Error("No Doc edit is applied here.");
+      },
       prove: async () => {},
     },
     scope: () => ({ kind: "account" }),
     writeRefusal: async () => undefined,
     attempts: {
-      get: id => attempts.get(id),
-      put: (id, attempt) => { attempts.set(id, attempt); },
-      delete: id => { attempts.delete(id); },
+      get: (id) => attempts.get(id),
+      put: (id, attempt) => {
+        attempts.set(id, attempt);
+      },
+      delete: (id) => {
+        attempts.delete(id);
+      },
     },
-    madeFiles: { put: () => { throw new Error("No native copy is made here."); } },
+    madeFiles: {
+      put: () => {
+        throw new Error("No native copy is made here.");
+      },
+    },
     uploads: { readStream: unexpected },
     queued: () => journal.listPending(),
   };
@@ -273,21 +400,31 @@ function harness() {
     },
   };
   return {
-    api, journal, actions, queue, described,
+    api,
+    journal,
+    actions,
+    queue,
+    described,
     /**
      * Queues one write as the gatekeeper does: under the account `generation` names for a fenced
      * kind, and under nothing for a comment.
      */
     submit: <K extends keyof DriveActions>(
-      kind: K, payload: DriveActions[K], generation = "A",
+      kind: K,
+      payload: DriveActions[K],
+      generation = "A",
     ): Promise<number> =>
       actions.submit(queue, kind, payload, FENCED.has(kind) ? { fence: { generation } } : {}),
     /** How many requests have been made of Drive, of any kind. */
     requests: () => Object.values(api).reduce((sum, call) => sum + call.mock.calls.length, 0),
     /** How many requests that change something have been made of Drive. */
-    sends: () => api.createComment.mock.calls.length + api.createReply.mock.calls.length +
-      api.createPermission.mock.calls.length + api.updatePermission.mock.calls.length +
-      api.deletePermission.mock.calls.length + api.swapParent.mock.calls.length +
+    sends: () =>
+      api.createComment.mock.calls.length +
+      api.createReply.mock.calls.length +
+      api.createPermission.mock.calls.length +
+      api.updatePermission.mock.calls.length +
+      api.deletePermission.mock.calls.length +
+      api.swapParent.mock.calls.length +
       api.renameFile.mock.calls.length,
     /** What the file is called, where it is and who it is shared with, as Drive holds them now. */
     drive: () => ({
@@ -314,7 +451,9 @@ describe("Drive actions", () => {
       copyFile: await submit("copyFile", COPY),
       copyNative: await submit("copyNative", NATIVE_COPY),
       copyNativeSheet: await submit("copyNativeSheet", {
-        ...NATIVE_COPY, mimeType: "application/vnd.google-apps.spreadsheet", convertTo: "spreadsheet",
+        ...NATIVE_COPY,
+        mimeType: "application/vnd.google-apps.spreadsheet",
+        convertTo: "spreadsheet",
       }),
       exportCopy: await submit("exportCopy", EXPORT_COPY),
       uploadFile: await submit("uploadFile", UPLOAD),
@@ -323,7 +462,7 @@ describe("Drive actions", () => {
       replaceFile: await submit("replaceFile", REPLACEMENT),
     };
     // A queued write resolves its definition by the name its record is stored under.
-    expect(journal.listUndecided().map(entry => entry.action.kind)).toEqual(NAMES);
+    expect(journal.listUndecided().map((entry) => entry.action.kind)).toEqual(NAMES);
     expect(Object.keys(DECLARED)).toEqual(NAMES);
 
     for (let name of NAMES) {
@@ -331,10 +470,17 @@ describe("Drive actions", () => {
       expect(card, name).toMatchObject({ ...DECLARED[name], implementsRevert: false });
       // Only a move, a rename, a write Drive gives an ID once made, and a replacement wait for their
       // decision: every other write is shown as if made.
-      if ([
-        "moveFile", "renameFile", "copyNative", "copyNativeSheet", "uploadConverted",
-        "uploadConvertedSheet", "replaceFile",
-      ].includes(name)) {
+      if (
+        [
+          "moveFile",
+          "renameFile",
+          "copyNative",
+          "copyNativeSheet",
+          "uploadConverted",
+          "uploadConvertedSheet",
+          "replaceFile",
+        ].includes(name)
+      ) {
         expect(card, name).toHaveProperty("awaitDecision", true);
       } else {
         expect(card, name).not.toHaveProperty("awaitDecision");
@@ -342,8 +488,13 @@ describe("Drive actions", () => {
     }
 
     // Then the kinds of the native files' edits (drive-editors.test.ts).
-    expect(actions.autoApprovableKinds().slice(0, 5))
-      .toEqual([COMMENTS, RENAMES, COPIES, EXPORT_COPIES, UPLOADS]);
+    expect(actions.autoApprovableKinds().slice(0, 5)).toEqual([
+      COMMENTS,
+      RENAMES,
+      COPIES,
+      EXPORT_COPIES,
+      UPLOADS,
+    ]);
     expect(actions.autoApprovableKinds()).not.toContainEqual(SHARING);
     expect(actions.autoApprovableKinds()).not.toContainEqual(MOVES);
     expect(actions.retainsApplied).toBe(false);
@@ -436,7 +587,9 @@ describe("Drive actions", () => {
       name: "Plan 2026.pdf",
       parents: ["B"],
       access: [
-        ["me@example.com", "owner"], ["bob@example.com", "writer"], ["zoe@example.com", "reader"],
+        ["me@example.com", "owner"],
+        ["bob@example.com", "writer"],
+        ["zoe@example.com", "reader"],
       ],
     };
     expect(drive()).toEqual(changed);

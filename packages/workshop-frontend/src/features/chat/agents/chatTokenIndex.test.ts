@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { ChatTokenIndex } from "./chatTokenIndex";
 
 describe("ChatTokenIndex", () => {
@@ -16,7 +16,12 @@ describe("ChatTokenIndex", () => {
     const found = index.find("tok-a", new AbortController().signal, 1_000);
     index.update(new Map([["tok-b", 4]]));
     vi.advanceTimersByTime(500);
-    index.update(new Map([["tok-b", 4], ["tok-a", 7]]));
+    index.update(
+      new Map([
+        ["tok-b", 4],
+        ["tok-a", 7],
+      ]),
+    );
     await expect(found).resolves.toBe(7);
   });
 
