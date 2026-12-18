@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import { blankDocsTab } from "../src/docs-api";
 import { checkDocTabTitle, insertDocTab, type DocTabPlacement } from "../src/docs-tabs";
 import { docTabToMarkdown, type DocTabSnapshot } from "../src/markdown-converter";
@@ -10,8 +10,9 @@ function tab(id: string, place: Partial<DocTabSnapshot> = {}): DocTabSnapshot {
 
 /** Each tab as `id@index/nestingLevel<parent`, in list order. */
 function shape(tabs: DocTabSnapshot[]): string[] {
-  return tabs.map(t =>
-    `${t.tabId}@${t.index}/${t.nestingLevel}${t.parentTabId ? `<${t.parentTabId}` : ""}`);
+  return tabs.map(
+    (t) => `${t.tabId}@${t.index}/${t.nestingLevel}${t.parentTabId ? `<${t.parentTabId}` : ""}`,
+  );
 }
 
 // a
@@ -33,31 +34,60 @@ function add(tabs: DocTabSnapshot[], id: string, placement: DocTabPlacement = {}
 
 describe("insertDocTab", () => {
   it("puts a top-level tab last when no index is given", () => {
-    expect(shape(add(DOC, "n"))).toEqual(["a@0/0", "a1@0/1<a", "a1x@0/2<a1", "a2@1/1<a", "b@1/0", "n@2/0"]);
+    expect(shape(add(DOC, "n"))).toEqual([
+      "a@0/0",
+      "a1@0/1<a",
+      "a1x@0/2<a1",
+      "a2@1/1<a",
+      "b@1/0",
+      "n@2/0",
+    ]);
   });
 
   it("puts a child after its parent's last descendant when no index is given", () => {
-    expect(shape(add(DOC, "n", { parentTabId: "a" }))).toEqual(
-      ["a@0/0", "a1@0/1<a", "a1x@0/2<a1", "a2@1/1<a", "n@2/1<a", "b@1/0"]);
+    expect(shape(add(DOC, "n", { parentTabId: "a" }))).toEqual([
+      "a@0/0",
+      "a1@0/1<a",
+      "a1x@0/2<a1",
+      "a2@1/1<a",
+      "n@2/1<a",
+      "b@1/0",
+    ]);
   });
 
   it("places a tab at an index, shifting its later siblings and only them", () => {
-    expect(shape(add(DOC, "n", { parentTabId: "a", index: 0 }))).toEqual(
-      ["a@0/0", "n@0/1<a", "a1@1/1<a", "a1x@0/2<a1", "a2@2/1<a", "b@1/0"]);
-    expect(shape(add(DOC, "n", { index: 1 }))).toEqual(
-      ["a@0/0", "a1@0/1<a", "a1x@0/2<a1", "a2@1/1<a", "n@1/0", "b@2/0"]);
+    expect(shape(add(DOC, "n", { parentTabId: "a", index: 0 }))).toEqual([
+      "a@0/0",
+      "n@0/1<a",
+      "a1@1/1<a",
+      "a1x@0/2<a1",
+      "a2@2/1<a",
+      "b@1/0",
+    ]);
+    expect(shape(add(DOC, "n", { index: 1 }))).toEqual([
+      "a@0/0",
+      "a1@0/1<a",
+      "a1x@0/2<a1",
+      "a2@1/1<a",
+      "n@1/0",
+      "b@2/0",
+    ]);
   });
 
   it("takes the child count as an index, as Google does", () => {
-    expect(shape(add(DOC, "n", { parentTabId: "a", index: 2 })))
-      .toEqual(shape(add(DOC, "n", { parentTabId: "a" })));
+    expect(shape(add(DOC, "n", { parentTabId: "a", index: 2 }))).toEqual(
+      shape(add(DOC, "n", { parentTabId: "a" })),
+    );
   });
 
   it("nests under a tab added before it", () => {
     let tabs = add(add(DOC, "n"), "m", { parentTabId: "n" });
     expect(shape(tabs).slice(-2)).toEqual(["n@2/0", "m@0/1<n"]);
-    expect(shape(add(tabs, "o", { parentTabId: "n", index: 0 })).slice(-3))
-      .toEqual(["n@2/0", "o@0/1<n", "m@1/1<n"]);
+    expect(shape(add(tabs, "o", { parentTabId: "n", index: 0 })).slice(-3)).toEqual([
+      "n@2/0",
+      "o@0/1<n",
+      "m@1/1<n",
+    ]);
   });
 
   it("leaves the list it was given alone", () => {

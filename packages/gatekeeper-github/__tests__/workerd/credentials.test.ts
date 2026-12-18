@@ -8,9 +8,11 @@ import { env, runInDurableObject } from "cloudflare:test";
 import { RpcStub, RpcTarget } from "cloudflare:workers";
 import { isCredentialsExpired } from "@gadgets/gatekeeper-kit/credentials";
 import type { GatekeeperConnectCallback } from "@gadgets/workshop-shared/gatekeeper";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import {
-  connectCallbackEvents, type MergePullRequestActionData, type PostReviewActionData,
+  connectCallbackEvents,
+  type MergePullRequestActionData,
+  type PostReviewActionData,
 } from "./worker";
 
 const TOKEN_URL = "https://github.com/login/oauth/access_token";
@@ -21,7 +23,8 @@ const EIGHT_HOURS = 8 * 60 * 60;
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
-    status, headers: { "content-type": "application/json" },
+    status,
+    headers: { "content-type": "application/json" },
   });
 }
 
@@ -50,23 +53,24 @@ class FakeGitHub {
   readonly revoked: string[] = [];
   onRevoke: (token: string) => void | Promise<void> = () => {};
   respondRevoke: () => Response = () => new Response(null, { status: 204 });
-  respondToken: (params: Record<string, string>) => Response | Promise<Response> =
-    () => json({ error: "unexpected_token_request" }, 500);
-  respondApi: (token: string, path: string) => Response | Promise<Response> =
-    () => json({ login: "octocat", name: "Octo Cat", avatar_url: "https://avatars.example/1" });
-  respondWrite: (write: string, body: unknown) => Response | Promise<Response> =
-    () => json({ message: "unexpected write" }, 500);
+  respondToken: (params: Record<string, string>) => Response | Promise<Response> = () =>
+    json({ error: "unexpected_token_request" }, 500);
+  respondApi: (token: string, path: string) => Response | Promise<Response> = () =>
+    json({ login: "octocat", name: "Octo Cat", avatar_url: "https://avatars.example/1" });
+  respondWrite: (write: string, body: unknown) => Response | Promise<Response> = () =>
+    json({ message: "unexpected write" }, 500);
 
   constructor() {
     vi.stubGlobal("fetch", (input: string | URL | Request, init?: RequestInit) =>
-      this.#handle(new Request(input, init)));
+      this.#handle(new Request(input, init)),
+    );
   }
 
   /** Token-endpoint requests that redeemed a refresh token. */
   refreshes(): string[] {
     return this.tokenRequests
-      .filter(params => params.grant_type === "refresh_token")
-      .map(params => params.refresh_token);
+      .filter((params) => params.grant_type === "refresh_token")
+      .map((params) => params.refresh_token);
   }
 
   async #handle(request: Request): Promise<Response> {
@@ -82,8 +86,11 @@ class FakeGitHub {
       this.apiTokens.push(token);
       return await this.respondApi(token, url.pathname);
     }
-    if (url.hostname === "api.github.com" && ["POST", "PUT", "DELETE"].includes(request.method) &&
-        url.pathname !== "/applications/test-client/token") {
+    if (
+      url.hostname === "api.github.com" &&
+      ["POST", "PUT", "DELETE"].includes(request.method) &&
+      url.pathname !== "/applications/test-client/token"
+    ) {
       const write = `${request.method} ${url.pathname}`;
       const text = await request.text();
       const body: unknown = text ? JSON.parse(text) : undefined;
@@ -116,7 +123,9 @@ async function connect(github: FakeGitHub, exchange: Record<string, unknown>) {
   const account = env.USER_ACCOUNT.get(id);
   await runInDurableObject(account, async (instance, state) => {
     await instance.setCallback(
-      exportsOf(state).TestConnectCallback({ props: { name } }), "initiation-nonce");
+      exportsOf(state).TestConnectCallback({ props: { name } }),
+      "initiation-nonce",
+    );
   });
   github.respondToken = () => json(exchange);
   const begun = await account.beginOAuthFlow("initiation-nonce");
@@ -127,14 +136,17 @@ async function connect(github: FakeGitHub, exchange: Record<string, unknown>) {
 
 /** `GatekeeperUser.describe()`, the account's own GitHub call, as plain data. */
 async function describeAccount(userObjectId: string) {
-  return await env.TEST_HOOKS.get(env.TEST_HOOKS.idFromName("credentials"))
-    .describeAccount(userObjectId);
+  return await env.TEST_HOOKS.get(env.TEST_HOOKS.idFromName("credentials")).describeAccount(
+    userObjectId,
+  );
 }
 
 /** `GitHubVerifier.hasRepoAccess()` as the account, as plain data. */
 async function hasRepoAccess(userObjectId: string, repoId: number) {
-  return await env.TEST_HOOKS.get(env.TEST_HOOKS.idFromName("credentials"))
-    .hasRepoAccess(userObjectId, repoId);
+  return await env.TEST_HOOKS.get(env.TEST_HOOKS.idFromName("credentials")).hasRepoAccess(
+    userObjectId,
+    repoId,
+  );
 }
 
 /** Stands in for the overseer's approval queue, which a submit must reach. */
@@ -147,14 +159,23 @@ class UnusedGitCache extends RpcTarget {}
 
 /** A one-comment review of pull request #7. */
 const REVIEW: PostReviewActionData = {
-  type: "postReview", approvalId: 1, submittedAt: 0, owner: "octo", repo: "repo",
-  pullId: "7", provisionalReviewId: "~r1",
+  type: "postReview",
+  approvalId: 1,
+  submittedAt: 0,
+  owner: "octo",
+  repo: "repo",
+  pullId: "7",
+  provisionalReviewId: "~r1",
   review: {
     revision: { baseSha: "a".repeat(40), headSha: "b".repeat(40) },
     decision: "comment",
-    diffComments: [{
-      provisionalCommentId: "~c1", bodyMarkdown: "nit", target: { path: "a.ts", line: 3, side: "new" },
-    }],
+    diffComments: [
+      {
+        provisionalCommentId: "~c1",
+        bodyMarkdown: "nit",
+        target: { path: "a.ts", line: 3, side: "new" },
+      },
+    ],
   },
 };
 
@@ -167,38 +188,55 @@ const FILE_REVIEW: PostReviewActionData = {
     bodyMarkdown: "Summary",
     diffComments: [
       ...REVIEW.review.diffComments!,
-      { provisionalCommentId: "~c2", bodyMarkdown: "whole file", target: { path: "b.ts", subjectType: "file" } },
+      {
+        provisionalCommentId: "~c2",
+        bodyMarkdown: "whole file",
+        target: { path: "b.ts", subjectType: "file" },
+      },
     ],
   },
 };
 
 /** A merge of pull request #7, bound to head `b…`. */
 const MERGE: MergePullRequestActionData = {
-  type: "mergePullRequest", approvalId: 1, submittedAt: 0, owner: "octo", repo: "repo",
-  pullId: "7", expectedHeadSha: "b".repeat(40), headBranch: "topic",
+  type: "mergePullRequest",
+  approvalId: 1,
+  submittedAt: 0,
+  owner: "octo",
+  repo: "repo",
+  pullId: "7",
+  expectedHeadSha: "b".repeat(40),
+  headBranch: "topic",
 };
 
 /**
  * Queues `action` as the account.
  * @returns Its apply, as plain data, with its discard as `reject`.
  */
-async function queueAction(userObjectId: string, action: PostReviewActionData | MergePullRequestActionData) {
+async function queueAction(
+  userObjectId: string,
+  action: PostReviewActionData | MergePullRequestActionData,
+) {
   const facet = `apply-${++connections}`;
   const props = { userObjectId, resourceKind: "repo", owner: "octo", repo: "repo" } as const;
   const hooks = env.TEST_HOOKS.get(env.TEST_HOOKS.idFromName("credentials"));
   const description = { title: action.type, description: "test", implementsRevert: false };
   // The caller keeps ownership of a stub it passes as a param (see capnweb's README).
   using queue = new RpcStub(new TestApprovalQueue());
-  const submitted = action.type === "postReview"
-    ? await hooks.submitReview(facet, props, queue, action, description)
-    : await hooks.submitMerge(facet, props, queue, action, description);
+  const submitted =
+    action.type === "postReview"
+      ? await hooks.submitReview(facet, props, queue, action, description)
+      : await hooks.submitMerge(facet, props, queue, action, description);
   expect(submitted).not.toHaveProperty("error");
-  return Object.assign(async () => {
-    using cache = new RpcStub(new UnusedGitCache());
-    return await hooks.applyAction(facet, props, action.approvalId, cache as never);
-  }, {
-    reject: async () => await hooks.rejectAction(facet, props, action.approvalId),
-  });
+  return Object.assign(
+    async () => {
+      using cache = new RpcStub(new UnusedGitCache());
+      return await hooks.applyAction(facet, props, action.approvalId, cache as never);
+    },
+    {
+      reject: async () => await hooks.rejectAction(facet, props, action.approvalId),
+    },
+  );
 }
 
 async function rejection(promise: Promise<unknown>): Promise<unknown> {
@@ -227,7 +265,9 @@ describe("UserAccount with an expiring grant", () => {
 
     expect(github.refreshes()).toEqual(["ghr_1", "ghr_2"]);
     expect(github.tokenRequests[0]).toMatchObject({
-      grant_type: "refresh_token", client_id: "test-client", client_secret: "test-secret",
+      grant_type: "refresh_token",
+      client_id: "test-client",
+      client_secret: "test-secret",
     });
     expect(await account.getScopes()).toEqual(["repo", "read:user", "user:email"]);
     expect(events()).toEqual(["complete"]);
@@ -254,10 +294,11 @@ describe("UserAccount with an expiring grant", () => {
     const github = new FakeGitHub();
     const { account, events } = await connect(github, tokens(1, NEARLY_EXPIRED));
     // GitHub's answer for an expired, revoked, or already-used refresh token.
-    github.respondToken = () => json({
-      error: "bad_refresh_token",
-      error_description: "The refresh token passed is incorrect or expired.",
-    });
+    github.respondToken = () =>
+      json({
+        error: "bad_refresh_token",
+        error_description: "The refresh token passed is incorrect or expired.",
+      });
 
     expect(isCredentialsExpired(await rejection(account.getAccessToken()))).toBe(true);
     expect(isCredentialsExpired(await rejection(account.getAccessToken()))).toBe(true);
@@ -279,34 +320,34 @@ describe("UserAccount with an expiring grant", () => {
     expect(events()).toEqual(["complete"]);
   });
 
-  it("fails a request whose token a refresh replaced in flight as retryable, not expired",
-    async () => {
-      const github = new FakeGitHub();
-      const { account, id, events } = await connect(github, tokens(1, NEARLY_EXPIRED));
-      const issued = [tokens(2, NEARLY_EXPIRED), tokens(3)];
-      github.respondToken = () => json(issued.shift());
-      const release = Promise.withResolvers<void>();
-      github.respondApi = async () => {
-        await release.promise;
-        return json({ message: "Bad credentials" }, 401);
-      };
+  it("fails a request whose token a refresh replaced in flight as retryable, not expired", async () => {
+    const github = new FakeGitHub();
+    const { account, id, events } = await connect(github, tokens(1, NEARLY_EXPIRED));
+    const issued = [tokens(2, NEARLY_EXPIRED), tokens(3)];
+    github.respondToken = () => json(issued.shift());
+    const release = Promise.withResolvers<void>();
+    github.respondApi = async () => {
+      await release.promise;
+      return json({ message: "Bad credentials" }, 401);
+    };
 
-      const described = describeAccount(id.toString());
-      await vi.waitUntil(() => github.apiTokens.length > 0);
-      // A concurrent read refreshes while the request is in flight, which makes GitHub reject the
-      // token the request presented.
-      expect(await account.getAccessToken()).toBe("gho_3");
-      release.resolve();
+    const described = describeAccount(id.toString());
+    await vi.waitUntil(() => github.apiTokens.length > 0);
+    // A concurrent read refreshes while the request is in flight, which makes GitHub reject the
+    // token the request presented.
+    expect(await account.getAccessToken()).toBe("gho_3");
+    release.resolve();
 
-      expect(await described)
-        .toEqual({ error: "GitHub credentials were renewed during this request. Please retry it." });
-      expect(github.apiTokens).toEqual(["gho_2"]);
-      expect(github.refreshes()).toEqual(["ghr_1", "ghr_2"]);
-      expect(events()).toEqual(["complete"]);
-
-      github.respondApi = () => json({ login: "octocat", avatar_url: "https://avatars.example/1" });
-      expect(await describeAccount(id.toString())).toMatchObject({ ok: { uniqueName: "octocat" } });
+    expect(await described).toEqual({
+      error: "GitHub credentials were renewed during this request. Please retry it.",
     });
+    expect(github.apiTokens).toEqual(["gho_2"]);
+    expect(github.refreshes()).toEqual(["ghr_1", "ghr_2"]);
+    expect(events()).toEqual(["complete"]);
+
+    github.respondApi = () => json({ login: "octocat", avatar_url: "https://avatars.example/1" });
+    expect(await describeAccount(id.toString())).toMatchObject({ ok: { uniqueName: "octocat" } });
+  });
 
   it("replays an observer check whose token a refresh replaced in flight", async () => {
     const github = new FakeGitHub();
@@ -314,7 +355,7 @@ describe("UserAccount with an expiring grant", () => {
     const issued = [tokens(2, NEARLY_EXPIRED), tokens(3)];
     github.respondToken = () => json(issued.shift());
     const release = Promise.withResolvers<void>();
-    github.respondApi = async token => {
+    github.respondApi = async (token) => {
       if (token === "gho_3") return json({ id: 42, full_name: "octo/repo" });
       await release.promise;
       return json({ message: "Bad credentials" }, 401);
@@ -330,7 +371,7 @@ describe("UserAccount with an expiring grant", () => {
     expect(events()).toEqual(["complete"]);
   });
 
-  it.each([403, 404])("still reads an observer check's %i as no access", async status => {
+  it.each([403, 404])("still reads an observer check's %i as no access", async (status) => {
     const github = new FakeGitHub();
     const { id, events } = await connect(github, tokens(1));
     github.respondApi = () => json({ message: "Not Found" }, status);
@@ -355,16 +396,17 @@ describe("UserAccount with an expiring grant", () => {
     expect(await apply()).not.toHaveProperty("error");
     expect(github.writes).toEqual(["POST /repositories/1/pulls/7/reviews"]);
     // At most the bound repository's one-time identity read; nothing about the review.
-    expect(reads.filter(path => path !== "/repos/octo/repo")).toEqual([]);
+    expect(reads.filter((path) => path !== "/repos/octo/repo")).toEqual([]);
   });
 
   it("applies a review with a file-level comment as a pending review it then submits", async () => {
     const github = new FakeGitHub();
     const { id } = await connect(github, tokens(1));
     github.respondApi = () => json({ id: 1 });
-    github.respondWrite = write => write === "POST /graphql"
-      ? json({ data: { addPullRequestReviewThread: { thread: { id: "T_1" } } } })
-      : json({ id: 99, node_id: "PRR_99" });
+    github.respondWrite = (write) =>
+      write === "POST /graphql"
+        ? json({ data: { addPullRequestReviewThread: { thread: { id: "T_1" } } } })
+        : json({ id: 99, node_id: "PRR_99" });
     const apply = await queueAction(id.toString(), FILE_REVIEW);
 
     expect(await apply()).not.toHaveProperty("error");
@@ -394,9 +436,15 @@ describe("UserAccount with an expiring grant", () => {
     const github = new FakeGitHub();
     const { id } = await connect(github, tokens(1));
     github.respondApi = () => json({ id: 1 });
-    github.respondWrite = write => write === "POST /graphql"
-      ? json({ data: { addPullRequestReviewThread: null }, errors: [{ message: "Path is invalid" }] })
-      : write.startsWith("DELETE ") ? new Response(null, { status: 204 }) : json({ id: 99, node_id: "PRR_99" });
+    github.respondWrite = (write) =>
+      write === "POST /graphql"
+        ? json({
+            data: { addPullRequestReviewThread: null },
+            errors: [{ message: "Path is invalid" }],
+          })
+        : write.startsWith("DELETE ")
+          ? new Response(null, { status: 204 })
+          : json({ id: 99, node_id: "PRR_99" });
     const apply = await queueAction(id.toString(), FILE_REVIEW);
 
     expect(JSON.stringify(await apply())).toContain("Path is invalid");
@@ -417,16 +465,23 @@ describe("UserAccount with an expiring grant", () => {
       if (path === "/repositories/1/pulls/7/reviews/99") return json({ id: 99, state: "PENDING" });
       return json({ id: 1 });
     };
-    github.respondWrite = write => {
+    github.respondWrite = (write) => {
       if (write === "POST /graphql") {
         return attempt === 1
-          ? json({ data: { addPullRequestReviewThread: null }, errors: [{ message: "Something went wrong" }] })
+          ? json({
+              data: { addPullRequestReviewThread: null },
+              errors: [{ message: "Something went wrong" }],
+            })
           : json({ data: { addPullRequestReviewThread: { thread: { id: "T_1" } } } });
       }
       if (write.startsWith("DELETE ")) {
-        return attempt === 1 ? json({ message: "Server Error" }, 500) : new Response(null, { status: 204 });
+        return attempt === 1
+          ? json({ message: "Server Error" }, 500)
+          : new Response(null, { status: 204 });
       }
-      return attempt === 1 ? json({ id: 99, node_id: "PRR_99" }) : json({ id: 100, node_id: "PRR_100" });
+      return attempt === 1
+        ? json({ id: 99, node_id: "PRR_99" })
+        : json({ id: 100, node_id: "PRR_100" });
     };
     const apply = await queueAction(id.toString(), FILE_REVIEW);
 
@@ -453,7 +508,7 @@ describe("UserAccount with an expiring grant", () => {
       }
       return json({ id: 1 });
     };
-    github.respondWrite = write => {
+    github.respondWrite = (write) => {
       if (write === "POST /graphql") {
         return json({ data: { addPullRequestReviewThread: { thread: { id: "T_1" } } } });
       }
@@ -476,13 +531,17 @@ describe("UserAccount with an expiring grant", () => {
   it("refuses to record a draft someone submitted on GitHub as this review applied", async () => {
     const github = new FakeGitHub();
     const { id } = await connect(github, tokens(1));
-    github.respondApi = (_token, path) => path === "/repositories/1/pulls/7/reviews/99"
-      // Submitted by hand with a verdict of its own, before this action's submit was attempted.
-      ? json({ id: 99, state: "COMMENTED" })
-      : json({ id: 1 });
-    github.respondWrite = write => {
+    github.respondApi = (_token, path) =>
+      path === "/repositories/1/pulls/7/reviews/99"
+        ? // Submitted by hand with a verdict of its own, before this action's submit was attempted.
+          json({ id: 99, state: "COMMENTED" })
+        : json({ id: 1 });
+    github.respondWrite = (write) => {
       if (write === "POST /graphql") {
-        return json({ data: { addPullRequestReviewThread: null }, errors: [{ message: "Something went wrong" }] });
+        return json({
+          data: { addPullRequestReviewThread: null },
+          errors: [{ message: "Something went wrong" }],
+        });
       }
       if (write.startsWith("DELETE ")) return json({ message: "Server Error" }, 500);
       return json({ id: 99, node_id: "PRR_99" });
@@ -500,12 +559,17 @@ describe("UserAccount with an expiring grant", () => {
     const { id } = await connect(github, tokens(1));
     github.respondApi = () => json({ id: 1 });
     let deleteStatus = 500;
-    github.respondWrite = write => {
+    github.respondWrite = (write) => {
       if (write === "POST /graphql") {
-        return json({ data: { addPullRequestReviewThread: null }, errors: [{ message: "Something went wrong" }] });
+        return json({
+          data: { addPullRequestReviewThread: null },
+          errors: [{ message: "Something went wrong" }],
+        });
       }
       if (write.startsWith("DELETE ")) {
-        return deleteStatus === 204 ? new Response(null, { status: 204 }) : json({ message: "Server Error" }, deleteStatus);
+        return deleteStatus === 204
+          ? new Response(null, { status: 204 })
+          : json({ message: "Server Error" }, deleteStatus);
       }
       return json({ id: 99, node_id: "PRR_99" });
     };
@@ -522,9 +586,12 @@ describe("UserAccount with an expiring grant", () => {
     const github = new FakeGitHub();
     const { id } = await connect(github, tokens(1));
     github.respondApi = () => json({ id: 1 });
-    github.respondWrite = write => {
+    github.respondWrite = (write) => {
       if (write === "POST /graphql") {
-        return json({ data: { addPullRequestReviewThread: null }, errors: [{ message: "Something went wrong" }] });
+        return json({
+          data: { addPullRequestReviewThread: null },
+          errors: [{ message: "Something went wrong" }],
+        });
       }
       if (write.startsWith("DELETE ")) return json({ message: "Server Error" }, 500);
       return json({ id: 99, node_id: "PRR_99" });
@@ -539,12 +606,20 @@ describe("UserAccount with an expiring grant", () => {
     const github = new FakeGitHub();
     const { id } = await connect(github, tokens(1));
     github.respondApi = () => json({ id: 1 });
-    github.respondWrite = () => json({
-      message: "Unprocessable Entity", errors: ["Line could not be resolved"], status: "422",
-    }, 422);
+    github.respondWrite = () =>
+      json(
+        {
+          message: "Unprocessable Entity",
+          errors: ["Line could not be resolved"],
+          status: "422",
+        },
+        422,
+      );
     const apply = await queueAction(id.toString(), REVIEW);
 
-    expect(JSON.stringify(await apply())).toContain("Unprocessable Entity: Line could not be resolved");
+    expect(JSON.stringify(await apply())).toContain(
+      "Unprocessable Entity: Line could not be resolved",
+    );
   });
 
   it("finishes applying a merge whose lost-reply check lost its token to a refresh", async () => {
@@ -598,7 +673,7 @@ describe("UserAccount with an expiring grant", () => {
     };
     const read = rejection(account.getAccessToken());
     // The refresh lands while the disconnect waits on GitHub to revoke the old token.
-    github.onRevoke = async token => {
+    github.onRevoke = async (token) => {
       if (token !== "gho_1") return;
       release.resolve();
       await read.catch(() => undefined);
@@ -621,7 +696,8 @@ describe("UserAccount with an expiring grant", () => {
 
       expect(github.revoked).toEqual(["gho_1"]);
       expect(logged).toHaveBeenCalledWith(
-        expect.objectContaining({ event: "oauth.token.revoke.failed" }));
+        expect.objectContaining({ event: "oauth.token.revoke.failed" }),
+      );
       expect(JSON.stringify(logged.mock.calls)).not.toContain("SECRET_REVOCATION_BODY");
     } finally {
       logged.mockRestore();
@@ -633,7 +709,9 @@ describe("UserAccount with a non-expiring grant", () => {
   it("serves the token without refreshing", async () => {
     const github = new FakeGitHub();
     const { account } = await connect(github, {
-      access_token: "gho_1", scope: "repo, read:user", token_type: "bearer",
+      access_token: "gho_1",
+      scope: "repo, read:user",
+      token_type: "bearer",
     });
 
     expect(await account.getAccessToken()).toBe("gho_1");
@@ -662,28 +740,34 @@ describe("UserAccount with a non-expiring grant", () => {
     const github = new FakeGitHub();
     const id = env.USER_ACCOUNT.newUniqueId();
     await runInDurableObject(env.USER_ACCOUNT.get(id), async (_instance, state) => {
-      state.storage.kv.put("callback",
-        exportsOf(state).TestConnectCallback({ props: { name: "latched-legacy" } }));
+      state.storage.kv.put(
+        "callback",
+        exportsOf(state).TestConnectCallback({ props: { name: "latched-legacy" } }),
+      );
       state.storage.kv.put("accessToken", "gho_legacy");
       state.storage.kv.put("scopes", ["repo"]);
       state.storage.kv.put("expiredNotified", true);
     });
     github.respondApi = () => json({ message: "Bad credentials" }, 401);
 
-    expect(await describeAccount(id.toString())).toEqual(
-      { error: "GitHub credentials have expired or been revoked. Please reconnect the account." });
+    expect(await describeAccount(id.toString())).toEqual({
+      error: "GitHub credentials have expired or been revoked. Please reconnect the account.",
+    });
     expect(connectCallbackEvents.get("latched-legacy")).toEqual(["credentialsExpired"]);
   });
 
   it("reports a rejected token to the Workshop as expired, once", async () => {
     const github = new FakeGitHub();
     const { id, events } = await connect(github, {
-      access_token: "gho_1", scope: "repo", token_type: "bearer",
+      access_token: "gho_1",
+      scope: "repo",
+      token_type: "bearer",
     });
     github.respondApi = () => json({ message: "Bad credentials" }, 401);
 
-    const expired =
-      { error: "GitHub credentials have expired or been revoked. Please reconnect the account." };
+    const expired = {
+      error: "GitHub credentials have expired or been revoked. Please reconnect the account.",
+    };
     expect(await describeAccount(id.toString())).toEqual(expired);
     expect(await describeAccount(id.toString())).toEqual(expired);
 

@@ -3,20 +3,57 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import {
-  HOLD_IDLE_MS, RENDER_LIMITS, type RenderedPage, type RenderLimits, type RenderOptions, type RenderRefusalReason,
+  HOLD_IDLE_MS,
+  RENDER_LIMITS,
+  type RenderedPage,
+  type RenderLimits,
+  type RenderOptions,
+  type RenderRefusalReason,
 } from "../src/api";
 import { partsColumns } from "../src/columns";
 import { cutDense, cutRows, pdfRenderer, RenderRefusal, type RenderHold } from "../src/renderer";
-import { instantiatePdfium, PdfiumAbort, type PdfiumExports, type PdfiumInstance } from "../src/pdfium-loader";
+import {
+  instantiatePdfium,
+  PdfiumAbort,
+  type PdfiumExports,
+  type PdfiumInstance,
+} from "../src/pdfium-loader";
 import type { PdfiumModules } from "../src/pdfium-module";
 import {
-  arithmeticJbig2Image, bitsImage, blendedFills, decoded, drawnPdf, DRAWN_WHOLE, encryptedPdf, FAX_BASE64, faxImage, faxPdf, filledFieldPdf,
+  arithmeticJbig2Image,
+  bitsImage,
+  blendedFills,
+  decoded,
+  drawnPdf,
+  DRAWN_WHOLE,
+  encryptedPdf,
+  FAX_BASE64,
+  faxImage,
+  faxPdf,
+  filledFieldPdf,
   formDrawnAgain,
-  greyImage, jbig2Pdf, jpxPdf, nestedFill, nestedForms, onePage, PATTERN_HEIGHT, PATTERN_MARKS, PATTERN_SHADED,
-  PATTERN_WIDTH, radialShadings, scannedPdf, sharedContentPages, SQUARE_JPX_BASE64, SQUARE_SIDE, stampedPdf, strokes,
-  turnedClockwise, unembeddedFontPdf, type ScanImage,
+  greyImage,
+  jbig2Pdf,
+  jpxPdf,
+  nestedFill,
+  nestedForms,
+  onePage,
+  PATTERN_HEIGHT,
+  PATTERN_MARKS,
+  PATTERN_SHADED,
+  PATTERN_WIDTH,
+  radialShadings,
+  scannedPdf,
+  sharedContentPages,
+  SQUARE_JPX_BASE64,
+  SQUARE_SIDE,
+  stampedPdf,
+  strokes,
+  turnedClockwise,
+  unembeddedFontPdf,
+  type ScanImage,
 } from "./pdf-render-fixture";
 
 const PACKAGE_DIR = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -24,7 +61,9 @@ const MIB = 1024 * 1024;
 
 /** A file of the package, compiled. The Worker's types give a module no constructor, since workerd compiles none from bytes. */
 function compiled(path: string): WebAssembly.Module {
-  return Reflect.construct(WebAssembly.Module, [readFileSync(join(PACKAGE_DIR, path))]) as WebAssembly.Module;
+  return Reflect.construct(WebAssembly.Module, [
+    readFileSync(join(PACKAGE_DIR, path)),
+  ]) as WebAssembly.Module;
 }
 
 /** The modules the Worker imports, compiled once from the same files. */
@@ -43,8 +82,14 @@ function charge(fileBytes: number): number {
 }
 
 /** `instance` with some of its exports replaced, and its other members kept: the renderer needs them. */
-function replacing(instance: PdfiumInstance, exports: Record<string, (...args: number[]) => number>): PdfiumInstance {
-  return { ...instance, exports: Object.assign(Object.create(null), instance.exports, exports) as PdfiumExports };
+function replacing(
+  instance: PdfiumInstance,
+  exports: Record<string, (...args: number[]) => number>,
+): PdfiumInstance {
+  return {
+    ...instance,
+    exports: Object.assign(Object.create(null), instance.exports, exports) as PdfiumExports,
+  };
 }
 
 /**
@@ -58,7 +103,10 @@ function resting(instance: PdfiumInstance): Resting {
   let memory = new Uint8Array(instance.exports.memory.buffer);
   let last = memory.length;
   while (last > 0 && memory[last - 1] === 0) last--;
-  return { image: memory.slice(0, last), tableLength: instance.exports.__indirect_function_table.length };
+  return {
+    image: memory.slice(0, last),
+    tableLength: instance.exports.__indirect_function_table.length,
+  };
 }
 
 /**
@@ -123,7 +171,11 @@ const IN_TWO: RenderOptions = { bands: 2 };
  * no pixels of its own, with the rows it was cut at in `bands`, beginning with 0 and ending with
  * its height, and whether each band has pixels in `inked`.
  */
-type Drawn = Omit<RenderedPage, "bands"> & { pixels: Uint8Array; bands: number[]; inked: boolean[] };
+type Drawn = Omit<RenderedPage, "bands"> & {
+  pixels: Uint8Array;
+  bands: number[];
+  inked: boolean[];
+};
 
 /** `page` put together again from its bands, which are held to being every row of it, once, in order. */
 function drawn(page: RenderedPage): Drawn {
@@ -140,8 +192,10 @@ function drawn(page: RenderedPage): Drawn {
   }
   expect(next).toBe(page.height);
   return {
-    ...page, pixels, bands: [...page.bands.map(band => band.top), page.height],
-    inked: page.bands.map(band => band.pixels !== undefined),
+    ...page,
+    pixels,
+    bands: [...page.bands.map((band) => band.top), page.height],
+    inked: page.bands.map((band) => band.pixels !== undefined),
   };
 }
 
@@ -155,11 +209,16 @@ function watched(
   options: { wrap?: (instance: PdfiumInstance) => PdfiumInstance; now?: () => number } = {},
 ) {
   let instances: PdfiumInstance[] = [];
-  let renderer = pdfRenderer(MODULES, limits, (module, maxBytes) => {
-    let instance = instantiatePdfium(module, maxBytes);
-    instances.push(instance);
-    return options.wrap?.(instance) ?? instance;
-  }, options.now);
+  let renderer = pdfRenderer(
+    MODULES,
+    limits,
+    (module, maxBytes) => {
+      let instance = instantiatePdfium(module, maxBytes);
+      instances.push(instance);
+      return options.wrap?.(instance) ?? instance;
+    },
+    options.now,
+  );
   let held = <T>(pdf: Uint8Array, use: (hold: RenderHold) => T): T => {
     let hold = holding(renderer, pdf);
     try {
@@ -169,12 +228,14 @@ function watched(
     }
   };
   return {
-    renderer, instances,
-    countPages: (pdf: Uint8Array): number => held(pdf, hold => hold.countPages()),
+    renderer,
+    instances,
+    countPages: (pdf: Uint8Array): number => held(pdf, (hold) => hold.countPages()),
     renderPage: (pdf: Uint8Array, index = 0, cut = IN_TWO): Drawn =>
-      held(pdf, hold => drawn(hold.renderPage(index, cut))),
+      held(pdf, (hold) => drawn(hold.renderPage(index, cut))),
     /** The page as the renderer gives it. */
-    rendered: (pdf: Uint8Array, cut = IN_TWO): RenderedPage => held(pdf, hold => hold.renderPage(0, cut)),
+    rendered: (pdf: Uint8Array, cut = IN_TWO): RenderedPage =>
+      held(pdf, (hold) => hold.renderPage(0, cut)),
     memory: (): Uint8Array => new Uint8Array(instances[0]!.exports.memory.buffer),
     /**
      * Holds the renderer to having made one instance, and that instance to what one is after the
@@ -217,12 +278,20 @@ function tile(left: number, top: number): ScanImage {
 
 /** The pattern drawn in four tiles of 48 x 32, each an image of its own. */
 function tilesPdf(): Uint8Array {
-  let corners = [[0, 0], [48, 0], [0, 32], [48, 32]] as const;
-  return scannedPdf([{
-    images: corners.map(([left, top]) => tile(left, top)),
-    content: corners.map(([left, top], n) => `q 48 0 0 32 ${left} ${PATTERN_HEIGHT - 32 - top} cm /Im${n} Do Q`)
-      .join(" "),
-  }]);
+  let corners = [
+    [0, 0],
+    [48, 0],
+    [0, 32],
+    [48, 32],
+  ] as const;
+  return scannedPdf([
+    {
+      images: corners.map(([left, top]) => tile(left, top)),
+      content: corners
+        .map(([left, top], n) => `q 48 0 0 32 ${left} ${PATTERN_HEIGHT - 32 - top} cm /Im${n} Do Q`)
+        .join(" "),
+    },
+  ]);
 }
 
 /** 6,000 fills of one point, then one of the page's right half: more objects than are looked at before painting. */
@@ -267,7 +336,9 @@ function writtenPdf(ground: (row: number) => number, ink: number): Uint8Array {
 function columnsPdf(columns: [from: number, to: number][]): Uint8Array {
   let samples = new Uint8Array(PATTERN_WIDTH * PATTERN_HEIGHT).fill(255);
   for (let row = 0; row < PATTERN_HEIGHT; row++) {
-    if (row % 6 < 4) for (let [from, to] of columns) samples.fill(0, row * PATTERN_WIDTH + from, row * PATTERN_WIDTH + to);
+    if (row % 6 < 4)
+      for (let [from, to] of columns)
+        samples.fill(0, row * PATTERN_WIDTH + from, row * PATTERN_WIDTH + to);
   }
   return scannedPdf([onePage(greyImage(samples, PATTERN_WIDTH, PATTERN_HEIGHT))]);
 }
@@ -282,28 +353,33 @@ function squareImage(): ScanImage {
 
 /** The 2048 x 2048 JPEG 2000 square across a square page of `points` points a side: 8 inches unless given. */
 function squarePdf(points = 576): Uint8Array {
-  return scannedPdf([{
-    images: [squareImage()], content: `q ${points} 0 0 ${points} 0 0 cm /Im0 Do Q`, size: [points, points],
-  }]);
+  return scannedPdf([
+    {
+      images: [squareImage()],
+      content: `q ${points} 0 0 ${points} 0 0 cm /Im0 Do Q`,
+      size: [points, points],
+    },
+  ]);
 }
 
 /** A renderer under `limits` that counts the tries made on it: each opens the document once. */
 function counting(limits: RenderLimits) {
   let tries = { count: 0 };
   let renderer = watched(limits, {
-    wrap: instance => replacing(instance, {
-      FPDF_LoadCustomDocument: (...args) => {
-        tries.count++;
-        return instance.exports.FPDF_LoadCustomDocument!(...args);
-      },
-    }),
+    wrap: (instance) =>
+      replacing(instance, {
+        FPDF_LoadCustomDocument: (...args) => {
+          tries.count++;
+          return instance.exports.FPDF_LoadCustomDocument!(...args);
+        },
+      }),
   });
   return { renderer, tries };
 }
 
 /** How often each of `needles` is in `memory`. */
 function occurrences(memory: Uint8Array, needles: Uint8Array[]): number[] {
-  return needles.map(needle => {
+  return needles.map((needle) => {
     let found = 0;
     for (let at = memory.indexOf(needle[0]!); at >= 0; at = memory.indexOf(needle[0]!, at + 1)) {
       if (at + needle.length > memory.length) break;
@@ -318,7 +394,12 @@ function occurrences(memory: Uint8Array, needles: Uint8Array[]): number[] {
 /** The entry of the function table PDFium reads the file through: the first of the two the renderer adds. */
 function blockReader({ exports }: PdfiumInstance) {
   let table = exports.__indirect_function_table;
-  return table.get(table.length - 2) as (param: number, position: number, buffer: number, size: number) => number;
+  return table.get(table.length - 2) as (
+    param: number,
+    position: number,
+    buffer: number,
+    size: number,
+  ) => number;
 }
 
 /** A page of 100 rows of ink: cut in two, an even cut would fall at row 50, and may move 6 rows either way. */
@@ -335,16 +416,22 @@ describe("each encoding renders to the pattern, every pixel", () => {
   it.each<[string, () => Uint8Array, Uint8Array]>([
     ["Group 4 fax", faxPdf, PATTERN_MARKS],
     ["JBIG2, an MMR generic region", jbig2Pdf, PATTERN_MARKS],
-    ["JBIG2, an arithmetic-coded generic region", () => scannedPdf([onePage(arithmeticJbig2Image())]), PATTERN_MARKS],
+    [
+      "JBIG2, an arithmetic-coded generic region",
+      () => scannedPdf([onePage(arithmeticJbig2Image())]),
+      PATTERN_MARKS,
+    ],
     ["lossless JPEG 2000", jpxPdf, PATTERN_SHADED],
     ["deflated 1-bit grey", () => scannedPdf([onePage(bitsImage())]), PATTERN_MARKS],
     [
       "a deflated stencil mask and nothing else",
-      () => scannedPdf([onePage(bitsImage("/ImageMask true"), `0 g ${DRAWN_WHOLE}`)]), PATTERN_MARKS,
+      () => scannedPdf([onePage(bitsImage("/ImageMask true"), `0 g ${DRAWN_WHOLE}`)]),
+      PATTERN_MARKS,
     ],
     [
       "a palette of two colours",
-      () => scannedPdf([onePage(bitsImage("/ColorSpace [/Indexed /DeviceRGB 1 <000000FFFFFF>]"))]), PATTERN_MARKS,
+      () => scannedPdf([onePage(bitsImage("/ColorSpace [/Indexed /DeviceRGB 1 <000000FFFFFF>]"))]),
+      PATTERN_MARKS,
     ],
     // These tiles meet on whole pixels. One whose edge falls between two is drawn a pixel larger,
     // and what it holds is up to a pixel from where it is stored.
@@ -353,7 +440,12 @@ describe("each encoding renders to the pattern, every pixel", () => {
     let page = shared.renderPage(pdf());
     expect([page.width, page.height]).toEqual([PATTERN_WIDTH, PATTERN_HEIGHT]);
     expect(differing(page.pixels, pattern)).toBe(0);
-    expect(page).toMatchObject({ blank: false, dpi: 72, reduced: false, bands: [0, PATTERN_HEIGHT] });
+    expect(page).toMatchObject({
+      blank: false,
+      dpi: 72,
+      reduced: false,
+      bands: [0, PATTERN_HEIGHT],
+    });
     shared.expectRestored();
   });
 
@@ -364,8 +456,12 @@ describe("each encoding renders to the pattern, every pixel", () => {
     // The stamp's half of every row is black and the other half is the page's white.
     for (let row = 0; row < PATTERN_HEIGHT; row++) {
       let pixels = page.pixels.subarray(row * PATTERN_WIDTH, (row + 1) * PATTERN_WIDTH);
-      expect([pixels[0], pixels[PATTERN_WIDTH / 2 - 1], pixels[PATTERN_WIDTH / 2], pixels[PATTERN_WIDTH - 1]])
-        .toEqual([0, 0, 255, 255]);
+      expect([
+        pixels[0],
+        pixels[PATTERN_WIDTH / 2 - 1],
+        pixels[PATTERN_WIDTH / 2],
+        pixels[PATTERN_WIDTH - 1],
+      ]).toEqual([0, 0, 255, 255]);
     }
     shared.expectRestored();
   });
@@ -375,21 +471,29 @@ describe("each encoding renders to the pattern, every pixel", () => {
     expect(page).toMatchObject({ blank: false, images: 0, surveyed: false });
     for (let row = 0; row < PATTERN_HEIGHT; row++) {
       let pixels = page.pixels.subarray(row * PATTERN_WIDTH, (row + 1) * PATTERN_WIDTH);
-      expect([pixels[0], pixels[PATTERN_WIDTH / 2 - 1], pixels[PATTERN_WIDTH / 2], pixels[PATTERN_WIDTH - 1]])
-        .toEqual([0, 0, 255, 255]);
+      expect([
+        pixels[0],
+        pixels[PATTERN_WIDTH / 2 - 1],
+        pixels[PATTERN_WIDTH / 2],
+        pixels[PATTERN_WIDTH - 1],
+      ]).toEqual([0, 0, 255, 255]);
     }
     shared.expectRestored();
   });
 
   it("a page tree in another order than the file: page 1 is the second stored", () => {
-    let white = greyImage(new Uint8Array(PATTERN_WIDTH * PATTERN_HEIGHT).fill(255), PATTERN_WIDTH, PATTERN_HEIGHT);
+    let white = greyImage(
+      new Uint8Array(PATTERN_WIDTH * PATTERN_HEIGHT).fill(255),
+      PATTERN_WIDTH,
+      PATTERN_HEIGHT,
+    );
     let pdf = scannedPdf([onePage(white), onePage(bitsImage())], { order: [1, 0] });
     expect(shared.countPages(pdf)).toBe(2);
     let page = shared.renderPage(pdf, 0);
     expect(differing(page.pixels, PATTERN_MARKS)).toBe(0);
     let second = shared.renderPage(pdf, 1);
     expect(second).toMatchObject({ blank: true, images: 1 });
-    expect(second.pixels.every(value => value === 255)).toBe(true);
+    expect(second.pixels.every((value) => value === 255)).toBe(true);
     shared.expectRestored();
   });
 });
@@ -398,14 +502,31 @@ describe("a page's bands", () => {
   it("each say whether they have ink, and a blank page's have none", () => {
     // A page of 64 rows is cut in two, at row 32 when the rows about it are alike.
     let cut = watched({ ...AT_72, bandRows: 10 });
-    expect(cut.renderPage(barPdf(4, 20))).toMatchObject({ blank: false, bands: [0, 32, 64], inked: [true, false] });
-    expect(cut.renderPage(barPdf(40, 44))).toMatchObject({ blank: false, bands: [0, 32, 64], inked: [false, true] });
-    expect(cut.renderPage(barPdf(20, 44))).toMatchObject({ blank: false, bands: [0, 32, 64], inked: [true, true] });
+    expect(cut.renderPage(barPdf(4, 20))).toMatchObject({
+      blank: false,
+      bands: [0, 32, 64],
+      inked: [true, false],
+    });
+    expect(cut.renderPage(barPdf(40, 44))).toMatchObject({
+      blank: false,
+      bands: [0, 32, 64],
+      inked: [false, true],
+    });
+    expect(cut.renderPage(barPdf(20, 44))).toMatchObject({
+      blank: false,
+      bands: [0, 32, 64],
+      inked: [true, true],
+    });
     // One black pixel, in the page's last row.
     let dot = new Uint8Array(PATTERN_WIDTH * PATTERN_HEIGHT).fill(255).fill(0, -1);
-    expect(cut.renderPage(scannedPdf([onePage(greyImage(dot, PATTERN_WIDTH, PATTERN_HEIGHT))])))
-      .toMatchObject({ blank: false, bands: [0, 32, 64], inked: [false, true] });
-    expect(cut.renderPage(barPdf(0, 0))).toMatchObject({ blank: true, bands: [0, 32, 64], inked: [false, false] });
+    expect(
+      cut.renderPage(scannedPdf([onePage(greyImage(dot, PATTERN_WIDTH, PATTERN_HEIGHT))])),
+    ).toMatchObject({ blank: false, bands: [0, 32, 64], inked: [false, true] });
+    expect(cut.renderPage(barPdf(0, 0))).toMatchObject({
+      blank: true,
+      bands: [0, 32, 64],
+      inked: [false, false],
+    });
     cut.expectRestored();
   });
 
@@ -415,19 +536,34 @@ describe("a page's bands", () => {
     ["light on grey", () => 110, 250],
     ["dark on grey", () => 120, 10],
     // The ground darkens faster down the page than a line of writing darkens its rows.
-    ["dark on a ground that darkens down the page", row => 255 - Math.round(3.5 * row), 0],
+    ["dark on a ground that darkens down the page", (row) => 255 - Math.round(3.5 * row), 0],
   ])("are cut between two lines of writing that is %s", (_look, ground, ink) => {
     // A page of 64 rows is cut in two within three rows of row 32: of rows 29 to 35, only at
     // row 35 is neither row at the seam in a line.
     let cut = watched({ ...AT_72, bandRows: 10 });
-    expect(cut.renderPage(writtenPdf(ground, ink))).toMatchObject({ blank: false, bands: [0, 35, 64], inked: [true, true] });
+    expect(cut.renderPage(writtenPdf(ground, ink))).toMatchObject({
+      blank: false,
+      bands: [0, 35, 64],
+      inked: [true, true],
+    });
     cut.expectRestored();
   });
 
   it("are one when the page is set in columns, and two when its writing is one column", () => {
     let cut = watched({ ...AT_72, bandRows: 10 });
-    expect(cut.renderPage(columnsPdf([[10, 86]]))).toMatchObject({ blank: false, bands: [0, 29, 64], inked: [true, true] });
-    expect(cut.renderPage(columnsPdf([[10, 40], [56, 86]]))).toMatchObject({ blank: false, bands: [0, 64], inked: [true] });
+    expect(cut.renderPage(columnsPdf([[10, 86]]))).toMatchObject({
+      blank: false,
+      bands: [0, 29, 64],
+      inked: [true, true],
+    });
+    expect(
+      cut.renderPage(
+        columnsPdf([
+          [10, 40],
+          [56, 86],
+        ]),
+      ),
+    ).toMatchObject({ blank: false, bands: [0, 64], inked: [true] });
     cut.expectRestored();
   });
 
@@ -453,21 +589,28 @@ describe("a page's bands", () => {
     // A page of 64 rows with nothing on it is cut evenly.
     let cut = watched({ ...AT_72, bandRows: 8 });
     for (let bands = 1; bands <= AT_72.bands; bands++) {
-      expect(cut.renderPage(barPdf(0, 0), 0, { bands }).bands)
-        .toEqual(Array.from({ length: bands + 1 }, (_, band) => Math.round((band * 64) / bands)));
+      expect(cut.renderPage(barPdf(0, 0), 0, { bands }).bands).toEqual(
+        Array.from({ length: bands + 1 }, (_, band) => Math.round((band * 64) / bands)),
+      );
     }
     // With ten rows to a band it has the rows for six.
-    expect(watched({ ...AT_72, bandRows: 10 }).renderPage(barPdf(0, 0), 0, { bands: 8 }).bands).toHaveLength(7);
+    expect(
+      watched({ ...AT_72, bandRows: 10 }).renderPage(barPdf(0, 0), 0, { bands: 8 }).bands,
+    ).toHaveLength(7);
   });
 
   it("a number of bands no page is cut into, and a page that is no page, are RangeErrors that open nothing", () => {
     let fresh = watched();
     let hold = holding(fresh.renderer, faxPdf());
     for (let bands of [0, AT_72.bands + 1, 1.5, -1, Number.NaN]) {
-      expect(() => hold.renderPage(0, { bands })).toThrow(new RangeError(`A page is cut into 1 to 8 bands, not ${bands}.`));
+      expect(() => hold.renderPage(0, { bands })).toThrow(
+        new RangeError(`A page is cut into 1 to 8 bands, not ${bands}.`),
+      );
     }
     for (let index of [-1, 0.5, Number.NaN]) {
-      expect(() => hold.renderPage(index, IN_TWO)).toThrow(new RangeError(`The PDF has no page ${index}.`));
+      expect(() => hold.renderPage(index, IN_TWO)).toThrow(
+        new RangeError(`The PDF has no page ${index}.`),
+      );
     }
     expect(fresh.instances).toHaveLength(0);
     // A page past the last is known only once the PDF is open.
@@ -484,38 +627,66 @@ describe("a page's bands", () => {
     let lined = columnsPdf([[10, 86]]);
     expect(cut.renderPage(lined, 0, { bands: 2, denseLines: 6 }).bands).toEqual([0, 29, 64]);
     expect(cut.renderPage(lined, 0, { bands: 2, denseLines: 5 }).bands).toEqual([0, 29, 47, 64]);
-    expect(cut.renderPage(lined, 0, { bands: 2, denseLines: 4 }).bands).toEqual([0, 11, 29, 47, 64]);
+    expect(cut.renderPage(lined, 0, { bands: 2, denseLines: 4 }).bands).toEqual([
+      0, 11, 29, 47, 64,
+    ]);
     // Without the option no band is counted.
     expect(cut.renderPage(lined, 0, { bands: 2 }).bands).toEqual([0, 29, 64]);
     // A page set in columns is not cut across them for its lines either.
-    expect(cut.renderPage(columnsPdf([[10, 40], [56, 86]]), 0, { bands: 2, denseLines: 1 }).bands).toEqual([0, 64]);
+    expect(
+      cut.renderPage(
+        columnsPdf([
+          [10, 40],
+          [56, 86],
+        ]),
+        0,
+        { bands: 2, denseLines: 1 },
+      ).bands,
+    ).toEqual([0, 64]);
     cut.expectRestored();
   });
 
   it("have ink wherever a pixel is not white, though their rows are one level across", () => {
     // Rows of one grey each, none of them white: no row stands out from its own ground.
     let samples = new Uint8Array(PATTERN_WIDTH * PATTERN_HEIGHT);
-    for (let row = 0; row < PATTERN_HEIGHT; row++) samples.fill(200 - row, row * PATTERN_WIDTH, (row + 1) * PATTERN_WIDTH);
+    for (let row = 0; row < PATTERN_HEIGHT; row++)
+      samples.fill(200 - row, row * PATTERN_WIDTH, (row + 1) * PATTERN_WIDTH);
     let cut = watched({ ...AT_72, bandRows: 10 });
-    expect(cut.renderPage(scannedPdf([onePage(greyImage(samples, PATTERN_WIDTH, PATTERN_HEIGHT))])))
-      .toMatchObject({ blank: false, bands: [0, 32, 64], inked: [true, true] });
+    expect(
+      cut.renderPage(scannedPdf([onePage(greyImage(samples, PATTERN_WIDTH, PATTERN_HEIGHT))])),
+    ).toMatchObject({ blank: false, bands: [0, 32, 64], inked: [true, true] });
     // Black above the middle and white below it.
-    expect(cut.renderPage(barPdf(0, 32))).toMatchObject({ blank: false, bands: [0, 32, 64], inked: [true, false] });
+    expect(cut.renderPage(barPdf(0, 32))).toMatchObject({
+      blank: false,
+      bands: [0, 32, 64],
+      inked: [true, false],
+    });
     cut.expectRestored();
   });
 });
 
 describe("turned pages", () => {
-  it.each([[90, 1], [180, 2], [270, 3]])("a fax page with /Rotate %i is the pattern turned, every pixel", (rotate, quarters) => {
+  it.each([
+    [90, 1],
+    [180, 2],
+    [270, 3],
+  ])("a fax page with /Rotate %i is the pattern turned, every pixel", (rotate, quarters) => {
     let page = shared.renderPage(scannedPdf([{ ...onePage(faxImage()), rotate }]));
-    expect(differing(page.pixels, turnedClockwise(PATTERN_MARKS, PATTERN_WIDTH, PATTERN_HEIGHT, quarters))).toBe(0);
+    expect(
+      differing(
+        page.pixels,
+        turnedClockwise(PATTERN_MARKS, PATTERN_WIDTH, PATTERN_HEIGHT, quarters),
+      ),
+    ).toBe(0);
     expect(page.blank).toBe(false);
     shared.expectRestored();
   });
 
   it("a page whose /Rotate is inherited from the page tree is the pattern turned, every pixel", () => {
     let page = shared.renderPage(scannedPdf([onePage(faxImage())], { rotate: 90 }));
-    expect(differing(page.pixels, turnedClockwise(PATTERN_MARKS, PATTERN_WIDTH, PATTERN_HEIGHT, 1))).toBe(0);
+    expect(
+      differing(page.pixels, turnedClockwise(PATTERN_MARKS, PATTERN_WIDTH, PATTERN_HEIGHT, 1)),
+    ).toBe(0);
     shared.expectRestored();
   });
 
@@ -535,12 +706,18 @@ describe("limits", () => {
     // The instance grown to its cap, which it never gives back; the image it is put back from
     // after each call; the PDFs held; and one page's bands, once as they are copied out and
     // once more as the answer is written for the binding.
-    let most = RENDER_LIMITS.heapBytes + atRest().image.length + RENDER_LIMITS.heldBytes + 2 * RENDER_LIMITS.pagePixels;
+    let most =
+      RENDER_LIMITS.heapBytes +
+      atRest().image.length +
+      RENDER_LIMITS.heldBytes +
+      2 * RENDER_LIMITS.pagePixels;
     expect(most).toBeLessThan(112 * MIB);
   });
 
   it("a 14,400 point page renders within the pixels a page and a side may have", () => {
-    let pdf = scannedPdf([{ ...onePage(bitsImage(), "q 14400 0 0 14400 0 0 cm /Im0 Do Q"), size: [14_400, 14_400] }]);
+    let pdf = scannedPdf([
+      { ...onePage(bitsImage(), "q 14400 0 0 14400 0 0 cm /Im0 Do Q"), size: [14_400, 14_400] },
+    ]);
     let page = shared.renderPage(pdf);
     expect([page.width, page.height]).toEqual([1732, 1732]);
     expect(page.width * page.height).toBeLessThanOrEqual(AT_72.pagePixels);
@@ -567,7 +744,10 @@ describe("limits", () => {
   });
 
   it("an image that declares 65535 x 65535 is image-pixels, of its page", () => {
-    let image = { ...bitsImage(), dict: bitsImage().dict.replace("/Width 96 /Height 64", "/Width 65535 /Height 65535") };
+    let image = {
+      ...bitsImage(),
+      dict: bitsImage().dict.replace("/Width 96 /Height 64", "/Width 65535 /Height 65535"),
+    };
     expect(image.dict).toContain("/Width 65535 /Height 65535");
     let error = refusal(() => shared.renderPage(scannedPdf([onePage(image)])));
     expect(error).toMatchObject({ reason: "image-pixels", ofPage: true });
@@ -596,8 +776,14 @@ describe("limits", () => {
     expect(shared.renderPage(nestedFill(5))).toMatchObject({ images: 0, surveyed: false });
     // Four tiles, of which one is looked at.
     expect(shared.renderPage(tilesPdf())).toMatchObject({ images: 4, surveyed: true });
-    expect(watched({ ...AT_72, pageObjects: 1 }).renderPage(tilesPdf())).toMatchObject({ images: 1, surveyed: false });
-    expect(watched({ ...AT_72, pageObjects: 4 }).renderPage(tilesPdf())).toMatchObject({ images: 4, surveyed: true });
+    expect(watched({ ...AT_72, pageObjects: 1 }).renderPage(tilesPdf())).toMatchObject({
+      images: 1,
+      surveyed: false,
+    });
+    expect(watched({ ...AT_72, pageObjects: 4 }).renderPage(tilesPdf())).toMatchObject({
+      images: 4,
+      surveyed: true,
+    });
   });
 
   it("a content stream that inflates past the cap is memory, of its page", () => {
@@ -617,7 +803,9 @@ describe("limits", () => {
   });
 
   it("an /Encrypt entry that names nothing does not keep PDFium from rendering: the scan is what refuses it", () => {
-    let page = shared.renderPage(scannedPdf([onePage(bitsImage())], { trailer: " /Encrypt 99 0 R" }));
+    let page = shared.renderPage(
+      scannedPdf([onePage(bitsImage())], { trailer: " /Encrypt 99 0 R" }),
+    );
     expect(differing(page.pixels, PATTERN_MARKS)).toBe(0);
     shared.expectRestored();
   });
@@ -632,7 +820,9 @@ describe("limits", () => {
   });
 
   it("the encrypted PDF that opens without a password is one PDFium would render: only the refusal keeps it from that", () => {
-    let unrefusing = watched(AT_72, { wrap: instance => replacing(instance, { FPDF_GetSecurityHandlerRevision: () => -1 }) });
+    let unrefusing = watched(AT_72, {
+      wrap: (instance) => replacing(instance, { FPDF_GetSecurityHandlerRevision: () => -1 }),
+    });
     expect(differing(unrefusing.renderPage(encryptedPdf()).pixels, PATTERN_MARKS)).toBe(0);
     // One that asks for a password does not open at all.
     expect(refusal(() => unrefusing.renderPage(encryptedPdf(true))).reason).toBe("encrypted");
@@ -646,17 +836,27 @@ describe("limits", () => {
     expect(page.images).toBe(4);
     expect(differing(page.pixels, PATTERN_SHADED)).toBe(0);
     let together = watched({ ...AT_72, imagePixels: 48 * 32, pageImagePixels: 4 * 48 * 32 - 1 });
-    expect(refusal(() => together.renderPage(tilesPdf()))).toMatchObject({ reason: "image-pixels", ofPage: true });
+    expect(refusal(() => together.renderPage(tilesPdf()))).toMatchObject({
+      reason: "image-pixels",
+      ofPage: true,
+    });
     together.expectRestored();
     let each = watched({ ...AT_72, imagePixels: 48 * 32 - 1, pageImagePixels: 4 * 48 * 32 });
-    expect(refusal(() => each.renderPage(tilesPdf()))).toMatchObject({ reason: "image-pixels", ofPage: true });
+    expect(refusal(() => each.renderPage(tilesPdf()))).toMatchObject({
+      reason: "image-pixels",
+      ofPage: true,
+    });
     each.expectRestored();
   });
 
   it("a size over the file limit is file-size from hold(), before any instance is made", () => {
     let fresh = watched();
     for (let fileBytes of [AT_72.fileBytes + 1, 0, -1, Number.NaN]) {
-      expect(refusal(() => fresh.renderer.hold(fileBytes))).toMatchObject({ reason: "file-size", ofPage: false, heapBytes: 0 });
+      expect(refusal(() => fresh.renderer.hold(fileBytes))).toMatchObject({
+        reason: "file-size",
+        ofPage: false,
+        heapBytes: 0,
+      });
     }
     expect(fresh.instances).toHaveLength(0);
     expect(fresh.renderer.hold(AT_72.fileBytes).file).toHaveLength(AT_72.fileBytes);
@@ -674,7 +874,9 @@ describe("limits", () => {
     let atLimit = scannedPdf(Array.from({ length: 2000 }, () => blank));
     expect(shared.countPages(atLimit)).toBe(2000);
     expect(shared.renderPage(atLimit, 1999).blank).toBe(true);
-    expect(() => shared.renderPage(atLimit, 2000)).toThrow(new RangeError("The PDF has no page 2000."));
+    expect(() => shared.renderPage(atLimit, 2000)).toThrow(
+      new RangeError("The PDF has no page 2000."),
+    );
     shared.expectRestored();
   });
 
@@ -684,21 +886,48 @@ describe("limits", () => {
     expect(limited.renderPage(faxPdf()).cost.steps).toBe(1);
     limited.expectRestored();
     expect(shared.renderPage(manyFillsPdf()).cost.steps).toBeGreaterThan(1);
-    expect(refusal(() => limited.renderPage(manyFillsPdf()))).toMatchObject({ reason: "steps", ofPage: true });
+    expect(refusal(() => limited.renderPage(manyFillsPdf()))).toMatchObject({
+      reason: "steps",
+      ofPage: true,
+    });
     limited.expectRestored();
     expect(differing(limited.renderPage(faxPdf()).pixels, PATTERN_MARKS)).toBe(0);
   });
 
   it("a refusal says whether it is of one page, and carries a word and no more", () => {
     let whole: RenderRefusalReason[] = [
-      "start", "released", "file-size", "size-mismatch", "room", "encrypted", "unreadable", "page-count", "empty-work",
+      "start",
+      "released",
+      "file-size",
+      "size-mismatch",
+      "room",
+      "encrypted",
+      "unreadable",
+      "page-count",
+      "empty-work",
     ];
-    let ofPage: RenderRefusalReason[] = ["page-size", "page-load", "image-pixels", "steps", "work", "memory", "abort", "trap", "render"];
-    expect(whole.map(reason => new RenderRefusal(reason).ofPage)).toEqual(whole.map(() => false));
-    expect(ofPage.map(reason => new RenderRefusal(reason).ofPage)).toEqual(ofPage.map(() => true));
+    let ofPage: RenderRefusalReason[] = [
+      "page-size",
+      "page-load",
+      "image-pixels",
+      "steps",
+      "work",
+      "memory",
+      "abort",
+      "trap",
+      "render",
+    ];
+    expect(whole.map((reason) => new RenderRefusal(reason).ofPage)).toEqual(whole.map(() => false));
+    expect(ofPage.map((reason) => new RenderRefusal(reason).ofPage)).toEqual(
+      ofPage.map(() => true),
+    );
     let error = new RenderRefusal("memory");
     expect(error).toBeInstanceOf(Error);
-    expect(error).toMatchObject({ message: "The PDF could not be rendered (memory).", heapBytes: 0, work: 0 });
+    expect(error).toMatchObject({
+      message: "The PDF could not be rendered (memory).",
+      heapBytes: 0,
+      work: 0,
+    });
     expect(error.cause).toBeUndefined();
     let cause = new Error("an import is missing");
     expect(new RenderRefusal("start", cause).cause).toBe(cause);
@@ -724,17 +953,21 @@ describe("work", () => {
     ["4,999 radial shadings", () => radialShadings(4999)],
     ["a form of 4 MiB of q Q drawn 400 times", () => formDrawnAgain(400, 4 * MIB)],
     ["forms nested 10 x 10 x 10 of 0.25 MiB", () => nestedForms(10, 3, MIB / 4)],
-  ])("%s is work, of its page, and the instance is as it was", { timeout: 30_000 }, (_shape, pdf) => {
-    let file = pdf();
-    // A few kilobytes that pass every check of a size or a count of the file's own.
-    expect(file.byteLength).toBeLessThan(5000);
-    expect(product.countPages(file)).toBe(1);
-    let error = refusal(() => product.renderPage(file));
-    expect(error).toMatchObject({ reason: "work", ofPage: true });
-    expect(error.work).toBeGreaterThan(RENDER_LIMITS.work / 2);
-    expect(error.work).toBeLessThanOrEqual(RENDER_LIMITS.work);
-    expectUnharmed(product);
-  });
+  ])(
+    "%s is work, of its page, and the instance is as it was",
+    { timeout: 30_000 },
+    (_shape, pdf) => {
+      let file = pdf();
+      // A few kilobytes that pass every check of a size or a count of the file's own.
+      expect(file.byteLength).toBeLessThan(5000);
+      expect(product.countPages(file)).toBe(1);
+      let error = refusal(() => product.renderPage(file));
+      expect(error).toMatchObject({ reason: "work", ofPage: true });
+      expect(error.work).toBeGreaterThan(RENDER_LIMITS.work / 2);
+      expect(error.work).toBeLessThanOrEqual(RENDER_LIMITS.work);
+      expectUnharmed(product);
+    },
+  );
 
   it("one blended fill renders", { timeout: 30_000 }, () => {
     let page = product.renderPage(blendedFills(1));
@@ -743,48 +976,59 @@ describe("work", () => {
     expectUnharmed(product);
   });
 
-  it("pages that leave nothing to send are empty-work once they have used a PDF's allowance", { timeout: 30_000 }, () => {
-    let limited = watched({ ...RENDER_LIMITS, emptyWork: 1_000_000_000 });
-    let file = sharedContentPages(2000, 12 * MIB);
-    let hold = holding(limited.renderer, file);
-    expect(hold.countPages()).toBe(2000);
-    let blank = 0;
-    let error = refusal(() => {
-      for (let index = 0; index < 10; index++) {
-        let page = hold.renderPage(index, IN_TWO);
-        expect(page.blank).toBe(true);
-        expect(page.cost.work).toBeLessThanOrEqual(RENDER_LIMITS.work);
-        blank++;
-      }
-    });
-    expect(error).toMatchObject({ reason: "empty-work", ofPage: false });
-    expect(blank).toBeGreaterThan(0);
-    expect(blank).toBeLessThan(10);
-    // Counting is refused as a page is: the allowance is the PDF's.
-    expect(refusal(() => hold.countPages())).toMatchObject({ reason: "empty-work", ofPage: false });
-    hold.release();
-    // Another hold of the same file begins with the whole allowance.
-    let again = holding(limited.renderer, file);
-    expect(again.countPages()).toBe(2000);
-    expect(again.renderPage(0, IN_TWO).blank).toBe(true);
-    again.release();
-    expectUnharmed(limited);
-  });
+  it(
+    "pages that leave nothing to send are empty-work once they have used a PDF's allowance",
+    { timeout: 30_000 },
+    () => {
+      let limited = watched({ ...RENDER_LIMITS, emptyWork: 1_000_000_000 });
+      let file = sharedContentPages(2000, 12 * MIB);
+      let hold = holding(limited.renderer, file);
+      expect(hold.countPages()).toBe(2000);
+      let blank = 0;
+      let error = refusal(() => {
+        for (let index = 0; index < 10; index++) {
+          let page = hold.renderPage(index, IN_TWO);
+          expect(page.blank).toBe(true);
+          expect(page.cost.work).toBeLessThanOrEqual(RENDER_LIMITS.work);
+          blank++;
+        }
+      });
+      expect(error).toMatchObject({ reason: "empty-work", ofPage: false });
+      expect(blank).toBeGreaterThan(0);
+      expect(blank).toBeLessThan(10);
+      // Counting is refused as a page is: the allowance is the PDF's.
+      expect(refusal(() => hold.countPages())).toMatchObject({
+        reason: "empty-work",
+        ofPage: false,
+      });
+      hold.release();
+      // Another hold of the same file begins with the whole allowance.
+      let again = holding(limited.renderer, file);
+      expect(again.countPages()).toBe(2000);
+      expect(again.renderPage(0, IN_TWO).blank).toBe(true);
+      again.release();
+      expectUnharmed(limited);
+    },
+  );
 
-  it("a page with ink does not take from the allowance, and one that is refused does", { timeout: 30_000 }, () => {
-    let limited = watched({ ...RENDER_LIMITS, emptyWork: 300_000 });
-    let written = holding(limited.renderer, faxPdf());
-    let cost = written.renderPage(0, IN_TWO).cost.work;
-    // A page of the fixture takes more than half the allowance, so two blank ones would use it up.
-    expect(cost).toBeGreaterThan(150_000);
-    for (let n = 0; n < 5; n++) expect(written.renderPage(0, IN_TWO).blank).toBe(false);
-    written.release();
-    let refused = holding(limited.renderer, blendedFills(32));
-    expect(refusal(() => refused.renderPage(0, IN_TWO)).reason).toBe("work");
-    expect(refusal(() => refused.renderPage(0, IN_TWO)).reason).toBe("empty-work");
-    refused.release();
-    limited.expectRestored();
-  });
+  it(
+    "a page with ink does not take from the allowance, and one that is refused does",
+    { timeout: 30_000 },
+    () => {
+      let limited = watched({ ...RENDER_LIMITS, emptyWork: 300_000 });
+      let written = holding(limited.renderer, faxPdf());
+      let cost = written.renderPage(0, IN_TWO).cost.work;
+      // A page of the fixture takes more than half the allowance, so two blank ones would use it up.
+      expect(cost).toBeGreaterThan(150_000);
+      for (let n = 0; n < 5; n++) expect(written.renderPage(0, IN_TWO).blank).toBe(false);
+      written.release();
+      let refused = holding(limited.renderer, blendedFills(32));
+      expect(refusal(() => refused.renderPage(0, IN_TWO)).reason).toBe("work");
+      expect(refusal(() => refused.renderPage(0, IN_TWO)).reason).toBe("empty-work");
+      refused.release();
+      limited.expectRestored();
+    },
+  );
 
   it("a call that runs out of work in its last steps into PDFium is work, as one that runs out sooner is", () => {
     let cost = watched().renderPage(faxPdf()).cost.work;
@@ -792,7 +1036,10 @@ describe("work", () => {
     // with a few less in the calls before it: reading where a strip's rows lie, closing the render.
     for (let work = cost - 8; work <= cost; work++) {
       let limited = watched({ ...AT_72, work });
-      expect(refusal(() => limited.renderPage(faxPdf())), `${cost - work} short`).toMatchObject({ reason: "work", ofPage: true, work });
+      expect(
+        refusal(() => limited.renderPage(faxPdf())),
+        `${cost - work} short`,
+      ).toMatchObject({ reason: "work", ofPage: true, work });
       limited.expectRestored();
     }
     let enough = watched({ ...AT_72, work: cost + 1 });
@@ -807,9 +1054,15 @@ describe("work", () => {
     expect(spent).toMatchObject({ reason: "unreadable" });
     expect(spent.work).toBeGreaterThan(0);
     let limited = watched({ ...AT_72, work: spent.work });
-    expect(refusal(() => limited.countPages(notPdf))).toMatchObject({ reason: "work", ofPage: false, work: spent.work });
+    expect(refusal(() => limited.countPages(notPdf))).toMatchObject({
+      reason: "work",
+      ofPage: false,
+      work: spent.work,
+    });
     limited.expectRestored();
-    expect(refusal(() => watched({ ...AT_72, work: spent.work + 1 }).countPages(notPdf)).reason).toBe("unreadable");
+    expect(
+      refusal(() => watched({ ...AT_72, work: spent.work + 1 }).countPages(notPdf)).reason,
+    ).toBe("unreadable");
   });
 
   it("counting pages takes from the allowance", () => {
@@ -888,17 +1141,18 @@ describe("a second try", () => {
     /** What the counter stood at when each try began, and after the last step into PDFium so far. */
     let began: number[] = [];
     let after = 0;
-    let watching = (instance: PdfiumInstance) => replacing(instance, {
-      FPDF_LoadCustomDocument: (...args) => {
-        began.push(instance.exports.work.value as number);
-        return instance.exports.FPDF_LoadCustomDocument!(...args);
-      },
-      FPDFBitmap_GetStride: bitmap => {
-        let stride = instance.exports.FPDFBitmap_GetStride!(bitmap);
-        after = instance.exports.work.value as number;
-        return stride;
-      },
-    });
+    let watching = (instance: PdfiumInstance) =>
+      replacing(instance, {
+        FPDF_LoadCustomDocument: (...args) => {
+          began.push(instance.exports.work.value as number);
+          return instance.exports.FPDF_LoadCustomDocument!(...args);
+        },
+        FPDFBitmap_GetStride: (bitmap) => {
+          let stride = instance.exports.FPDFBitmap_GetStride!(bitmap);
+          after = instance.exports.work.value as number;
+          return stride;
+        },
+      });
     let page = watched(limits, { wrap: watching }).renderPage(squarePdf());
     expect(page.reduced).toBe(true);
     expect(began).toHaveLength(2);
@@ -909,7 +1163,11 @@ describe("a second try", () => {
     expect(page.cost.work).toBe(first + (began[1]! - after));
     // With a little more than the first try takes, the second is ended by what is left.
     let short = watched({ ...limits, work: first + 1000 });
-    expect(refusal(() => short.renderPage(squarePdf()))).toMatchObject({ reason: "work", ofPage: true, work: first + 1000 });
+    expect(refusal(() => short.renderPage(squarePdf()))).toMatchObject({
+      reason: "work",
+      ofPage: true,
+      work: first + 1000,
+    });
     short.expectRestored();
   });
 
@@ -922,7 +1180,9 @@ describe("a second try", () => {
       [[low, squareImage()], `${across} /Im0 Do Q ${across} /Im1 Do Q`],
     ] as const) {
       let { renderer, tries } = counting({ ...RENDER_LIMITS, heapBytes: 20 * MIB });
-      let page = renderer.renderPage(scannedPdf([{ images: [...images], content, size: [1024, 1024] }]));
+      let page = renderer.renderPage(
+        scannedPdf([{ images: [...images], content, size: [1024, 1024] }]),
+      );
       expect(tries.count).toBe(2);
       expect(page).toMatchObject({ reduced: true, dpi: 72, images: 2 });
       expect([page.width, page.height]).toEqual([1024, 1024]);
@@ -932,7 +1192,10 @@ describe("a second try", () => {
 
   it("is not made for a page that ran out of memory before any of it was painted", () => {
     let { renderer, tries } = counting(RENDER_LIMITS);
-    expect(refusal(() => renderer.renderPage(drawnPdf(strokes(64 * MIB))))).toMatchObject({ reason: "memory", ofPage: true });
+    expect(refusal(() => renderer.renderPage(drawnPdf(strokes(64 * MIB))))).toMatchObject({
+      reason: "memory",
+      ofPage: true,
+    });
     expect(tries.count).toBe(1);
     renderer.expectRestored();
   });
@@ -940,31 +1203,40 @@ describe("a second try", () => {
   it("is made for a page whose strip could not be made, which is memory", () => {
     let tries = 0;
     let renderer = watched(RENDER_LIMITS, {
-      wrap: instance => replacing(instance, {
-        FPDF_LoadCustomDocument: (...args) => {
-          tries++;
-          return instance.exports.FPDF_LoadCustomDocument!(...args);
-        },
-        FPDFBitmap_CreateEx: () => 0,
-      }),
+      wrap: (instance) =>
+        replacing(instance, {
+          FPDF_LoadCustomDocument: (...args) => {
+            tries++;
+            return instance.exports.FPDF_LoadCustomDocument!(...args);
+          },
+          FPDFBitmap_CreateEx: () => 0,
+        }),
     });
     // A page that draws no image is tried again at half the resolution asked.
-    expect(refusal(() => renderer.renderPage(drawnPdf("0 g 0 0 48 64 re f\n")))).toMatchObject({ reason: "memory", ofPage: true });
+    expect(refusal(() => renderer.renderPage(drawnPdf("0 g 0 0 48 64 re f\n")))).toMatchObject({
+      reason: "memory",
+      ofPage: true,
+    });
     expect(tries).toBe(2);
     renderer.expectRestored();
   });
 
   it("is not made under 72 dpi: a page asked for at 72 dpi is tried once", () => {
     let { renderer, tries } = counting({ ...AT_72, heapBytes: 19 * MIB });
-    expect(refusal(() => renderer.renderPage(blackSquarePdf(5000)))).toMatchObject({ reason: "memory", ofPage: true });
+    expect(refusal(() => renderer.renderPage(blackSquarePdf(5000)))).toMatchObject({
+      reason: "memory",
+      ofPage: true,
+    });
     expect(tries.count).toBe(1);
     renderer.expectRestored();
   });
 });
 
 /** A renderer whose instance has `exports` in place of PDFium's own. */
-function standingIn(exports: (instance: PdfiumInstance) => Record<string, (...args: number[]) => number>) {
-  return watched(AT_72, { wrap: instance => replacing(instance, exports(instance)) });
+function standingIn(
+  exports: (instance: PdfiumInstance) => Record<string, (...args: number[]) => number>,
+) {
+  return watched(AT_72, { wrap: (instance) => replacing(instance, exports(instance)) });
 }
 
 /** An export that writes `sides` where PDFium is asked to write a page's size, and says it did. */
@@ -979,42 +1251,75 @@ function sized(instance: PdfiumInstance, sides: [number, number]) {
 
 describe("a call into PDFium that does not do what it was asked", () => {
   it.each<[string, RenderRefusalReason, (instance: PdfiumInstance) => number]>([
-    ["an abort", "abort", () => {
-      throw new PdfiumAbort("PDFium aborted");
-    }],
-    ["a trap", "trap", () => {
-      throw new WebAssembly.RuntimeError("unreachable");
-    }],
-    ["a stack that ran out", "trap", () => {
-      throw new RangeError("Maximum call stack size exceeded");
-    }],
-    ["a growth refused during a call that returned", "memory", instance => {
-      instance.host.refusedGrowths++;
-      return 1;
-    }],
-    ["a growth refused before an abort", "memory", instance => {
-      instance.host.refusedGrowths++;
-      throw new PdfiumAbort("PDFium aborted");
-    }],
-    ["a growth refused before a trap", "memory", instance => {
-      instance.host.refusedGrowths++;
-      throw new WebAssembly.RuntimeError("unreachable");
-    }],
-    ["a counter at zero, though a growth was refused as well", "work", instance => {
-      instance.host.refusedGrowths++;
-      instance.exports.work.value = 0;
-      throw new WebAssembly.RuntimeError("unreachable");
-    }],
-    ["a counter at zero at an abort", "work", instance => {
-      instance.exports.work.value = 0;
-      throw new PdfiumAbort("PDFium ran out of work");
-    }],
+    [
+      "an abort",
+      "abort",
+      () => {
+        throw new PdfiumAbort("PDFium aborted");
+      },
+    ],
+    [
+      "a trap",
+      "trap",
+      () => {
+        throw new WebAssembly.RuntimeError("unreachable");
+      },
+    ],
+    [
+      "a stack that ran out",
+      "trap",
+      () => {
+        throw new RangeError("Maximum call stack size exceeded");
+      },
+    ],
+    [
+      "a growth refused during a call that returned",
+      "memory",
+      (instance) => {
+        instance.host.refusedGrowths++;
+        return 1;
+      },
+    ],
+    [
+      "a growth refused before an abort",
+      "memory",
+      (instance) => {
+        instance.host.refusedGrowths++;
+        throw new PdfiumAbort("PDFium aborted");
+      },
+    ],
+    [
+      "a growth refused before a trap",
+      "memory",
+      (instance) => {
+        instance.host.refusedGrowths++;
+        throw new WebAssembly.RuntimeError("unreachable");
+      },
+    ],
+    [
+      "a counter at zero, though a growth was refused as well",
+      "work",
+      (instance) => {
+        instance.host.refusedGrowths++;
+        instance.exports.work.value = 0;
+        throw new WebAssembly.RuntimeError("unreachable");
+      },
+    ],
+    [
+      "a counter at zero at an abort",
+      "work",
+      (instance) => {
+        instance.exports.work.value = 0;
+        throw new PdfiumAbort("PDFium ran out of work");
+      },
+    ],
   ])("%s is %s", (_ending, reason, end) => {
-    let renderer = standingIn(instance => ({ FPDF_GetPageCount: () => end(instance) }));
+    let renderer = standingIn((instance) => ({ FPDF_GetPageCount: () => end(instance) }));
     // It is of a page when a page was asked for. A count of the pages asks for none: what ends
     // it is of the whole PDF.
     for (let [call, ofPage] of [
-      [() => renderer.countPages(faxPdf()), false], [() => renderer.renderPage(faxPdf()), true],
+      [() => renderer.countPages(faxPdf()), false],
+      [() => renderer.renderPage(faxPdf()), true],
     ] as const) {
       let error = refusal(call);
       expect(error).toMatchObject({ reason, ofPage });
@@ -1035,16 +1340,34 @@ describe("a call into PDFium that does not do what it was asked", () => {
     renderer.expectRestored();
   });
 
-  it.each<[string, RenderRefusalReason, (instance: PdfiumInstance) => Record<string, (...args: number[]) => number>]>([
+  it.each<
+    [
+      string,
+      RenderRefusalReason,
+      (instance: PdfiumInstance) => Record<string, (...args: number[]) => number>,
+    ]
+  >([
     ["a page PDFium cannot size", "page-size", () => ({ FPDF_GetPageSizeByIndexF: () => 0 })],
-    ["a page of no width", "page-size", instance => sized(instance, [0, 64])],
-    ["a page of less than no height", "page-size", instance => sized(instance, [96, -64])],
-    ["a page whose width is no number", "page-size", instance => sized(instance, [Number.NaN, 64])],
-    ["a page whose width has no end", "page-size", instance => sized(instance, [Infinity, 64])],
+    ["a page of no width", "page-size", (instance) => sized(instance, [0, 64])],
+    ["a page of less than no height", "page-size", (instance) => sized(instance, [96, -64])],
+    [
+      "a page whose width is no number",
+      "page-size",
+      (instance) => sized(instance, [Number.NaN, 64]),
+    ],
+    ["a page whose width has no end", "page-size", (instance) => sized(instance, [Infinity, 64])],
     ["a page PDFium cannot load", "page-load", () => ({ FPDF_LoadPage: () => 0 })],
     // 3 is what PDFium says of a render that failed.
-    ["a render PDFium gives up at its start", "render", () => ({ FPDF_RenderPageBitmap_Start: () => 3 })],
-    ["a render PDFium gives up after it was let go on", "render", () => ({ FPDF_RenderPage_Continue: () => 3 })],
+    [
+      "a render PDFium gives up at its start",
+      "render",
+      () => ({ FPDF_RenderPageBitmap_Start: () => 3 }),
+    ],
+    [
+      "a render PDFium gives up after it was let go on",
+      "render",
+      () => ({ FPDF_RenderPage_Continue: () => 3 }),
+    ],
     ["a strip PDFium cannot make", "memory", () => ({ FPDFBitmap_CreateEx: () => 0 })],
   ])("%s is %s, of its page", (_page, reason, exports) => {
     let renderer = standingIn(exports);
@@ -1056,44 +1379,61 @@ describe("a call into PDFium that does not do what it was asked", () => {
 });
 
 describe("lifetime", () => {
-  it("one instance is made however many calls and holds, and every kind of exit leaves it as the first call did", { timeout: 30_000 }, () => {
-    let renderer = watched();
-    let alone = watched().renderPage(faxPdf()).pixels;
-    expect(renderer.instances).toHaveLength(0);
-    expect(differing(renderer.renderPage(faxPdf()).pixels, alone)).toBe(0);
-    // The copy every later call is held to is taken here, after the first.
-    let instance = renderer.instances[0]!;
-    let first = resting(instance);
-    expect(first.image.length).toBeGreaterThan(MIB);
-    expect(first.image.length).toBeLessThan(START_BYTES);
-    expect(renderer.memory().length).toBe(START_BYTES);
-    // It is what any renderer's instance is after its first call.
-    expect(Buffer.compare(first.image, atRest().image)).toBe(0);
-    expect(first.tableLength).toBe(atRest().tableLength);
-    let notPdf = new TextEncoder().encode("not a PDF at all");
-    let oversized = { ...bitsImage(), dict: bitsImage().dict.replace("/Width 96 /Height 64", "/Width 65535 /Height 65535") };
-    let exits: [string, () => unknown, RenderRefusalReason?][] = [
-      ["a render", () => renderer.renderPage(jpxPdf())],
-      ["a count", () => renderer.countPages(jbig2Pdf())],
-      ["a turned page", () => renderer.renderPage(scannedPdf([{ ...onePage(faxImage()), rotate: 90 }]))],
-      ["a blank page", () => renderer.renderPage(drawnPdf(""))],
-      ["unreadable", () => renderer.countPages(notPdf), "unreadable"],
-      ["a page past the last", () => expect(() => renderer.renderPage(faxPdf(), 1)).toThrow(RangeError)],
-      ["image-pixels", () => renderer.renderPage(scannedPdf([onePage(oversized)])), "image-pixels"],
-      ["memory", () => renderer.renderPage(drawnPdf(strokes(64 * MIB))), "memory"],
-      ["work", () => renderer.renderPage(blendedFills(500)), "work"],
-    ];
-    for (let [exit, run, reason] of exits) {
-      if (reason) expect(refusal(run).reason, exit).toBe(reason);
-      else run();
-      expectResting(instance, first);
-      // The next render is the one a renderer of its own makes.
-      expect(differing(renderer.renderPage(faxPdf()).pixels, alone), exit).toBe(0);
-      expectResting(instance, first);
-    }
-    expect(renderer.instances).toEqual([instance]);
-    expect(instance.host).toMatchObject({ fileCalls: 0, aborted: false });
-  });
+  it(
+    "one instance is made however many calls and holds, and every kind of exit leaves it as the first call did",
+    { timeout: 30_000 },
+    () => {
+      let renderer = watched();
+      let alone = watched().renderPage(faxPdf()).pixels;
+      expect(renderer.instances).toHaveLength(0);
+      expect(differing(renderer.renderPage(faxPdf()).pixels, alone)).toBe(0);
+      // The copy every later call is held to is taken here, after the first.
+      let instance = renderer.instances[0]!;
+      let first = resting(instance);
+      expect(first.image.length).toBeGreaterThan(MIB);
+      expect(first.image.length).toBeLessThan(START_BYTES);
+      expect(renderer.memory().length).toBe(START_BYTES);
+      // It is what any renderer's instance is after its first call.
+      expect(Buffer.compare(first.image, atRest().image)).toBe(0);
+      expect(first.tableLength).toBe(atRest().tableLength);
+      let notPdf = new TextEncoder().encode("not a PDF at all");
+      let oversized = {
+        ...bitsImage(),
+        dict: bitsImage().dict.replace("/Width 96 /Height 64", "/Width 65535 /Height 65535"),
+      };
+      let exits: [string, () => unknown, RenderRefusalReason?][] = [
+        ["a render", () => renderer.renderPage(jpxPdf())],
+        ["a count", () => renderer.countPages(jbig2Pdf())],
+        [
+          "a turned page",
+          () => renderer.renderPage(scannedPdf([{ ...onePage(faxImage()), rotate: 90 }])),
+        ],
+        ["a blank page", () => renderer.renderPage(drawnPdf(""))],
+        ["unreadable", () => renderer.countPages(notPdf), "unreadable"],
+        [
+          "a page past the last",
+          () => expect(() => renderer.renderPage(faxPdf(), 1)).toThrow(RangeError),
+        ],
+        [
+          "image-pixels",
+          () => renderer.renderPage(scannedPdf([onePage(oversized)])),
+          "image-pixels",
+        ],
+        ["memory", () => renderer.renderPage(drawnPdf(strokes(64 * MIB))), "memory"],
+        ["work", () => renderer.renderPage(blendedFills(500)), "work"],
+      ];
+      for (let [exit, run, reason] of exits) {
+        if (reason) expect(refusal(run).reason, exit).toBe(reason);
+        else run();
+        expectResting(instance, first);
+        // The next render is the one a renderer of its own makes.
+        expect(differing(renderer.renderPage(faxPdf()).pixels, alone), exit).toBe(0);
+        expectResting(instance, first);
+      }
+      expect(renderer.instances).toEqual([instance]);
+      expect(instance.host).toMatchObject({ fileCalls: 0, aborted: false });
+    },
+  );
 
   it("an instance that cannot be made ready is not made again: every call is start, with its cause", () => {
     let made = 0;
@@ -1109,16 +1449,17 @@ describe("lifetime", () => {
     });
     let errors: RenderRefusal[] = [];
     for (let call of [
-      (hold: RenderHold) => hold.countPages(), (hold: RenderHold) => hold.renderPage(0, IN_TWO),
+      (hold: RenderHold) => hold.countPages(),
+      (hold: RenderHold) => hold.renderPage(0, IN_TWO),
       (hold: RenderHold) => hold.countPages(),
     ]) {
       let hold = holding(renderer, faxPdf());
       errors.push(refusal(() => call(hold)));
       hold.release();
     }
-    expect(errors.map(error => error.reason)).toEqual(["start", "start", "start"]);
-    expect(errors.every(error => error.cause === trap)).toBe(true);
-    expect(errors.map(error => error.ofPage)).toEqual([false, false, false]);
+    expect(errors.map((error) => error.reason)).toEqual(["start", "start", "start"]);
+    expect(errors.every((error) => error.cause === trap)).toBe(true);
+    expect(errors.map((error) => error.ofPage)).toEqual([false, false, false]);
     expect(made).toBe(1);
   });
 });
@@ -1149,8 +1490,15 @@ describe("isolation", () => {
     let needles: Uint8Array[] = [];
     for (let row of [3, 20, 41, 60]) {
       for (let column of [5, 27, 43]) {
-        let run = PATTERN_SHADED.slice(row * PATTERN_WIDTH + column, row * PATTERN_WIDTH + column + 48);
-        if (run.reduce((changes, value, i) => changes + (i > 0 && value !== run[i - 1] ? 1 : 0), 0) >= 6) needles.push(run);
+        let run = PATTERN_SHADED.slice(
+          row * PATTERN_WIDTH + column,
+          row * PATTERN_WIDTH + column + 48,
+        );
+        if (
+          run.reduce((changes, value, i) => changes + (i > 0 && value !== run[i - 1] ? 1 : 0), 0) >=
+          6
+        )
+          needles.push(run);
       }
     }
     expect(needles.length).toBeGreaterThanOrEqual(6);
@@ -1158,18 +1506,19 @@ describe("isolation", () => {
     // what the call left in it.
     let atEnd: number[][] = [];
     let renderer = watched(AT_72, {
-      wrap: instance => replacing(instance, {
-        _emscripten_stack_restore: stack => {
-          atEnd.push(occurrences(new Uint8Array(instance.exports.memory.buffer), needles));
-          return instance.exports._emscripten_stack_restore!(stack);
-        },
-      }),
+      wrap: (instance) =>
+        replacing(instance, {
+          _emscripten_stack_restore: (stack) => {
+            atEnd.push(occurrences(new Uint8Array(instance.exports.memory.buffer), needles));
+            return instance.exports._emscripten_stack_restore!(stack);
+          },
+        }),
     });
     expect(differing(renderer.renderPage(jpxPdf()).pixels, PATTERN_SHADED)).toBe(0);
     // The control: the pixels are there to be found when the call ends. Were they not, finding
     // none afterwards would show nothing.
     expect(atEnd).toHaveLength(1);
-    expect(atEnd[0]!.every(found => found > 0)).toBe(true);
+    expect(atEnd[0]!.every((found) => found > 0)).toBe(true);
     expect(occurrences(renderer.memory(), needles)).toEqual(needles.map(() => 0));
     renderer.expectRestored();
     expect(differing(renderer.renderPage(faxPdf()).pixels, PATTERN_MARKS)).toBe(0);
@@ -1187,7 +1536,11 @@ describe("isolation", () => {
     expect(differing(renderer.renderPage(jpxPdf()).pixels, PATTERN_SHADED)).toBe(0);
     let after = renderer.renderPage(truncated);
     expect(Buffer.compare(after.pixels, alone.pixels)).toBe(0);
-    expect([after.width, after.height, after.blank]).toEqual([alone.width, alone.height, alone.blank]);
+    expect([after.width, after.height, after.blank]).toEqual([
+      alone.width,
+      alone.height,
+      alone.blank,
+    ]);
     renderer.expectRestored();
   });
 
@@ -1197,36 +1550,42 @@ describe("isolation", () => {
     let page = renderer.renderPage(drawnPdf(""));
     expect(page).toMatchObject({ blank: true, images: 0 });
     expect(page.pixels).toHaveLength(PATTERN_WIDTH * PATTERN_HEIGHT);
-    expect(page.pixels.every(value => value === 255)).toBe(true);
+    expect(page.pixels.every((value) => value === 255)).toBe(true);
   });
 
   it("the file is read only during a call and only within itself, and what is read is taken from the counter", () => {
     let file = faxPdf();
     let during: { read: number[]; spent: number[]; head: Uint8Array; tail: Uint8Array } | undefined;
     let renderer = watched(AT_72, {
-      wrap: instance => replacing(instance, {
-        FPDF_GetPageCount: document => {
-          let { exports } = instance;
-          let read = blockReader(instance);
-          let buffer = exports.malloc!(256);
-          let bytes = () => new Uint8Array(exports.memory.buffer, buffer, 128).slice();
-          let spent: number[] = [];
-          let counted = (position: number, size: number) => {
-            let before = exports.work.value as number;
-            let answer = read(0, position, buffer, size);
-            spent.push(before - (exports.work.value as number));
-            return answer;
-          };
-          let whole = [counted(0, 128)];
-          let head = bytes();
-          whole.push(counted(file.byteLength - 128, 128));
-          let tail = bytes();
-          // Past the file's end, by a byte and by a position that is no position.
-          let answers = [...whole, counted(file.byteLength - 127, 128), counted(-1, 1), counted(file.byteLength, 1)];
-          during = { read: answers, spent, head, tail };
-          return exports.FPDF_GetPageCount!(document);
-        },
-      }),
+      wrap: (instance) =>
+        replacing(instance, {
+          FPDF_GetPageCount: (document) => {
+            let { exports } = instance;
+            let read = blockReader(instance);
+            let buffer = exports.malloc!(256);
+            let bytes = () => new Uint8Array(exports.memory.buffer, buffer, 128).slice();
+            let spent: number[] = [];
+            let counted = (position: number, size: number) => {
+              let before = exports.work.value as number;
+              let answer = read(0, position, buffer, size);
+              spent.push(before - (exports.work.value as number));
+              return answer;
+            };
+            let whole = [counted(0, 128)];
+            let head = bytes();
+            whole.push(counted(file.byteLength - 128, 128));
+            let tail = bytes();
+            // Past the file's end, by a byte and by a position that is no position.
+            let answers = [
+              ...whole,
+              counted(file.byteLength - 127, 128),
+              counted(-1, 1),
+              counted(file.byteLength, 1),
+            ];
+            during = { read: answers, spent, head, tail };
+            return exports.FPDF_GetPageCount!(document);
+          },
+        }),
     });
     expect(renderer.countPages(file)).toBe(1);
     expect(during!.read).toEqual([1, 1, 0, 0, 0]);
@@ -1264,9 +1623,12 @@ describe("holds", () => {
     expect(hold.file.byteLength).toBe(1000);
     expect(hold.file.buffer.byteLength).toBe(charge(1000));
     expect((hold.file.buffer as ArrayBuffer).maxByteLength).toBe(charge(1000));
-    expect(hold.file.every(value => value === 0)).toBe(true);
-    expect(refusal(() => pdfRenderer(MODULES, { ...RENDER_LIMITS, heldBytes: charge(1000) - 1 }).hold(1000)))
-      .toMatchObject({ reason: "room", ofPage: false, heapBytes: 0, work: 0 });
+    expect(hold.file.every((value) => value === 0)).toBe(true);
+    expect(
+      refusal(() =>
+        pdfRenderer(MODULES, { ...RENDER_LIMITS, heldBytes: charge(1000) - 1 }).hold(1000),
+      ),
+    ).toMatchObject({ reason: "room", ofPage: false, heapBytes: 0, work: 0 });
     expect(charge(RENDER_LIMITS.fileBytes)).toBe(36_570_432);
   });
 
@@ -1308,15 +1670,18 @@ describe("holds", () => {
       expect(refusal(call)).toMatchObject({ reason: "released", ofPage: false });
     }
     // Nothing more is put in it.
-    expect(refusal(() => hold.fill(faxPdf(), 0))).toMatchObject({ reason: "released", ofPage: false });
+    expect(refusal(() => hold.fill(faxPdf(), 0))).toMatchObject({
+      reason: "released",
+      ofPage: false,
+    });
   });
 
   it("says when it is released and by what, once", () => {
     let clock = 0;
     let aged = pdfRenderer(MODULES, RENDER_LIMITS, undefined, () => clock);
     let said: string[] = [];
-    let disposed = aged.hold(1000, by => said.push(`the first: ${by}`));
-    let idle = aged.hold(RENDER_LIMITS.fileBytes, by => said.push(`the second: ${by}`));
+    let disposed = aged.hold(1000, (by) => said.push(`the first: ${by}`));
+    let idle = aged.hold(RENDER_LIMITS.fileBytes, (by) => said.push(`the second: ${by}`));
     expect(said).toEqual([]);
     disposed.release();
     expect(said).toEqual(["the first: disposed"]);
@@ -1336,7 +1701,12 @@ describe("holds", () => {
     expect(Buffer.compare(hold.file, pdf)).toBe(0);
     expect(hold.countPages()).toBe(1);
     for (let fill of [() => hold.fill(Uint8Array.of(0), pdf.byteLength), () => hold.fill(pdf, 1)]) {
-      expect(refusal(fill)).toMatchObject({ reason: "size-mismatch", ofPage: false, heapBytes: 0, work: 0 });
+      expect(refusal(fill)).toMatchObject({
+        reason: "size-mismatch",
+        ofPage: false,
+        heapBytes: 0,
+        work: 0,
+      });
     }
     // What was refused is not in it.
     expect(Buffer.compare(hold.file, pdf)).toBe(0);
@@ -1345,22 +1715,30 @@ describe("holds", () => {
 
   it("two holds' files do not share a buffer", () => {
     let own = pdfRenderer(MODULES, RENDER_LIMITS);
-    let first = own.hold(1000), second = own.hold(1000);
+    let first = own.hold(1000),
+      second = own.hold(1000);
     expect(first.file.buffer).not.toBe(second.file.buffer);
     first.file.fill(7);
-    expect(second.file.every(value => value === 0)).toBe(true);
+    expect(second.file.every((value) => value === 0)).toBe(true);
     first.release();
     expect(second.file.byteLength).toBe(1000);
   });
 
   it("a page's bands are as they were once the hold has drawn the next page over it", () => {
-    let white = greyImage(new Uint8Array(PATTERN_WIDTH * PATTERN_HEIGHT).fill(255), PATTERN_WIDTH, PATTERN_HEIGHT);
+    let white = greyImage(
+      new Uint8Array(PATTERN_WIDTH * PATTERN_HEIGHT).fill(255),
+      PATTERN_WIDTH,
+      PATTERN_HEIGHT,
+    );
     let own = pdfRenderer(MODULES, AT_72);
     let hold = holding(own, scannedPdf([onePage(bitsImage()), onePage(white)]));
     let first = hold.renderPage(0, IN_TWO);
     expect(differing(drawn(first).pixels, PATTERN_MARKS)).toBe(0);
     let second = hold.renderPage(1, IN_TWO);
-    expect(second).toMatchObject({ blank: true, bands: [{ top: 0, rows: PATTERN_HEIGHT, ink: 0 }] });
+    expect(second).toMatchObject({
+      blank: true,
+      bands: [{ top: 0, rows: PATTERN_HEIGHT, ink: 0 }],
+    });
     expect(second.bands[0]!.pixels).toBeUndefined();
     expect(differing(drawn(first).pixels, PATTERN_MARKS)).toBe(0);
     hold.release();
@@ -1408,7 +1786,7 @@ describe("holds", () => {
     let clock = 0;
     let aged = pdfRenderer(MODULES, RENDER_LIMITS, undefined, () => clock);
     let said: string[] = [];
-    let idle = aged.hold(MIB, by => said.push(by));
+    let idle = aged.hold(MIB, (by) => said.push(by));
     clock = HOLD_IDLE_MS + 1;
     let active = aged.hold(RENDER_LIMITS.fileBytes);
     // Two PDFs at the limit are more than is held, whatever else is given back.
@@ -1425,12 +1803,17 @@ describe("holds", () => {
 
   it("of several idle holds, the longest idle are taken back, and no more than make the room", () => {
     let clock = 0;
-    let aged = pdfRenderer(MODULES, { ...RENDER_LIMITS, heldBytes: 4 * charge(1000) }, undefined, () => clock);
-    let holds = [0, 1, 2, 3].map(taken => {
+    let aged = pdfRenderer(
+      MODULES,
+      { ...RENDER_LIMITS, heldBytes: 4 * charge(1000) },
+      undefined,
+      () => clock,
+    );
+    let holds = [0, 1, 2, 3].map((taken) => {
       clock = taken;
       return aged.hold(1000);
     });
-    let open = () => holds.map(hold => hold.file.byteLength === 1000);
+    let open = () => holds.map((hold) => hold.file.byteLength === 1000);
     // The first had bytes put in it last, so it has been idle the shortest.
     clock = 4;
     holds[0]!.fill(Uint8Array.of(0), 0);
@@ -1446,7 +1829,12 @@ describe("holds", () => {
 
   it("a call begins the count again as bytes do", () => {
     let clock = 0;
-    let aged = pdfRenderer(MODULES, { ...AT_72, heldBytes: charge(faxPdf().byteLength) }, undefined, () => clock);
+    let aged = pdfRenderer(
+      MODULES,
+      { ...AT_72, heldBytes: charge(faxPdf().byteLength) },
+      undefined,
+      () => clock,
+    );
     let hold = holding(aged, faxPdf());
     let asked = () => refusal(() => aged.hold(1000)).reason;
     clock = 119_000;
@@ -1469,13 +1857,14 @@ describe("a call that was cut off", () => {
   function cuttable(limits: RenderLimits = AT_72) {
     let cut = { now: false };
     let own = watched(limits, {
-      wrap: instance => replacing(instance, {
-        _emscripten_stack_restore: (stack: number) => {
-          if (cut.now) throw new Error("the invocation ended");
-          instance.exports._emscripten_stack_restore!(stack);
-          return 0;
-        },
-      }),
+      wrap: (instance) =>
+        replacing(instance, {
+          _emscripten_stack_restore: (stack: number) => {
+            if (cut.now) throw new Error("the invocation ended");
+            instance.exports._emscripten_stack_restore!(stack);
+            return 0;
+          },
+        }),
     });
     /** Draws `hold`'s first page in a call that is cut off. */
     let cutOff = (hold: RenderHold) => {
@@ -1504,14 +1893,17 @@ describe("a call that was cut off", () => {
     let pdf = faxPdf();
     let own = cuttable({ ...AT_72, heldBytes: charge(pdf.byteLength) });
     let said: string[] = [];
-    let first = own.renderer.hold(pdf.byteLength, by => said.push(by));
+    let first = own.renderer.hold(pdf.byteLength, (by) => said.push(by));
     first.fill(pdf, 0);
     own.cutOff(first);
     expect(said).toEqual([]);
     // The room is the cut-off PDF's still, until something is next asked of the renderer.
     let again = holding(own.renderer, pdf);
     expect(said).toEqual(["cut-off"]);
-    expect(refusal(() => first.renderPage(0, IN_TWO))).toMatchObject({ reason: "released", ofPage: false });
+    expect(refusal(() => first.renderPage(0, IN_TWO))).toMatchObject({
+      reason: "released",
+      ofPage: false,
+    });
     expect(again.countPages()).toBe(1);
     own.expectRestored();
   });
@@ -1520,7 +1912,7 @@ describe("a call that was cut off", () => {
     let own = cuttable();
     let said: string[] = [];
     let pdf = faxPdf();
-    let hold = own.renderer.hold(pdf.byteLength, by => said.push(by));
+    let hold = own.renderer.hold(pdf.byteLength, (by) => said.push(by));
     hold.fill(pdf, 0);
     expect(() => hold.renderPage(1, IN_TWO)).toThrow(RangeError);
     expect(hold.countPages()).toBe(1);
@@ -1533,21 +1925,63 @@ describe("a call that was cut off", () => {
 describe("cutRows", () => {
   it("cuts at clear rows within reach of the even cut, and at none beyond it", () => {
     // Two clear rows in reach, and two nearer the top that are not.
-    expect(cutRows(inked(row => row === 46 || row === 47 || row === 30 || row === 31 ? 0 : 5), 2, 10)).toEqual([0, 47, 100]);
-    expect(cutRows(inked(row => row === 30 || row === 31 ? 0 : 5), 2, 10)).toEqual([0, 50, 100]);
+    expect(
+      cutRows(
+        inked((row) => (row === 46 || row === 47 || row === 30 || row === 31 ? 0 : 5)),
+        2,
+        10,
+      ),
+    ).toEqual([0, 47, 100]);
+    expect(
+      cutRows(
+        inked((row) => (row === 30 || row === 31 ? 0 : 5)),
+        2,
+        10,
+      ),
+    ).toEqual([0, 50, 100]);
     // The reach is 6% of the height either side: rows 44 to 56.
-    expect(cutRows(inked(row => row === 42 || row === 43 ? 0 : 5), 2, 10)).toEqual([0, 44, 100]);
-    expect(cutRows(inked(row => row === 56 || row === 57 ? 0 : 5), 2, 10)).toEqual([0, 56, 100]);
+    expect(
+      cutRows(
+        inked((row) => (row === 42 || row === 43 ? 0 : 5)),
+        2,
+        10,
+      ),
+    ).toEqual([0, 44, 100]);
+    expect(
+      cutRows(
+        inked((row) => (row === 56 || row === 57 ? 0 : 5)),
+        2,
+        10,
+      ),
+    ).toEqual([0, 56, 100]);
   });
 
   it("cuts a table between two rows of text, not at a rule", () => {
     // A rule every five rows, at the even cut among them, and text between the rules.
-    expect(cutRows(inked(row => row % 5 === 0 ? 200 : 30), 2, 10)).toEqual([0, 49, 100]);
+    expect(
+      cutRows(
+        inked((row) => (row % 5 === 0 ? 200 : 30)),
+        2,
+        10,
+      ),
+    ).toEqual([0, 49, 100]);
   });
 
   it("cuts at the least inked pair of rows when no row is clear", () => {
-    expect(cutRows(inked(row => 100 + row), 2, 10)).toEqual([0, 44, 100]);
-    expect(cutRows(inked(row => 300 - row), 2, 10)).toEqual([0, 56, 100]);
+    expect(
+      cutRows(
+        inked((row) => 100 + row),
+        2,
+        10,
+      ),
+    ).toEqual([0, 44, 100]);
+    expect(
+      cutRows(
+        inked((row) => 300 - row),
+        2,
+        10,
+      ),
+    ).toEqual([0, 56, 100]);
   });
 
   it("cuts a page into no more bands than it has the rows for, and leaves a short page as one", () => {
@@ -1561,16 +1995,40 @@ describe("cutRows", () => {
 
   it("makes a band shorter than the rows a page has to have for each, when a cut moves that way", () => {
     // 825 rows are two bands of 400 and more; the one clear pair of rows in reach ends at row 364.
-    let ink = Array.from({ length: 825 }, (_, row) => row === 363 || row === 364 ? 0 : 5);
+    let ink = Array.from({ length: 825 }, (_, row) => (row === 363 || row === 364 ? 0 : 5));
     expect(cutRows(ink, RENDER_LIMITS.bands, RENDER_LIMITS.bandRows)).toEqual([0, 364, 825]);
   });
 
   it("of rows that tie, cuts at the nearest to the even cut", () => {
-    expect(cutRows(inked(() => 0), 2, 10)).toEqual([0, 50, 100]);
-    expect(cutRows(inked(() => 7), 4, 10)).toEqual([0, 25, 50, 75, 100]);
+    expect(
+      cutRows(
+        inked(() => 0),
+        2,
+        10,
+      ),
+    ).toEqual([0, 50, 100]);
+    expect(
+      cutRows(
+        inked(() => 7),
+        4,
+        10,
+      ),
+    ).toEqual([0, 25, 50, 75, 100]);
     // Clear pairs at 47 and at 52: the nearer wins, and of two as near, the upper.
-    expect(cutRows(inked(row => [46, 47, 51, 52].includes(row) ? 0 : 5), 2, 10)).toEqual([0, 52, 100]);
-    expect(cutRows(inked(row => [47, 48, 51, 52].includes(row) ? 0 : 5), 2, 10)).toEqual([0, 48, 100]);
+    expect(
+      cutRows(
+        inked((row) => ([46, 47, 51, 52].includes(row) ? 0 : 5)),
+        2,
+        10,
+      ),
+    ).toEqual([0, 52, 100]);
+    expect(
+      cutRows(
+        inked((row) => ([47, 48, 51, 52].includes(row) ? 0 : 5)),
+        2,
+        10,
+      ),
+    ).toEqual([0, 48, 100]);
   });
 
   it("leaves out a cut that is barred at its row, and makes the others where they fall", () => {
@@ -1579,26 +2037,42 @@ describe("cutRows", () => {
       asked.push(row);
       return row === 50;
     };
-    expect(cutRows(inked(() => 7), 4, 10, barred)).toEqual([0, 25, 75, 100]);
+    expect(
+      cutRows(
+        inked(() => 7),
+        4,
+        10,
+        barred,
+      ),
+    ).toEqual([0, 25, 75, 100]);
     // Only the row each cut would be made at is asked about.
     expect(asked).toEqual([25, 50, 75]);
-    expect(cutRows(inked(() => 7), 2, 10, () => true)).toEqual([0, 100]);
+    expect(
+      cutRows(
+        inked(() => 7),
+        2,
+        10,
+        () => true,
+      ),
+    ).toEqual([0, 100]);
   });
 
   it("reads a typed array of ink as it does a plain one", () => {
-    let ink = Uint32Array.from(inked(row => row === 53 || row === 54 ? 0 : 0xffffff));
+    let ink = Uint32Array.from(inked((row) => (row === 53 || row === 54 ? 0 : 0xffffff)));
     expect(cutRows(ink, 2, 10)).toEqual([0, 54, 100]);
   });
 });
 
 /** A page of `count` lines of writing as its rows' ink: six rows with `ink` on them, then four with none. */
 function linesOf(count: number, ink = 100): number[] {
-  return Array.from({ length: count * 10 }, (_, row) => row % 10 < 6 ? ink : 0);
+  return Array.from({ length: count * 10 }, (_, row) => (row % 10 < 6 ? ink : 0));
 }
 
 /** Forty lines of writing on rows that all hold ink, but for the rows in `bare`, which hold none. */
 function inkedThrough(bare: number[]): number[] {
-  return Array.from({ length: 400 }, (_, row) => bare.includes(row) ? 0 : 100 + (row % 10 < 6 ? 100 : 0));
+  return Array.from({ length: 400 }, (_, row) =>
+    bare.includes(row) ? 0 : 100 + (row % 10 < 6 ? 100 : 0),
+  );
 }
 
 describe("cutDense", () => {
@@ -1620,7 +2094,7 @@ describe("cutDense", () => {
 
   it("takes a rule, and the grain every row of a scan has, for no line", () => {
     // Rules two rows thick, ten rows apart, and nothing else.
-    let ruled = Array.from({ length: 400 }, (_, row) => row % 10 < 2 ? 1000 : 0);
+    let ruled = Array.from({ length: 400 }, (_, row) => (row % 10 < 2 ? 1000 : 0));
     expect(cutDense([0, 400], ruled, 0, 8)).toEqual([0, 400]);
     // The same lines of writing on rows that all hold some ink, one more than another: forty
     // lines still, and no more.
@@ -1629,7 +2103,14 @@ describe("cutDense", () => {
     // The cut is at the two rows between lines that hold the least of it.
     expect(cutDense([0, 400], grainy, 39, 8)).toEqual([0, 197, 400]);
     // Rows that are all alike hold no writing.
-    expect(cutDense([0, 400], Array.from({ length: 400 }, () => 500), 0, 8)).toEqual([0, 400]);
+    expect(
+      cutDense(
+        [0, 400],
+        Array.from({ length: 400 }, () => 500),
+        0,
+        8,
+      ),
+    ).toEqual([0, 400]);
     expect(cutDense([0, 0], [], 0, 8)).toEqual([0, 0]);
   });
 
@@ -1687,9 +2168,11 @@ function parts(pixels: Uint8Array, row = CUT): boolean {
  * Two columns of writing down a page at `ground`, `gap` pixels apart, the right one at `level`,
  * with whatever `more` adds.
  */
-function twoColumns(options: { ground?: number; gap?: number; level?: number; more?: (fill: Fill) => void } = {}): Uint8Array {
+function twoColumns(
+  options: { ground?: number; gap?: number; level?: number; more?: (fill: Fill) => void } = {},
+): Uint8Array {
   let { gap = 20 } = options;
-  return sheet(fill => {
+  return sheet((fill) => {
     lines(fill, 20, 100 - gap / 2);
     lines(fill, 100 + gap / 2, 180, 10, 190, options.level);
     options.more?.(fill);
@@ -1702,7 +2185,7 @@ function twoColumns(options: { ground?: number; gap?: number; level?: number; mo
  * writing beside it above the cut and below it.
  */
 function stampedPage(across: number): Uint8Array {
-  return sheet(fill => {
+  return sheet((fill) => {
     lines(fill, 20, 110);
     fill(140, 140 + across, 60, 95);
     fill(140, 140 + across, 105, 150);
@@ -1711,8 +2194,13 @@ function stampedPage(across: number): Uint8Array {
 
 /** Three columns of short lines, as a table's are, with a rule across them under each line when `ruled`. */
 function tablePage(ruled: boolean): Uint8Array {
-  return sheet(fill => {
-    for (let [from, to] of [[20, 60], [80, 120], [140, 180]] as const) lines(fill, from, to);
+  return sheet((fill) => {
+    for (let [from, to] of [
+      [20, 60],
+      [80, 120],
+      [140, 180],
+    ] as const)
+      lines(fill, from, to);
     if (ruled) for (let row = 7; row < 190; row += 10) fill(20, 180, row, row + 1);
   });
 }
@@ -1720,7 +2208,7 @@ function tablePage(ruled: boolean): Uint8Array {
 describe("partsColumns", () => {
   it("is so between the lines of two columns, and not between those of one", () => {
     expect(parts(twoColumns())).toBe(true);
-    expect(parts(sheet(fill => lines(fill, 20, 180)))).toBe(false);
+    expect(parts(sheet((fill) => lines(fill, 20, 180)))).toBe(false);
     expect(parts(sheet(() => undefined))).toBe(false);
   });
 
@@ -1747,25 +2235,37 @@ describe("partsColumns", () => {
   it("is so only where the column on the right has writing above the cut and the one on the left below it", () => {
     // The right column ends far above the cut: read with the cut's upper band, it would come
     // before the rest of the left one.
-    expect(parts(sheet(fill => {
-      lines(fill, 20, 90);
-      lines(fill, 110, 180, 10, 50);
-    }))).toBe(true);
+    expect(
+      parts(
+        sheet((fill) => {
+          lines(fill, 20, 90);
+          lines(fill, 110, 180, 10, 50);
+        }),
+      ),
+    ).toBe(true);
     // The right column begins below the cut, or the left one ends above it: band by band is
     // the order the columns are read in.
-    expect(parts(sheet(fill => {
-      lines(fill, 20, 90);
-      lines(fill, 110, 180, 110, 190);
-    }))).toBe(false);
-    expect(parts(sheet(fill => {
-      lines(fill, 20, 90, 10, 90);
-      lines(fill, 110, 180);
-    }))).toBe(false);
+    expect(
+      parts(
+        sheet((fill) => {
+          lines(fill, 20, 90);
+          lines(fill, 110, 180, 110, 190);
+        }),
+      ),
+    ).toBe(false);
+    expect(
+      parts(
+        sheet((fill) => {
+          lines(fill, 20, 90, 10, 90);
+          lines(fill, 110, 180);
+        }),
+      ),
+    ).toBe(false);
   });
 
   it("is not so where the space between the columns runs under ten rows above the cut, or below it", () => {
     // A line across the page ends the space between the columns.
-    let crossed = (top: number) => twoColumns({ more: fill => fill(20, 180, top, top + 2) });
+    let crossed = (top: number) => twoColumns({ more: (fill) => fill(20, 180, top, top + 2) });
     expect(parts(crossed(86))).toBe(true);
     expect(parts(crossed(87))).toBe(false);
     expect(parts(crossed(108))).toBe(true);
@@ -1783,49 +2283,70 @@ describe("partsColumns", () => {
   it("takes a line across the page for the end of the space between two columns, not for writing beside it", () => {
     // A paragraph across the page whose last line reaches lower on the right than on the left,
     // then short lines at the left: one column, with nothing beside what is below the cut.
-    expect(parts(sheet(fill => {
-      lines(fill, 20, 180, 10, 60);
-      fill(20, 100, 60, 66);
-      fill(100, 180, 60, 70);
-      lines(fill, 20, 60, 80, 190);
-    }))).toBe(false);
+    expect(
+      parts(
+        sheet((fill) => {
+          lines(fill, 20, 180, 10, 60);
+          fill(20, 100, 60, 66);
+          fill(100, 180, 60, 70);
+          lines(fill, 20, 60, 80, 190);
+        }),
+      ),
+    ).toBe(false);
     // A heading across the page above two columns ends the space between them, and they are columns.
-    expect(parts(sheet(fill => {
-      fill(20, 180, 10, 30);
-      lines(fill, 20, 90, 40, 190);
-      lines(fill, 110, 180, 40, 190);
-    }))).toBe(true);
+    expect(
+      parts(
+        sheet((fill) => {
+          fill(20, 180, 10, 30);
+          lines(fill, 20, 90, 40, 190);
+          lines(fill, 110, 180, 40, 190);
+        }),
+      ),
+    ).toBe(true);
   });
 
   it("looks for no space between columns in the fifth of the page at either side", () => {
     // Notes beside the writing, in the page's margin: the space between them is in it too.
-    expect(parts(sheet(fill => {
-      lines(fill, 2, 26);
-      lines(fill, 36, 180);
-    }))).toBe(false);
+    expect(
+      parts(
+        sheet((fill) => {
+          lines(fill, 2, 26);
+          lines(fill, 36, 180);
+        }),
+      ),
+    ).toBe(false);
     // The same notes with the space further in.
-    expect(parts(sheet(fill => {
-      lines(fill, 2, 26);
-      lines(fill, 60, 180);
-    }))).toBe(true);
+    expect(
+      parts(
+        sheet((fill) => {
+          lines(fill, 2, 26);
+          lines(fill, 60, 180);
+        }),
+      ),
+    ).toBe(true);
   });
 
   it("takes writing under a tenth of the page across for no column", () => {
     // Line numbers left of the writing, and something as narrow right of it.
-    let beside = (numbers: number, marks: number) => sheet(fill => {
-      lines(fill, 45 - numbers, 45);
-      lines(fill, 60, 140);
-      lines(fill, 155, 155 + marks);
-    });
+    let beside = (numbers: number, marks: number) =>
+      sheet((fill) => {
+        lines(fill, 45 - numbers, 45);
+        lines(fill, 60, 140);
+        lines(fill, 155, 155 + marks);
+      });
     expect(parts(beside(19, 19))).toBe(false);
     expect(parts(beside(20, 19))).toBe(true);
     expect(parts(beside(19, 20))).toBe(true);
     // A shadow down the page's right edge and a hole punched in its left margin.
-    expect(parts(sheet(fill => {
-      lines(fill, 60, 140);
-      fill(190, 199, 0, SIDE);
-      fill(4, 16, 100, 120);
-    }))).toBe(false);
+    expect(
+      parts(
+        sheet((fill) => {
+          lines(fill, 60, 140);
+          fill(190, 199, 0, SIDE);
+          fill(4, 16, 100, 120);
+        }),
+      ),
+    ).toBe(false);
   });
 
   it("takes blocks that stand beside a paragraph, a tenth of the page across, for a column", () => {
@@ -1865,7 +2386,9 @@ describe("the loader", () => {
     let { exports, host } = instantiatePdfium(MODULES.pdfium, START_BYTES);
     // With every byte it may have taken, the build cannot make a document and calls abort().
     for (let size of [MIB, 65_536, 1024, 16]) {
-      while (exports.malloc!(size) !== 0) { /* until none of that size is left */ }
+      while (exports.malloc!(size) !== 0) {
+        /* until none of that size is left */
+      }
     }
     expect(host.aborted).toBe(false);
     expect(() => exports.FPDF_CreateNewDocument!()).toThrow(PdfiumAbort);
@@ -1887,7 +2410,9 @@ describe("the loader", () => {
     exports.work.value = 1_000_000;
     let larger = exports.realloc!(first, 4 * MIB);
     expect(larger).not.toBe(first);
-    expect(new Uint8Array(exports.memory.buffer, larger, MIB).every(value => value === 7)).toBe(true);
+    expect(new Uint8Array(exports.memory.buffer, larger, MIB).every((value) => value === 7)).toBe(
+      true,
+    );
     let used = 1_000_000 - (exports.work.value as number);
     // One for every 64 bytes, and a few for the functions that were entered.
     expect(used).toBeGreaterThanOrEqual(MIB / 64);

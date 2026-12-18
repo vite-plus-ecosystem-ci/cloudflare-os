@@ -3,11 +3,16 @@
 
 import { env } from "cloudflare:workers";
 import { runInDurableObject } from "cloudflare:test";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import { MAX_FREQUENT_VISITS, type VisitTarget } from "@gadgets/workshop-shared/api";
 import {
-  FRECENCY_HALF_LIFE_MS, VISIT_COOLDOWN_MS, decayedVisitScore, parseVisitTargetKey,
-  rankVisitScores, recordVisitScore, visitTargetKey,
+  FRECENCY_HALF_LIFE_MS,
+  VISIT_COOLDOWN_MS,
+  decayedVisitScore,
+  parseVisitTargetKey,
+  rankVisitScores,
+  recordVisitScore,
+  visitTargetKey,
 } from "../src/frecency.js";
 import { UserDurableObject } from "../src/user.js";
 import { makeUserStorage, type VisitScoreEntry } from "../src/storage-schema/user-storage.js";
@@ -22,7 +27,8 @@ const newUser = async () => {
   const id = crypto.randomUUID();
   const user = env.TEST_USER.getByName(id);
   await runInDurableObject(user, (_instance, ctx) =>
-    makeUserStorage(ctx.storage).profile.put({ type: "user", id, name: "User" }));
+    makeUserStorage(ctx.storage).profile.put({ type: "user", id, name: "User" }),
+  );
   return user;
 };
 
@@ -51,7 +57,9 @@ describe("frecency math", () => {
     const later = t0 + FRECENCY_HALF_LIFE_MS;
     const second = recordVisitScore(first, target, later)!;
     expect(second[visitTargetKey(target)].score).toBeCloseTo(1.5, 6);
-    expect(decayedVisitScore(second[visitTargetKey(target)], later + FRECENCY_HALF_LIFE_MS)).toBeCloseTo(0.75, 6);
+    expect(
+      decayedVisitScore(second[visitTargetKey(target)], later + FRECENCY_HALF_LIFE_MS),
+    ).toBeCloseTo(0.75, 6);
   });
 
   it("evicts the lowest decayed entry when exceeding maxEntries", () => {
@@ -63,20 +71,31 @@ describe("frecency math", () => {
     entries = recordVisitScore(entries, { kind: "workspace", workspaceId: "ws-2" }, t0 + 20_000)!;
     entries = recordVisitScore(entries, { kind: "workspace", workspaceId: "ws-3" }, t0 + 30_000)!;
     // Adding ws-4 with maxEntries=3 should evict ws-1 (lowest decayed score).
-    entries = recordVisitScore(entries, { kind: "workspace", workspaceId: "ws-4" }, t0 + 40_000, 3)!;
+    entries = recordVisitScore(
+      entries,
+      { kind: "workspace", workspaceId: "ws-4" },
+      t0 + 40_000,
+      3,
+    )!;
 
     expect(Object.keys(entries)).toHaveLength(3);
     expect(entries[visitTargetKey({ kind: "workspace", workspaceId: "ws-1" })]).toBeUndefined();
     const ranked = rankVisitScores(entries, t0 + 40_000, () => true);
-    expect(ranked.map(v => v.workspaceId)).toEqual(["ws-2", "ws-4", "ws-3"]);
+    expect(ranked.map((v) => v.workspaceId)).toEqual(["ws-2", "ws-4", "ws-3"]);
   });
 
   it("prunes dead entries before evicting any live entry at maxEntries", () => {
     const t0 = 1_000_000;
     const live = new Set(["ws-live", "ws-new"]);
     const entries: Record<string, VisitScoreEntry> = {
-      [visitTargetKey({ kind: "workspace", workspaceId: "ws-dead-1" })]: { score: 50, updatedAt: t0 },
-      [visitTargetKey({ kind: "workspace", workspaceId: "ws-dead-2" })]: { score: 40, updatedAt: t0 },
+      [visitTargetKey({ kind: "workspace", workspaceId: "ws-dead-1" })]: {
+        score: 50,
+        updatedAt: t0,
+      },
+      [visitTargetKey({ kind: "workspace", workspaceId: "ws-dead-2" })]: {
+        score: 40,
+        updatedAt: t0,
+      },
       [visitTargetKey({ kind: "workspace", workspaceId: "ws-live" })]: { score: 1, updatedAt: t0 },
     };
 
@@ -85,7 +104,7 @@ describe("frecency math", () => {
       { kind: "workspace", workspaceId: "ws-new" },
       t0 + 10_000,
       3,
-      target => target.kind === "workspace" && live.has(target.workspaceId),
+      (target) => target.kind === "workspace" && live.has(target.workspaceId),
     )!;
 
     expect(Object.keys(next).toSorted()).toEqual(["w:ws-live", "w:ws-new"]);
@@ -100,9 +119,25 @@ describe("UserDurableObject visit frecency", () => {
       const storage = makeUserStorage(ctx.storage);
       storage.gadgets.put({ id: "ws-owned", title: "Owned", created: now, lastActive: now });
       storage.gadgets.put({ id: "ws-provisional", title: "Draft", created: now });
-      storage.gadgets.put({ id: "ws-use-only", title: "Shared App Host", role: "use", created: now, lastActive: now });
-      storage.outputs.put({ workspaceId: "ws-owned", workpieceId: 7, title: "Budget", created: now });
-      storage.outputs.put({ workspaceId: "ws-use-only", workpieceId: 9, title: "Shared App", created: now });
+      storage.gadgets.put({
+        id: "ws-use-only",
+        title: "Shared App Host",
+        role: "use",
+        created: now,
+        lastActive: now,
+      });
+      storage.outputs.put({
+        workspaceId: "ws-owned",
+        workpieceId: 7,
+        title: "Budget",
+        created: now,
+      });
+      storage.outputs.put({
+        workspaceId: "ws-use-only",
+        workpieceId: 9,
+        title: "Shared App",
+        created: now,
+      });
     });
 
     await user.recordVisit({ kind: "workspace", workspaceId: "ws-owned" });
@@ -114,11 +149,13 @@ describe("UserDurableObject visit frecency", () => {
     await user.recordVisit({ kind: "output", workspaceId: "ws-owned", workpieceId: 999 });
 
     const visits = await user.listFrequentVisits();
-    expect(visits.map(v => (v.kind === "workspace" ? `w:${v.workspaceId}` : `o:${v.workspaceId}:${v.workpieceId}`)).toSorted()).toEqual([
-      "o:ws-owned:7",
-      "o:ws-use-only:9",
-      "w:ws-owned",
-    ]);
+    expect(
+      visits
+        .map((v) =>
+          v.kind === "workspace" ? `w:${v.workspaceId}` : `o:${v.workspaceId}:${v.workpieceId}`,
+        )
+        .toSorted(),
+    ).toEqual(["o:ws-owned:7", "o:ws-use-only:9", "w:ws-owned"]);
   });
 
   it("omits deleted workspaces and outputs on read and clamps limit", async () => {
@@ -142,7 +179,7 @@ describe("UserDurableObject visit frecency", () => {
       storage.outputs.delete("ws-a:1");
     });
 
-    expect((await user.listFrequentVisits()).map(v => v.workspaceId)).toEqual(["ws-a"]);
+    expect((await user.listFrequentVisits()).map((v) => v.workspaceId)).toEqual(["ws-a"]);
     expect(await user.listFrequentVisits(0)).toEqual([]);
     expect((await user.listFrequentVisits(MAX_FREQUENT_VISITS + 50)).length).toBe(1);
   });
@@ -167,6 +204,6 @@ describe("UserDurableObject visit frecency", () => {
     await user.recordVisit({ kind: "workspace", workspaceId: "ws-new" });
 
     const visits = await user.listFrequentVisits();
-    expect(visits.map(v => v.workspaceId).toSorted()).toEqual(["ws-live", "ws-new"]);
+    expect(visits.map((v) => v.workspaceId).toSorted()).toEqual(["ws-live", "ws-new"]);
   });
 });

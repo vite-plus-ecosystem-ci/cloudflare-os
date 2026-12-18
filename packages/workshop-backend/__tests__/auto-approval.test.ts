@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect } from "vite-plus/test";
 import { AutoApprovalDrainer, ApplyActionListFn, ApplyItem } from "../src/auto-approval.js";
 import type { ActionRecord } from "../src/storage-schema/overseer-storage.js";
 import type { AiChatAuthorInfo } from "@gadgets/workshop-shared/api";
@@ -9,7 +9,7 @@ const makeStorage = makeActionStorage;
 const GK = 1;
 const ENABLER: AiChatAuthorInfo = { type: "user", id: "enabler@example.com", name: "Enabler" };
 
-function getAction(storage: ActionTestStorage, id: number): ActionRecord & {type: "action"} {
+function getAction(storage: ActionTestStorage, id: number): ActionRecord & { type: "action" } {
   let record = storage.actions.get(id);
   if (!record || record.type !== "action") throw new Error(`No action ${id}`);
   return record;
@@ -17,13 +17,15 @@ function getAction(storage: ActionTestStorage, id: number): ActionRecord & {type
 
 // Applies one action, as the routine that applies a list does for each in turn.
 type ApplyPendingActionFn = (
-    record: ActionRecord & {type: "action"}, resolvedBy: AiChatAuthorInfo,
-    autoApproved: boolean) => Promise<void>;
+  record: ActionRecord & { type: "action" },
+  resolvedBy: AiChatAuthorInfo,
+  autoApproved: boolean,
+) => Promise<void>;
 
 // The routine that applies a list, for a gatekeeper that applies one action at a time.
 function sequentially(applyFn: ApplyPendingActionFn): ApplyActionListFn {
   return async (_gatekeeperId, select) => {
-    for (let {record, resolvedBy, autoApproved} of select()) {
+    for (let { record, resolvedBy, autoApproved } of select()) {
       await applyFn(record, resolvedBy, autoApproved);
     }
   };
@@ -33,8 +35,9 @@ function sequentially(applyFn: ApplyPendingActionFn): ApplyActionListFn {
 // action on the gatekeeper, in ID order, as ENABLER.
 function everyPending(storage: ActionTestStorage) {
   return (gatekeeperId: number): ApplyItem[] =>
-      [...storage.actions.pendingByGatekeeper.get(gatekeeperId)].flatMap(record =>
-          record.type === "action" ? [{record, resolvedBy: ENABLER, autoApproved: true}] : []);
+    [...storage.actions.pendingByGatekeeper.get(gatekeeperId)].flatMap((record) =>
+      record.type === "action" ? [{ record, resolvedBy: ENABLER, autoApproved: true }] : [],
+    );
 }
 
 // An apply fn that resolves immediately, mirroring OverseerImpl.applyPendingAction's effect:
@@ -116,7 +119,12 @@ describe("AutoApprovalDrainer.drain", () => {
 
   it("starts no apply when its selector picks nothing", async () => {
     let started = false;
-    let drainer = new AutoApprovalDrainer(async () => { started = true; }, () => []);
+    let drainer = new AutoApprovalDrainer(
+      async () => {
+        started = true;
+      },
+      () => [],
+    );
     await drainer.drain(GK);
     expect(started).toBe(false);
   });
@@ -131,15 +139,15 @@ describe("AutoApprovalDrainer.drain", () => {
     let apply = makeControlledApply(storage);
     let drainer = new AutoApprovalDrainer(sequentially(apply.applyFn), everyPending(storage));
 
-    let first = drainer.drain(GK);   // starts, calls apply(1), parks mid-apply
-    let second = drainer.drain(GK);  // must coalesce, not start a second apply
+    let first = drainer.drain(GK); // starts, calls apply(1), parks mid-apply
+    let second = drainer.drain(GK); // must coalesce, not start a second apply
     await flush();
 
     expect(apply.calls).toEqual([1]);
     expect(apply.inFlight()).toBe(1);
 
-    apply.releaseNext();             // resolve apply(1); record becomes approved
-    await Promise.all([first, second]);  // rerun re-lists: action 1 no longer pending
+    apply.releaseNext(); // resolve apply(1); record becomes approved
+    await Promise.all([first, second]); // rerun re-lists: action 1 no longer pending
 
     expect(apply.calls).toEqual([1]);
     expect(getAction(storage, 1).state).toBe("approved");
@@ -154,21 +162,23 @@ describe("AutoApprovalDrainer.drain", () => {
     let apply = makeControlledApply(storage);
     let drainer = new AutoApprovalDrainer(sequentially(apply.applyFn), everyPending(storage));
 
-    let first = drainer.drain(GK);   // parks mid-apply on action 1
+    let first = drainer.drain(GK); // parks mid-apply on action 1
 
-    putAction(storage, 2);           // new action arrives mid-drain
+    putAction(storage, 2); // new action arrives mid-drain
     let secondResolved = false;
-    let second = drainer.drain(GK).then(() => { secondResolved = true; });
+    let second = drainer.drain(GK).then(() => {
+      secondResolved = true;
+    });
     let settled = drainer.settled(GK);
 
-    apply.releaseNext();             // finish action 1; rerun pass should pick up action 2
+    apply.releaseNext(); // finish action 1; rerun pass should pick up action 2
     await flush();
 
     expect(apply.calls).toEqual([1, 2]);
     expect(apply.inFlight()).toBe(1);
     expect(secondResolved).toBe(false);
 
-    apply.releaseNext();             // finish action 2
+    apply.releaseNext(); // finish action 2
     await Promise.all([first, second, settled]);
 
     expect(apply.calls).toEqual([1, 2]);
@@ -203,9 +213,9 @@ describe("AutoApprovalDrainer.drain", () => {
 
     let apply = makeControlledApply(storage);
     let drainer = new AutoApprovalDrainer(sequentially(apply.applyFn), everyPending(storage));
-    let first = drainer.drain(GK);   // snapshots pending = [1]
+    let first = drainer.drain(GK); // snapshots pending = [1]
 
-    putAction(storage, 2);           // arrives mid-drain, with no accompanying drain() call
+    putAction(storage, 2); // arrives mid-drain, with no accompanying drain() call
     apply.releaseNext();
     await first;
 

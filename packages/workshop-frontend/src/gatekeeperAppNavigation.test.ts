@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import {
   MAX_GATEKEEPER_APP_PATH_LENGTH,
   MAX_GATEKEEPER_APP_PROMPT_LENGTH,
@@ -76,7 +76,8 @@ describe("parseGatekeeperAppPath", () => {
   });
 
   it("rejects a path over the length limit", () => {
-    expect(() => parseGatekeeperAppPath(`/${"x".repeat(MAX_GATEKEEPER_APP_PATH_LENGTH)}`))
-      .toThrow("too long");
+    expect(() => parseGatekeeperAppPath(`/${"x".repeat(MAX_GATEKEEPER_APP_PATH_LENGTH)}`)).toThrow(
+      "too long",
+    );
   });
 });

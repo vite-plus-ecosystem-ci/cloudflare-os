@@ -8,10 +8,18 @@ import type { RpcStub } from "cloudflare:workers";
 import { env, runInDurableObject } from "cloudflare:test";
 import { FLUSH_PKT, encodePktLine } from "@gadgets/gatekeeper-kit/git-transport";
 import type { GitPullTransfer } from "@gadgets/workshop-shared/gatekeeper";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import * as fx from "../fixtures/gitlab-docs";
 import {
-  FakeGitLab, WEB, hooks, json, projectProps, seedAccount, stageReconnect, tokenResponse, type FakeRequest,
+  FakeGitLab,
+  WEB,
+  hooks,
+  json,
+  projectProps,
+  seedAccount,
+  stageReconnect,
+  tokenResponse,
+  type FakeRequest,
 } from "./fake-gitlab";
 import type { GatekeeperProps, SessionStep } from "./worker";
 
@@ -52,9 +60,12 @@ const MAINTAINER_LEVEL = 40;
 const FEATURE_LISTINGS = ["/repository/branches", "/issues", "/merge_requests", "/pipelines"];
 
 /** An upload-pack answer carrying a pack of one byte. */
-const uploadPackResponse = () => new Blob([
-  encodePktLine("packfile"), new Uint8Array([0x30, 0x30, 0x30, 0x36, 1, 0x50]), FLUSH_PKT,
-]);
+const uploadPackResponse = () =>
+  new Blob([
+    encodePktLine("packfile"),
+    new Uint8Array([0x30, 0x30, 0x30, 0x36, 1, 0x50]),
+    FLUSH_PKT,
+  ]);
 
 function failedCase(name: string) {
   return { ...fx.testReportResponse.data.test_suites[0].test_cases[0], name, status: "failed" };
@@ -115,7 +126,9 @@ class ObserverGitLab extends FakeGitLab {
   /** Jobs still running, with no `finished_at`. */
   readonly runningJobs = new Set<number>();
   /** Each pipeline's latest jobs, and whether each has a test report. */
-  readonly pipelineJobs = new Map<number, Array<{ id: number; junit: boolean }>>([[6, [{ id: 66004, junit: true }]]]);
+  readonly pipelineJobs = new Map<number, Array<{ id: number; junit: boolean }>>([
+    [6, [{ id: 66004, junit: true }]],
+  ]);
   /** Retried attempts, by the latest attempt that replaced each, whose name they share. */
   readonly retriedAs = new Map<number, number>();
   /** Each pipeline's child pipelines in the project. */
@@ -126,9 +139,9 @@ class ObserverGitLab extends FakeGitLab {
   constructor() {
     super();
     this.member(OWNER_TOKEN, { [PROJECT_ID]: MAINTAINER_LEVEL, [OTHER_ID]: MAINTAINER_LEVEL });
-    this.on("GET", /^\/api\/v4\//, request => this.#rest(request));
-    this.on("POST", /^\/api\/graphql$/, request => this.#graphql(request));
-    this.on("POST", /\.git\/git-upload-pack$/, request => this.#git(request));
+    this.on("GET", /^\/api\/v4\//, (request) => this.#rest(request));
+    this.on("POST", /^\/api\/graphql$/, (request) => this.#graphql(request));
+    this.on("POST", /\.git\/git-upload-pack$/, (request) => this.#git(request));
     this.on("POST", /^\/oauth\/token$/, () => this.oauth());
     this.on("POST", /^\/oauth\/revoke$/, () => json({}));
   }
@@ -142,7 +155,9 @@ class ObserverGitLab extends FakeGitLab {
 
   /** The paths `token` asked GitLab's REST API for. */
   requestsWith(token: string): string[] {
-    return this.requests.filter(request => tokenOf(request) === token).map(request => request.url.pathname);
+    return this.requests
+      .filter((request) => tokenOf(request) === token)
+      .map((request) => request.url.pathname);
   }
 
   #rest(request: FakeRequest): Response {
@@ -152,7 +167,8 @@ class ObserverGitLab extends FakeGitLab {
     const notFound = json({ message: "404 Project Not Found" }, { status: 404 });
     if (path === "/metadata") return json({ version: "19.2.0" });
     if (path === "/user") {
-      return user ? json({ id: user.id, username: token, name: token, web_url: `${WEB}/${token}` })
+      return user
+        ? json({ id: user.id, username: token, name: token, web_url: `${WEB}/${token}` })
         : json({ message: "401 Unauthorized" }, { status: 401 });
     }
     const addressed = /^\/projects\/([^/]+)(\/.*)?$/.exec(path);
@@ -163,12 +179,16 @@ class ObserverGitLab extends FakeGitLab {
     if (/^\d+$/.test(key)) {
       id = this.projects.has(Number(key)) ? Number(key) : undefined;
     } else {
-      if (this.probeStatus !== undefined) return json({ message: "Server Error" }, { status: this.probeStatus });
+      if (this.probeStatus !== undefined)
+        return json({ message: "Server Error" }, { status: this.probeStatus });
       id = this.#idAt(key);
       // A path a project left redirects to it by id, until another project takes the path.
       const moved = this.formerPaths.get(key);
       if (id === undefined && moved !== undefined && this.projects.has(moved)) {
-        return new Response(null, { status: 301, headers: { location: `${WEB}/api/v4/projects/${moved}${rest}` } });
+        return new Response(null, {
+          status: 301,
+          headers: { location: `${WEB}/api/v4/projects/${moved}${rest}` },
+        });
       }
     }
     // GitLab hides a private project from a user who is no member of it.
@@ -181,19 +201,25 @@ class ObserverGitLab extends FakeGitLab {
       const asked = Number(request.url.searchParams.get("user_ids[]"));
       const [name, member] = [...this.users].find(([, candidate]) => candidate.id === asked) ?? [];
       const memberLevel = member?.levels.get(id);
-      return json(memberLevel === undefined ? [] : [{ id: asked, username: name, access_level: memberLevel }]);
+      return json(
+        memberLevel === undefined ? [] : [{ id: asked, username: name, access_level: memberLevel }],
+      );
     }
     if (FEATURE_LISTINGS.includes(rest)) {
       const refusal = this.refusals.get(token);
       if (refusal) return refusal();
       const refused = this.featureRefusals.get(`${token} ${rest}`);
       // GitLab's issue listing answers an account the issues are closed to `200 []`, not a refusal.
-      if (refused !== undefined) return rest === "/issues" ? json([]) : json({ message: `${refused} Forbidden` }, { status: refused });
+      if (refused !== undefined)
+        return rest === "/issues"
+          ? json([])
+          : json({ message: `${refused} Forbidden` }, { status: refused });
       // A Guest of a private project cannot read its repository.
       if (rest === "/repository/branches" && level === GUEST && !this.internal.has(id)) {
         return json({ message: "403 Forbidden" }, { status: 403 });
       }
-      if (id !== PROJECT_ID || rest === "/repository/branches" || rest === "/pipelines") return json([]);
+      if (id !== PROJECT_ID || rest === "/repository/branches" || rest === "/pipelines")
+        return json([]);
     }
     if (id !== PROJECT_ID) return notFound;
     const issue = /^\/issues\/(\d+)$/.exec(rest);
@@ -202,15 +228,26 @@ class ObserverGitLab extends FakeGitLab {
       const confidential = this.confidentialIssues.has(iid);
       if (this.hiddenIssues.has(iid)) return notFound;
       if (confidential ? level < PLANNER : iid !== 1 && !this.issues.includes(iid)) return notFound;
-      return json({ ...fx.issueResponse.data, iid, project_id: PROJECT_ID, confidential,
-        web_url: `${WEB}/${this.projects.get(PROJECT_ID)}/-/issues/${iid}` });
+      return json({
+        ...fx.issueResponse.data,
+        iid,
+        project_id: PROJECT_ID,
+        confidential,
+        web_url: `${WEB}/${this.projects.get(PROJECT_ID)}/-/issues/${iid}`,
+      });
     }
     const note = /^\/(issues|merge_requests)\/\d+\/notes\/(\d+)$/.exec(rest);
     if (note) {
       const noteId = Number(note[2]);
       const internal = this.internalNotes.has(noteId);
-      if (this.deletedNotes.has(noteId) || (internal && level < PLANNER)) return json({ message: "404 Not found" }, { status: 404 });
-      return json({ ...fx.issueNotesResponse.data[0], id: noteId, internal, confidential: internal });
+      if (this.deletedNotes.has(noteId) || (internal && level < PLANNER))
+        return json({ message: "404 Not found" }, { status: 404 });
+      return json({
+        ...fx.issueNotesResponse.data[0],
+        id: noteId,
+        internal,
+        confidential: internal,
+      });
     }
     const job = /^\/jobs\/(\d+)(\/trace)?$/.exec(rest);
     if (job) {
@@ -218,17 +255,23 @@ class ObserverGitLab extends FakeGitLab {
       if (this.deletedJobs.has(jobId)) return json({ message: "404 Not found" }, { status: 404 });
       if (job[2] === undefined) {
         const running = this.runningJobs.has(jobId);
-        return json({ ...fx.jobResponse.data, id: jobId, name: `job ${this.retriedAs.get(jobId) ?? jobId}`,
+        return json({
+          ...fx.jobResponse.data,
+          id: jobId,
+          name: `job ${this.retriedAs.get(jobId) ?? jobId}`,
           status: running ? "running" : "success",
           finished_at: running ? null : fx.jobResponse.data.finished_at,
           erased_at: this.erasedJobs.has(jobId) ? "2026-01-01T00:00:00Z" : null,
           artifacts: [{ file_type: "archive" }, { file_type: "junit" }],
-          pipeline: { ...fx.jobResponse.data.pipeline, id: 6, iid: 106, project_id: PROJECT_ID } });
+          pipeline: { ...fx.jobResponse.data.pipeline, id: 6, iid: 106, project_id: PROJECT_ID },
+        });
       }
       if (this.debugJobs.has(jobId) && level < DEVELOPER_LEVEL) {
         return json({ message: "403 Forbidden" }, { status: 403 });
       }
-      return this.erasedJobs.has(jobId) ? json({ message: "404 Not found" }, { status: 404 }) : new Response("hello\n");
+      return this.erasedJobs.has(jobId)
+        ? json({ message: "404 Not found" }, { status: 404 })
+        : new Response("hello\n");
     }
     const firstPage = (request.url.searchParams.get("page") ?? "1") === "1";
     const listing = /^\/pipelines\/(\d+)\/(jobs|trigger_jobs)$/.exec(rest);
@@ -236,44 +279,94 @@ class ObserverGitLab extends FakeGitLab {
       const pipelineId = Number(listing[1]);
       if (!firstPage) return json([]);
       if (listing[2] === "trigger_jobs") {
-        return json((this.childPipelines.get(pipelineId) ?? []).map(child => ({ ...fx.jobResponse.data, id: 5000 + child,
-          downstream_pipeline: { ...fx.pipelineResponse.data, id: child, project_id: PROJECT_ID } })));
+        return json(
+          (this.childPipelines.get(pipelineId) ?? []).map((child) => ({
+            ...fx.jobResponse.data,
+            id: 5000 + child,
+            downstream_pipeline: { ...fx.pipelineResponse.data, id: child, project_id: PROJECT_ID },
+          })),
+        );
       }
-      return json((this.pipelineJobs.get(pipelineId) ?? []).map(row => ({
-        ...fx.jobResponse.data, id: row.id, name: `job ${row.id}`, artifacts: row.junit ? [{ file_type: "junit" }] : [],
-        pipeline: { ...fx.jobResponse.data.pipeline, id: pipelineId, iid: 100 + pipelineId, project_id: PROJECT_ID },
-      })));
+      return json(
+        (this.pipelineJobs.get(pipelineId) ?? []).map((row) => ({
+          ...fx.jobResponse.data,
+          id: row.id,
+          name: `job ${row.id}`,
+          artifacts: row.junit ? [{ file_type: "junit" }] : [],
+          pipeline: {
+            ...fx.jobResponse.data.pipeline,
+            id: pipelineId,
+            iid: 100 + pipelineId,
+            project_id: PROJECT_ID,
+          },
+        })),
+      );
     }
     switch (rest) {
       case "/issues": {
         const open = request.url.searchParams.get("state") !== "closed";
-        return json(firstPage && open ? this.issues.map(iid => ({
-          ...fx.issueResponse.data, iid, id: 1000 + iid, project_id: PROJECT_ID, title: `Issue ${iid}`,
-          confidential: this.confidentialIssues.has(iid),
-          web_url: `${WEB}/${this.projects.get(PROJECT_ID)}/-/issues/${iid}`,
-        })) : []);
+        return json(
+          firstPage && open
+            ? this.issues.map((iid) => ({
+                ...fx.issueResponse.data,
+                iid,
+                id: 1000 + iid,
+                project_id: PROJECT_ID,
+                title: `Issue ${iid}`,
+                confidential: this.confidentialIssues.has(iid),
+                web_url: `${WEB}/${this.projects.get(PROJECT_ID)}/-/issues/${iid}`,
+              }))
+            : [],
+        );
       }
       case "/merge_requests":
-        return json(firstPage ? [{ ...fx.mergeRequestResponse.data, iid: 1,
-          project_id: PROJECT_ID, source_project_id: PROJECT_ID, target_project_id: PROJECT_ID,
-          web_url: `${WEB}/${this.projects.get(PROJECT_ID)}/-/merge_requests/1` }] : []);
+        return json(
+          firstPage
+            ? [
+                {
+                  ...fx.mergeRequestResponse.data,
+                  iid: 1,
+                  project_id: PROJECT_ID,
+                  source_project_id: PROJECT_ID,
+                  target_project_id: PROJECT_ID,
+                  web_url: `${WEB}/${this.projects.get(PROJECT_ID)}/-/merge_requests/1`,
+                },
+              ]
+            : [],
+        );
       case "/merge_requests/1":
-        return json({ ...fx.mergeRequestResponse.data, iid: 1,
-          project_id: PROJECT_ID, source_project_id: PROJECT_ID, target_project_id: PROJECT_ID,
-          web_url: `${WEB}/${this.projects.get(PROJECT_ID)}/-/merge_requests/1` });
+        return json({
+          ...fx.mergeRequestResponse.data,
+          iid: 1,
+          project_id: PROJECT_ID,
+          source_project_id: PROJECT_ID,
+          target_project_id: PROJECT_ID,
+          web_url: `${WEB}/${this.projects.get(PROJECT_ID)}/-/merge_requests/1`,
+        });
       case "/issues/1/discussions":
         return json(firstPage ? this.#markInternal(fx.issueDiscussionsResponse.data) : []);
       case "/merge_requests/1/discussions":
-        return json(firstPage ? this.#markInternal([
-          fx.diffDiscussionResponse.data,
-          { id: "plain", individual_note: true, notes: [fx.issueNotesResponse.data[1]] },
-        ]) : []);
+        return json(
+          firstPage
+            ? this.#markInternal([
+                fx.diffDiscussionResponse.data,
+                { id: "plain", individual_note: true, notes: [fx.issueNotesResponse.data[1]] },
+              ])
+            : [],
+        );
       case "/pipelines/6":
         return json({ ...fx.pipelineResponse.data, id: 6, project_id: PROJECT_ID, sha: HEAD });
       case "/pipelines/6/test_report_summary": {
         const suite = fx.testReportSummaryResponse.data.test_suites[0];
-        return json({ ...fx.testReportSummaryResponse.data, test_suites: this.#readableReportJobs(level, this.reportJobs)
-          .map(jobId => ({ ...suite, name: `job ${jobId}`, failed_count: 2, build_ids: [jobId] })) });
+        return json({
+          ...fx.testReportSummaryResponse.data,
+          test_suites: this.#readableReportJobs(level, this.reportJobs).map((jobId) => ({
+            ...suite,
+            name: `job ${jobId}`,
+            failed_count: 2,
+            build_ids: [jobId],
+          })),
+        });
       }
       default:
         return notFound;
@@ -282,7 +375,10 @@ class ObserverGitLab extends FakeGitLab {
 
   /** Those of `jobIds` whose test reports a reader at `level` may read, as GitLab filters them from 19.1.4. */
   #readableReportJobs(level: number, jobIds: readonly number[]): number[] {
-    return jobIds.filter(jobId => this.reportJobs.includes(jobId) && level >= (this.restrictedArtifacts.get(jobId) ?? 0));
+    return jobIds.filter(
+      (jobId) =>
+        this.reportJobs.includes(jobId) && level >= (this.restrictedArtifacts.get(jobId) ?? 0),
+    );
   }
 
   /**
@@ -295,37 +391,77 @@ class ObserverGitLab extends FakeGitLab {
     const token = tokenOf(request);
     const user = this.users.get(token);
     // The gatekeeper's own request body, whose shape GitLabApi fixes.
-    const body: { variables: { project: string[]; iid?: string; builds?: string[] } } = JSON.parse(request.body!);
+    const body: { variables: { project: string[]; iid?: string; builds?: string[] } } = JSON.parse(
+      request.body!,
+    );
     const { variables } = body;
     const projectId = Number(variables.project[0].replace("gid://gitlab/Project/", ""));
     // GitLab lists only projects the user can see.
-    if (!(user?.levels.has(projectId) || this.internal.has(projectId))) return json({ data: { projects: { nodes: [] } } });
+    if (!(user?.levels.has(projectId) || this.internal.has(projectId)))
+      return json({ data: { projects: { nodes: [] } } });
     if (variables.builds === undefined) {
-      return json({ data: { projects: { nodes: [{ issuesEnabled: !this.featureRefusals.has(`${token} /issues`) }] } } });
+      return json({
+        data: {
+          projects: { nodes: [{ issuesEnabled: !this.featureRefusals.has(`${token} /issues`) }] },
+        },
+      });
     }
-    const jobs = variables.iid === "106"
-      ? this.#readableReportJobs(user?.levels.get(projectId) ?? 0, variables.builds.map(Number)) : [];
-    const nodes = jobs.flatMap(() => [failedCase("first"), failedCase("second")]).map(testCase => ({
-      status: testCase.status, name: testCase.name, classname: testCase.classname, file: null,
-      executionTime: testCase.execution_time, systemOutput: testCase.system_output, stackTrace: testCase.stack_trace,
-    }));
-    return json({ data: { projects: { nodes: [{ pipeline: { testSuite: jobs.length === 0 ? null
-      : { testCases: { nodes, pageInfo: { hasNextPage: false, endCursor: null } } } } }] } } });
+    const jobs =
+      variables.iid === "106"
+        ? this.#readableReportJobs(user?.levels.get(projectId) ?? 0, variables.builds.map(Number))
+        : [];
+    const nodes = jobs
+      .flatMap(() => [failedCase("first"), failedCase("second")])
+      .map((testCase) => ({
+        status: testCase.status,
+        name: testCase.name,
+        classname: testCase.classname,
+        file: null,
+        executionTime: testCase.execution_time,
+        systemOutput: testCase.system_output,
+        stackTrace: testCase.stack_trace,
+      }));
+    return json({
+      data: {
+        projects: {
+          nodes: [
+            {
+              pipeline: {
+                testSuite:
+                  jobs.length === 0
+                    ? null
+                    : { testCases: { nodes, pageInfo: { hasNextPage: false, endCursor: null } } },
+              },
+            },
+          ],
+        },
+      },
+    });
   }
 
   /** `discussions` with each note's `internal` flag set by `internalNotes`, as GitLab lists them. */
   #markInternal<D extends { notes: Array<{ id: number }> }>(discussions: D[]) {
-    return discussions.map(discussion => ({ ...discussion, notes: discussion.notes.map(note => this.internalNotes.has(note.id)
-      ? { ...note, internal: true, confidential: true } : { ...note, internal: false, confidential: false }) }));
+    return discussions.map((discussion) => ({
+      ...discussion,
+      notes: discussion.notes.map((note) =>
+        this.internalNotes.has(note.id)
+          ? { ...note, internal: true, confidential: true }
+          : { ...note, internal: false, confidential: false },
+      ),
+    }));
   }
 
   #git(request: FakeRequest): Response {
     // GitLab serves git by the path a project has now, as it does any project.
-    const path = decodeURIComponent(request.url.pathname.replace(/^\/|\.git\/git-upload-pack$/g, ""));
+    const path = decodeURIComponent(
+      request.url.pathname.replace(/^\/|\.git\/git-upload-pack$/g, ""),
+    );
     if (this.#idAt(path) === undefined) return new Response("Not Found", { status: 404 });
     this.gitRequests.push(path);
     this.onGit?.();
-    return new Response(uploadPackResponse(), { headers: { "Content-Type": "application/x-git-upload-pack-result" } });
+    return new Response(uploadPackResponse(), {
+      headers: { "Content-Type": "application/x-git-upload-pack-result" },
+    });
   }
 
   #idAt(path: string): number | undefined {
@@ -335,9 +471,16 @@ class ObserverGitLab extends FakeGitLab {
   #project(id: number) {
     const path = this.projects.get(id)!;
     return {
-      ...fx.projectResponse.data, id, name: path.slice(path.lastIndexOf("/") + 1), path_with_namespace: path,
-      web_url: `${WEB}/${path}`, namespace: { ...fx.projectResponse.data.namespace, full_path: path.slice(0, path.lastIndexOf("/")) },
-      ...this.noDefaultBranch ? { default_branch: undefined } : {},
+      ...fx.projectResponse.data,
+      id,
+      name: path.slice(path.lastIndexOf("/") + 1),
+      path_with_namespace: path,
+      web_url: `${WEB}/${path}`,
+      namespace: {
+        ...fx.projectResponse.data.namespace,
+        full_path: path.slice(0, path.lastIndexOf("/")),
+      },
+      ...(this.noDefaultBranch ? { default_branch: undefined } : {}),
     };
   }
 }
@@ -371,7 +514,10 @@ async function binding(options: { pinned?: boolean; reportsSubresources?: true }
     /** What each observation so far reported, by title. */
     observations: async () => {
       const log = await hooks().queueLog(name);
-      return log.observations.map((title, index) => ({ title, subresources: log.subresources[index] }));
+      return log.observations.map((title, index) => ({
+        title,
+        subresources: log.subresources[index],
+      }));
     },
     refuse: (ordinal: number) => hooks().refuseObservation(name, ordinal),
     /** Writes `entries` into the binding's storage, then restarts it, as an upgrade would. */
@@ -388,9 +534,15 @@ async function binding(options: { pinned?: boolean; reportsSubresources?: true }
       return { ok: await transfer.status() };
     },
     /** verifyObserverAccess for observers named by id, each with the account given. */
-    verify: (observers: Record<string, string>, subresources = [PROJECT]) => hooks().verifyObservers(
-      name, props, Object.entries(observers).map(([id, userObjectId]) => ({ id, userObjectId })), subresources),
-    admit: (userObjectId: string, observerId?: string) => hooks().addObserver(name, props, userObjectId, observerId),
+    verify: (observers: Record<string, string>, subresources = [PROJECT]) =>
+      hooks().verifyObservers(
+        name,
+        props,
+        Object.entries(observers).map(([id, userObjectId]) => ({ id, userObjectId })),
+        subresources,
+      ),
+    admit: (userObjectId: string, observerId?: string) =>
+      hooks().addObserver(name, props, userObjectId, observerId),
   };
 }
 
@@ -410,17 +562,24 @@ describe("reads", () => {
     expect(await gk.read([{ method: "getMetadata" }])).toMatchObject({ ok: { path: PATH } });
     // Served from the cache, without asking GitLab again.
     expect(await gk.read([{ method: "getMetadata" }])).toMatchObject({ ok: { path: PATH } });
-    expect(gitlab.requestsWith(OWNER_TOKEN)).toEqual(["/api/v4/projects/group%2Fsub%2Fproject", `/api/v4/projects/${PROJECT_ID}`]);
+    expect(gitlab.requestsWith(OWNER_TOKEN)).toEqual([
+      "/api/v4/projects/group%2Fsub%2Fproject",
+      `/api/v4/projects/${PROJECT_ID}`,
+    ]);
     // Every page of a listing as it leaves, one served from the buffer of an earlier fetch
     // included; the listing's end, after them, discloses nothing more.
-    expect(await gk.read([{ method: "listIssues", args: [{ resultsPerPage: 1 }], drain: true }]))
-      .toMatchObject({ ok: [{ id: "1" }, { id: "2" }] });
+    expect(
+      await gk.read([{ method: "listIssues", args: [{ resultsPerPage: 1 }], drain: true }]),
+    ).toMatchObject({ ok: [{ id: "1" }, { id: "2" }] });
     // A listing that finds nothing answers too, as the project alone: it discloses none of the
     // feature's data, so a feature GitLab turned off (whose listing answers `200 []`) blocks no one.
-    expect(await gk.read([{ method: "listIssues", args: [{ state: "closed" }], drain: true }])).toEqual({ ok: [] });
+    expect(
+      await gk.read([{ method: "listIssues", args: [{ state: "closed" }], drain: true }]),
+    ).toEqual({ ok: [] });
     // CI, through the stub opening a pipeline returns.
-    expect(await gk.read([{ method: "getPipeline", args: ["6"] }, { method: "getDetails" }]))
-      .toMatchObject({ ok: { id: "6" } });
+    expect(
+      await gk.read([{ method: "getPipeline", args: ["6"] }, { method: "getDetails" }]),
+    ).toMatchObject({ ok: { id: "6" } });
 
     expect(await gk.observations()).toEqual([
       // Its default branch is the repository's.
@@ -442,7 +601,9 @@ describe("reads", () => {
     const gk = await binding();
 
     expect(await gk.read([{ method: "getMetadata" }])).toMatchObject({ ok: { path: PATH } });
-    expect(await gk.observations()).toEqual([{ title: `Read project metadata for ${PATH}`, subresources: [PROJECT] }]);
+    expect(await gk.observations()).toEqual([
+      { title: `Read project metadata for ${PATH}`, subresources: [PROJECT] },
+    ]);
   });
 
   it("report the job whose log a read returned, and the jobs whose test reports the reading account was shown", async () => {
@@ -454,11 +615,18 @@ describe("reads", () => {
     gitlab.install();
     const gk = await binding();
 
-    expect(await gk.read([{ method: "getJob", args: ["8"] }, { method: "readLog" }]))
-      .toMatchObject({ ok: { lines: [{ number: 1 }] } });
-    expect(await gk.read([{ method: "getPipeline", args: ["6"] }, { method: "listFailedTests", args: [{ resultsPerPage: 1 }], drain: true }]))
-      .toMatchObject({ ok: [{ name: "first" }, { name: "second" }] });
-    expect(await gk.read([{ method: "getPipeline", args: ["6"] }, { method: "getTestReport" }])).toMatchObject({ ok: {} });
+    expect(await gk.read([{ method: "getJob", args: ["8"] }, { method: "readLog" }])).toMatchObject(
+      { ok: { lines: [{ number: 1 }] } },
+    );
+    expect(
+      await gk.read([
+        { method: "getPipeline", args: ["6"] },
+        { method: "listFailedTests", args: [{ resultsPerPage: 1 }], drain: true },
+      ]),
+    ).toMatchObject({ ok: [{ name: "first" }, { name: "second" }] });
+    expect(
+      await gk.read([{ method: "getPipeline", args: ["6"] }, { method: "getTestReport" }]),
+    ).toMatchObject({ ok: {} });
 
     expect(await gk.observations()).toEqual([
       { title: "Read log of job `job 8` #8, lines 1–1", subresources: [...CI, TRACE] },
@@ -476,20 +644,38 @@ describe("reads", () => {
     const gk = await binding({ pinned: true });
     const confidential = `${PROJECT}/issue/2`;
 
-    expect(await gk.read([{ method: "listIssues", args: [{ resultsPerPage: 1 }], drain: true }]))
-      .toMatchObject({ ok: [{ id: "1", confidential: false }, { id: "2", confidential: true }] });
-    expect(await gk.read([{ method: "searchIssues", args: [{ text: "Issue" }], drain: true }]))
-      .toMatchObject({ ok: [{ id: "1" }, { id: "2" }] });
-    expect(await gk.read([{ method: "getIssue", args: ["2"] }, { method: "getDetails" }])).toMatchObject({ ok: { confidential: true } });
-    expect(await gk.read([{ method: "getIssue", args: ["1"] }, { method: "getDetails" }])).toMatchObject({ ok: { confidential: false } });
+    expect(
+      await gk.read([{ method: "listIssues", args: [{ resultsPerPage: 1 }], drain: true }]),
+    ).toMatchObject({
+      ok: [
+        { id: "1", confidential: false },
+        { id: "2", confidential: true },
+      ],
+    });
+    expect(
+      await gk.read([{ method: "searchIssues", args: [{ text: "Issue" }], drain: true }]),
+    ).toMatchObject({ ok: [{ id: "1" }, { id: "2" }] });
+    expect(
+      await gk.read([{ method: "getIssue", args: ["2"] }, { method: "getDetails" }]),
+    ).toMatchObject({ ok: { confidential: true } });
+    expect(
+      await gk.read([{ method: "getIssue", args: ["1"] }, { method: "getDetails" }]),
+    ).toMatchObject({ ok: { confidential: false } });
     // An issue a queued create stands for is the caller's own words, and not on GitLab.
-    expect(await gk.read([{ method: "createIssue", args: [{ title: "Queued" }] }, { method: "getDetails" }]))
-      .toMatchObject({ ok: { id: "~1", confidential: false } });
+    expect(
+      await gk.read([
+        { method: "createIssue", args: [{ title: "Queued" }] },
+        { method: "getDetails" },
+      ]),
+    ).toMatchObject({ ok: { id: "~1", confidential: false } });
     expect(await gk.observations()).toEqual([
       { title: "List issues", subresources: [PROJECT, ISSUES] },
       { title: "List issues (page 2)", subresources: [PROJECT, ISSUES, confidential] },
       { title: `Search issues for "Issue"`, subresources: [PROJECT, ISSUES, confidential] },
-      { title: expect.stringMatching(/^Read issue #2: /), subresources: [PROJECT, ISSUES, confidential] },
+      {
+        title: expect.stringMatching(/^Read issue #2: /),
+        subresources: [PROJECT, ISSUES, confidential],
+      },
       { title: expect.stringMatching(/^Read issue #1: /), subresources: [PROJECT, ISSUES] },
       { title: "Read issue #~1: Queued", subresources: [PROJECT, ISSUES] },
     ]);
@@ -503,15 +689,31 @@ describe("reads", () => {
     const gk = await binding({ pinned: true });
 
     // A queued comment on the confidential issue answers its words: it is reported as the issue's.
-    expect(await gk.read([{ method: "getIssue", args: ["1"] }, { method: "postComment", args: ["Queued"] }])).toEqual({ ok: undefined });
-    expect(await gk.read([{ method: "getIssue", args: ["1"] }, { method: "readDiscussion", args: [{ resultsPerPage: 2 }], drain: true }]))
-      .toMatchObject({ ok: [
-        { id: "1126", internal: false }, { id: "1128", internal: false },
-        { id: "1129", internal: true }, { id: "~comment1", internal: false },
-      ] });
+    expect(
+      await gk.read([
+        { method: "getIssue", args: ["1"] },
+        { method: "postComment", args: ["Queued"] },
+      ]),
+    ).toEqual({ ok: undefined });
+    expect(
+      await gk.read([
+        { method: "getIssue", args: ["1"] },
+        { method: "readDiscussion", args: [{ resultsPerPage: 2 }], drain: true },
+      ]),
+    ).toMatchObject({
+      ok: [
+        { id: "1126", internal: false },
+        { id: "1128", internal: false },
+        { id: "1129", internal: true },
+        { id: "~comment1", internal: false },
+      ],
+    });
     expect(await gk.observations()).toEqual([
       { title: "Read discussion for #1", subresources: [PROJECT, ISSUES, `${PROJECT}/issue/1`] },
-      { title: "Read discussion for #1 (page 2)", subresources: [PROJECT, ISSUES, `${PROJECT}/issue/1`, `${PROJECT}/issue/1/note/1129`] },
+      {
+        title: "Read discussion for #1 (page 2)",
+        subresources: [PROJECT, ISSUES, `${PROJECT}/issue/1`, `${PROJECT}/issue/1/note/1129`],
+      },
     ]);
   });
 
@@ -520,14 +722,23 @@ describe("reads", () => {
     gitlab.install();
     const gk = await binding({ pinned: true });
 
-    expect(await gk.read([{ method: "getIssue", args: ["1"] }, { method: "getDetails" }])).toMatchObject({ ok: { confidential: false } });
+    expect(
+      await gk.read([{ method: "getIssue", args: ["1"] }, { method: "getDetails" }]),
+    ).toMatchObject({ ok: { confidential: false } });
     // Made confidential while those details are cached: the discussion reads the issue afresh.
     gitlab.confidentialIssues.add(1);
-    expect(await gk.read([{ method: "getIssue", args: ["1"] }, { method: "readDiscussion", args: [{ resultsPerPage: 2 }], drain: true }]))
-      .toMatchObject({ ok: [{ id: "1126" }, { id: "1128" }, { id: "1129" }] });
+    expect(
+      await gk.read([
+        { method: "getIssue", args: ["1"] },
+        { method: "readDiscussion", args: [{ resultsPerPage: 2 }], drain: true },
+      ]),
+    ).toMatchObject({ ok: [{ id: "1126" }, { id: "1128" }, { id: "1129" }] });
     expect((await gk.observations()).slice(1)).toEqual([
       { title: "Read discussion for #1", subresources: [PROJECT, ISSUES, `${PROJECT}/issue/1`] },
-      { title: "Read discussion for #1 (page 2)", subresources: [PROJECT, ISSUES, `${PROJECT}/issue/1`] },
+      {
+        title: "Read discussion for #1 (page 2)",
+        subresources: [PROJECT, ISSUES, `${PROJECT}/issue/1`],
+      },
     ]);
   });
 
@@ -538,13 +749,23 @@ describe("reads", () => {
     gitlab.install();
     const gk = await binding({ pinned: true });
 
-    expect(await gk.read([{ method: "getMergeRequest", args: ["1"] }, { method: "readDiffThreads", drain: true }]))
-      .toMatchObject({ ok: [{ comments: [{ id: "1128", internal: true }] }] });
-    expect(await gk.read([{ method: "getMergeRequest", args: ["1"] }, { method: "readDiscussion", drain: true }]))
-      .toMatchObject({ ok: [{ id: "305", internal: true }] });
-    expect(await gk.read([{ method: "getMergeRequest", args: ["1"] }, { method: "getDetails" }])).toMatchObject({ ok: { id: "1" } });
+    expect(
+      await gk.read([
+        { method: "getMergeRequest", args: ["1"] },
+        { method: "readDiffThreads", drain: true },
+      ]),
+    ).toMatchObject({ ok: [{ comments: [{ id: "1128", internal: true }] }] });
+    expect(
+      await gk.read([
+        { method: "getMergeRequest", args: ["1"] },
+        { method: "readDiscussion", drain: true },
+      ]),
+    ).toMatchObject({ ok: [{ id: "305", internal: true }] });
+    expect(
+      await gk.read([{ method: "getMergeRequest", args: ["1"] }, { method: "getDetails" }]),
+    ).toMatchObject({ ok: { id: "1" } });
     // GitLab returns this merge request no head pipeline, so its details hold no CI.
-    expect((await gk.observations()).map(observation => observation.subresources)).toEqual([
+    expect((await gk.observations()).map((observation) => observation.subresources)).toEqual([
       [...MERGE_REQUEST, `${PROJECT}/mergeRequest/1/note/1128`],
       [...MERGE_REQUEST, `${PROJECT}/mergeRequest/1/note/305`],
       MERGE_REQUEST,
@@ -562,15 +783,35 @@ describe("reads", () => {
     await gk.upgradeFrom({
       cachesFlagConfidential: null,
       cacheGeneration: 0,
-      "cache:issue:2": { fetchedAt: Date.now(), generation: 0, value: {
-        project, id: "2", url: `${WEB}/${PATH}/-/issues/2`, title: "Cached", state: "opened", labels: [], author: null,
-        assignees: [], createdAt: new Date(0), updatedAt: new Date(0), commentCount: 0, upvotes: 0, bodyMarkdown: "",
-      } },
+      "cache:issue:2": {
+        fetchedAt: Date.now(),
+        generation: 0,
+        value: {
+          project,
+          id: "2",
+          url: `${WEB}/${PATH}/-/issues/2`,
+          title: "Cached",
+          state: "opened",
+          labels: [],
+          author: null,
+          assignees: [],
+          createdAt: new Date(0),
+          updatedAt: new Date(0),
+          commentCount: 0,
+          upvotes: 0,
+          bodyMarkdown: "",
+        },
+      },
     });
 
-    expect(await gk.read([{ method: "getIssue", args: ["2"] }, { method: "getDetails" }]))
-      .toMatchObject({ ok: { id: "2", confidential: true, title: fx.issueResponse.data.title } });
-    expect((await gk.observations()).at(-1)?.subresources).toEqual([PROJECT, ISSUES, `${PROJECT}/issue/2`]);
+    expect(
+      await gk.read([{ method: "getIssue", args: ["2"] }, { method: "getDetails" }]),
+    ).toMatchObject({ ok: { id: "2", confidential: true, title: fx.issueResponse.data.title } });
+    expect((await gk.observations()).at(-1)?.subresources).toEqual([
+      PROJECT,
+      ISSUES,
+      `${PROJECT}/issue/2`,
+    ]);
   });
 
   it("authorize each page of a listing as it leaves, a refused one ending the listing", async () => {
@@ -581,13 +822,25 @@ describe("reads", () => {
     await gk.refuse(2);
 
     // The second page is refused, and so is the retry; a new listing goes through.
-    expect(await gk.pages([{ method: "listIssues", args: [{ resultsPerPage: 1 }] }])).toMatchObject({
-      ok: { served: [[{ id: "1" }]], errors: [expect.stringContaining("audience was refused"), expect.stringContaining("audience was refused")] },
-    });
-    expect(await gk.read([{ method: "listIssues", args: [{ resultsPerPage: 1 }], drain: true }]))
-      .toMatchObject({ ok: [{ id: "1" }, { id: "2" }] });
-    expect((await gk.observations()).map(observation => observation.title))
-      .toEqual(["List issues", "List issues", "List issues (page 2)"]);
+    expect(await gk.pages([{ method: "listIssues", args: [{ resultsPerPage: 1 }] }])).toMatchObject(
+      {
+        ok: {
+          served: [[{ id: "1" }]],
+          errors: [
+            expect.stringContaining("audience was refused"),
+            expect.stringContaining("audience was refused"),
+          ],
+        },
+      },
+    );
+    expect(
+      await gk.read([{ method: "listIssues", args: [{ resultsPerPage: 1 }], drain: true }]),
+    ).toMatchObject({ ok: [{ id: "1" }, { id: "2" }] });
+    expect((await gk.observations()).map((observation) => observation.title)).toEqual([
+      "List issues",
+      "List issues",
+      "List issues (page 2)",
+    ]);
   });
 
   it("follow the project through a rename and a transfer by its id", async () => {
@@ -598,11 +851,21 @@ describe("reads", () => {
     gitlab.projects.set(PROJECT_ID, "acme/renamed");
     gitlab.formerPaths.set(PATH, PROJECT_ID);
 
-    expect(await gk.read([{ method: "getMetadata" }])).toMatchObject({ ok: { path: "acme/renamed" } });
-    expect(await gk.read([{ method: "listIssues", drain: true }])).toMatchObject({ ok: [{ id: "1" }] });
-    expect(gitlab.requestsWith(OWNER_TOKEN).filter(path => !path.startsWith(`/api/v4/projects/${PROJECT_ID}`)))
-      .toEqual([]);
-    expect((await gk.observations()).map(observation => observation.subresources)).toEqual([[PROJECT, REPOSITORY], [PROJECT, ISSUES]]);
+    expect(await gk.read([{ method: "getMetadata" }])).toMatchObject({
+      ok: { path: "acme/renamed" },
+    });
+    expect(await gk.read([{ method: "listIssues", drain: true }])).toMatchObject({
+      ok: [{ id: "1" }],
+    });
+    expect(
+      gitlab
+        .requestsWith(OWNER_TOKEN)
+        .filter((path) => !path.startsWith(`/api/v4/projects/${PROJECT_ID}`)),
+    ).toEqual([]);
+    expect((await gk.observations()).map((observation) => observation.subresources)).toEqual([
+      [PROJECT, REPOSITORY],
+      [PROJECT, ISSUES],
+    ]);
   });
 
   it("returns current issue and merge request references when the original path is reused", async () => {
@@ -615,17 +878,32 @@ describe("reads", () => {
     gitlab.projects.set(OTHER_ID, PATH);
     const project = { path: moved, namespace: "acme", url: `${WEB}/${moved}` };
 
-    expect(await gk.read([{ method: "getIssue", args: ["1"] }, { method: "getDetails" }]))
-      .toMatchObject({ ok: { project, url: `${WEB}/${moved}/-/issues/1` } });
-    expect(await gk.read([{ method: "listIssues", drain: true }]))
-      .toMatchObject({ ok: [{ project, url: `${WEB}/${moved}/-/issues/1` }] });
-    const mr = { project, source: { project }, target: { project }, url: `${WEB}/${moved}/-/merge_requests/1` };
-    expect(await gk.read([{ method: "getMergeRequest", args: ["1"] }, { method: "getDetails" }]))
-      .toMatchObject({ ok: mr });
-    expect(await gk.read([{ method: "listMergeRequests", drain: true }])).toMatchObject({ ok: [mr] });
-    expect(gitlab.requestsWith(OWNER_TOKEN).filter(path => !path.startsWith(`/api/v4/projects/${PROJECT_ID}`)))
-      .toEqual([]);
-    expect((await gk.observations()).every(observation => observation.subresources?.[0] === PROJECT)).toBe(true);
+    expect(
+      await gk.read([{ method: "getIssue", args: ["1"] }, { method: "getDetails" }]),
+    ).toMatchObject({ ok: { project, url: `${WEB}/${moved}/-/issues/1` } });
+    expect(await gk.read([{ method: "listIssues", drain: true }])).toMatchObject({
+      ok: [{ project, url: `${WEB}/${moved}/-/issues/1` }],
+    });
+    const mr = {
+      project,
+      source: { project },
+      target: { project },
+      url: `${WEB}/${moved}/-/merge_requests/1`,
+    };
+    expect(
+      await gk.read([{ method: "getMergeRequest", args: ["1"] }, { method: "getDetails" }]),
+    ).toMatchObject({ ok: mr });
+    expect(await gk.read([{ method: "listMergeRequests", drain: true }])).toMatchObject({
+      ok: [mr],
+    });
+    expect(
+      gitlab
+        .requestsWith(OWNER_TOKEN)
+        .filter((path) => !path.startsWith(`/api/v4/projects/${PROJECT_ID}`)),
+    ).toEqual([]);
+    expect(
+      (await gk.observations()).every((observation) => observation.subresources?.[0] === PROJECT),
+    ).toBe(true);
   });
 
   it("links comments and diff threads beneath the project's current path when the original is reused", async () => {
@@ -638,22 +916,53 @@ describe("reads", () => {
     const issue = `${WEB}/${moved}/-/issues/1`;
     const mr = `${WEB}/${moved}/-/merge_requests/1`;
 
-    expect(await gk.read([{ method: "getIssue", args: ["1"] }, { method: "postComment", args: ["Queued"] }]))
-      .toEqual({ ok: undefined });
-    expect(await gk.read([{ method: "getIssue", args: ["1"] }, { method: "readDiscussion", drain: true }]))
-      .toMatchObject({ ok: [
-        { url: `${issue}#note_1126` }, { url: `${issue}#note_1128` }, { url: `${issue}#note_1129` },
+    expect(
+      await gk.read([
+        { method: "getIssue", args: ["1"] },
+        { method: "postComment", args: ["Queued"] },
+      ]),
+    ).toEqual({ ok: undefined });
+    expect(
+      await gk.read([
+        { method: "getIssue", args: ["1"] },
+        { method: "readDiscussion", drain: true },
+      ]),
+    ).toMatchObject({
+      ok: [
+        { url: `${issue}#note_1126` },
+        { url: `${issue}#note_1128` },
+        { url: `${issue}#note_1129` },
         { id: "~comment1", url: `${issue}#note_~comment1` },
-      ] });
-    expect(await gk.read([{ method: "getMergeRequest", args: ["1"] }, { method: "readDiscussion", drain: true }]))
-      .toMatchObject({ ok: [{ url: `${mr}#note_305` }] });
-    expect(await gk.read([{ method: "getMergeRequest", args: ["1"] }, { method: "readDiffThreads", drain: true }]))
-      .toMatchObject({ ok: [{ comments: [{ url: `${mr}#note_1128` }] }] });
-    expect(await gk.read([{ method: "createIssue", args: [{ title: "Queued" }] }, { method: "getDetails" }]))
-      .toMatchObject({ ok: { project: { path: moved }, url: `${WEB}/${moved}/-/issues/~1` } });
+      ],
+    });
+    expect(
+      await gk.read([
+        { method: "getMergeRequest", args: ["1"] },
+        { method: "readDiscussion", drain: true },
+      ]),
+    ).toMatchObject({ ok: [{ url: `${mr}#note_305` }] });
+    expect(
+      await gk.read([
+        { method: "getMergeRequest", args: ["1"] },
+        { method: "readDiffThreads", drain: true },
+      ]),
+    ).toMatchObject({ ok: [{ comments: [{ url: `${mr}#note_1128` }] }] });
+    expect(
+      await gk.read([
+        { method: "createIssue", args: [{ title: "Queued" }] },
+        { method: "getDetails" },
+      ]),
+    ).toMatchObject({ ok: { project: { path: moved }, url: `${WEB}/${moved}/-/issues/~1` } });
     // The current path is read by the project's id, never through the path another project took.
-    expect(gitlab.requestsWith(OWNER_TOKEN).filter(path =>
-      path.startsWith("/api/v4/projects/") && !path.startsWith(`/api/v4/projects/${PROJECT_ID}`))).toEqual([]);
+    expect(
+      gitlab
+        .requestsWith(OWNER_TOKEN)
+        .filter(
+          (path) =>
+            path.startsWith("/api/v4/projects/") &&
+            !path.startsWith(`/api/v4/projects/${PROJECT_ID}`),
+        ),
+    ).toEqual([]);
   });
 
   it("disclose nothing once the project is deleted and another takes its path", async () => {
@@ -665,12 +974,19 @@ describe("reads", () => {
     gitlab.projects.set(OTHER_ID, PATH);
 
     expect(await gk.read([{ method: "getMetadata" }])).toEqual({ error: expect.any(String) });
-    expect(await gk.read([{ method: "listIssues", drain: true }])).toEqual({ error: expect.any(String) });
-    expect(await gk.read([{ method: "getJob", args: ["8"] }, { method: "readLog" }])).toEqual({ error: expect.any(String) });
+    expect(await gk.read([{ method: "listIssues", drain: true }])).toEqual({
+      error: expect.any(String),
+    });
+    expect(await gk.read([{ method: "getJob", args: ["8"] }, { method: "readLog" }])).toEqual({
+      error: expect.any(String),
+    });
     expect(await gk.observations()).toEqual([]);
     // Never asked of the project the path now names, by that path or its id.
-    expect(gitlab.requestsWith(OWNER_TOKEN).filter(path => !path.startsWith(`/api/v4/projects/${PROJECT_ID}`)))
-      .toEqual([]);
+    expect(
+      gitlab
+        .requestsWith(OWNER_TOKEN)
+        .filter((path) => !path.startsWith(`/api/v4/projects/${PROJECT_ID}`)),
+    ).toEqual([]);
   });
 
   it("pull git by the path the project's id has now, and serve nothing from a path it left", async () => {
@@ -705,8 +1021,9 @@ describe("reads", () => {
     // A fetch reads the path once, from the cached project, and checks it once afresh.
     const before = gitlab.requestsWith(OWNER_TOKEN).length;
     expect(await gk.pull()).toEqual({ ok: { state: "complete" } });
-    expect(gitlab.requestsWith(OWNER_TOKEN).slice(before))
-      .toEqual([`/api/v4/projects/${PROJECT_ID}`]);
+    expect(gitlab.requestsWith(OWNER_TOKEN).slice(before)).toEqual([
+      `/api/v4/projects/${PROJECT_ID}`,
+    ]);
   });
 
   it("serve nothing cached while the project was read by path", async () => {
@@ -714,14 +1031,20 @@ describe("reads", () => {
     gitlab.issues = [1];
     gitlab.install();
     const gk = await binding({ pinned: true });
-    expect(await gk.read([{ method: "listIssues", drain: true }])).toMatchObject({ ok: [{ id: "1" }] });
+    expect(await gk.read([{ method: "listIssues", drain: true }])).toMatchObject({
+      ok: [{ id: "1" }],
+    });
     gitlab.issues = [2];
-    expect(await gk.read([{ method: "listIssues", drain: true }])).toMatchObject({ ok: [{ id: "1" }] });
+    expect(await gk.read([{ method: "listIssues", drain: true }])).toMatchObject({
+      ok: [{ id: "1" }],
+    });
 
     // As a release that addressed the project by path left the binding: what it cached may have
     // come from another project that had taken the path.
     await gk.upgradeFrom({ cachesByProjectId: null });
-    expect(await gk.read([{ method: "listIssues", drain: true }])).toMatchObject({ ok: [{ id: "2" }] });
+    expect(await gk.read([{ method: "listIssues", drain: true }])).toMatchObject({
+      ok: [{ id: "2" }],
+    });
   });
 
   it("disclose nothing until the project's id is pinned, then report it", async () => {
@@ -731,15 +1054,21 @@ describe("reads", () => {
     const gk = await binding();
 
     expect(await gk.read([{ method: "getMetadata" }])).toEqual({ error: expect.any(String) });
-    expect(await gk.read([{ method: "listIssues", drain: true }])).toEqual({ error: expect.any(String) });
+    expect(await gk.read([{ method: "listIssues", drain: true }])).toEqual({
+      error: expect.any(String),
+    });
     expect(await gk.observations()).toEqual([]);
     // Nothing was read in the meantime, by path or by any id.
-    expect(gitlab.requestsWith(OWNER_TOKEN))
-      .toEqual(["/api/v4/projects/group%2Fsub%2Fproject", "/api/v4/projects/group%2Fsub%2Fproject"]);
+    expect(gitlab.requestsWith(OWNER_TOKEN)).toEqual([
+      "/api/v4/projects/group%2Fsub%2Fproject",
+      "/api/v4/projects/group%2Fsub%2Fproject",
+    ]);
 
     gitlab.probeStatus = undefined;
     expect(await gk.read([{ method: "getMetadata" }])).toMatchObject({ ok: {} });
-    expect(await gk.observations()).toEqual([{ title: `Read project metadata for ${PATH}`, subresources: [PROJECT, REPOSITORY] }]);
+    expect(await gk.observations()).toEqual([
+      { title: `Read project metadata for ${PATH}`, subresources: [PROJECT, REPOSITORY] },
+    ]);
   });
 });
 
@@ -750,7 +1079,9 @@ describe("verifyObserverAccess", () => {
     gitlab.internal.add(PROJECT_ID);
     gitlab.install();
     const tokens = ["outsider", "no-repo", "no-issues", "no-mrs", "no-pipelines"];
-    const [outsider, noRepo, noIssues, noMrs, noPipelines] = await Promise.all(tokens.map(token => account(token)));
+    const [outsider, noRepo, noIssues, noMrs, noPipelines] = await Promise.all(
+      tokens.map((token) => account(token)),
+    );
     for (const token of tokens) gitlab.member(token);
     gitlab.featureRefusals.set("no-repo /repository/branches", 403);
     gitlab.featureRefusals.set("no-issues /issues", 404);
@@ -763,19 +1094,37 @@ describe("verifyObserverAccess", () => {
     // A feature an observer cannot read keeps nothing else from them.
     expect(await gk.verify(everyone)).toEqual({ ok: all });
     // Each observer is asked with their own token, by the project's id, for the project alone.
-    expect(gitlab.requestsWith("outsider")).toEqual(["/api/v4/user", `/api/v4/projects/${PROJECT_ID}`]);
-    expect(await gk.verify(everyone, [REPOSITORY])).toEqual({ ok: all.filter(id => id !== "noRepo") });
-    expect(await gk.verify(everyone, [ISSUES])).toEqual({ ok: all.filter(id => id !== "noIssues") });
-    expect(await gk.verify(everyone, [MERGE_REQUESTS])).toEqual({ ok: all.filter(id => id !== "noMrs") });
-    expect(await gk.verify(everyone, [BUILDS])).toEqual({ ok: all.filter(id => id !== "noPipelines") });
+    expect(gitlab.requestsWith("outsider")).toEqual([
+      "/api/v4/user",
+      `/api/v4/projects/${PROJECT_ID}`,
+    ]);
+    expect(await gk.verify(everyone, [REPOSITORY])).toEqual({
+      ok: all.filter((id) => id !== "noRepo"),
+    });
+    expect(await gk.verify(everyone, [ISSUES])).toEqual({
+      ok: all.filter((id) => id !== "noIssues"),
+    });
+    expect(await gk.verify(everyone, [MERGE_REQUESTS])).toEqual({
+      ok: all.filter((id) => id !== "noMrs"),
+    });
+    expect(await gk.verify(everyone, [BUILDS])).toEqual({
+      ok: all.filter((id) => id !== "noPipelines"),
+    });
     // Then for one row of each feature's listing it needs, or GraphQL for issues, whose listing
     // can't refuse, the project's answer reused, and never for their membership.
-    const listings = FEATURE_LISTINGS.filter(listing => listing !== "/issues")
-      .map(listing => `/api/v4/projects/${PROJECT_ID}${listing}`);
-    expect(gitlab.requestsWith("outsider").toSorted())
-      .toEqual(["/api/v4/user", `/api/v4/projects/${PROJECT_ID}`, ...listings, "/api/graphql"].toSorted());
-    expect(gitlab.requests.filter(request => tokenOf(request) === "outsider" && listings.includes(request.url.pathname))
-      .map(request => request.url.searchParams.get("per_page"))).toEqual(["1", "1", "1"]);
+    const listings = FEATURE_LISTINGS.filter((listing) => listing !== "/issues").map(
+      (listing) => `/api/v4/projects/${PROJECT_ID}${listing}`,
+    );
+    expect(gitlab.requestsWith("outsider").toSorted()).toEqual(
+      ["/api/v4/user", `/api/v4/projects/${PROJECT_ID}`, ...listings, "/api/graphql"].toSorted(),
+    );
+    expect(
+      gitlab.requests
+        .filter(
+          (request) => tokenOf(request) === "outsider" && listings.includes(request.url.pathname),
+        )
+        .map((request) => request.url.searchParams.get("per_page")),
+    ).toEqual(["1", "1", "1"]);
     expect(gitlab.requestsWith(OWNER_TOKEN)).toEqual([]);
   });
 
@@ -793,12 +1142,20 @@ describe("verifyObserverAccess", () => {
     }
     const gk = await binding();
     expect(await gk.read([{ method: "getMetadata" }])).toMatchObject({ ok: { path: PATH } });
-    expect(await gk.read([{ method: "listIssues", drain: true }])).toMatchObject({ ok: [{ id: "1" }] });
-    const reported = [...new Set((await gk.observations()).flatMap(observation => observation.subresources ?? []))];
+    expect(await gk.read([{ method: "listIssues", drain: true }])).toMatchObject({
+      ok: [{ id: "1" }],
+    });
+    const reported = [
+      ...new Set(
+        (await gk.observations()).flatMap((observation) => observation.subresources ?? []),
+      ),
+    ];
     expect(reported).toEqual([PROJECT, REPOSITORY, ISSUES]);
 
     expect(await gk.verify({ observer }, reported)).toEqual({ ok: ["observer"] });
-    expect(gitlab.requestsWith("observer").filter(path => /\/(merge_requests|pipelines)$/.test(path))).toEqual([]);
+    expect(
+      gitlab.requestsWith("observer").filter((path) => /\/(merge_requests|pipelines)$/.test(path)),
+    ).toEqual([]);
     // A read that named one would deny them.
     expect(await gk.verify({ observer }, [MERGE_REQUESTS])).toEqual({ ok: [] });
   });
@@ -807,7 +1164,8 @@ describe("verifyObserverAccess", () => {
     const gitlab = new ObserverGitLab();
     gitlab.install();
     const [guest, reporter, developer, maintainer, outsider] = await Promise.all(
-      ["guest", "reporter", "developer", "maintainer", "outsider"].map(token => account(token)));
+      ["guest", "reporter", "developer", "maintainer", "outsider"].map((token) => account(token)),
+    );
     gitlab.member("guest", { [PROJECT_ID]: GUEST });
     gitlab.member("reporter", { [PROJECT_ID]: REPORTER });
     gitlab.member("developer", { [PROJECT_ID]: DEVELOPER_LEVEL });
@@ -830,19 +1188,40 @@ describe("verifyObserverAccess", () => {
     // A job's test reports are whoever's GitLab's summary of its pipeline shows them to.
     const reports = (jobId: number) => `project/${PROJECT_ID}/jobArtifacts/${jobId}`;
     expect(await gk.verify(everyone, [reports(66004)])).toEqual({ ok: members });
-    expect(await gk.verify(everyone, [reports(66004), reports(11)])).toEqual({ ok: ["maintainer"] });
+    expect(await gk.verify(everyone, [reports(66004), reports(11)])).toEqual({
+      ok: ["maintainer"],
+    });
     // The project is asked once and first, then CI/CD once, then its jobs, and each pipeline's
     // summary once per check; a job the summary leaves out, its pipeline's latest jobs, in case
     // it was retried.
     const asked = gitlab.requestsWith("reporter");
-    expect(asked.slice(0, 3)).toEqual(["/api/v4/user", `/api/v4/projects/${PROJECT_ID}`, `/api/v4/projects/${PROJECT_ID}/pipelines`]);
+    expect(asked.slice(0, 3)).toEqual([
+      "/api/v4/user",
+      `/api/v4/projects/${PROJECT_ID}`,
+      `/api/v4/projects/${PROJECT_ID}/pipelines`,
+    ]);
     const job = (path: string) => `/api/v4/projects/${PROJECT_ID}/${path}`;
-    expect(asked.slice(3).filter(path => path !== "/api/v4/user").toSorted()).toEqual([
-      job("jobs/8"), job("jobs/8/trace"), job("jobs/9"), job("jobs/9/trace"),
-      job("jobs/66004"), job("pipelines/6/test_report_summary"),
-      job("jobs/11"), job("pipelines/6/test_report_summary"), job("pipelines/6/jobs"),
-    ].toSorted());
-    expect(await gk.verify(everyone, [REPOSITORY])).toEqual({ ok: ["reporter", "developer", "maintainer"] });
+    expect(
+      asked
+        .slice(3)
+        .filter((path) => path !== "/api/v4/user")
+        .toSorted(),
+    ).toEqual(
+      [
+        job("jobs/8"),
+        job("jobs/8/trace"),
+        job("jobs/9"),
+        job("jobs/9/trace"),
+        job("jobs/66004"),
+        job("pipelines/6/test_report_summary"),
+        job("jobs/11"),
+        job("pipelines/6/test_report_summary"),
+        job("pipelines/6/jobs"),
+      ].toSorted(),
+    );
+    expect(await gk.verify(everyone, [REPOSITORY])).toEqual({
+      ok: ["reporter", "developer", "maintainer"],
+    });
     // The binding's own account was never asked.
     expect(gitlab.requestsWith(OWNER_TOKEN)).toEqual([]);
   });
@@ -855,16 +1234,26 @@ describe("verifyObserverAccess", () => {
     gitlab.member("maintainer", { [PROJECT_ID]: MAINTAINER_LEVEL });
     gitlab.reportJobs.push(11);
     gitlab.restrictedArtifacts.set(11, MAINTAINER_LEVEL);
-    gitlab.pipelineJobs.set(6, [{ id: 66004, junit: true }, { id: 11, junit: true }]);
+    gitlab.pipelineJobs.set(6, [
+      { id: 66004, junit: true },
+      { id: 11, junit: true },
+    ]);
     gitlab.retriedAs.set(9001, 66004);
     gitlab.retriedAs.set(9002, 11);
     const gk = await binding();
     const reports = (jobId: number) => `project/${PROJECT_ID}/jobArtifacts/${jobId}`;
 
-    expect(await gk.verify({ reporter, maintainer }, [reports(9001)])).toEqual({ ok: ["reporter", "maintainer"] });
-    expect(await gk.verify({ reporter, maintainer }, [reports(9002)])).toEqual({ ok: ["maintainer"] });
+    expect(await gk.verify({ reporter, maintainer }, [reports(9001)])).toEqual({
+      ok: ["reporter", "maintainer"],
+    });
+    expect(await gk.verify({ reporter, maintainer }, [reports(9002)])).toEqual({
+      ok: ["maintainer"],
+    });
     // A job the summary leaves out that was never retried is its own latest attempt.
-    gitlab.pipelineJobs.set(6, [{ id: 66004, junit: true }, { id: 12, junit: true }]);
+    gitlab.pipelineJobs.set(6, [
+      { id: 66004, junit: true },
+      { id: 12, junit: true },
+    ]);
     expect(await gk.verify({ reporter, maintainer }, [reports(12)])).toEqual({ ok: [] });
   });
 
@@ -872,17 +1261,27 @@ describe("verifyObserverAccess", () => {
     const gitlab = new ObserverGitLab();
     gitlab.internal.add(PROJECT_ID);
     gitlab.install();
-    const [outsider, noPipelines] = await Promise.all([account("outsider"), account("no-pipelines")]);
+    const [outsider, noPipelines] = await Promise.all([
+      account("outsider"),
+      account("no-pipelines"),
+    ]);
     gitlab.member("outsider");
     gitlab.member("no-pipelines");
     // GitLab would let them read the job itself.
     gitlab.featureRefusals.set("no-pipelines /pipelines", 403);
     const gk = await binding();
 
-    expect(await gk.verify({ outsider, noPipelines }, [TRACE, ARTIFACTS])).toEqual({ ok: ["outsider"] });
-    expect(await gk.verify({ outsider, noPipelines }, [PROJECT])).toEqual({ ok: ["outsider", "noPipelines"] });
-    expect(gitlab.requestsWith("no-pipelines").filter(path => path.includes("/jobs/") || path === "/api/graphql"))
-      .toEqual([]);
+    expect(await gk.verify({ outsider, noPipelines }, [TRACE, ARTIFACTS])).toEqual({
+      ok: ["outsider"],
+    });
+    expect(await gk.verify({ outsider, noPipelines }, [PROJECT])).toEqual({
+      ok: ["outsider", "noPipelines"],
+    });
+    expect(
+      gitlab
+        .requestsWith("no-pipelines")
+        .filter((path) => path.includes("/jobs/") || path === "/api/graphql"),
+    ).toEqual([]);
   });
 
   it("allows a confidential issue or an internal note to whoever GitLab shows it, and its project and feature", async () => {
@@ -892,7 +1291,9 @@ describe("verifyObserverAccess", () => {
     for (const noteId of [1128, 1129, 305]) gitlab.internalNotes.add(noteId);
     gitlab.deletedNotes.add(1129);
     gitlab.install();
-    const [reporter, outsider, restricted] = await Promise.all(["reporter", "outsider", "restricted"].map(token => account(token)));
+    const [reporter, outsider, restricted] = await Promise.all(
+      ["reporter", "outsider", "restricted"].map((token) => account(token)),
+    );
     gitlab.member("reporter", { [PROJECT_ID]: REPORTER });
     gitlab.member("outsider");
     gitlab.member("restricted", { [PROJECT_ID]: REPORTER });
@@ -905,16 +1306,25 @@ describe("verifyObserverAccess", () => {
     const start = Date.now();
     const at = (offset: number) => vi.setSystemTime(start + offset);
     const askedFor = (token: string, path: string) =>
-      gitlab.requestsWith(token).filter(asked => asked === `/api/v4/projects/${PROJECT_ID}${path}`).length;
+      gitlab
+        .requestsWith(token)
+        .filter((asked) => asked === `/api/v4/projects/${PROJECT_ID}${path}`).length;
 
-    expect(await gk.verify(everyone, [PROJECT])).toEqual({ ok: ["reporter", "outsider", "restricted"] });
+    expect(await gk.verify(everyone, [PROJECT])).toEqual({
+      ok: ["reporter", "outsider", "restricted"],
+    });
     expect(await gk.verify(everyone, [issue])).toEqual({ ok: ["reporter", "restricted"] });
     expect(await gk.verify(everyone, [note])).toEqual({ ok: ["reporter", "restricted"] });
     expect(await gk.verify(everyone, [mrNote])).toEqual({ ok: ["reporter"] });
     // Deleted since it was read: GitLab's 404 can't be told from a hidden note's, so it denies everyone.
-    expect(await gk.verify(everyone, [`project/${PROJECT_ID}/issue/1/note/1129`])).toEqual({ ok: [] });
-    expect([askedFor("reporter", "/issues/3"), askedFor("reporter", "/issues/1/notes/1128"),
-      askedFor("reporter", "/merge_requests/1/notes/305")]).toEqual([1, 1, 1]);
+    expect(await gk.verify(everyone, [`project/${PROJECT_ID}/issue/1/note/1129`])).toEqual({
+      ok: [],
+    });
+    expect([
+      askedFor("reporter", "/issues/3"),
+      askedFor("reporter", "/issues/1/notes/1128"),
+      askedFor("reporter", "/merge_requests/1/notes/305"),
+    ]).toEqual([1, 1, 1]);
     // Denied the project's merge requests, the restricted member is never asked about a note on one.
     expect(askedFor("restricted", "/merge_requests/1/notes/305")).toBe(0);
 
@@ -937,7 +1347,9 @@ describe("verifyObserverAccess", () => {
     gitlab.issues.push(7);
     gitlab.hiddenIssues.add(7);
     gitlab.install();
-    const [planner, guest, outsider] = await Promise.all(["planner", "guest", "outsider"].map(token => account(token)));
+    const [planner, guest, outsider] = await Promise.all(
+      ["planner", "guest", "outsider"].map((token) => account(token)),
+    );
     gitlab.member("planner", { [PROJECT_ID]: PLANNER });
     gitlab.member("guest", { [PROJECT_ID]: GUEST });
     gitlab.member("outsider");
@@ -946,11 +1358,17 @@ describe("verifyObserverAccess", () => {
 
     // Hidden, deleted, and a confidential issue GitLab no longer has: its 404 can't tell them apart.
     expect(await gk.verify(everyone, [`project/${PROJECT_ID}/issue/7`])).toEqual({ ok: [] });
-    expect(await gk.verify(everyone, [`project/${PROJECT_ID}/issue/1/note/1129`])).toEqual({ ok: [] });
+    expect(await gk.verify(everyone, [`project/${PROJECT_ID}/issue/1/note/1129`])).toEqual({
+      ok: [],
+    });
     expect(await gk.verify(everyone, [`project/${PROJECT_ID}/issue/99`])).toEqual({ ok: [] });
     // Still there and shown to Planners: GitLab's own answer admits them, and no one below.
-    expect(await gk.verify(everyone, [`project/${PROJECT_ID}/issue/3`, `project/${PROJECT_ID}/issue/1/note/1128`]))
-      .toEqual({ ok: ["planner"] });
+    expect(
+      await gk.verify(everyone, [
+        `project/${PROJECT_ID}/issue/3`,
+        `project/${PROJECT_ID}/issue/1/note/1128`,
+      ]),
+    ).toEqual({ ok: ["planner"] });
   });
 
   it("lets any reader of the project's CI/CD see an erased or deleted job's log or test reports, which hold nothing left to withhold", async () => {
@@ -968,9 +1386,15 @@ describe("verifyObserverAccess", () => {
     const gk = await binding();
 
     // The outsider, who cannot see the project, would read its jobs as deleted too.
-    expect(await gk.verify({ reporter, outsider }, [9, 10].flatMap(jobId =>
-      [`project/${PROJECT_ID}/jobTrace/${jobId}`, `project/${PROJECT_ID}/jobArtifacts/${jobId}`])))
-      .toEqual({ ok: ["reporter"] });
+    expect(
+      await gk.verify(
+        { reporter, outsider },
+        [9, 10].flatMap((jobId) => [
+          `project/${PROJECT_ID}/jobTrace/${jobId}`,
+          `project/${PROJECT_ID}/jobArtifacts/${jobId}`,
+        ]),
+      ),
+    ).toEqual({ ok: ["reporter"] });
   });
 
   it("reads the role IDs earlier releases reported as the project alone", async () => {
@@ -981,7 +1405,9 @@ describe("verifyObserverAccess", () => {
     gitlab.member("outsider");
     const gk = await binding();
 
-    expect(await gk.verify({ reporter, outsider }, [LEGACY_DEVELOPER, LEGACY_MAINTAINER])).toEqual({ ok: ["reporter"] });
+    expect(await gk.verify({ reporter, outsider }, [LEGACY_DEVELOPER, LEGACY_MAINTAINER])).toEqual({
+      ok: ["reporter"],
+    });
   });
 
   it("fails, denying no one for good, when an outage keeps GitLab from answering", async () => {
@@ -995,7 +1421,9 @@ describe("verifyObserverAccess", () => {
 
     // GitLab's own text stays out of the error, which the Workshop logs and shows.
     const failed = await gk.verify({ alice, carol });
-    expect(failed).toEqual({ error: expect.stringContaining("GitLab could not check access (500)") });
+    expect(failed).toEqual({
+      error: expect.stringContaining("GitLab could not check access (500)"),
+    });
     expect(failed).not.toEqual({ error: expect.stringContaining("upstream detail") });
     // Not remembered as a denial: once GitLab answers, carol is allowed.
     gitlab.refusals.delete("carol");
@@ -1013,15 +1441,21 @@ describe("verifyObserverAccess", () => {
     const start = Date.now();
     const at = (offset: number) => vi.setSystemTime(start + offset);
     const asked = (token: string, path: string) =>
-      gitlab.requestsWith(token).filter(requested => requested === `/api/v4/projects/${PROJECT_ID}${path}`).length;
+      gitlab
+        .requestsWith(token)
+        .filter((requested) => requested === `/api/v4/projects/${PROJECT_ID}${path}`).length;
     const read = [PROJECT, REPOSITORY];
 
     expect(await first.verify({ alice, bob }, read)).toEqual({ ok: ["alice"] });
     at(14_000);
     expect(await second.verify({ alice, bob }, read)).toEqual({ ok: ["alice"] });
     // Bob, whom GitLab does not show the project, is never asked about its repository.
-    expect([asked("alice", ""), asked("bob", ""), asked("alice", "/repository/branches"), asked("bob", "/repository/branches")])
-      .toEqual([1, 1, 1, 0]);
+    expect([
+      asked("alice", ""),
+      asked("bob", ""),
+      asked("alice", "/repository/branches"),
+      asked("bob", "/repository/branches"),
+    ]).toEqual([1, 1, 1, 0]);
 
     // Bob is made a member, and alice is removed.
     gitlab.member("bob", { [PROJECT_ID]: REPORTER });
@@ -1031,8 +1465,12 @@ describe("verifyObserverAccess", () => {
     // Each answer is dated from when GitLab was asked: alice's grant has expired, bob's not yet.
     at(15 * MINUTE + 1_000);
     expect(await first.verify({ alice, bob }, read)).toEqual({ ok: ["bob"] });
-    expect([asked("alice", ""), asked("bob", ""), asked("alice", "/repository/branches"), asked("bob", "/repository/branches")])
-      .toEqual([2, 2, 1, 1]);
+    expect([
+      asked("alice", ""),
+      asked("bob", ""),
+      asked("alice", "/repository/branches"),
+      asked("bob", "/repository/branches"),
+    ]).toEqual([2, 2, 1, 1]);
   });
 
   it("reuses an allowed answer for a running job only as long as a denial", async () => {
@@ -1068,8 +1506,12 @@ describe("verifyObserverAccess", () => {
     expect(await hooks().reportTokenRejected(alice, "alice")).toBe("expired");
 
     // Access can no longer be determined, so the check fails rather than reuse the grant.
-    expect(await gk.verify({ alice })).toEqual({ error: expect.stringMatching(/expired|revoked/i) });
-    expect(gitlab.requestsWith("alice").filter(path => path === `/api/v4/projects/${PROJECT_ID}`)).toHaveLength(1);
+    expect(await gk.verify({ alice })).toEqual({
+      error: expect.stringMatching(/expired|revoked/i),
+    });
+    expect(
+      gitlab.requestsWith("alice").filter((path) => path === `/api/v4/projects/${PROJECT_ID}`),
+    ).toHaveLength(1);
   });
 
   it("keys answers by account, not observer, and asks again after the account reconnects", async () => {
@@ -1088,11 +1530,17 @@ describe("verifyObserverAccess", () => {
     // Alice's connection is replaced by one signed in as another GitLab user, who is no member.
     gitlab.oauth = () => json(tokenResponse(1));
     await hooks().installCallback(alice);
-    await runInDurableObject(env.USER_ACCOUNT.get(env.USER_ACCOUNT.idFromString(alice)), async instance => {
-      await instance.commitReconnect(await stageReconnect(instance, "code-1"));
-    });
+    await runInDurableObject(
+      env.USER_ACCOUNT.get(env.USER_ACCOUNT.idFromString(alice)),
+      async (instance) => {
+        await instance.commitReconnect(await stageReconnect(instance, "code-1"));
+      },
+    );
     expect(await gk.verify({ observer: alice })).toEqual({ ok: [] });
-    expect(gitlab.requestsWith("access-1")).toEqual(["/api/v4/user", `/api/v4/projects/${PROJECT_ID}`]);
+    expect(gitlab.requestsWith("access-1")).toEqual([
+      "/api/v4/user",
+      `/api/v4/projects/${PROJECT_ID}`,
+    ]);
   });
 
   it("refuses to answer for a check the account reconnected during, its answers two users' combined", async () => {
@@ -1109,31 +1557,57 @@ describe("verifyObserverAccess", () => {
     gitlab.oauth = () => json(tokenResponse(1));
     await hooks().installCallback(alice);
     let reconnected = false;
-    gitlab.on("GET", new RegExp(`^/api/v4/projects/${PROJECT_ID}/pipelines\\?`), async request => {
-      if (!reconnected) {
-        reconnected = true;
-        await runInDurableObject(env.USER_ACCOUNT.get(env.USER_ACCOUNT.idFromString(alice)), async instance => {
-          await instance.commitReconnect(await stageReconnect(instance, "code-1"));
-        });
-      }
-      return gitlab.users.get(tokenOf(request))?.levels.has(PROJECT_ID)
-        ? json([]) : json({ message: "404 Project Not Found" }, { status: 404 });
-    });
+    gitlab.on(
+      "GET",
+      new RegExp(`^/api/v4/projects/${PROJECT_ID}/pipelines\\?`),
+      async (request) => {
+        if (!reconnected) {
+          reconnected = true;
+          await runInDurableObject(
+            env.USER_ACCOUNT.get(env.USER_ACCOUNT.idFromString(alice)),
+            async (instance) => {
+              await instance.commitReconnect(await stageReconnect(instance, "code-1"));
+            },
+          );
+        }
+        return gitlab.users.get(tokenOf(request))?.levels.has(PROJECT_ID)
+          ? json([])
+          : json({ message: "404 Project Not Found" }, { status: 404 });
+      },
+    );
 
-    expect(await gk.verify({ observer: alice }, [TRACE])).toEqual({ error: expect.stringContaining("changed while access") });
+    expect(await gk.verify({ observer: alice }, [TRACE])).toEqual({
+      error: expect.stringContaining("changed while access"),
+    });
     // Asked again, the new user is checked throughout.
     expect(await gk.verify({ observer: alice }, [TRACE])).toEqual({ ok: [] });
   });
 
   it.each([
-    "gitlab/project/42", "project/042", "project/abc", "project/-1", "project/0", "project/9007199254740993",
-    "project/42/role/reporter", "project/42/role/owner", "role/developer",
-    "project/42/role/developer/role/maintainer", "project/4%32", "project/42/jobTrace/08",
-    "project/42/jobArtifacts/x", "project/42/jobTrace/8/jobArtifacts/8", "jobTrace/8",
-    "project/42/issue/07", "project/42/issue/x", "project/42/mergeRequest/7", "project/42/note/5",
-    "project/42/issue/7/note/x", "project/42/issue/7/note/5/note/6", "project/42/jobTrace/8/note/5",
+    "gitlab/project/42",
+    "project/042",
+    "project/abc",
+    "project/-1",
+    "project/0",
+    "project/9007199254740993",
+    "project/42/role/reporter",
+    "project/42/role/owner",
+    "role/developer",
+    "project/42/role/developer/role/maintainer",
+    "project/4%32",
+    "project/42/jobTrace/08",
+    "project/42/jobArtifacts/x",
+    "project/42/jobTrace/8/jobArtifacts/8",
+    "jobTrace/8",
+    "project/42/issue/07",
+    "project/42/issue/x",
+    "project/42/mergeRequest/7",
+    "project/42/note/5",
+    "project/42/issue/7/note/x",
+    "project/42/issue/7/note/5/note/6",
+    "project/42/jobTrace/8/note/5",
     "project/42/mergeRequest/7/issue/5",
-  ])("refuses the whole call for %s, asking no one", async id => {
+  ])("refuses the whole call for %s, asking no one", async (id) => {
     const gitlab = new ObserverGitLab();
     gitlab.install();
     const alice = await account("alice");
@@ -1149,22 +1623,39 @@ describe("addObserver", () => {
   it("requires GitLab to show the observer the pinned project by its id, and the one its path names, asked each time", async () => {
     const gitlab = new ObserverGitLab();
     gitlab.install();
-    const [alice, bob, carol] = await Promise.all([account("alice"), account("bob"), account("carol")]);
+    const [alice, bob, carol] = await Promise.all([
+      account("alice"),
+      account("bob"),
+      account("carol"),
+    ]);
     gitlab.member("alice", { [PROJECT_ID]: REPORTER });
     gitlab.member("bob", { [OTHER_ID]: MAINTAINER_LEVEL });
     gitlab.member("carol", { [PROJECT_ID]: REPORTER });
-    gitlab.refusals.set("carol", () => json({ message: "500 Internal Server Error" }, { status: 500 }));
+    gitlab.refusals.set("carol", () =>
+      json({ message: "500 Internal Server Error" }, { status: 500 }),
+    );
     const gk = await binding({ pinned: true });
 
     expect(await gk.admit(alice)).toEqual({ ok: undefined });
     expect(await gk.admit(alice)).toEqual({ ok: undefined });
     // The project is read by its path and by the stored id, each time; neither its features nor
     // the observer's membership are asked.
-    expect(gitlab.requestsWith("alice").filter(path => path === `/api/v4/projects/${PROJECT_ID}`)).toHaveLength(2);
-    expect(gitlab.requestsWith("alice").filter(path => path === "/api/v4/projects/group%2Fsub%2Fproject"))
-      .toHaveLength(2);
-    expect(gitlab.requestsWith("alice").filter(path => path.startsWith(`/api/v4/projects/${PROJECT_ID}/`))).toEqual([]);
-    expect(await gk.admit(bob)).toEqual({ error: expect.stringContaining("does not have read access") });
+    expect(
+      gitlab.requestsWith("alice").filter((path) => path === `/api/v4/projects/${PROJECT_ID}`),
+    ).toHaveLength(2);
+    expect(
+      gitlab
+        .requestsWith("alice")
+        .filter((path) => path === "/api/v4/projects/group%2Fsub%2Fproject"),
+    ).toHaveLength(2);
+    expect(
+      gitlab
+        .requestsWith("alice")
+        .filter((path) => path.startsWith(`/api/v4/projects/${PROJECT_ID}/`)),
+    ).toEqual([]);
+    expect(await gk.admit(bob)).toEqual({
+      error: expect.stringContaining("does not have read access"),
+    });
     // An answer that says nothing about access fails admission, as an error rather than a denial.
     expect(await gk.admit(carol)).toEqual({ error: expect.stringContaining("500") });
 
@@ -1172,8 +1663,12 @@ describe("addObserver", () => {
     // that one, so GitLab must show the observer it too: alice no longer passes, bob still not.
     gitlab.projects.set(PROJECT_ID, "acme/renamed");
     gitlab.projects.set(OTHER_ID, PATH);
-    expect(await gk.admit(alice)).toEqual({ error: expect.stringContaining("does not have read access") });
-    expect(await gk.admit(bob)).toEqual({ error: expect.stringContaining("does not have read access") });
+    expect(await gk.admit(alice)).toEqual({
+      error: expect.stringContaining("does not have read access"),
+    });
+    expect(await gk.admit(bob)).toEqual({
+      error: expect.stringContaining("does not have read access"),
+    });
     gitlab.member("alice", { [OTHER_ID]: REPORTER });
     expect(await gk.admit(alice)).toEqual({ ok: undefined });
   });
@@ -1226,7 +1721,9 @@ describe("addObserver", () => {
 
     expect(await gk.verify({ alice })).toEqual({ ok: ["alice"] });
     expect(await gk.admit(alice)).toEqual({ ok: undefined });
-    expect(await gk.admit(bob)).toEqual({ error: expect.stringContaining("does not have read access") });
+    expect(await gk.admit(bob)).toEqual({
+      error: expect.stringContaining("does not have read access"),
+    });
   });
 
   it("pins a project that moved before its first read through its old path's redirect", async () => {
@@ -1237,8 +1734,12 @@ describe("addObserver", () => {
     gitlab.projects.set(PROJECT_ID, "acme/renamed");
     gitlab.formerPaths.set(PATH, PROJECT_ID);
 
-    expect(await gk.read([{ method: "listIssues", drain: true }])).toMatchObject({ ok: [{ id: "1" }] });
-    expect((await gk.observations()).map(observation => observation.subresources)).toEqual([[PROJECT, ISSUES]]);
+    expect(await gk.read([{ method: "listIssues", drain: true }])).toMatchObject({
+      ok: [{ id: "1" }],
+    });
+    expect((await gk.observations()).map((observation) => observation.subresources)).toEqual([
+      [PROJECT, ISSUES],
+    ]);
   });
 
   it("admits an observer on their own access by path while no id is stored, never asking the owner", async () => {
@@ -1254,8 +1755,13 @@ describe("addObserver", () => {
     expect(await hooks().reportTokenRejected(gk.owner, OWNER_TOKEN)).toBe("expired");
 
     expect(await gk.admit(alice)).toEqual({ ok: undefined });
-    expect(await gk.admit(bob)).toEqual({ error: expect.stringContaining("does not have read access") });
-    expect(gitlab.requestsWith("alice")).toEqual(["/api/v4/user", "/api/v4/projects/group%2Fsub%2Fproject"]);
+    expect(await gk.admit(bob)).toEqual({
+      error: expect.stringContaining("does not have read access"),
+    });
+    expect(gitlab.requestsWith("alice")).toEqual([
+      "/api/v4/user",
+      "/api/v4/projects/group%2Fsub%2Fproject",
+    ]);
     expect(gitlab.requestsWith(OWNER_TOKEN)).toEqual([]);
   });
 });

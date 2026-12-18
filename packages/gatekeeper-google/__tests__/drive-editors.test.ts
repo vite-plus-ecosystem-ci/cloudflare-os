@@ -1,17 +1,38 @@
-import { ActionApplyError, ActionJournal, type ActionDefinition } from "@gadgets/gatekeeper-kit/actions";
-import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
+import {
+  ActionApplyError,
+  ActionJournal,
+  type ActionDefinition,
+} from "@gadgets/gatekeeper-kit/actions";
+import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vite-plus/test";
 import { DRIVE_ACTIONS, type DriveAction, type DriveHost } from "../src/drive-actions";
 import type { DriveScopeNode } from "../src/drive-api";
 import {
-  DRIVE_SLIDES_DEFINITIONS, DriveFileEditors, editedFile, editOf, editorMimeType, editorOfMimeType,
-  editorOfTag, EDIT_IN_TRASH, EDIT_NOT_ALLOWED, EDIT_OUT_OF_ORDER, EDIT_OUT_OF_SCOPE, onDriveFile,
-  unreachedBy, type DriveEdit, type DriveEditorsHost,
+  DRIVE_SLIDES_DEFINITIONS,
+  DriveFileEditors,
+  editedFile,
+  editOf,
+  editorMimeType,
+  editorOfMimeType,
+  editorOfTag,
+  EDIT_IN_TRASH,
+  EDIT_NOT_ALLOWED,
+  EDIT_OUT_OF_ORDER,
+  EDIT_OUT_OF_SCOPE,
+  onDriveFile,
+  unreachedBy,
+  type DriveEdit,
+  type DriveEditorsHost,
 } from "../src/drive-editors";
 import {
-  GOOGLE_DOC_MIME_TYPE, GOOGLE_SHEET_MIME_TYPE, GOOGLE_SLIDES_MIME_TYPE,
+  GOOGLE_DOC_MIME_TYPE,
+  GOOGLE_SHEET_MIME_TYPE,
+  GOOGLE_SLIDES_MIME_TYPE,
 } from "../src/drive-session";
 import {
-  DOC_COPY_EXPIRY_PASS_KEY, DRIVE_DOC_COPY_EXPIRY_MS, lazyDocStore, MAX_DRIVE_DOC_COPIES,
+  DOC_COPY_EXPIRY_PASS_KEY,
+  DRIVE_DOC_COPY_EXPIRY_MS,
+  lazyDocStore,
+  MAX_DRIVE_DOC_COPIES,
   MAX_DRIVE_DOC_COPY_BYTES,
 } from "../src/docs-copy";
 import { MARKDOWN_RENDERING_VERSION } from "../src/markdown-converter";
@@ -31,7 +52,9 @@ import type { GoogleSheetsApi } from "../src/sheets-api";
 import { FakeKv } from "./fake-kv";
 
 const SKIP: SlidesActions["skipSlides"] = {
-  slideIds: ["s1"], skipped: true, slides: [{ number: 1, title: "Q3 review" }],
+  slideIds: ["s1"],
+  skipped: true,
+  slides: [{ number: 1, title: "Q3 review" }],
 };
 const TARGET = { fileId: "deck-1", fileName: "Q3 deck" };
 
@@ -40,15 +63,19 @@ function host(slides: (fileId: string) => SlidesHost): DriveEditorsHost {
   return {
     editors: {
       slides,
-      sheets: () => { throw new Error("No spreadsheet is edited here."); },
-      docs: () => { throw new Error("No Doc is edited here."); },
+      sheets: () => {
+        throw new Error("No spreadsheet is edited here.");
+      },
+      docs: () => {
+        throw new Error("No Doc is edited here.");
+      },
       prove: async () => {},
     },
   };
 }
 
 /** A host whose Slides API is never asked: describing a change reads only its payload. */
-const NO_SLIDES = host(fileId => ({ api: {} as SlidesHost["api"], presentationId: fileId }));
+const NO_SLIDES = host((fileId) => ({ api: {} as SlidesHost["api"], presentationId: fileId }));
 
 describe("Slides definitions reused through Drive", () => {
   it("keep each definition's name, tag, verdict, delivery and claim, and say the kind covers every presentation", () => {
@@ -56,7 +83,8 @@ describe("Slides definitions reused through Drive", () => {
     for (let [name, own] of Object.entries(SLIDES_DEFINITIONS)) {
       let drive = DRIVE_SLIDES_DEFINITIONS[name as keyof SlidesActions];
       expect(drive.kind, name).toEqual({
-        tag: own.kind.tag, label: `${own.kind.label}, in any presentation this connection reaches`,
+        tag: own.kind.tag,
+        label: `${own.kind.label}, in any presentation this connection reaches`,
       });
       expect(drive.autoApprovable, name).toBe(own.autoApprovable);
       expect(drive.delivery, name).toBe(own.delivery);
@@ -67,14 +95,16 @@ describe("Slides definitions reused through Drive", () => {
   it("show the editor's card with the file's ID and name first", async () => {
     let own = await SLIDES_DEFINITIONS.skipSlides.describe(SKIP, undefined as never);
     let card = await DRIVE_SLIDES_DEFINITIONS.skipSlides.describe(
-      { target: TARGET, change: SKIP }, NO_SLIDES);
+      { target: TARGET, change: SKIP },
+      NO_SLIDES,
+    );
 
     expect(card).toEqual({
       ...own,
       fields: [
         { label: "File", kind: "inline", value: "deck-1" },
         { label: "File name", kind: "inline", value: "Q3 deck" },
-        ...own.fields ?? [],
+        ...(own.fields ?? []),
       ],
       // What a preview of the change is of: the file, by its kind and its way in.
       location: { anchor: "slides:deck-1", label: "Q3 deck" },
@@ -85,23 +115,41 @@ describe("Slides definitions reused through Drive", () => {
 
   it("show a name with an invisible character exactly, and a card without a name with the ID alone", async () => {
     let hidden = await DRIVE_SLIDES_DEFINITIONS.skipSlides.describe(
-      { target: { fileId: "deck-1", fileName: "Q3‮deck" }, change: SKIP }, NO_SLIDES);
-    expect(hidden.fields?.[1]).toEqual({ label: "File name", kind: "json", value: "\"Q3\\u202edeck\"" });
+      { target: { fileId: "deck-1", fileName: "Q3‮deck" }, change: SKIP },
+      NO_SLIDES,
+    );
+    expect(hidden.fields?.[1]).toEqual({
+      label: "File name",
+      kind: "json",
+      value: '"Q3\\u202edeck"',
+    });
     expect(hidden.descriptionIsComplete).toBe(true);
 
     let unnamed = await DRIVE_SLIDES_DEFINITIONS.skipSlides.describe(
-      { target: { fileId: "deck-1" }, change: SKIP }, NO_SLIDES);
-    expect(unnamed.fields?.map(field => field.label)).toEqual(["File"]);
+      { target: { fileId: "deck-1" }, change: SKIP },
+      NO_SLIDES,
+    );
+    expect(unnamed.fields?.map((field) => field.label)).toEqual(["File"]);
   });
 
   it("are complete only when the editor's card is", async () => {
     let definition: ActionDefinition<string, unknown> = {
-      kind: { tag: "t", label: "Things" }, autoApprovable: true, delivery: "continue-with-simulation",
-      describe: text => ({ title: "Do", description: text, implementsRevert: false }),
+      kind: { tag: "t", label: "Things" },
+      autoApprovable: true,
+      delivery: "continue-with-simulation",
+      describe: (text) => ({ title: "Do", description: text, implementsRevert: false }),
       apply: async () => {},
     };
-    let editor = { name: "slides" as const, mimeType: GOOGLE_SLIDES_MIME_TYPE, noun: "thing", host: () => ({}) };
-    let card = await onDriveFile(definition, editor).describe({ target: TARGET, change: "x" }, NO_SLIDES);
+    let editor = {
+      name: "slides" as const,
+      mimeType: GOOGLE_SLIDES_MIME_TYPE,
+      noun: "thing",
+      host: () => ({}),
+    };
+    let card = await onDriveFile(definition, editor).describe(
+      { target: TARGET, change: "x" },
+      NO_SLIDES,
+    );
     expect(card).not.toHaveProperty("descriptionIsComplete");
     expect(card.fields).toHaveLength(2);
   });
@@ -109,11 +157,15 @@ describe("Slides definitions reused through Drive", () => {
   it("apply the change to the file the record names, through that file's host", async () => {
     let calls: unknown[][] = [];
     let editor = {
-      name: "slides" as const, mimeType: GOOGLE_SLIDES_MIME_TYPE, noun: "thing",
+      name: "slides" as const,
+      mimeType: GOOGLE_SLIDES_MIME_TYPE,
+      noun: "thing",
       host: (_drive: DriveEditorsHost, fileId: string) => ({ fileId }),
     };
     let definition: ActionDefinition<string, { fileId: string }> = {
-      kind: { tag: "t", label: "Things" }, autoApprovable: true, delivery: "continue-with-simulation",
+      kind: { tag: "t", label: "Things" },
+      autoApprovable: true,
+      delivery: "continue-with-simulation",
       describe: () => ({ title: "Do", description: "", implementsRevert: false }),
       apply: async (change, fileHost, ctx) => {
         calls.push([change, fileHost, ctx.id]);
@@ -128,26 +180,46 @@ describe("Slides definitions reused through Drive", () => {
     expect(result).toEqual({ action: { target: TARGET, change: "edit!" } });
 
     let slidesHosts: string[] = [];
-    let api = { getOutline: vi.fn(async () => { throw new Error("read refused"); }) };
-    let drives = host(fileId => {
+    let api = {
+      getOutline: vi.fn(async () => {
+        throw new Error("read refused");
+      }),
+    };
+    let drives = host((fileId) => {
       slidesHosts.push(fileId);
       return { api: api as never, presentationId: fileId };
     });
-    await expect(DRIVE_SLIDES_DEFINITIONS.skipSlides.apply(
-      { target: { fileId: "deck-2" }, change: SKIP }, drives, { id: 1 })).rejects.toThrow("read refused");
+    await expect(
+      DRIVE_SLIDES_DEFINITIONS.skipSlides.apply(
+        { target: { fileId: "deck-2" }, change: SKIP },
+        drives,
+        { id: 1 },
+      ),
+    ).rejects.toThrow("read refused");
     expect(slidesHosts).toEqual(["deck-2"]);
     expect(api.getOutline).toHaveBeenCalledWith("deck-2");
   });
 
   it("refuse a definition that declares references", () => {
-    let editor = { name: "slides" as const, mimeType: GOOGLE_SLIDES_MIME_TYPE, noun: "thing", host: () => ({}) };
+    let editor = {
+      name: "slides" as const,
+      mimeType: GOOGLE_SLIDES_MIME_TYPE,
+      noun: "thing",
+      host: () => ({}),
+    };
     let base: ActionDefinition<string, unknown> = {
-      kind: { tag: "t", label: "Things" }, autoApprovable: true, delivery: "continue-with-simulation",
+      kind: { tag: "t", label: "Things" },
+      autoApprovable: true,
+      delivery: "continue-with-simulation",
       describe: () => ({ title: "Do", description: "", implementsRevert: false }),
       apply: async () => {},
     };
-    expect(() => onDriveFile({ ...base, provides: () => [] }, editor)).toThrow("cannot declare references");
-    expect(() => onDriveFile({ ...base, dependsOn: () => [] }, editor)).toThrow("cannot declare references");
+    expect(() => onDriveFile({ ...base, provides: () => [] }, editor)).toThrow(
+      "cannot declare references",
+    );
+    expect(() => onDriveFile({ ...base, dependsOn: () => [] }, editor)).toThrow(
+      "cannot declare references",
+    );
   });
 
   it("name the editor and file a record edits, and no other record", () => {
@@ -170,27 +242,44 @@ describe("Slides definitions reused through Drive", () => {
 
   it("join the Drive action set, which lists comments, renames, copies and the presentations' kinds", () => {
     let drive: DriveHost = {
-      api: {} as DriveHost["api"], docs: {} as DriveHost["docs"], scope: () => ({ kind: "account" }),
-      writeRefusal: async () => undefined, attempts: { get: () => undefined, put() {}, delete() {} },
-      madeFiles: { put() {} }, queued: () => [],
-      uploads: { readStream: async () => { throw new Error("No upload here."); } },
+      api: {} as DriveHost["api"],
+      docs: {} as DriveHost["docs"],
+      scope: () => ({ kind: "account" }),
+      writeRefusal: async () => undefined,
+      attempts: { get: () => undefined, put() {}, delete() {} },
+      madeFiles: { put() {} },
+      queued: () => [],
+      uploads: {
+        readStream: async () => {
+          throw new Error("No upload here.");
+        },
+      },
       ...NO_SLIDES,
     };
-    let actions = DRIVE_ACTIONS.bind(new ActionJournal<DriveAction>(new FakeKv(), { namespace: "drive" }), drive);
+    let actions = DRIVE_ACTIONS.bind(
+      new ActionJournal<DriveAction>(new FakeKv(), { namespace: "drive" }),
+      drive,
+    );
     expect(actions.autoApprovableKinds()).toEqual([
-      { tag: "driveComments", label: "Drive comments" }, { tag: "driveRenames", label: "Drive renames" },
+      { tag: "driveComments", label: "Drive comments" },
+      { tag: "driveRenames", label: "Drive renames" },
       { tag: "driveCopies", label: "Drive copies" },
       { tag: "driveExportCopies", label: "Drive exported copies" },
       { tag: "driveUploads", label: "Drive uploads" },
-      ...DRIVE_SLIDES_KINDS, ...DRIVE_SHEETS_KINDS, ...DRIVE_DOCS_KINDS,
+      ...DRIVE_SLIDES_KINDS,
+      ...DRIVE_SHEETS_KINDS,
+      ...DRIVE_DOCS_KINDS,
     ]);
   });
 });
 
 /** A Drive journal with edits of two presentations, and the gatekeeper side of their edits. */
-function editors(options: {
-  refusal?: string; file?: (target: DriveEdit<unknown>["target"]) => DriveScopeNode | undefined;
-} = {}) {
+function editors(
+  options: {
+    refusal?: string;
+    file?: (target: DriveEdit<unknown>["target"]) => DriveScopeNode | undefined;
+  } = {},
+) {
   let journal = new ActionJournal<DriveAction>(new FakeKv(), { namespace: "drive" });
   let queue = { submitAction: async () => {} };
   let applied: number[] = [];
@@ -209,17 +298,29 @@ function editors(options: {
       journal.markSubmitted(id);
       return id;
     },
-    apply: async id => { applied.push(id); journal.retire(id); },
-    reject: async id => { journal.remove(id); },
-    writeRefusal: async () => options.refusal,
-    locate: async target => options.file ? options.file(target) : {
-      id: target.fileId, mimeType: GOOGLE_SLIDES_MIME_TYPE, trashed: false, canEdit: true,
+    apply: async (id) => {
+      applied.push(id);
+      journal.retire(id);
     },
+    reject: async (id) => {
+      journal.remove(id);
+    },
+    writeRefusal: async () => options.refusal,
+    locate: async (target) =>
+      options.file
+        ? options.file(target)
+        : {
+            id: target.fileId,
+            mimeType: GOOGLE_SLIDES_MIME_TYPE,
+            trashed: false,
+            canEdit: true,
+          },
     docStore: () => store,
   });
   let queueSkip = (fileId: string, skipped = true) =>
     fileEditors.slides({ fileId }, queue).queue("skipSlides", async () => ({
-      payload: { ...SKIP, skipped }, result: undefined,
+      payload: { ...SKIP, skipped },
+      result: undefined,
     }));
   return { journal, fileEditors, applied, queueSkip };
 }
@@ -230,18 +331,28 @@ describe("a Drive binding's edits", () => {
     await queueSkip("deck-1");
     await queueSkip("deck-2");
     await queueSkip("deck-1", false);
-    expect(journal.listUndecided().map(({ id, action }) =>
-      [id, (action.payload as DriveEdit<unknown>).target.fileId])).toEqual(
-      [[1, "deck-1"], [2, "deck-2"], [3, "deck-1"]]);
+    expect(
+      journal
+        .listUndecided()
+        .map(({ id, action }) => [id, (action.payload as DriveEdit<unknown>).target.fileId]),
+    ).toEqual([
+      [1, "deck-1"],
+      [2, "deck-2"],
+      [3, "deck-1"],
+    ]);
 
     // Deck 2's change waits behind none of its own; deck 1's second waits behind its first.
     await expect(fileEditors.apply(3)).rejects.toThrow(EDIT_OUT_OF_ORDER);
     await fileEditors.apply(2);
     expect(applied).toEqual([2]);
 
-    let read = await fileEditors.slides({ fileId: "deck-1" }, { submitAction: async () => {} })
-      .snapshot(async pending => pending.map(({ id, action }) => [id, action.kind]));
-    expect(read).toEqual([[1, "skipSlides"], [3, "skipSlides"]]);
+    let read = await fileEditors
+      .slides({ fileId: "deck-1" }, { submitAction: async () => {} })
+      .snapshot(async (pending) => pending.map(({ id, action }) => [id, action.kind]));
+    expect(read).toEqual([
+      [1, "skipSlides"],
+      [3, "skipSlides"],
+    ]);
     expect(await fileEditors.reject(1)).toEqual({ restart: true });
     await fileEditors.apply(3);
     expect(applied).toEqual([2, 3]);
@@ -249,7 +360,10 @@ describe("a Drive binding's edits", () => {
 
   it("answer nothing for a record that is no edit", async () => {
     let { journal, fileEditors } = editors();
-    let id = journal.allocate({ kind: "createComment", payload: { fileId: "f", content: "Hi" } } as DriveAction);
+    let id = journal.allocate({
+      kind: "createComment",
+      payload: { fileId: "f", content: "Hi" },
+    } as DriveAction);
     expect(fileEditors.apply(id)).toBeUndefined();
     expect(fileEditors.reject(id)).toBeUndefined();
     expect(fileEditors.apply(99)).toBeUndefined();
@@ -259,17 +373,37 @@ describe("a Drive binding's edits", () => {
     for (let [refusal, file, message] of [
       [WRITES_GRANT_MISSING, undefined, WRITES_GRANT_MISSING],
       [undefined, () => undefined, EDIT_OUT_OF_SCOPE],
-      [undefined, () => ({ id: "deck-1", mimeType: "application/vnd.google-apps.document", trashed: false, canEdit: true }), EDIT_OUT_OF_SCOPE],
-      [undefined, () => ({ id: "deck-1", mimeType: GOOGLE_SLIDES_MIME_TYPE, trashed: true, canEdit: true }), EDIT_IN_TRASH],
-      [undefined, () => ({ id: "deck-1", mimeType: GOOGLE_SLIDES_MIME_TYPE, trashed: false }), EDIT_NOT_ALLOWED],
+      [
+        undefined,
+        () => ({
+          id: "deck-1",
+          mimeType: "application/vnd.google-apps.document",
+          trashed: false,
+          canEdit: true,
+        }),
+        EDIT_OUT_OF_SCOPE,
+      ],
+      [
+        undefined,
+        () => ({ id: "deck-1", mimeType: GOOGLE_SLIDES_MIME_TYPE, trashed: true, canEdit: true }),
+        EDIT_IN_TRASH,
+      ],
+      [
+        undefined,
+        () => ({ id: "deck-1", mimeType: GOOGLE_SLIDES_MIME_TYPE, trashed: false }),
+        EDIT_NOT_ALLOWED,
+      ],
     ] as const) {
       let { journal, fileEditors } = editors({ refusal, file });
       let prepared = false;
-      await expect(fileEditors.slides({ fileId: "deck-1" }, { submitAction: async () => {} })
-        .queue("skipSlides", async () => {
-          prepared = true;
-          return { payload: SKIP, result: undefined };
-        })).rejects.toThrow(message);
+      await expect(
+        fileEditors
+          .slides({ fileId: "deck-1" }, { submitAction: async () => {} })
+          .queue("skipSlides", async () => {
+            prepared = true;
+            return { payload: SKIP, result: undefined };
+          }),
+      ).rejects.toThrow(message);
       expect(prepared, message).toBe(false);
       expect(journal.listUndecided(), message).toEqual([]);
     }
@@ -291,11 +425,18 @@ describe("a Drive binding's edits", () => {
       },
       journal,
       submit: async () => 0,
-      apply: async id => { applied.push(id); journal.retire(id); },
-      reject: async id => { journal.remove(id); },
+      apply: async (id) => {
+        applied.push(id);
+        journal.retire(id);
+      },
+      reject: async (id) => {
+        journal.remove(id);
+      },
       writeRefusal: async () => refusal,
       locate: async () => node,
-      docStore: () => { throw new Error("No Doc is opened here."); },
+      docStore: () => {
+        throw new Error("No Doc is opened here.");
+      },
     });
 
     for (refusal of [WRITES_GRANT_MISSING, DEPLOYMENT_READ_ONLY]) {
@@ -305,7 +446,11 @@ describe("a Drive binding's edits", () => {
     refusal = undefined;
     node = undefined;
     await expect(gated.apply(1)).rejects.toThrow(EDIT_OUT_OF_SCOPE);
-    expect(journal.get(1)).toMatchObject({ state: "failed", error: EDIT_OUT_OF_SCOPE, undispatched: true });
+    expect(journal.get(1)).toMatchObject({
+      state: "failed",
+      error: EDIT_OUT_OF_SCOPE,
+      undispatched: true,
+    });
     expect(applied).toEqual([]);
   });
 });
@@ -317,7 +462,7 @@ describe("a Drive binding's edits, proved again where they apply", () => {
     let drive: DriveEditorsHost = {
       editors: {
         ...NO_SLIDES.editors,
-        slides: fileId => ({ api: {} as SlidesHost["api"], presentationId: fileId }),
+        slides: (fileId) => ({ api: {} as SlidesHost["api"], presentationId: fileId }),
         prove: async (editor, target, id) => {
           proved.push([editor, target.fileId, id]);
           // A move approved ahead of it took the file out of the folder.
@@ -325,13 +470,23 @@ describe("a Drive binding's edits, proved again where they apply", () => {
         },
       },
     };
-    let definition = onDriveFile({
-      ...SLIDES_DEFINITIONS.skipSlides,
-      apply: async () => { written = true; },
-    }, { name: "slides", mimeType: GOOGLE_SLIDES_MIME_TYPE, noun: "presentation",
-      host: (host, fileId) => host.editors.slides(fileId) });
-    await expect(definition.apply({ target: TARGET, change: SKIP }, drive, { id: 7 }))
-      .rejects.toBeInstanceOf(ActionApplyError);
+    let definition = onDriveFile(
+      {
+        ...SLIDES_DEFINITIONS.skipSlides,
+        apply: async () => {
+          written = true;
+        },
+      },
+      {
+        name: "slides",
+        mimeType: GOOGLE_SLIDES_MIME_TYPE,
+        noun: "presentation",
+        host: (host, fileId) => host.editors.slides(fileId),
+      },
+    );
+    await expect(
+      definition.apply({ target: TARGET, change: SKIP }, drive, { id: 7 }),
+    ).rejects.toBeInstanceOf(ActionApplyError);
     expect(proved).toEqual([["slides", "deck-1", 7]]);
     expect(written).toBe(false);
   });
@@ -360,9 +515,14 @@ describe("a Doc edited through Drive, read again after an approval", () => {
       getDocument: async () => {
         reads++;
         let { revisionId, text } = revisions[0];
-        if (reads === 1) await new Promise<void>(resolve => { release = resolve; });
+        if (reads === 1)
+          await new Promise<void>((resolve) => {
+            release = resolve;
+          });
         return {
-          documentId: "doc-1", title: "Plan", revisionId,
+          documentId: "doc-1",
+          title: "Plan",
+          revisionId,
           tabs: [{ ...buildTab([{ runs: [`${text}\n`] }]), title: "Main" }],
         };
       },
@@ -380,21 +540,35 @@ describe("a Doc edited through Drive, read again after an approval", () => {
         getScopeNodes: () => Promise.reject(new Error("No scope is read here.")),
       },
       journal,
-      submit: async () => { throw new Error("Nothing is submitted here."); },
-      apply: async id => { journal.retire(id); },
-      reject: async id => { journal.remove(id); },
+      submit: async () => {
+        throw new Error("Nothing is submitted here.");
+      },
+      apply: async (id) => {
+        journal.retire(id);
+      },
+      reject: async (id) => {
+        journal.remove(id);
+      },
       writeRefusal: async () => undefined,
-      locate: async target => ({
-        id: target.fileId, mimeType: GOOGLE_DOC_MIME_TYPE, trashed: false, canEdit: true,
+      locate: async (target) => ({
+        id: target.fileId,
+        mimeType: GOOGLE_DOC_MIME_TYPE,
+        trashed: false,
+        canEdit: true,
       }),
       docStore: () => store,
     });
     let base = {
-      tabId: "tab-1", submittedAt: 0, markdownVersion: MARKDOWN_RENDERING_VERSION, display: { tab: "x" },
+      tabId: "tab-1",
+      submittedAt: 0,
+      markdownVersion: MARKDOWN_RENDERING_VERSION,
+      display: { tab: "x" },
     };
     let queue = (change: object) => {
-      let id = journal.allocate({ kind: (change as { type: string }).type,
-        payload: { target: { fileId: "doc-1" }, change } } as DriveAction);
+      let id = journal.allocate({
+        kind: (change as { type: string }).type,
+        payload: { target: { fileId: "doc-1" }, change },
+      } as DriveAction);
       journal.markSubmitted(id);
       return id;
     };
@@ -407,7 +581,11 @@ describe("a Doc edited through Drive, read again after an approval", () => {
     // A collaborator adds text, and another session queues an edit of it against that revision.
     revisions[0] = { revisionId: "r3", text: "Draft\n\nOne\n\nExternal" };
     let replacement = queue({
-      ...base, type: "replaceText", oldMarkdown: "External", newMarkdown: "Final", writeId: "w3",
+      ...base,
+      type: "replaceText",
+      oldMarkdown: "External",
+      newMarkdown: "Final",
+      writeId: "w3",
     });
     release!();
     await applying;
@@ -424,22 +602,32 @@ describe("a Doc edited through Drive, read again after an approval", () => {
 /** An edit that appends `markdown` to tab `tab-1` of a Doc. */
 function appended(markdown: string) {
   return {
-    type: "appendText", tabId: "tab-1", submittedAt: 0, markdown, writeId: `w-${markdown}`,
-    markdownVersion: MARKDOWN_RENDERING_VERSION, display: { tab: "x" },
+    type: "appendText",
+    tabId: "tab-1",
+    submittedAt: 0,
+    markdown,
+    writeId: `w-${markdown}`,
+    markdownVersion: MARKDOWN_RENDERING_VERSION,
+    display: { tab: "x" },
   } satisfies GoogleDocAction;
 }
 
 describe("a Doc's copy in a Drive binding's store", () => {
   const documentOf = (text: string, revisionId = "r1"): GoogleDocsDocument => ({
-    documentId: "doc-1", title: "Plan", revisionId,
+    documentId: "doc-1",
+    title: "Plan",
+    revisionId,
     tabs: [{ ...buildTab([{ runs: [`${text}\n`] }]), title: "Main" }],
   });
 
   /** A binding over one store, with what its journal and its fake Google were asked. */
-  function docEditors(options: {
-    located?: () => boolean; apply?: (id: number) => Promise<void>;
-    docCaps?: { count: number; bytes: number };
-  } = {}) {
+  function docEditors(
+    options: {
+      located?: () => boolean;
+      apply?: (id: number) => Promise<void>;
+      docCaps?: { count: number; bytes: number };
+    } = {},
+  ) {
     let storage = fakeDocStorage();
     let store = new DocStore(storage);
     let asked = 0;
@@ -460,14 +648,29 @@ describe("a Doc's copy in a Drive binding's store", () => {
         getScopeNodes: () => Promise.reject(new Error("No scope is read here.")),
       },
       journal,
-      submit: async () => { throw new Error("Nothing is submitted here."); },
-      apply: options.apply ?? (async id => { journal.retire(id); }),
-      reject: async id => { journal.remove(id); },
-      writeRefusal: async () => undefined,
-      locate: async target => options.located?.() === false ? undefined : {
-        id: target.fileId, trashed: false, canEdit: true,
-        mimeType: target.fileId.startsWith("sheet") ? GOOGLE_SHEET_MIME_TYPE : GOOGLE_DOC_MIME_TYPE,
+      submit: async () => {
+        throw new Error("Nothing is submitted here.");
       },
+      apply:
+        options.apply ??
+        (async (id) => {
+          journal.retire(id);
+        }),
+      reject: async (id) => {
+        journal.remove(id);
+      },
+      writeRefusal: async () => undefined,
+      locate: async (target) =>
+        options.located?.() === false
+          ? undefined
+          : {
+              id: target.fileId,
+              trashed: false,
+              canEdit: true,
+              mimeType: target.fileId.startsWith("sheet")
+                ? GOOGLE_SHEET_MIME_TYPE
+                : GOOGLE_DOC_MIME_TYPE,
+            },
       docStore: () => {
         asked++;
         return store;
@@ -481,8 +684,15 @@ describe("a Doc's copy in a Drive binding's store", () => {
     };
     let append = (fileId: string, markdown: string) => queue(fileId, appended(markdown));
     return {
-      storage, store, journal, kv, fileEditors, queue, append,
-      asked: () => asked, fetches: () => fetches,
+      storage,
+      store,
+      journal,
+      kv,
+      fileEditors,
+      queue,
+      append,
+      asked: () => asked,
+      fetches: () => fetches,
     };
   }
 
@@ -495,8 +705,12 @@ describe("a Doc's copy in a Drive binding's store", () => {
 
   it("keeps a document under its file id, and two files apart", () => {
     let { store, fileEditors } = docEditors();
-    let first = fileEditors.docCopies("doc-1").keep(fileEditors.docCopies("doc-1").hold(documentOf("One"), 1));
-    let second = fileEditors.docCopies("doc-2").keep(fileEditors.docCopies("doc-2").hold(documentOf("Two"), 2), "folder-1");
+    let first = fileEditors
+      .docCopies("doc-1")
+      .keep(fileEditors.docCopies("doc-1").hold(documentOf("One"), 1));
+    let second = fileEditors
+      .docCopies("doc-2")
+      .keep(fileEditors.docCopies("doc-2").hold(documentOf("Two"), 2), "folder-1");
     expect(store.head("doc-1")).toMatchObject({ revision: "r1", fetchedAt: 1, stale: false });
     expect(store.head("doc-2")).toMatchObject({ fetchedAt: 2, folder: "folder-1" });
     expect(store.head("doc-1")?.versions).not.toEqual(store.head("doc-2")?.versions);
@@ -536,7 +750,9 @@ describe("a Doc's copy in a Drive binding's store", () => {
     // A file with no stored copy: the write is counted, and nothing is written.
     let rows = storage.rows();
     fileEditors.docsHost("doc-2").landed(8, undefined);
-    expect(fileEditors.docs({ fileId: "doc-2" }, { submitAction: async () => {} }).cache.writes).toBe(1);
+    expect(
+      fileEditors.docs({ fileId: "doc-2" }, { submitAction: async () => {} }).cache.writes,
+    ).toBe(1);
     expect(storage.rows()).toEqual(rows);
   });
 
@@ -544,7 +760,7 @@ describe("a Doc's copy in a Drive binding's store", () => {
     let failure = new Error("Google refused the batch.");
     let fails = false;
     let { store, journal, fileEditors, queue, append, asked } = docEditors({
-      apply: async id => {
+      apply: async (id) => {
         journal.retire(id);
         if (fails) throw failure;
       },
@@ -580,14 +796,19 @@ describe("a Doc's copy in a Drive binding's store", () => {
     let { store, fileEditors, queue } = docEditors();
     let kept = fileEditors.docCopies("doc-1").hold(documentOf("Kept"), 1);
     fileEditors.docCopies("doc-1").keep(kept);
-    let base = store.version("doc-1", store.head("doc-1")!.versions[0],
-      { ...kept.tabs[0].identity, writeMarkers: [] })!;
+    let base = store.version("doc-1", store.head("doc-1")!.versions[0], {
+      ...kept.tabs[0].identity,
+      writeMarkers: [],
+    })!;
 
     // What a pending edit made in the kept tab, stored under the key the binding's queue gives it.
     let change = appended("One");
     let edit = queue("doc-1", change);
     let made = pruneTab(documentOf("Made").tabs[0]);
-    store.putResult(base, docEditKey(change), { requests: [], after: store.putTab("doc-1", made, []) });
+    store.putResult(base, docEditKey(change), {
+      requests: [],
+      after: store.putTab("doc-1", made, []),
+    });
 
     fileEditors.docCopies("doc-1").sweep();
     expect(store.result(base, docEditKey(change))).toBeDefined();
@@ -599,7 +820,9 @@ describe("a Doc's copy in a Drive binding's store", () => {
   it("leaves the copy of a document an edit finds out of scope as it was", async () => {
     let located = true;
     let { storage, store, journal, fileEditors, append } = docEditors({ located: () => located });
-    fileEditors.docCopies("doc-1").keep(fileEditors.docCopies("doc-1").hold(documentOf("Kept"), 1), "folder-1");
+    fileEditors
+      .docCopies("doc-1")
+      .keep(fileEditors.docCopies("doc-1").hold(documentOf("Kept"), 1), "folder-1");
     let stored = putBeside(store, "doc-1", "Unreached");
     let head = store.head("doc-1");
     let rows = storage.rows();
@@ -642,11 +865,18 @@ describe("a Doc's copy in a Drive binding's store", () => {
       expect(store.head("doc-1")).toBeUndefined();
       expect(store.head("doc-2")).toBeDefined();
       // One line, of these fields and no other: no text, title, tab or folder of the document.
-      expect(info.mock.calls).toEqual([[{
-        component: "gatekeeper.google.drive.editors", vendorId: "google",
-        event: "google.doc.copy.evicted", fileId: "doc-1", reason: "count",
-        message: "removed a Google Doc's stored copy",
-      }]]);
+      expect(info.mock.calls).toEqual([
+        [
+          {
+            component: "gatekeeper.google.drive.editors",
+            vendorId: "google",
+            event: "google.doc.copy.evicted",
+            fileId: "doc-1",
+            reason: "count",
+            message: "removed a Google Doc's stored copy",
+          },
+        ],
+      ]);
     });
 
     it("logs the byte cap as the reason where the bytes are what the keep passed", () => {
@@ -655,12 +885,18 @@ describe("a Doc's copy in a Drive binding's store", () => {
       keepAt(fileEditors, "doc-2", 2);
 
       expect(info.mock.calls.map(([line]) => line)).toEqual([
-        expect.objectContaining({ event: "google.doc.copy.evicted", fileId: "doc-1", reason: "bytes" }),
+        expect.objectContaining({
+          event: "google.doc.copy.evicted",
+          fileId: "doc-1",
+          reason: "bytes",
+        }),
       ]);
     });
 
     it("counts a file as pending from the journal's undecided Doc edits, and no other record", async () => {
-      let { store, journal, fileEditors, append, queue } = docEditors({ docCaps: { count: 2, bytes: Infinity } });
+      let { store, journal, fileEditors, append, queue } = docEditors({
+        docCaps: { count: 2, bytes: Infinity },
+      });
       let evicted = () => info.mock.calls.map(([line]) => (line as { fileId: string }).fileId);
       keepAt(fileEditors, "doc-1", 1);
       keepAt(fileEditors, "doc-2", 2);
@@ -668,7 +904,10 @@ describe("a Doc's copy in a Drive binding's store", () => {
       // of another editor and by a comment, neither of which is an edit of a Doc.
       let edit = append("doc-1", "One");
       queue("doc-2", SKIP, "skipSlides");
-      let comment = journal.allocate({ kind: "createComment", payload: { fileId: "doc-2", content: "Hi" } } as DriveAction);
+      let comment = journal.allocate({
+        kind: "createComment",
+        payload: { fileId: "doc-2", content: "Hi" },
+      } as DriveAction);
       journal.markSubmitted(comment);
 
       keepAt(fileEditors, "doc-3", 3);
@@ -680,7 +919,12 @@ describe("a Doc's copy in a Drive binding's store", () => {
       await fileEditors.reject(edit);
       keepAt(fileEditors, "doc-4", 4);
       expect(evicted()).toEqual(["doc-2", "doc-1"]);
-      expect(store.copies().map(({ doc }) => doc).toSorted()).toEqual(["doc-3", "doc-4"]);
+      expect(
+        store
+          .copies()
+          .map(({ doc }) => doc)
+          .toSorted(),
+      ).toEqual(["doc-3", "doc-4"]);
     });
 
     // A binding given no caps is brought to the connection's own by its records, which is all
@@ -709,7 +953,11 @@ describe("a Doc's copy in a Drive binding's store", () => {
 
         keepAt(fileEditors, "doc-3", 4);
         expect(info.mock.calls.map(([line]) => line)).toEqual([
-          expect.objectContaining({ event: "google.doc.copy.evicted", fileId: "doc-1", reason: "count" }),
+          expect.objectContaining({
+            event: "google.doc.copy.evicted",
+            fileId: "doc-1",
+            reason: "count",
+          }),
         ]);
         expect(store.copies()).toHaveLength(MAX_DRIVE_DOC_COPIES);
       });
@@ -722,20 +970,32 @@ describe("a Doc's copy in a Drive binding's store", () => {
         storage.sql.exec(SEED, 1, MAX_DRIVE_DOC_COPY_BYTES - 2 * bytes);
 
         keepAt(fileEditors, "doc-2", 3);
-        expect(store.copies().reduce((sum, copy) => sum + copy.bytes, 0)).toBe(MAX_DRIVE_DOC_COPY_BYTES);
+        expect(store.copies().reduce((sum, copy) => sum + copy.bytes, 0)).toBe(
+          MAX_DRIVE_DOC_COPY_BYTES,
+        );
         expect(info).not.toHaveBeenCalled();
 
         keepAt(fileEditors, "doc-3", 4);
         expect(info.mock.calls.map(([line]) => line)).toEqual([
-          expect.objectContaining({ event: "google.doc.copy.evicted", fileId: "doc-1", reason: "bytes" }),
+          expect.objectContaining({
+            event: "google.doc.copy.evicted",
+            fileId: "doc-1",
+            reason: "bytes",
+          }),
         ]);
-        expect(store.copies().map(({ doc }) => doc).toSorted()).toEqual(["doc-2", "doc-3", "seeded-1"]);
+        expect(
+          store
+            .copies()
+            .map(({ doc }) => doc)
+            .toSorted(),
+        ).toEqual(["doc-2", "doc-3", "seeded-1"]);
       });
     });
   });
 
   describe("past the binding's expiry", () => {
-    const HOUR = 3_600_000, MINUTE = 60_000;
+    const HOUR = 3_600_000,
+      MINUTE = 60_000;
     /** Keeps a document as file `fileId`'s copy, approved at the clock `at`. */
     function keptAt(fileEditors: DriveFileEditors, fileId: string, at: number) {
       vi.setSystemTime(at);
@@ -755,7 +1015,11 @@ describe("a Doc's copy in a Drive binding's store", () => {
 
     it("the binding's sweep and `tendDocCopies` each run the expiry pass", () => {
       let { store, kv, fileEditors, asked } = docEditors();
-      let docs = () => store.copies().map(({ doc }) => doc).toSorted();
+      let docs = () =>
+        store
+          .copies()
+          .map(({ doc }) => doc)
+          .toSorted();
       keptAt(fileEditors, "doc-1", HOUR);
       keptAt(fileEditors, "doc-2", 2 * HOUR);
       // The store is asked for once a pass, and for nothing by a call that does not pass.
@@ -798,51 +1062,154 @@ describe("a Doc's copy in a Drive binding's store", () => {
       expect(store.head("doc-1")).toBeUndefined();
       expect(store.head("doc-2")).toBeDefined();
       // One line, of these fields and no other: no text, title, tab or folder of the document.
-      expect(info.mock.calls).toEqual([[{
-        component: "gatekeeper.google.drive.editors", vendorId: "google",
-        event: "google.doc.copy.expired", fileId: "doc-1", reason: "unapproved",
-        message: "removed a Google Doc's stored copy",
-      }]]);
+      expect(info.mock.calls).toEqual([
+        [
+          {
+            component: "gatekeeper.google.drive.editors",
+            vendorId: "google",
+            event: "google.doc.copy.expired",
+            fileId: "doc-1",
+            reason: "unapproved",
+            message: "removed a Google Doc's stored copy",
+          },
+        ],
+      ]);
     });
   });
 });
 
 describe("whether a folder binding reaches a refused file", () => {
   const FOLDER = "application/vnd.google-apps.folder";
-  const folder = (id: string, parent?: string, more: Partial<DriveScopeNode> = {}): DriveScopeNode =>
-    ({ id, mimeType: FOLDER, trashed: false, ...(parent === undefined ? {} : { parents: [parent] }), ...more });
+  const folder = (
+    id: string,
+    parent?: string,
+    more: Partial<DriveScopeNode> = {},
+  ): DriveScopeNode => ({
+    id,
+    mimeType: FOLDER,
+    trashed: false,
+    ...(parent === undefined ? {} : { parents: [parent] }),
+    ...more,
+  });
   /** A session's saved path: the binding's folder, and a folder inside it the session stands on. */
   const PATH = [folder("root", "above"), folder("sub", "root")];
-  const file = (parents?: string[], more: Partial<DriveScopeNode> = {}): DriveScopeNode =>
-    ({ id: "doc-1", mimeType: GOOGLE_DOC_MIME_TYPE, trashed: false, ...(parents ? { parents } : {}), ...more });
+  const file = (parents?: string[], more: Partial<DriveScopeNode> = {}): DriveScopeNode => ({
+    id: "doc-1",
+    mimeType: GOOGLE_DOC_MIME_TYPE,
+    trashed: false,
+    ...(parents ? { parents } : {}),
+    ...more,
+  });
 
   it.each<{
-    name: string; file: DriveScopeNode | undefined; stood?: string;
-    answers?: (DriveScopeNode | undefined)[]; why: string | undefined; asked: string[][];
+    name: string;
+    file: DriveScopeNode | undefined;
+    stood?: string;
+    answers?: (DriveScopeNode | undefined)[];
+    why: string | undefined;
+    asked: string[][];
   }>([
     { name: "a file the account cannot see", file: undefined, why: "invisible", asked: [] },
-    { name: "a file in the trash", file: file(["sub"], { trashed: true }), why: "trashed", asked: [] },
-    { name: "a file that does not say whether it is in the trash", file: { id: "doc-1", parents: ["sub"] }, why: "trashed", asked: [] },
+    {
+      name: "a file in the trash",
+      file: file(["sub"], { trashed: true }),
+      why: "trashed",
+      asked: [],
+    },
+    {
+      name: "a file that does not say whether it is in the trash",
+      file: { id: "doc-1", parents: ["sub"] },
+      why: "trashed",
+      asked: [],
+    },
     { name: "a file with no parent", file: file(), why: "moved-out", asked: [] },
     { name: "a file with two parents", file: file(["sub", "other"]), why: "moved-out", asked: [] },
-    { name: "a file whose parent is the binding's folder", file: file(["root"]), why: undefined, asked: [] },
-    { name: "a file whose parent is the folder the session stands on", file: file(["sub"]), why: undefined, asked: [] },
+    {
+      name: "a file whose parent is the binding's folder",
+      file: file(["root"]),
+      why: undefined,
+      asked: [],
+    },
+    {
+      name: "a file whose parent is the folder the session stands on",
+      file: file(["sub"]),
+      why: undefined,
+      asked: [],
+    },
     // The file that did not move: it stands where its last allowed read found it, in a folder
     // the refused session never passed through.
-    { name: "a file whose parent is where its copy was last read, nowhere on the path", file: file(["deep"]), stood: "deep", why: undefined, asked: [] },
-    { name: "a moved file whose parent is directly inside the binding's folder", file: file(["other"]), stood: "sub", answers: [folder("other", "root")], why: undefined, asked: [["other"]] },
-    { name: "a moved file whose parent is directly inside a folder further down the path", file: file(["inner"]), stood: "root", answers: [folder("inner", "sub")], why: undefined, asked: [["inner"]] },
-    { name: "a moved file whose parent is outside the binding", file: file(["elsewhere"]), stood: "sub", answers: [folder("elsewhere", "above")], why: "moved-out", asked: [["elsewhere"]] },
+    {
+      name: "a file whose parent is where its copy was last read, nowhere on the path",
+      file: file(["deep"]),
+      stood: "deep",
+      why: undefined,
+      asked: [],
+    },
+    {
+      name: "a moved file whose parent is directly inside the binding's folder",
+      file: file(["other"]),
+      stood: "sub",
+      answers: [folder("other", "root")],
+      why: undefined,
+      asked: [["other"]],
+    },
+    {
+      name: "a moved file whose parent is directly inside a folder further down the path",
+      file: file(["inner"]),
+      stood: "root",
+      answers: [folder("inner", "sub")],
+      why: undefined,
+      asked: [["inner"]],
+    },
+    {
+      name: "a moved file whose parent is outside the binding",
+      file: file(["elsewhere"]),
+      stood: "sub",
+      answers: [folder("elsewhere", "above")],
+      why: "moved-out",
+      asked: [["elsewhere"]],
+    },
     // The stated limit: one request does not say what the parent's own parent stands in.
-    { name: "a moved file whose parent is two folders away from the path", file: file(["deep"]), stood: "sub", answers: [folder("deep", "other")], why: "moved-out", asked: [["deep"]] },
-    { name: "a moved file whose parent Drive does not answer", file: file(["hidden"]), answers: [undefined], why: "moved-out", asked: [["hidden"]] },
-    { name: "a moved file whose parent is in the trash", file: file(["other"]), answers: [folder("other", "root", { trashed: true })], why: "moved-out", asked: [["other"]] },
-    { name: "a moved file whose parent is on another drive", file: file(["other"]), answers: [folder("other", "root", { driveId: "drive-2" })], why: "moved-out", asked: [["other"]] },
-    { name: "a moved file with no copy's folder to compare", file: file(["other"]), answers: [folder("other", "root")], why: undefined, asked: [["other"]] },
+    {
+      name: "a moved file whose parent is two folders away from the path",
+      file: file(["deep"]),
+      stood: "sub",
+      answers: [folder("deep", "other")],
+      why: "moved-out",
+      asked: [["deep"]],
+    },
+    {
+      name: "a moved file whose parent Drive does not answer",
+      file: file(["hidden"]),
+      answers: [undefined],
+      why: "moved-out",
+      asked: [["hidden"]],
+    },
+    {
+      name: "a moved file whose parent is in the trash",
+      file: file(["other"]),
+      answers: [folder("other", "root", { trashed: true })],
+      why: "moved-out",
+      asked: [["other"]],
+    },
+    {
+      name: "a moved file whose parent is on another drive",
+      file: file(["other"]),
+      answers: [folder("other", "root", { driveId: "drive-2" })],
+      why: "moved-out",
+      asked: [["other"]],
+    },
+    {
+      name: "a moved file with no copy's folder to compare",
+      file: file(["other"]),
+      answers: [folder("other", "root")],
+      why: undefined,
+      asked: [["other"]],
+    },
   ])("$name: $why", async ({ file: refused, stood, answers = [], why, asked }) => {
     let parents = vi.fn(async (_ids: string[]) => answers);
     expect(await unreachedBy(refused, PATH, stood, parents)).toBe(why);
-    expect(parents.mock.calls).toEqual(asked.map(ids => [ids]));
+    expect(parents.mock.calls).toEqual(asked.map((ids) => [ids]));
   });
 });
 
@@ -854,11 +1221,22 @@ describe("a Drive binding told that a folder session was refused a file", () => 
     { id: "sub", mimeType: FOLDER, trashed: false, parents: ["root"] },
   ];
   /** The Doc as a refusal reads it once it moved to `parent`. */
-  const movedTo = (parent: string, id = "doc-1"): DriveScopeNode =>
-    ({ id, mimeType: GOOGLE_DOC_MIME_TYPE, trashed: false, parents: [parent] });
-  const ELSEWHERE: DriveScopeNode = { id: "elsewhere", mimeType: FOLDER, trashed: false, parents: ["above"] };
+  const movedTo = (parent: string, id = "doc-1"): DriveScopeNode => ({
+    id,
+    mimeType: GOOGLE_DOC_MIME_TYPE,
+    trashed: false,
+    parents: [parent],
+  });
+  const ELSEWHERE: DriveScopeNode = {
+    id: "elsewhere",
+    mimeType: FOLDER,
+    trashed: false,
+    parents: ["above"],
+  };
   const documentOf = (text: string, revisionId = "r1"): GoogleDocsDocument => ({
-    documentId: "doc", title: "A title no log line holds", revisionId,
+    documentId: "doc",
+    title: "A title no log line holds",
+    revisionId,
     tabs: [{ ...buildTab([{ runs: [`${text}\n`] }]), title: "Main" }],
   });
 
@@ -869,7 +1247,9 @@ describe("a Drive binding told that a folder session was refused a file", () => 
    */
   function refusedEditors(storage = fakeDocStorage()) {
     let counted = countedStorage(storage);
-    let parents = vi.fn(async (_ids: readonly string[]): Promise<(DriveScopeNode | undefined)[]> => [ELSEWHERE]);
+    let parents = vi.fn(
+      async (_ids: readonly string[]): Promise<(DriveScopeNode | undefined)[]> => [ELSEWHERE],
+    );
     let fileEditors = new DriveFileEditors({
       kv: new FakeKv(),
       sheets: {} as GoogleSheetsApi,
@@ -879,7 +1259,9 @@ describe("a Drive binding told that a folder session was refused a file", () => 
         getScopeNodes: parents,
       },
       journal: new ActionJournal<DriveAction>(new FakeKv(), { namespace: "drive" }),
-      submit: async () => { throw new Error("Nothing is submitted here."); },
+      submit: async () => {
+        throw new Error("Nothing is submitted here.");
+      },
       apply: async () => {},
       reject: async () => {},
       writeRefusal: async () => undefined,
@@ -891,10 +1273,22 @@ describe("a Drive binding told that a folder session was refused a file", () => 
       let copies = fileEditors.docCopies(fileId);
       return copies.keep(copies.hold(documentOf(text, revision), Date.now()), under);
     };
-    let tables = () => storage.sql.exec<{ name: string }>(
-      "SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'doc\\_%' ESCAPE '\\'",
-    ).toArray().map(({ name }) => name);
-    return { storage, counted, parents, fileEditors, keep, tables, store: () => new DocStore(storage) };
+    let tables = () =>
+      storage.sql
+        .exec<{ name: string }>(
+          "SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'doc\\_%' ESCAPE '\\'",
+        )
+        .toArray()
+        .map(({ name }) => name);
+    return {
+      storage,
+      counted,
+      parents,
+      fileEditors,
+      keep,
+      tables,
+      store: () => new DocStore(storage),
+    };
   }
 
   let info: MockInstance<typeof console.info>;
@@ -940,11 +1334,18 @@ describe("a Drive binding told that a folder session was refused a file", () => 
     expect(store().head("doc-1")).toBeUndefined();
     expect(storage.rows()).toEqual(without);
     // One line, of these fields and no other: no text, title, tab or folder of the document.
-    expect(info.mock.calls).toEqual([[{
-      component: "gatekeeper.google.drive.editors", vendorId: "google",
-      event: "google.doc.copy.unreachable", fileId: "doc-1", reason: "moved-out",
-      message: "removed a Google Doc's stored copy",
-    }]]);
+    expect(info.mock.calls).toEqual([
+      [
+        {
+          component: "gatekeeper.google.drive.editors",
+          vendorId: "google",
+          event: "google.doc.copy.unreachable",
+          fileId: "doc-1",
+          reason: "moved-out",
+          message: "removed a Google Doc's stored copy",
+        },
+      ],
+    ]);
     expect(warn).not.toHaveBeenCalled();
   });
 
@@ -977,9 +1378,21 @@ describe("a Drive binding told that a folder session was refused a file", () => 
     expect(info).not.toHaveBeenCalled();
   });
 
-  it.each<{ name: string; meanwhile(keep: ReturnType<typeof refusedEditors>["keep"], fileEditors: DriveFileEditors): void }>([
-    { name: "fetched", meanwhile: keep => { vi.setSystemTime(HOUR + 1); keep("doc-1", "sub", "A later text", "r2"); } },
-    { name: "approved under another folder", meanwhile: (_keep, fileEditors) => fileEditors.docCopies("doc-1").approvedUnder("other") },
+  it.each<{
+    name: string;
+    meanwhile(keep: ReturnType<typeof refusedEditors>["keep"], fileEditors: DriveFileEditors): void;
+  }>([
+    {
+      name: "fetched",
+      meanwhile: (keep) => {
+        vi.setSystemTime(HOUR + 1);
+        keep("doc-1", "sub", "A later text", "r2");
+      },
+    },
+    {
+      name: "approved under another folder",
+      meanwhile: (_keep, fileEditors) => fileEditors.docCopies("doc-1").approvedUnder("other"),
+    },
     {
       name: "approved in another hour",
       meanwhile: (_keep, fileEditors) => {
@@ -1032,14 +1445,19 @@ describe("a Drive binding told that a folder session was refused a file", () => 
     let failure = new Error("Drive is down.");
     parents.mockRejectedValue(failure);
 
-    await expect(fileEditors.docRefused("doc-1", movedTo("elsewhere"), PATH)).resolves.toBeUndefined();
+    await expect(
+      fileEditors.docRefused("doc-1", movedTo("elsewhere"), PATH),
+    ).resolves.toBeUndefined();
 
     expect(storage.rows()).toEqual(rows);
     expect(info).not.toHaveBeenCalled();
-    expect(warn.mock.calls.map(([line]) => line)).toEqual([expect.objectContaining({
-      component: "gatekeeper.google.drive.editors", event: "google.doc.copy.reach.failed",
-      fileId: "doc-1",
-    })]);
+    expect(warn.mock.calls.map(([line]) => line)).toEqual([
+      expect.objectContaining({
+        component: "gatekeeper.google.drive.editors",
+        event: "google.doc.copy.reach.failed",
+        fileId: "doc-1",
+      }),
+    ]);
     // The line names the failure and nothing of the document or its folders.
     expect(JSON.stringify(warn.mock.calls)).toContain("Drive is down.");
     expect(JSON.stringify(warn.mock.calls)).not.toMatch(/elsewhere|sub|The text of/);
@@ -1050,17 +1468,22 @@ describe("a Drive binding told that a folder session was refused a file", () => 
     keep("doc-1", "sub");
 
     // Storage refuses the read of the copy's record.
-    storage.refuse(statement => statement.includes("FROM doc_copy WHERE doc = ?"));
-    await expect(fileEditors.docRefused("doc-1", movedTo("elsewhere"), PATH)).resolves.toBeUndefined();
+    storage.refuse((statement) => statement.includes("FROM doc_copy WHERE doc = ?"));
+    await expect(
+      fileEditors.docRefused("doc-1", movedTo("elsewhere"), PATH),
+    ).resolves.toBeUndefined();
     // Storage refuses a write in the middle of the drop, which is undone whole.
-    storage.refuse(statement => statement.startsWith("DELETE FROM doc_run"));
-    await expect(fileEditors.docRefused("doc-1", movedTo("elsewhere"), PATH)).resolves.toBeUndefined();
+    storage.refuse((statement) => statement.startsWith("DELETE FROM doc_run"));
+    await expect(
+      fileEditors.docRefused("doc-1", movedTo("elsewhere"), PATH),
+    ).resolves.toBeUndefined();
     storage.refuse(undefined);
 
     expect(store().head("doc-1")).toBeDefined();
     expect(info).not.toHaveBeenCalled();
     expect(warn.mock.calls.map(([line]) => (line as { event: string }).event)).toEqual([
-      "google.doc.copy.reach.failed", "google.doc.copy.reach.failed",
+      "google.doc.copy.reach.failed",
+      "google.doc.copy.reach.failed",
     ]);
   });
 
@@ -1098,7 +1521,9 @@ describe("a Drive binding told that a folder session was refused a file", () => 
       });
 
       for (let [id, node] of REFUSED) {
-        let before = counted.counts().all, read = counted.rowsRead(), written = counted.rowsWritten();
+        let before = counted.counts().all,
+          read = counted.rowsRead(),
+          written = counted.rowsWritten();
         await fileEditors.docRefused(id, node, PATH);
         expect(counted.counts().all - before).toBe(1);
         // A Durable Object's storage bills the row; this storage does not say what it read.

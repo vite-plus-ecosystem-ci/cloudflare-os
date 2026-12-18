@@ -2,22 +2,41 @@
 // confirmed and fetched again, what a write, a recheck and a drop do to it and to work in
 // flight, and that storage alone is what it remembers.
 
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vite-plus/test";
 import {
-  blankDocTabToKeep, pendingDocKeys, type GoogleDocAction, type GoogleDocAddTabAction,
+  blankDocTabToKeep,
+  pendingDocKeys,
+  type GoogleDocAction,
+  type GoogleDocAddTabAction,
 } from "../src/doc-actions";
 import type { GoogleDocsTab } from "../src/docs-api";
 import {
-  DOC_COPY_EXPIRY_PASS_KEY, DRIVE_DOC_COPY_EXPIRY_MS, driveDocCopies, DriveDocCopyLimits,
-  inHandDocCopies, lazyDocStore, removeUnreadDocCopyKeys, storedDocCopy,
-  StoredDocCopy, storedIn, unkeptDocCopy,
-  type DocCopy, type HeldDocCopy, type StoredDocCopyOptions,
+  DOC_COPY_EXPIRY_PASS_KEY,
+  DRIVE_DOC_COPY_EXPIRY_MS,
+  driveDocCopies,
+  DriveDocCopyLimits,
+  inHandDocCopies,
+  lazyDocStore,
+  removeUnreadDocCopyKeys,
+  storedDocCopy,
+  StoredDocCopy,
+  storedIn,
+  unkeptDocCopy,
+  type DocCopy,
+  type HeldDocCopy,
+  type StoredDocCopyOptions,
 } from "../src/docs-copy";
 import { docEditKey, docEditResult, type DocEdit } from "../src/docs-replay";
 import { DOC_COPY_UNREADABLE, fetchedDoc, pruneTab, tabIdentity } from "../src/docs-replica";
 import {
-  DOC_COPY_APPROVAL_GRAIN_MS, DOC_ROW_BYTES, DocStore, docStoreCost, heldDoc, runId,
-  type DocPending, type HeldDoc,
+  DOC_COPY_APPROVAL_GRAIN_MS,
+  DOC_ROW_BYTES,
+  DocStore,
+  docStoreCost,
+  heldDoc,
+  runId,
+  type DocPending,
+  type HeldDoc,
 } from "../src/docs-store";
 import { savedDoc } from "../src/drive-comment-body";
 import { buildTab, diceOf } from "./doc-fixture";
@@ -81,16 +100,18 @@ const identical = (a: HeldDocCopy | undefined, b: HeldDocCopy | undefined): bool
 };
 
 /** One turn of the timer queue, by which every microtask queued so far has run. */
-const settle = (): Promise<void> => new Promise(resolve => setTimeout(resolve, 0));
+const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
 /** Every row of a document and every stored key, to tell whether anything in storage changed. */
-const snapshot = (storage: FakeDocStorage): unknown =>
-  ({ rows: storage.rows(), kv: storage.kv.keys().map(key => [key, storage.kv.get(key)]) });
+const snapshot = (storage: FakeDocStorage): unknown => ({
+  rows: storage.rows(),
+  kv: storage.kv.keys().map((key) => [key, storage.kv.get(key)]),
+});
 /** Every row the store holds of any document: every table but the one that names the format. */
 const documentRows = (storage: FakeDocStorage): unknown[] =>
-  Object.entries(storage.rows()).flatMap(([table, rows]) => table === "doc_format" ? [] : rows);
+  Object.entries(storage.rows()).flatMap(([table, rows]) => (table === "doc_format" ? [] : rows));
 /** The ids of the rows of `table`, by its column `column`. */
 const column = (storage: FakeDocStorage, table: string, name: string): unknown[] =>
-  (storage.rows()[table] as Record<string, unknown>[]).map(row => row[name]);
+  (storage.rows()[table] as Record<string, unknown>[]).map((row) => row[name]);
 
 /** What outlives a Durable Object activation (storage, the clock) and Google's stubs. */
 type World = {
@@ -111,8 +132,14 @@ type World = {
 
 function world(storage: FakeDocStorage = fakeDocStorage()): World {
   return {
-    storage, now: 1_000, fetches: 0, answers: [], asked: [], verdicts: [],
-    pending: { edits: [], roots: [] }, pendingReads: 0,
+    storage,
+    now: 1_000,
+    fetches: 0,
+    answers: [],
+    asked: [],
+    verdicts: [],
+    pending: { edits: [], roots: [] },
+    pendingReads: 0,
   };
 }
 
@@ -121,7 +148,9 @@ function world(storage: FakeDocStorage = fakeDocStorage()): World {
  * is an eviction: neither holds anything of the first.
  */
 function open(
-  w: World, overrides: Partial<StoredDocCopyOptions> = {}, store = new DocStore(w.storage),
+  w: World,
+  overrides: Partial<StoredDocCopyOptions> = {},
+  store = new DocStore(w.storage),
 ): { copy: StoredDocCopy; store: DocStore } {
   const copy = new StoredDocCopy({
     store,
@@ -134,11 +163,13 @@ function open(
       if (next instanceof Error) throw next;
       // A document of its own each time: the copy empties the one it is given as it stores it.
       return {
-        documentId: "doc-1", title: "A document", tabs: next.base.map(tab => structuredClone(tab)),
+        documentId: "doc-1",
+        title: "A document",
+        tabs: next.base.map((tab) => structuredClone(tab)),
         ...(next.revision === undefined ? {} : { revisionId: next.revision }),
       };
     },
-    unchanged: async revision => {
+    unchanged: async (revision) => {
       w.asked.push(revision);
       const next = w.verdicts.shift() ?? new Error("unexpected revision check");
       if (next instanceof Error) throw next;
@@ -355,46 +386,72 @@ describe("StoredDocCopy", () => {
   it.each([
     ["is unchanged", true, 1],
     ["changed", false, 2],
-  ])("shares one revision check between concurrent calls when the revision %s", async (_, same, fetches) => {
-    const w = world();
-    const { copy } = open(w);
-    w.answers.push({ base: fetched("one"), revision: "r1" }, { base: fetched("uno"), revision: "r2" });
-    const held = seen(await copy.current());
-    const verdict = Promise.withResolvers<boolean>();
-    w.verdicts.push(verdict.promise);
+  ])(
+    "shares one revision check between concurrent calls when the revision %s",
+    async (_, same, fetches) => {
+      const w = world();
+      const { copy } = open(w);
+      w.answers.push(
+        { base: fetched("one"), revision: "r1" },
+        { base: fetched("uno"), revision: "r2" },
+      );
+      const held = seen(await copy.current());
+      const verdict = Promise.withResolvers<boolean>();
+      w.verdicts.push(verdict.promise);
 
-    w.now += TTL;
-    const readings = [copy.current(), copy.current()];
-    verdict.resolve(same);
-    const [first, second] = await Promise.all(readings);
+      w.now += TTL;
+      const readings = [copy.current(), copy.current()];
+      verdict.resolve(same);
+      const [first, second] = await Promise.all(readings);
 
-    expect(w.asked).toEqual(["r1"]);
-    expect(w.fetches).toBe(fetches);
-    expect(second).toBe(first);
-    expect(JSON.stringify(seen(first)) === JSON.stringify(held)).toBe(same);
-    expect(whole(first)).toEqual(same ? kept("one") : kept("uno"));
-  });
+      expect(w.asked).toEqual(["r1"]);
+      expect(w.fetches).toBe(fetches);
+      expect(second).toBe(first);
+      expect(JSON.stringify(seen(first)) === JSON.stringify(held)).toBe(same);
+      expect(whole(first)).toEqual(same ? kept("one") : kept("uno"));
+    },
+  );
 
   it.each<[string, (w: World) => void, string | RegExp]>([
-    ["fetch", w => {
-      w.verdicts.push(false);
-      w.answers.push(new Error("fetch failed"));
-    }, "fetch failed"],
-    ["unchanged", w => {
-      w.verdicts.push(new Error("check failed"));
-    }, "check failed"],
+    [
+      "fetch",
+      (w) => {
+        w.verdicts.push(false);
+        w.answers.push(new Error("fetch failed"));
+      },
+      "fetch failed",
+    ],
+    [
+      "unchanged",
+      (w) => {
+        w.verdicts.push(new Error("check failed"));
+      },
+      "check failed",
+    ],
     // Not the test of the limit: what is held is that a keep that fails leaves the earlier copy.
-    ["a paragraph too large for a row", w => {
-      changed(w, [tabOf("t.0", "uno"), tabOf("t.1", "a".repeat(DOC_ROW_BYTES + 1), 1)]);
-    }, /^A paragraph of tab "t\.1" of this Google Doc is too large to keep a copy of: /],
-    ["storage, in the middle of the keep", w => {
-      changed(w);
-      w.storage.refuse(statement => statement.includes("INTO doc_seq"));
-    }, "storage refused the write"],
-    ["storage, at the record that ends the keep", w => {
-      changed(w);
-      w.storage.refuse(statement => statement.includes("INTO doc_copy"));
-    }, "storage refused the write"],
+    [
+      "a paragraph too large for a row",
+      (w) => {
+        changed(w, [tabOf("t.0", "uno"), tabOf("t.1", "a".repeat(DOC_ROW_BYTES + 1), 1)]);
+      },
+      /^A paragraph of tab "t\.1" of this Google Doc is too large to keep a copy of: /,
+    ],
+    [
+      "storage, in the middle of the keep",
+      (w) => {
+        changed(w);
+        w.storage.refuse((statement) => statement.includes("INTO doc_seq"));
+      },
+      "storage refused the write",
+    ],
+    [
+      "storage, at the record that ends the keep",
+      (w) => {
+        changed(w);
+        w.storage.refuse((statement) => statement.includes("INTO doc_copy"));
+      },
+      "storage refused the write",
+    ],
   ])("leaves the stored copy as it was when %s fails", async (_, arm, message) => {
     const w = world();
     const { copy } = open(w);
@@ -418,8 +475,11 @@ describe("StoredDocCopy", () => {
     w.storage.refuse(undefined);
     w.verdicts.push(false);
     w.answers.push({ base: fetched("again"), revision: "r2" });
-    expect(seen(await copy.current())).toEqual(
-      { base: kept("again"), fetchedAt: 1_000 + TTL, revision: "r2" });
+    expect(seen(await copy.current())).toEqual({
+      base: kept("again"),
+      fetchedAt: 1_000 + TTL,
+      revision: "r2",
+    });
   });
 
   // A superseded fetch stores nothing; its caller is answered by the fetch begun after it.
@@ -464,7 +524,11 @@ describe("StoredDocCopy", () => {
     b.resolve({ base: fetched("B"), revision: "rb" });
     const got = await first;
 
-    expect(seen(got)).toEqual({ base: kept("B"), fetchedAt: has ? 1_000 + TTL : 1_000, revision: "rb" });
+    expect(seen(got)).toEqual({
+      base: kept("B"),
+      fetchedAt: has ? 1_000 + TTL : 1_000,
+      revision: "rb",
+    });
     expect(identical(copy.held(), got)).toBe(true);
   });
 
@@ -497,7 +561,10 @@ describe("StoredDocCopy", () => {
     async ({ method, same }) => {
       const w = world();
       const { copy } = open(w);
-      w.answers.push({ base: fetched("v1"), revision: "r1" }, { base: fetched("v2"), revision: "r2" });
+      w.answers.push(
+        { base: fetched("v1"), revision: "r1" },
+        { base: fetched("v2"), revision: "r2" },
+      );
       const v1 = await copy.current();
       if (same !== undefined) w.verdicts.push(same);
 
@@ -526,7 +593,10 @@ describe("StoredDocCopy", () => {
   it("does not credit a revision check that a write overtook", async () => {
     const w = world();
     const { copy } = open(w);
-    w.answers.push({ base: fetched("v1"), revision: "r1" }, { base: fetched("v2"), revision: "r2" });
+    w.answers.push(
+      { base: fetched("v1"), revision: "r1" },
+      { base: fetched("v2"), revision: "r2" },
+    );
     await copy.current();
     const verdict = Promise.withResolvers<boolean>();
     w.verdicts.push(verdict.promise);
@@ -546,7 +616,10 @@ describe("StoredDocCopy", () => {
   it("fetches after a write without asking for the revision, and holds the copy from before it for no one", async () => {
     const w = world();
     const { copy } = open(w);
-    w.answers.push({ base: fetched("v1"), revision: "r1" }, { base: fetched("v2"), revision: "r2" });
+    w.answers.push(
+      { base: fetched("v1"), revision: "r1" },
+      { base: fetched("v2"), revision: "r2" },
+    );
     await copy.current();
 
     copy.noteWrite();
@@ -604,7 +677,10 @@ describe("StoredDocCopy", () => {
   ] as const)("fetches without asking for the revision after %s", async (_, calls) => {
     const w = world();
     const { copy } = open(w);
-    w.answers.push({ base: fetched("v1"), revision: "r1" }, { base: fetched("v2"), revision: "r2" });
+    w.answers.push(
+      { base: fetched("v1"), revision: "r1" },
+      { base: fetched("v2"), revision: "r2" },
+    );
     await copy.current();
 
     for (const call of calls) copy[call]();
@@ -690,7 +766,7 @@ describe("StoredDocCopy", () => {
     const got = seen(await copy.current());
     const before = snapshot(w.storage);
 
-    w.storage.refuse(statement => statement.startsWith("DELETE FROM doc_run"));
+    w.storage.refuse((statement) => statement.startsWith("DELETE FROM doc_run"));
     expect(() => copy.drop()).toThrow("storage refused the write");
 
     expect(snapshot(w.storage)).toEqual(before);
@@ -741,7 +817,7 @@ describe("StoredDocCopy", () => {
 
   it.each(["noteWrite", "recheck", "drop"] as const)(
     "does nothing to storage when nothing is held: %s",
-    method => {
+    (method) => {
       const w = world();
       const { copy } = open(w);
       const written = docStoreCost.rowsWritten;
@@ -756,7 +832,10 @@ describe("StoredDocCopy", () => {
 
   it("fetches after the store was opened under another format, and stores the copy whole", async () => {
     const w = world();
-    w.answers.push({ base: fetched("one", "two"), revision: "r1" }, { base: fetched("uno"), revision: "r2" });
+    w.answers.push(
+      { base: fetched("one", "two"), revision: "r1" },
+      { base: fetched("uno"), revision: "r2" },
+    );
     await open(w).copy.current();
     const { copy } = open(w, {}, new DocStore(w.storage, "another format"));
 
@@ -777,14 +856,20 @@ describe("StoredDocCopy", () => {
     ["not what was stored", ["UPDATE doc_run SET json = substr(json, 1, 10) WHERE id = ?"]],
     ["JSON that is not a list of elements", ["UPDATE doc_run SET json = '{\"a\":1}' WHERE id = ?"]],
     // The version goes with its run list, as a sweep removes one.
-    ["listed by a version that is not stored", [
-      "DELETE FROM doc_version WHERE id IN (SELECT version FROM doc_seq WHERE run = ?)",
-      "DELETE FROM doc_seq WHERE run = ?",
-    ]],
-    ["listed by a version of another tab", [
-      `UPDATE doc_version SET meta = json_set(meta, '$.tabId', 't.9')
+    [
+      "listed by a version that is not stored",
+      [
+        "DELETE FROM doc_version WHERE id IN (SELECT version FROM doc_seq WHERE run = ?)",
+        "DELETE FROM doc_seq WHERE run = ?",
+      ],
+    ],
+    [
+      "listed by a version of another tab",
+      [
+        `UPDATE doc_version SET meta = json_set(meta, '$.tabId', 't.9')
        WHERE id IN (SELECT version FROM doc_seq WHERE run = ?)`,
-    ]],
+      ],
+    ],
   ])("reads a copy as absent once a tab's run is %s, and fetches", async (_, damage) => {
     const w = world();
     const warm = open(w).copy;
@@ -822,7 +907,7 @@ describe("StoredDocCopy", () => {
     ["outline is not a list", "outline = '{}'"],
     ["versions is not a list", "versions = '\"v\"'"],
     ["outline and versions differ in length", "versions = '[]'"],
-    ["outline entry names no tab", "outline = '[{\"title\":\"x\"},{\"title\":\"y\"}]'"],
+    ["outline entry names no tab", 'outline = \'[{"title":"x"},{"title":"y"}]\''],
     ["version is not a string", "versions = '[1,2]'"],
     ["markers is not a list", "markers = '\"m\"'"],
     ["markers and outline differ in length", "markers = '[]'"],
@@ -830,7 +915,10 @@ describe("StoredDocCopy", () => {
   ])("reads a record whose %s as absent, and replaces it", async (_, set) => {
     const w = world();
     const warm = open(w).copy;
-    w.answers.push({ base: fetched("one", "two"), revision: "r1" }, { base: fetched("uno"), revision: "r2" });
+    w.answers.push(
+      { base: fetched("one", "two"), revision: "r1" },
+      { base: fetched("uno"), revision: "r2" },
+    );
     await warm.current();
     // The record a fetch stored, its tabs beside it, wrong in this one respect.
     const damage = (): void => {
@@ -889,7 +977,10 @@ describe("StoredDocCopy", () => {
     const w = world();
     const first = open(w).copy;
     const second = open(w).copy;
-    w.answers.push({ base: fetched("v1"), revision: "r1" }, { base: fetched("v2"), revision: "r2" });
+    w.answers.push(
+      { base: fetched("v1"), revision: "r1" },
+      { base: fetched("v2"), revision: "r2" },
+    );
     const v1 = await first.current();
 
     second.noteWrite();
@@ -909,21 +1000,25 @@ describe("StoredDocCopy", () => {
     w.answers.push({ base: fetched("v1"), revision: "r1" });
     const got = await copy.current();
 
-    expect(() => w.storage.transactionSync(() => {
-      expect(seen(copy.held())).toEqual(seen(got));
-      copy.recheck();
-      throw new Error("undone");
-    })).toThrow("undone");
+    expect(() =>
+      w.storage.transactionSync(() => {
+        expect(seen(copy.held())).toEqual(seen(got));
+        copy.recheck();
+        throw new Error("undone");
+      }),
+    ).toThrow("undone");
 
     expect(identical(await copy.current(), got)).toBe(true);
     expect(w.asked).toEqual([]);
     expect(w.fetches).toBe(1);
 
-    expect(() => w.storage.transactionSync(() => {
-      copy.drop();
-      expect(copy.held()).toBeUndefined();
-      throw new Error("undone");
-    })).toThrow("undone");
+    expect(() =>
+      w.storage.transactionSync(() => {
+        copy.drop();
+        expect(copy.held()).toBeUndefined();
+        throw new Error("undone");
+      }),
+    ).toThrow("undone");
 
     expect(seen(copy.held())).toEqual(seen(got));
     expect(identical(copy.held(), got)).toBe(true);
@@ -1020,7 +1115,11 @@ describe("StoredDocCopy", () => {
     // The changed tab's run, rendering, version and list, the record, and four rows of the old
     // version.
     expect(docStoreCost.rowsWritten - written).toBe(9);
-    expect(seen(got)).toEqual({ base: kept("one", "dos", "three"), fetchedAt: 1_000, revision: "r2" });
+    expect(seen(got)).toEqual({
+      base: kept("one", "dos", "three"),
+      fetchedAt: 1_000,
+      revision: "r2",
+    });
     expect(seen(open(w).copy.held())).toEqual(seen(got));
   });
 
@@ -1029,7 +1128,9 @@ describe("StoredDocCopy", () => {
     const { copy } = open(w);
     w.answers.push({ base: named("a", "b") }, { base: named("a") }, { base: named("a", "b") });
     await copy.current();
-    const [a, b] = column(w.storage, "doc_copy", "versions").flatMap(text => JSON.parse(text as string) as string[]);
+    const [a, b] = column(w.storage, "doc_copy", "versions").flatMap(
+      (text) => JSON.parse(text as string) as string[],
+    );
 
     w.now += TTL;
     await copy.current();
@@ -1144,7 +1245,8 @@ describe("StoredDocCopy", () => {
 
     for (const ttlMs of [0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY]) {
       expect(() => open(w, { ttlMs })).toThrow(
-        `ttlMs must be a positive safe integer, got ${ttlMs}.`);
+        `ttlMs must be a positive safe integer, got ${ttlMs}.`,
+      );
     }
     expect(() => open(w, { ttlMs: 1 })).not.toThrow();
   });
@@ -1153,7 +1255,10 @@ describe("StoredDocCopy", () => {
   it("`current` with no confirmation serves a fresh copy, and past the TTL fetches without asking `unchanged`", async () => {
     const w = world();
     const { copy } = open(w);
-    w.answers.push({ base: fetched("one"), revision: "r1" }, { base: fetched("uno"), revision: "r2" });
+    w.answers.push(
+      { base: fetched("one"), revision: "r1" },
+      { base: fetched("uno"), revision: "r2" },
+    );
     const first = await copy.current({ confirm: false });
     expect(w.fetches).toBe(1);
 
@@ -1189,7 +1294,7 @@ describe("StoredDocCopy", () => {
     expect(w.fetches).toBe(1);
 
     // Inside the TTL, and once a revision check confirmed the copy: storage holds no title.
-    expect("title" in await copy.current({ confirm: false })).toBe(false);
+    expect("title" in (await copy.current({ confirm: false }))).toBe(false);
     expect("title" in copy.held()!).toBe(false);
     w.now += TTL;
     const verdict = Promise.withResolvers<boolean>();
@@ -1233,16 +1338,16 @@ function putUnreadCopy(storage: FakeDocStorage, parts: Record<string, number>): 
       kv.put(`${name}:chunk:${String(at).padStart(4, "0")}`, new Uint8Array(8));
     }
   }
-  return kv.keys().filter(key => key.startsWith("docCopy:"));
+  return kv.keys().filter((key) => key.startsWith("docCopy:"));
 }
 const unread = (storage: FakeDocStorage): string[] =>
-  storage.kv.keys().filter(key => key.startsWith("docCopy:"));
+  storage.kv.keys().filter((key) => key.startsWith("docCopy:"));
 /** `storage`, counting its scans. */
 function counting(storage: FakeDocStorage): { storage: FakeDocStorage; scans: () => number } {
   let scans = 0;
   const kv: FakeDocStorage["kv"] = {
     ...storage.kv,
-    list: options => {
+    list: (options) => {
       scans++;
       return storage.kv.list(options);
     },
@@ -1277,7 +1382,7 @@ describe("removeUnreadDocCopyKeys", () => {
       ...storage,
       kv: {
         ...storage.kv,
-        delete: key => {
+        delete: (key) => {
           if (++deletes === 3) throw new Error("storage stopped");
           storage.kv.delete(key);
         },
@@ -1297,7 +1402,11 @@ describe("removeUnreadDocCopyKeys", () => {
   it("leaves every other key", () => {
     const storage = fakeDocStorage();
     const others = [
-      "docCopy", "docCop:doc:manifest", "docWriteReceipt", "pending:action:1", "pending:docCopy:doc:manifest",
+      "docCopy",
+      "docCop:doc:manifest",
+      "docWriteReceipt",
+      "pending:action:1",
+      "pending:docCopy:doc:manifest",
     ];
     for (const key of others) storage.kv.put(key, { kept: key });
     putUnreadCopy(storage, { "": 1, "t.0": 2 });
@@ -1353,19 +1462,34 @@ describe("pendingDocKeys", () => {
     const storage = fakeDocStorage();
     const store = new DocStore(storage);
     const edit: GoogleDocAction = {
-      type: "appendText", markdown: "More.\n", tabId: "t.0", submittedAt: 1,
+      type: "appendText",
+      markdown: "More.\n",
+      tabId: "t.0",
+      submittedAt: 1,
     };
     const add: GoogleDocAddTabAction = {
-      type: "addTab", provisionalTabId: "pending-tab-3", title: "Notes", submittedAt: 3,
+      type: "addTab",
+      provisionalTabId: "pending-tab-3",
+      title: "Notes",
+      submittedAt: 3,
     };
     const actions: GoogleDocAction[] = [
       edit,
       { ...edit, markdown: "Never.\n", submittedAt: 2, invalidatedReason: "It does not apply." },
       add,
-      { ...add, provisionalTabId: "pending-tab-4", submittedAt: 4, invalidatedReason: "It was refused." },
+      {
+        ...add,
+        provisionalTabId: "pending-tab-4",
+        submittedAt: 4,
+        invalidatedReason: "It was refused.",
+      },
     ];
 
-    const keys = pendingDocKeys(store, DOC, actions.map((action, index) => ({ id: index + 1, action })));
+    const keys = pendingDocKeys(
+      store,
+      DOC,
+      actions.map((action, index) => ({ id: index + 1, action })),
+    );
 
     // A record that carries a reason is replayed by nothing, so it reaches nothing.
     expect(keys.edits).toEqual([docEditKey(edit)]);
@@ -1377,7 +1501,13 @@ describe("pendingDocKeys", () => {
 
 /** A document of one tab per text, held, as a source holds it between its fetch and its keep. */
 const toKeep = (at: number, texts: string[], revision = "r1"): HeldDoc =>
-  heldDoc(DOC, fetchedDoc({ documentId: DOC, title: "Plan", revisionId: revision, tabs: fetched(...texts) }, at));
+  heldDoc(
+    DOC,
+    fetchedDoc(
+      { documentId: DOC, title: "Plan", revisionId: revision, tabs: fetched(...texts) },
+      at,
+    ),
+  );
 /** An edit of the first tab of a document whose first text is "one". */
 const EDIT: DocEdit = { type: "replaceText", oldMarkdown: "one", newMarkdown: "uno" };
 /** Every tab of a copy's view, in order. */
@@ -1409,15 +1539,20 @@ describe("a view of a stored copy", () => {
     let store = new DocStore(storage);
     let stored = store.keep(DOC, toKeep(1, ["one"]), { edits: [], roots: [] });
     let before = storage.rows();
-    let read = store.trial(DOC, toKeep(2, ["two"], "r2"), () => ({ edits: [], roots: [] }), head => {
-      let view = storedDocCopy(store, DOC, head, { trial: true });
-      // Storage holds another copy than the trial's, which the view does not ask.
-      expect(store.holds(DOC, head.id)).toBe(false);
-      expect(view.held()).toBe(false);
-      expect(view.stored).toEqual({ store, doc: DOC });
-      expect([...view.runs(view.tab("t.0")!)].flat()).toEqual(bodyOf(0, "two"));
-      return tabsOf(view);
-    });
+    let read = store.trial(
+      DOC,
+      toKeep(2, ["two"], "r2"),
+      () => ({ edits: [], roots: [] }),
+      (head) => {
+        let view = storedDocCopy(store, DOC, head, { trial: true });
+        // Storage holds another copy than the trial's, which the view does not ask.
+        expect(store.holds(DOC, head.id)).toBe(false);
+        expect(view.held()).toBe(false);
+        expect(view.stored).toEqual({ store, doc: DOC });
+        expect([...view.runs(view.tab("t.0")!)].flat()).toEqual(bodyOf(0, "two"));
+        return tabsOf(view);
+      },
+    );
     expect(read).toEqual(kept("two"));
     expect(storage.rows()).toEqual(before);
     expect(store.head(DOC)).toEqual(stored);
@@ -1426,12 +1561,17 @@ describe("a view of a stored copy", () => {
   it("a trial's view is not held where storage holds the very document it tries", () => {
     let store = new DocStore(fakeDocStorage());
     let stored = store.keep(DOC, toKeep(1, ["one"]), { edits: [], roots: [] });
-    let held = store.trial(DOC, toKeep(2, ["one"]), () => ({ edits: [], roots: [] }), head => {
-      // The trial's record names the stored copy, which a view of that copy would be held by.
-      expect(store.holds(DOC, head.id)).toBe(true);
-      expect(storedDocCopy(store, DOC, head).held()).toBe(true);
-      return storedDocCopy(store, DOC, head, { trial: true }).held();
-    });
+    let held = store.trial(
+      DOC,
+      toKeep(2, ["one"]),
+      () => ({ edits: [], roots: [] }),
+      (head) => {
+        // The trial's record names the stored copy, which a view of that copy would be held by.
+        expect(store.holds(DOC, head.id)).toBe(true);
+        expect(storedDocCopy(store, DOC, head).held()).toBe(true);
+        return storedDocCopy(store, DOC, head, { trial: true }).held();
+      },
+    );
     expect(held).toBe(false);
     expect(store.head(DOC)).toEqual(stored);
   });
@@ -1458,7 +1598,7 @@ describe("a view of a stored copy", () => {
     let storage = fakeDocStorage();
     let store = new DocStore(storage);
     let before = storage.rows();
-    let outline = toKeep(1, ["one", "two"]).tabs.map(tab => tab.identity);
+    let outline = toKeep(1, ["one", "two"]).tabs.map((tab) => tab.identity);
     let copy = unkeptDocCopy({ store, doc: DOC }, outline);
     expect(copy.outline).toBe(outline);
     expect(copy.stored).toEqual({ store, doc: DOC });
@@ -1477,7 +1617,11 @@ describe("a view of a stored copy", () => {
 
   it("answers a tab's version from one small row, and its Markdown from storage", () => {
     let store = new DocStore(fakeDocStorage());
-    let copy = storedDocCopy(store, DOC, store.keep(DOC, toKeep(1, ["one"]), { edits: [], roots: [] }));
+    let copy = storedDocCopy(
+      store,
+      DOC,
+      store.keep(DOC, toKeep(1, ["one"]), { edits: [], roots: [] }),
+    );
     let decoded = docStoreCost.runsDecoded;
     let version = copy.tab("t.0")!;
     expect(version).toMatchObject({ tabId: "t.0", doc: DOC, exact: false, writeMarkers: [] });
@@ -1564,7 +1708,7 @@ describe("driveDocCopies", () => {
     pending = { edits: [], roots: [] };
     copies.unkept(toKeep(1, ["one"])).sweep();
     expect(storage.rows().doc_result).toHaveLength(1);
-    copies.trial(toKeep(1, ["one"]), copy => {
+    copies.trial(toKeep(1, ["one"]), (copy) => {
       copy.sweep();
       expect(storage.rows().doc_result).toHaveLength(1);
     });
@@ -1592,73 +1736,95 @@ describe("driveDocCopies", () => {
     expect(store.head(DOC)).toMatchObject({ revision: "r3", fetchedAt: 30 });
   });
 
-  it("answers the stored copy's view for a document fetched before it that is the same " +
-      "document, and records the approval", () => {
-    vi.useFakeTimers();
-    try {
-      vi.setSystemTime(5 * DOC_COPY_APPROVAL_GRAIN_MS + 7);
-      let { store, copies } = copiesOf();
-      copies.keep(toKeep(20, ["same"]), "f1");
-      let head = store.head(DOC)!;
-      expect(head).toMatchObject({ folder: "f1", approvedAt: 5 * DOC_COPY_APPROVAL_GRAIN_MS });
+  it(
+    "answers the stored copy's view for a document fetched before it that is the same " +
+      "document, and records the approval",
+    () => {
+      vi.useFakeTimers();
+      try {
+        vi.setSystemTime(5 * DOC_COPY_APPROVAL_GRAIN_MS + 7);
+        let { store, copies } = copiesOf();
+        copies.keep(toKeep(20, ["same"]), "f1");
+        let head = store.head(DOC)!;
+        expect(head).toMatchObject({ folder: "f1", approvedAt: 5 * DOC_COPY_APPROVAL_GRAIN_MS });
 
-      vi.setSystemTime(6 * DOC_COPY_APPROVAL_GRAIN_MS + 1);
-      let view = copies.keep(toKeep(10, ["same"]), "f2");
-      expect(view?.held()).toBe(true);
-      expect(view && tabsOf(view)).toEqual(kept("same"));
-      // The stored copy is the one fetched later, with the approval of the read that found it.
-      expect(store.head(DOC)).toEqual(
-        { ...head, folder: "f2", approvedAt: 6 * DOC_COPY_APPROVAL_GRAIN_MS });
-    } finally {
-      vi.useRealTimers();
-    }
-  });
+        vi.setSystemTime(6 * DOC_COPY_APPROVAL_GRAIN_MS + 1);
+        let view = copies.keep(toKeep(10, ["same"]), "f2");
+        expect(view?.held()).toBe(true);
+        expect(view && tabsOf(view)).toEqual(kept("same"));
+        // The stored copy is the one fetched later, with the approval of the read that found it.
+        expect(store.head(DOC)).toEqual({
+          ...head,
+          folder: "f2",
+          approvedAt: 6 * DOC_COPY_APPROVAL_GRAIN_MS,
+        });
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
 
-  it("records the folder and the hour a reused copy was approved under, writing no row where " +
-      "both are the same", () => {
-    vi.useFakeTimers();
-    try {
-      vi.setSystemTime(3 * DOC_COPY_APPROVAL_GRAIN_MS);
-      let { store, copies, written } = copiesOf();
-      // Nothing is done where no copy is stored.
-      expect(written(() => copies.approvedUnder("f1"))).toBe(0);
-      expect(store.head(DOC)).toBeUndefined();
+  it(
+    "records the folder and the hour a reused copy was approved under, writing no row where " +
+      "both are the same",
+    () => {
+      vi.useFakeTimers();
+      try {
+        vi.setSystemTime(3 * DOC_COPY_APPROVAL_GRAIN_MS);
+        let { store, copies, written } = copiesOf();
+        // Nothing is done where no copy is stored.
+        expect(written(() => copies.approvedUnder("f1"))).toBe(0);
+        expect(store.head(DOC)).toBeUndefined();
 
-      copies.keep(toKeep(1, ["one"]));
-      expect(store.head(DOC)?.folder).toBeUndefined();
-      expect(store.head(DOC)?.approvedAt).toBe(3 * DOC_COPY_APPROVAL_GRAIN_MS);
+        copies.keep(toKeep(1, ["one"]));
+        expect(store.head(DOC)?.folder).toBeUndefined();
+        expect(store.head(DOC)?.approvedAt).toBe(3 * DOC_COPY_APPROVAL_GRAIN_MS);
 
-      // Two approvals in one hour under one folder write the record once.
-      expect(written(() => copies.approvedUnder("f1"))).toBe(1);
-      vi.setSystemTime(4 * DOC_COPY_APPROVAL_GRAIN_MS - 1);
-      expect(written(() => copies.approvedUnder("f1"))).toBe(0);
-      expect(store.head(DOC)).toMatchObject({ folder: "f1", approvedAt: 3 * DOC_COPY_APPROVAL_GRAIN_MS });
+        // Two approvals in one hour under one folder write the record once.
+        expect(written(() => copies.approvedUnder("f1"))).toBe(1);
+        vi.setSystemTime(4 * DOC_COPY_APPROVAL_GRAIN_MS - 1);
+        expect(written(() => copies.approvedUnder("f1"))).toBe(0);
+        expect(store.head(DOC)).toMatchObject({
+          folder: "f1",
+          approvedAt: 3 * DOC_COPY_APPROVAL_GRAIN_MS,
+        });
 
-      // Another folder, or the next hour, writes it once more.
-      expect(written(() => copies.approvedUnder("f2"))).toBe(1);
-      expect(store.head(DOC)).toMatchObject({ folder: "f2", approvedAt: 3 * DOC_COPY_APPROVAL_GRAIN_MS });
-      vi.setSystemTime(4 * DOC_COPY_APPROVAL_GRAIN_MS);
-      expect(written(() => copies.approvedUnder("f2"))).toBe(1);
-      expect(store.head(DOC)).toMatchObject({ folder: "f2", approvedAt: 4 * DOC_COPY_APPROVAL_GRAIN_MS });
+        // Another folder, or the next hour, writes it once more.
+        expect(written(() => copies.approvedUnder("f2"))).toBe(1);
+        expect(store.head(DOC)).toMatchObject({
+          folder: "f2",
+          approvedAt: 3 * DOC_COPY_APPROVAL_GRAIN_MS,
+        });
+        vi.setSystemTime(4 * DOC_COPY_APPROVAL_GRAIN_MS);
+        expect(written(() => copies.approvedUnder("f2"))).toBe(1);
+        expect(store.head(DOC)).toMatchObject({
+          folder: "f2",
+          approvedAt: 4 * DOC_COPY_APPROVAL_GRAIN_MS,
+        });
 
-      // A session that stands on no folder records none.
-      expect(written(() => copies.approvedUnder())).toBe(1);
-      expect("folder" in store.head(DOC)!).toBe(false);
-    } finally {
-      vi.useRealTimers();
-    }
-  });
+        // A session that stands on no folder records none.
+        expect(written(() => copies.approvedUnder())).toBe(1);
+        expect("folder" in store.head(DOC)!).toBe(false);
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
 
   it("answers an unkept copy that lists the document's tabs over its store, and stores nothing", () => {
     let { storage, store, copies, written } = copiesOf();
     let document = toKeep(1, ["one", "two"]);
     let before = storage.rows();
     let copy!: DocCopy;
-    expect(written(() => { copy = copies.unkept(document); })).toBe(0);
+    expect(
+      written(() => {
+        copy = copies.unkept(document);
+      }),
+    ).toBe(0);
     expect(storage.rows()).toEqual(before);
     expect(store.head(DOC)).toBeUndefined();
     // It lists the document's tabs and names the store its document will be kept in.
-    expect(copy.outline).toEqual(document.tabs.map(tab => tab.identity));
+    expect(copy.outline).toEqual(document.tabs.map((tab) => tab.identity));
     expect(copy.stored?.store).toBe(store);
     expect(copy.held()).toBe(false);
   });
@@ -1666,8 +1832,17 @@ describe("driveDocCopies", () => {
   it("offers nothing to call for a refusal", () => {
     // None removes a copy for a refusal; a removal added here needs its rule. `tend` is the
     // expiry pass, which removes a copy for its age alone.
-    expect(Object.keys(copiesOf().copies).toSorted()).toEqual(
-      ["approvedUnder", "hold", "keep", "sweep", "tend", "trial", "tryFetched", "unkept", "wrote"]);
+    expect(Object.keys(copiesOf().copies).toSorted()).toEqual([
+      "approvedUnder",
+      "hold",
+      "keep",
+      "sweep",
+      "tend",
+      "trial",
+      "tryFetched",
+      "unkept",
+      "wrote",
+    ]);
   });
 
   it("tend runs the limits' pass, and does nothing without limits", () => {
@@ -1676,10 +1851,18 @@ describe("driveDocCopies", () => {
     // `keep` took the clock of its approval itself: the limits' clock is seven days on.
     let clock = Date.now() + DRIVE_DOC_COPY_EXPIRY_MS;
     let removed: unknown[] = [];
-    let limited = driveDocCopies(() => store, "another", undefined, new DriveDocCopyLimits({
-      store: () => store, pendingDocs: () => new Set(), kv: storage.kv, now: () => clock,
-      removed: (doc, why) => removed.push([doc, why]),
-    }));
+    let limited = driveDocCopies(
+      () => store,
+      "another",
+      undefined,
+      new DriveDocCopyLimits({
+        store: () => store,
+        pendingDocs: () => new Set(),
+        kv: storage.kv,
+        now: () => clock,
+        removed: (doc, why) => removed.push([doc, why]),
+      }),
+    );
     let before = { rows: storage.rows(), statements: storage.statements() };
 
     // Without limits: no statement, no key, the copy as it was.
@@ -1692,48 +1875,62 @@ describe("driveDocCopies", () => {
     limited.tend();
     expect(store.head(DOC)).toBeUndefined();
     expect(removed).toEqual([[DOC, { event: "expired", reason: "unapproved" }]]);
-    expect(storage.kv.get(DOC_COPY_EXPIRY_PASS_KEY)).toBe(clock - clock % DOC_COPY_APPROVAL_GRAIN_MS);
+    expect(storage.kv.get(DOC_COPY_EXPIRY_PASS_KEY)).toBe(
+      clock - (clock % DOC_COPY_APPROVAL_GRAIN_MS),
+    );
   });
 
-  it("marks the stored copy stale when a write lands, and puts the next document over it " +
-      "whenever each was fetched", () => {
-    let { storage, store, copies, written } = copiesOf();
-    // With no copy stored, no statement writes.
-    expect(written(() => copies.wrote())).toBe(0);
-    expect(store.head(DOC)).toBeUndefined();
+  it(
+    "marks the stored copy stale when a write lands, and puts the next document over it " +
+      "whenever each was fetched",
+    () => {
+      let { storage, store, copies, written } = copiesOf();
+      // With no copy stored, no statement writes.
+      expect(written(() => copies.wrote())).toBe(0);
+      expect(store.head(DOC)).toBeUndefined();
 
-    let view = copies.keep(toKeep(20, ["before the write"]));
-    let versions = storage.rows().doc_version;
-    copies.wrote();
-    expect(store.head(DOC)?.stale).toBe(true);
-    expect(view?.held()).toBe(false);
-    // The rows of the copy's tabs stay, for the next fetch to be compared with.
-    expect(storage.rows().doc_version).toEqual(versions);
+      let view = copies.keep(toKeep(20, ["before the write"]));
+      let versions = storage.rows().doc_version;
+      copies.wrote();
+      expect(store.head(DOC)?.stale).toBe(true);
+      expect(view?.held()).toBe(false);
+      // The rows of the copy's tabs stay, for the next fetch to be compared with.
+      expect(storage.rows().doc_version).toEqual(versions);
 
-    // A copy a write overtook is no later document: one fetched earlier replaces it.
-    let next = copies.keep(toKeep(10, ["after the write"], "r2"));
-    expect(next && tabsOf(next)).toEqual(kept("after the write"));
-    expect(store.head(DOC)).toMatchObject({ revision: "r2", fetchedAt: 10, stale: false });
-  });
+      // A copy a write overtook is no later document: one fetched earlier replaces it.
+      let next = copies.keep(toKeep(10, ["after the write"], "r2"));
+      expect(next && tabsOf(next)).toEqual(kept("after the write"));
+      expect(store.head(DOC)).toMatchObject({ revision: "r2", fetchedAt: 10, stale: false });
+    },
+  );
 
-  it("keeps a document with the file's pending edits, whose results in a tab it brought " +
-      "unchanged stay", () => {
-    let edits = ["edit-1"];
-    let { store, copies } = copiesOf(() => ({ edits, roots: [] }));
-    copies.keep(toKeep(1, ["one"]));
-    let base = store.version(DOC, store.head(DOC)!.versions[0], { ...tabIdentity(kept("one")[0]), writeMarkers: [] })!;
-    store.putResult(base, "edit-1", { requests: [], after: store.putTab(DOC, kept("made")[0], []) });
+  it(
+    "keeps a document with the file's pending edits, whose results in a tab it brought " +
+      "unchanged stay",
+    () => {
+      let edits = ["edit-1"];
+      let { store, copies } = copiesOf(() => ({ edits, roots: [] }));
+      copies.keep(toKeep(1, ["one"]));
+      let base = store.version(DOC, store.head(DOC)!.versions[0], {
+        ...tabIdentity(kept("one")[0]),
+        writeMarkers: [],
+      })!;
+      store.putResult(base, "edit-1", {
+        requests: [],
+        after: store.putTab(DOC, kept("made")[0], []),
+      });
 
-    // The sweep of a keep spares what a pending edit made in the first tab, which is the same.
-    copies.keep(toKeep(2, ["one", "two"], "r2"));
-    expect(store.head(DOC)).toMatchObject({ revision: "r2", fetchedAt: 2 });
-    expect(store.result(base, "edit-1")).toBeDefined();
+      // The sweep of a keep spares what a pending edit made in the first tab, which is the same.
+      copies.keep(toKeep(2, ["one", "two"], "r2"));
+      expect(store.head(DOC)).toMatchObject({ revision: "r2", fetchedAt: 2 });
+      expect(store.result(base, "edit-1")).toBeDefined();
 
-    // Once the edit is decided, the next keep removes it.
-    edits = [];
-    copies.keep(toKeep(3, ["one", "two", "three"], "r3"));
-    expect(store.result(base, "edit-1")).toBeUndefined();
-  });
+      // Once the edit is decided, the next keep removes it.
+      edits = [];
+      copies.keep(toKeep(3, ["one", "two", "three"], "r3"));
+      expect(store.result(base, "edit-1")).toBeUndefined();
+    },
+  );
 
   it("reads a document in a trial with the file's pending edits", () => {
     let edits = ["edit-1"];
@@ -1743,15 +1940,21 @@ describe("driveDocCopies", () => {
       return { edits, roots: [] };
     });
     copies.keep(toKeep(1, ["one"]));
-    let base = store.version(DOC, store.head(DOC)!.versions[0], { ...tabIdentity(kept("one")[0]), writeMarkers: [] })!;
+    let base = store.version(DOC, store.head(DOC)!.versions[0], {
+      ...tabIdentity(kept("one")[0]),
+      writeMarkers: [],
+    })!;
     let before = storage.rows();
     let head = store.head(DOC);
     asked = 0;
 
-    let read = copies.trial(toKeep(2, ["one", "another tab"], "r2"), copy => {
+    let read = copies.trial(toKeep(2, ["one", "another tab"], "r2"), (copy) => {
       expect(copy.held()).toBe(false);
       // What a pending edit makes in a tab the stored copy holds unchanged outlives the trial.
-      store.putResult(base, "edit-1", { requests: [], after: store.putTab(DOC, kept("made")[0], []) });
+      store.putResult(base, "edit-1", {
+        requests: [],
+        after: store.putTab(DOC, kept("made")[0], []),
+      });
       return tabsOf(copy);
     });
     expect(read).toEqual(kept("one", "another tab"));
@@ -1781,13 +1984,20 @@ describe("inHandDocCopies", () => {
   it("reads a document in hand: its outline and its tabs", () => {
     let document = toKeep(1, ["one", "two"]);
     let copy = inHandDocCopies().keep(document)!;
-    expect(copy.outline).toEqual(document.tabs.map(tab => tab.identity));
+    expect(copy.outline).toEqual(document.tabs.map((tab) => tab.identity));
     // A handle made of the tab in hand, which names no stored version.
     expect(copy.tab("t.0")).toEqual({
-      ...document.tabs[0].identity, id: "t.0", doc: "", exact: false, writeMarkers: [],
+      ...document.tabs[0].identity,
+      id: "t.0",
+      doc: "",
+      exact: false,
+      writeMarkers: [],
       bodyEndIndex: pruneTab(fetched("one")[0]).body.content.at(-1)!.endIndex,
     });
-    expect(copy.outline.map(({ tabId }) => copy.markdown(copy.tab(tabId)!))).toEqual(["one\n", "two\n"]);
+    expect(copy.outline.map(({ tabId }) => copy.markdown(copy.tab(tabId)!))).toEqual([
+      "one\n",
+      "two\n",
+    ]);
     expect(copy.tab("t.other")).toBeUndefined();
     expect(copy.held()).toBe(true);
     expect(copy.stored).toBeUndefined();
@@ -1809,17 +2019,28 @@ describe("inHandDocCopies", () => {
     let marked: GoogleDocsTab = {
       ...tabOf("t.marked", "marked"),
       namedRanges: {
-        "gadgets-write-first": { namedRanges: [
-          { namedRangeId: "range.1", name: "gadgets-write-first" },
-          { namedRangeId: "range.2", name: "gadgets-write-first" },
-        ] },
-        "gadgets-write-second": { namedRanges: [
-          { namedRangeId: "range.3", name: "gadgets-write-second" },
-        ] },
+        "gadgets-write-first": {
+          namedRanges: [
+            { namedRangeId: "range.1", name: "gadgets-write-first" },
+            { namedRangeId: "range.2", name: "gadgets-write-first" },
+          ],
+        },
+        "gadgets-write-second": {
+          namedRanges: [{ namedRangeId: "range.3", name: "gadgets-write-second" }],
+        },
       },
     };
-    let copy = inHandDocCopies().keep(inHandDocCopies().hold(
-      { documentId: DOC, title: "Plan", revisionId: "r1", tabs: [marked, tabOf("t.plain", "plain")] }, 1))!;
+    let copy = inHandDocCopies().keep(
+      inHandDocCopies().hold(
+        {
+          documentId: DOC,
+          title: "Plan",
+          revisionId: "r1",
+          tabs: [marked, tabOf("t.plain", "plain")],
+        },
+        1,
+      ),
+    )!;
 
     expect(copy.tab("t.marked")?.writeMarkers).toEqual([
       { writeId: "first", id: "range.1" },
@@ -1840,8 +2061,10 @@ describe("inHandDocCopies", () => {
     let answer = { documentId: DOC, title: "Plan", revisionId: "r1", tabs: fetched("one") };
     let { content } = answer.tabs[0].body;
     let views = [
-      copies.unkept(document), copies.keep(document, "f1")!, copies.trial(document, copy => copy),
-      copies.tryFetched(answer, 1, copy => copy),
+      copies.unkept(document),
+      copies.keep(document, "f1")!,
+      copies.trial(document, (copy) => copy),
+      copies.tryFetched(answer, 1, (copy) => copy),
     ];
     // The answer was emptied as it was read: the copy holds its runs' bytes, not the answer.
     expect(answer.tabs).toEqual([undefined]);
@@ -1889,7 +2112,9 @@ describe("a copy's runs", () => {
     let store = new DocStore(storage);
     let view = storedDocCopy(store, DOC, store.keep(DOC, toKeep(1, ["one"]), NONE));
     let version = view.tab("t.0")!;
-    storage.sql.exec("UPDATE doc_run SET json = '{}' WHERE id IN (SELECT run FROM doc_seq)").toArray();
+    storage.sql
+      .exec("UPDATE doc_run SET json = '{}' WHERE id IN (SELECT run FROM doc_seq)")
+      .toArray();
 
     expect(() => [...view.runs(version)]).toThrow(new Error(DOC_COPY_UNREADABLE));
     expect(store.head(DOC)).toBeUndefined();
@@ -1905,40 +2130,63 @@ describe("a copy's runs", () => {
 
     // The tab is one run, decoded from the held bytes at each read: none is kept.
     expect(docStoreCost.runsDecoded - runsDecoded).toBe(2);
-    expect(() => copy.runs({ ...version, tabId: "t.other" })).toThrow(new Error(DOC_COPY_UNREADABLE));
+    expect(() => copy.runs({ ...version, tabId: "t.other" })).toThrow(
+      new Error(DOC_COPY_UNREADABLE),
+    );
   });
 
   /** Every tab of every recording, with fields the copy does not keep, as Google sends a tab. */
   const RECORDED_TABS = readFixtures()
-    .flatMap(({ before, steps }) => [before, ...steps.map(step => step.after)])
+    .flatMap(({ before, steps }) => [before, ...steps.map((step) => step.after)])
     .map(withUnkeptFields);
 
   it("savedDoc finds the same as the whole-tab search finds in the document as Google sent it", () => {
     let store = new DocStore(fakeDocStorage());
-    let compared = 0, found = 0;
-    let tabs = [...QUOTED_TABS, ...RECORDED_TABS.map(tab => ({ tab, quotes: [] }))];
+    let compared = 0,
+      found = 0;
+    let tabs = [...QUOTED_TABS, ...RECORDED_TABS.map((tab) => ({ tab, quotes: [] }))];
     for (let [index, { tab, quotes }] of tabs.entries()) {
       // A document of its own for each reading: it is emptied as it is read.
-      let held = () => heldDoc(DOC, fetchedDoc(
-        { documentId: DOC, title: "Plan", revisionId: `r${index}`, tabs: [structuredClone(tab)] }, index + 1));
+      let held = () =>
+        heldDoc(
+          DOC,
+          fetchedDoc(
+            {
+              documentId: DOC,
+              title: "Plan",
+              revisionId: `r${index}`,
+              tabs: [structuredClone(tab)],
+            },
+            index + 1,
+          ),
+        );
       let copies: [string, (use: (copy: DocCopy) => void) => void][] = [
-        ["a stored copy", use => use(storedDocCopy(store, DOC, store.keep(DOC, held(), NONE)))],
-        ["a copy in hand", use => use(inHandDocCopies().keep(held())!)],
+        ["a stored copy", (use) => use(storedDocCopy(store, DOC, store.keep(DOC, held(), NONE)))],
+        ["a copy in hand", (use) => use(inHandDocCopies().keep(held())!)],
       ];
-      let sample = [...new Set([...quotes, ...drawnQuotes(tab, diceOf(104_729 + index), QUOTE_DRAWS)])];
+      let sample = [
+        ...new Set([...quotes, ...drawnQuotes(tab, diceOf(104_729 + index), QUOTE_DRAWS)]),
+      ];
       // The search of the tab whole, over the tab as Google sent it.
-      let searches = sample.flatMap(quote => [false, true].map(wholeChips => ({
-        quote, wholeChips, expected: outcome(() => locateQuoteWhole(tab, quote, { wholeChips })),
-      })));
+      let searches = sample.flatMap((quote) =>
+        [false, true].map((wholeChips) => ({
+          quote,
+          wholeChips,
+          expected: outcome(() => locateQuoteWhole(tab, quote, { wholeChips })),
+        })),
+      );
       found += searches.filter(({ expected }) => typeof expected !== "string").length;
       for (let [name, reading] of copies) {
-        reading(copy => {
+        reading((copy) => {
           let saved = savedDoc(copy);
           for (let { quote, wholeChips, expected } of searches) {
             let answered = outcome(() => saved.locate(tab.tabId, quote, { wholeChips }));
             if (JSON.stringify(answered) !== JSON.stringify(expected)) {
-              expect(answered, `${JSON.stringify(quote)} in tab ${index} through ${name}, ` +
-                `wholeChips ${wholeChips}`).toEqual(expected);
+              expect(
+                answered,
+                `${JSON.stringify(quote)} in tab ${index} through ${name}, ` +
+                  `wholeChips ${wholeChips}`,
+              ).toEqual(expected);
             }
             compared++;
           }

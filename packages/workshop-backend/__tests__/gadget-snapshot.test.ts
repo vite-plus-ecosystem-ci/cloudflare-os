@@ -11,12 +11,15 @@
 // UseOverseerInterface (openFakeOverseer) delegates to it, and gatekeeper facets and User DOs are
 // the only fakes.
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import { env } from "cloudflare:workers";
 import { runInDurableObject } from "cloudflare:test";
 import {
-  SNAPSHOT_SHARING_ERROR_CODES, getSnapshotSharingErrorCode,
-  type GadgetSnapshotClient, type Overseer, type PermissionEdge,
+  SNAPSHOT_SHARING_ERROR_CODES,
+  getSnapshotSharingErrorCode,
+  type GadgetSnapshotClient,
+  type Overseer,
+  type PermissionEdge,
 } from "@gadgets/workshop-shared/api";
 import type { OverseerDurableObject } from "../src/overseer.js";
 import { DEFAULT_ADMIN_CONFIG } from "../src/storage-schema/admin-settings-storage.js";
@@ -90,8 +93,10 @@ function allowSnapshotSharing(impl: Impl, allowed: boolean): void {
   impl.env = { ...impl.env, BLUEPRINTS: { get: async () => config } as unknown as KVNamespace };
 }
 
-async function withImpl(stub: DurableObjectStub<OverseerDurableObject>,
-                        fn: (impl: Impl) => Promise<void>): Promise<void> {
+async function withImpl(
+  stub: DurableObjectStub<OverseerDurableObject>,
+  fn: (impl: Impl) => Promise<void>,
+): Promise<void> {
   await runInDurableObject(stub, async (instance: OverseerDurableObject) => {
     // (Bracket access reaches the private field with its real type.)
     let impl = instance["impl"];
@@ -103,9 +108,11 @@ async function withImpl(stub: DurableObjectStub<OverseerDurableObject>,
 
 // Gadget `id` running SERVER_JS, shared with the viewer to view only, or live when `shared` is
 // "live", or not at all when it is false, and binding connection `target` when given.
-async function seedGadget(impl: Impl, id: number,
-                          opts: { shared?: false | "view" | "live", target?: number } = {})
-    : Promise<void> {
+async function seedGadget(
+  impl: Impl,
+  id: number,
+  opts: { shared?: false | "view" | "live"; target?: number } = {},
+): Promise<void> {
   let commitId = await impl.gitCache.writeFilesAsCommit(new Map([["server.js", SERVER_JS]]), {
     parents: [],
     author: { name: "Alice", email: "alice@example.com" },
@@ -113,14 +120,25 @@ async function seedGadget(impl: Impl, id: number,
     timestamp: new Date(1700000000_000),
   });
   impl.storage.gadgets.put({
-    type: "gadget", id, title: `Gadget ${id}`, created: new Date(0), bindingName: `G${id}`,
-    bindings: opts.target === undefined ? {} : { DB: { target: opts.target } }, commitId,
+    type: "gadget",
+    id,
+    title: `Gadget ${id}`,
+    created: new Date(0),
+    bindingName: `G${id}`,
+    bindings: opts.target === undefined ? {} : { DB: { target: opts.target } },
+    commitId,
   });
   if (opts.shared === false) return;
   let addedBy: PermissionEdge[] = [
-    ...impl.storage.collaborators.get(VIEWER)?.addedBy ?? [],
-    { type: "user", sharer: OWNER, created: new Date(0), role: "use", gadgetId: id,
-      ...opts.shared === "live" ? {} : { mode: "view" as const } },
+    ...(impl.storage.collaborators.get(VIEWER)?.addedBy ?? []),
+    {
+      type: "user",
+      sharer: OWNER,
+      created: new Date(0),
+      role: "use",
+      gadgetId: id,
+      ...(opts.shared === "live" ? {} : { mode: "view" as const }),
+    },
   ];
   impl.storage.collaborators.put({ profile: { id: VIEWER, name: "Viewer" }, addedBy });
 }
@@ -128,41 +146,56 @@ async function seedGadget(impl: Impl, id: number,
 // A "use" session whose access check and snapshots are the real impl's.
 function openViewer(impl: Impl): Promise<Overseer> {
   return openFakeOverseer(
-      { gadgets: impl.storage.gadgets, gadgetSnapshots: impl.storage.gadgetSnapshots },
-      { role: "use", access: { role: "use", gadgetIds: "all" }, impl: {
+    { gadgets: impl.storage.gadgets, gadgetSnapshots: impl.storage.gadgetSnapshots },
+    {
+      role: "use",
+      access: { role: "use", gadgetIds: "all" },
+      impl: {
         gitCache: impl.gitCache,
-        gadgetOpenMode: (...args: Parameters<Impl["gadgetOpenMode"]>) => impl.gadgetOpenMode(...args),
-        authorizeGadget: (...args: Parameters<Impl["authorizeGadget"]>) => impl.authorizeGadget(...args),
+        gadgetOpenMode: (...args: Parameters<Impl["gadgetOpenMode"]>) =>
+          impl.gadgetOpenMode(...args),
+        authorizeGadget: (...args: Parameters<Impl["authorizeGadget"]>) =>
+          impl.authorizeGadget(...args),
         createGadgetSnapshot: (id: number) => impl.createGadgetSnapshot(id),
         requireSnapshotSharing: () => impl.requireSnapshotSharing(),
         deleteGadgetSnapshots: (facetNames: string[]) => impl.deleteGadgetSnapshots(facetNames),
         requireGadgetSnapshot: (...args: Parameters<Impl["requireGadgetSnapshot"]>) =>
-            impl.requireGadgetSnapshot(...args),
+          impl.requireGadgetSnapshot(...args),
         getSnapshotFacet: (...args: Parameters<Impl["getSnapshotFacet"]>) =>
-            impl.getSnapshotFacet(...args),
+          impl.getSnapshotFacet(...args),
         getGadgetRecord: (id: number) => impl.getGadgetRecord(id),
-      } });
+      },
+    },
+  );
 }
 
 // The owner's session, sharing through the real impl's sharing manager.
 function openOwner(impl: Impl): Promise<Overseer> {
   return openFakeOverseer(
-      { gadgets: impl.storage.gadgets, gadgetSnapshots: impl.storage.gadgetSnapshots },
-      { role: "build", impl: {
+    { gadgets: impl.storage.gadgets, gadgetSnapshots: impl.storage.gadgetSnapshots },
+    {
+      role: "build",
+      impl: {
         getSharingManager: () => impl.getSharingManager(),
         createGadgetSnapshot: (id: number) => impl.createGadgetSnapshot(id),
         requireSnapshotSharing: () => impl.requireSnapshotSharing(),
-      } });
+      },
+    },
+  );
 }
 
 function snapshotNames(impl: Impl): string[] {
-  return Array.from(impl.storage.gadgetSnapshots.list(), snapshot => snapshot.facetName);
+  return Array.from(impl.storage.gadgetSnapshots.list(), (snapshot) => snapshot.facetName);
 }
 
 // Recorded snapshot `facetName` of GADGET_ID, as a session holds it.
 function recorded(impl: Impl, facetName: string) {
-  return { facetName, gadgetId: GADGET_ID, commitId: impl.getGadgetHead(GADGET_ID)!,
-           refreshedAt: new Date() };
+  return {
+    facetName,
+    gadgetId: GADGET_ID,
+    commitId: impl.getGadgetHead(GADGET_ID)!,
+    refreshedAt: new Date(),
+  };
 }
 
 // Await a facet call's rejection with a single handler: expect(...).rejects forks the underlying
@@ -170,213 +203,244 @@ function recorded(impl: Impl, facetName: string) {
 // overseer-hooks.test.ts).
 async function expectRejected(call: Promise<unknown>): Promise<void> {
   let rejected = false;
-  try { await call; } catch { rejected = true; }
+  try {
+    await call;
+  } catch {
+    rejected = true;
+  }
   expect(rejected).toBe(true);
 }
 
 describe("gadget snapshots", () => {
   it("copy the gadget's state, and keep each side's later writes apart until refreshed", () =>
-      withImpl(workspace(), async impl => {
-    await seedGadget(impl, GADGET_ID);
-    using gadget = await impl.getGadgetFacet(GADGET_ID);
-    await gadget.write("note", "original");
-    using client = await openViewer(impl);
-    using snapshot: GadgetSnapshotClient = await client.getGadgetSnapshot(GADGET_ID);
-    let takenAt = await snapshot.getRefreshedAt();
+    withImpl(workspace(), async (impl) => {
+      await seedGadget(impl, GADGET_ID);
+      using gadget = await impl.getGadgetFacet(GADGET_ID);
+      await gadget.write("note", "original");
+      using client = await openViewer(impl);
+      using snapshot: GadgetSnapshotClient = await client.getGadgetSnapshot(GADGET_ID);
+      let takenAt = await snapshot.getRefreshedAt();
 
-    using copy = await snapshot.connectToGadget();
-    expect(await copy.read("note")).toBe("original");
-    await copy.write("note", "viewer's edit");
-    await gadget.write("note", "owner's edit");
-    expect(await gadget.read("note")).toBe("owner's edit");
-    expect(await copy.read("note")).toBe("viewer's edit");
+      using copy = await snapshot.connectToGadget();
+      expect(await copy.read("note")).toBe("original");
+      await copy.write("note", "viewer's edit");
+      await gadget.write("note", "owner's edit");
+      expect(await gadget.read("note")).toBe("owner's edit");
+      expect(await copy.read("note")).toBe("viewer's edit");
 
-    // A refresh discards the viewer's edit for the gadget's current state, in a new copy.
-    let refreshedAt = await snapshot.refresh();
-    expect(refreshedAt.getTime()).toBeGreaterThanOrEqual(takenAt.getTime());
-    expect(await snapshot.getRefreshedAt()).toEqual(refreshedAt);
-    await expectRejected(copy.read("note"));
-    using fresh = await snapshot.connectToGadget();
-    expect(await fresh.read("note")).toBe("owner's edit");
-    expect(snapshotNames(impl)).toHaveLength(1);
-  }));
+      // A refresh discards the viewer's edit for the gadget's current state, in a new copy.
+      let refreshedAt = await snapshot.refresh();
+      expect(refreshedAt.getTime()).toBeGreaterThanOrEqual(takenAt.getTime());
+      expect(await snapshot.getRefreshedAt()).toEqual(refreshedAt);
+      await expectRejected(copy.read("note"));
+      using fresh = await snapshot.connectToGadget();
+      expect(await fresh.read("note")).toBe("owner's edit");
+      expect(snapshotNames(impl)).toHaveLength(1);
+    }));
 
   it("reach nothing the gadget can: no env, and no capability the gadget stored", () =>
-      withImpl(workspace(), async impl => {
-    await seedGadget(impl, GADGET_ID);
-    using gadget = await impl.getGadgetFacet(GADGET_ID);
-    await gadget.storeCallback();
-    expect(await gadget.pingStoredCallback()).toBe("pong");
-    expect(await gadget.envKeys()).toContain("GADGET");
-    using client = await openViewer(impl);
-    using snapshot = await client.getGadgetSnapshot(GADGET_ID);
+    withImpl(workspace(), async (impl) => {
+      await seedGadget(impl, GADGET_ID);
+      using gadget = await impl.getGadgetFacet(GADGET_ID);
+      await gadget.storeCallback();
+      expect(await gadget.pingStoredCallback()).toBe("pong");
+      expect(await gadget.envKeys()).toContain("GADGET");
+      using client = await openViewer(impl);
+      using snapshot = await client.getGadgetSnapshot(GADGET_ID);
 
-    using copy = await snapshot.connectToGadget();
-    expect(await copy.envKeys()).toEqual([]);
-    await expectRejected(copy.pingStoredCallback());
-    await expect(snapshot.connectToGadget(1)).rejects.toThrow(/can only be viewed/);
-  }));
+      using copy = await snapshot.connectToGadget();
+      expect(await copy.envKeys()).toEqual([]);
+      await expectRejected(copy.pingStoredCallback());
+      await expect(snapshot.connectToGadget(1)).rejects.toThrow(/can only be viewed/);
+    }));
 
   it("open for a gadget the viewer's view grant includes without verifying anyone, and no other", () =>
-      withImpl(workspace(), async impl => {
-    impl.storage.gatekeepers.put({
-      id: 7, resourceTitle: "Connection 7", class: fakeGatekeeperClass,
-      creationSpec: {
-        type: "gatekeeper", vendorId: "testvendor", resourceUrl: "https://example.com/7",
-        typeUrlPattern: "https://*",
-      },
-    });
-    // The gadget never ran, so it has no stored state yet.
-    await seedGadget(impl, GADGET_ID, { target: 7 });
-    await seedGadget(impl, 2, { shared: false });
-    await seedGadget(impl, 3, { shared: "live" });
-    let observed: number[] = [];
-    impl.getGatekeeperFacet = (async (id: number) => ({
-      addObserver: async () => { observed.push(id); },
-    })) as unknown as Impl["getGatekeeperFacet"];
-    using client = await openViewer(impl);
+    withImpl(workspace(), async (impl) => {
+      impl.storage.gatekeepers.put({
+        id: 7,
+        resourceTitle: "Connection 7",
+        class: fakeGatekeeperClass,
+        creationSpec: {
+          type: "gatekeeper",
+          vendorId: "testvendor",
+          resourceUrl: "https://example.com/7",
+          typeUrlPattern: "https://*",
+        },
+      });
+      // The gadget never ran, so it has no stored state yet.
+      await seedGadget(impl, GADGET_ID, { target: 7 });
+      await seedGadget(impl, 2, { shared: false });
+      await seedGadget(impl, 3, { shared: "live" });
+      let observed: number[] = [];
+      impl.getGatekeeperFacet = (async (id: number) => ({
+        addObserver: async () => {
+          observed.push(id);
+        },
+      })) as unknown as Impl["getGatekeeperFacet"];
+      using client = await openViewer(impl);
 
-    using snapshot = await client.getGadgetSnapshot(GADGET_ID);
-    using copy = await snapshot.connectToGadget();
-    expect(await copy.read("note")).toBeNull();
-    expect(observed).toEqual([]);
-    expect(impl.storage.observers.get(VIEWER)).toBeUndefined();
+      using snapshot = await client.getGadgetSnapshot(GADGET_ID);
+      using copy = await snapshot.connectToGadget();
+      expect(await copy.read("note")).toBeNull();
+      expect(observed).toEqual([]);
+      expect(impl.storage.observers.get(VIEWER)).toBeUndefined();
 
-    expect(await client.isViewOnly(GADGET_ID)).toBe(true);
-    await expect(client.isViewOnly(2)).rejects.toThrow("No such gadget: 2");
+      expect(await client.isViewOnly(GADGET_ID)).toBe(true);
+      await expect(client.isViewOnly(2)).rejects.toThrow("No such gadget: 2");
 
-    // Exactly the error a missing gadget gets, for one not shared and one shared live.
-    await expect(client.getGadgetSnapshot(2)).rejects.toThrow("No such gadget: 2");
-    await expect(client.getGadgetSnapshot(3)).rejects.toThrow("No such gadget: 3");
-    await expect(client.getGadgetSnapshot(999)).rejects.toThrow("No such gadget: 999");
+      // Exactly the error a missing gadget gets, for one not shared and one shared live.
+      await expect(client.getGadgetSnapshot(2)).rejects.toThrow("No such gadget: 2");
+      await expect(client.getGadgetSnapshot(3)).rejects.toThrow("No such gadget: 3");
+      await expect(client.getGadgetSnapshot(999)).rejects.toThrow("No such gadget: 999");
 
-    // A refresh re-reads live access, so one revoked since keeps the copy already taken.
-    impl.storage.collaborators.delete(VIEWER);
-    await expect(snapshot.refresh()).rejects.toThrow(`No such gadget: ${GADGET_ID}`);
-    expect(snapshotNames(impl)).toHaveLength(1);
-  }));
+      // A refresh re-reads live access, so one revoked since keeps the copy already taken.
+      impl.storage.collaborators.delete(VIEWER);
+      await expect(snapshot.refresh()).rejects.toThrow(`No such gadget: ${GADGET_ID}`);
+      expect(snapshotNames(impl)).toHaveLength(1);
+    }));
 
   it("open only as snapshots for a view grant, refusing live admission unverified", () =>
-      withImpl(workspace(), async impl => {
-    impl.storage.gatekeepers.put({
-      id: 7, resourceTitle: "Connection 7", class: fakeGatekeeperClass,
-      creationSpec: {
-        type: "gatekeeper", vendorId: "testvendor", resourceUrl: "https://example.com/7",
-        typeUrlPattern: "https://*",
-      },
-    });
-    await seedGadget(impl, GADGET_ID, { target: 7, shared: "view" });
-    let observed: number[] = [];
-    impl.getGatekeeperFacet = (async (id: number) => ({
-      addObserver: async () => { observed.push(id); },
-    })) as unknown as Impl["getGatekeeperFacet"];
-    using client = await openViewer(impl);
+    withImpl(workspace(), async (impl) => {
+      impl.storage.gatekeepers.put({
+        id: 7,
+        resourceTitle: "Connection 7",
+        class: fakeGatekeeperClass,
+        creationSpec: {
+          type: "gatekeeper",
+          vendorId: "testvendor",
+          resourceUrl: "https://example.com/7",
+          typeUrlPattern: "https://*",
+        },
+      });
+      await seedGadget(impl, GADGET_ID, { target: 7, shared: "view" });
+      let observed: number[] = [];
+      impl.getGatekeeperFacet = (async (id: number) => ({
+        addObserver: async () => {
+          observed.push(id);
+        },
+      })) as unknown as Impl["getGatekeeperFacet"];
+      using client = await openViewer(impl);
 
-    expect(await client.isViewOnly(GADGET_ID)).toBe(true);
-    // Exactly the error a missing gadget gets, before verifying anyone.
-    await expect(client.getGadget(GADGET_ID)).rejects.toThrow(`No such gadget: ${GADGET_ID}`);
-    expect(observed).toEqual([]);
-    expect(impl.storage.observers.get(VIEWER)).toBeUndefined();
-    using snapshot = await client.getGadgetSnapshot(GADGET_ID);
-    using copy = await snapshot.connectToGadget();
-    expect(await copy.read("note")).toBeNull();
+      expect(await client.isViewOnly(GADGET_ID)).toBe(true);
+      // Exactly the error a missing gadget gets, before verifying anyone.
+      await expect(client.getGadget(GADGET_ID)).rejects.toThrow(`No such gadget: ${GADGET_ID}`);
+      expect(observed).toEqual([]);
+      expect(impl.storage.observers.get(VIEWER)).toBeUndefined();
+      using snapshot = await client.getGadgetSnapshot(GADGET_ID);
+      using copy = await snapshot.connectToGadget();
+      expect(await copy.read("note")).toBeNull();
 
-    // A live grant from anyone covers the view grant, and then opens no snapshot: not a new
-    // one, nor a refresh of one taken before.
-    let record = impl.storage.collaborators.get(VIEWER)!;
-    record.addedBy.push({ type: "user", sharer: OWNER, created: new Date(0), role: "use",
-      gadgetId: GADGET_ID });
-    impl.storage.collaborators.put(record);
-    expect(await client.isViewOnly(GADGET_ID)).toBe(false);
-    await expect(client.getGadgetSnapshot(GADGET_ID)).rejects.toThrow(`No such gadget: ${GADGET_ID}`);
-    await expect(snapshot.refresh()).rejects.toThrow(`No such gadget: ${GADGET_ID}`);
-  }));
+      // A live grant from anyone covers the view grant, and then opens no snapshot: not a new
+      // one, nor a refresh of one taken before.
+      let record = impl.storage.collaborators.get(VIEWER)!;
+      record.addedBy.push({
+        type: "user",
+        sharer: OWNER,
+        created: new Date(0),
+        role: "use",
+        gadgetId: GADGET_ID,
+      });
+      impl.storage.collaborators.put(record);
+      expect(await client.isViewOnly(GADGET_ID)).toBe(false);
+      await expect(client.getGadgetSnapshot(GADGET_ID)).rejects.toThrow(
+        `No such gadget: ${GADGET_ID}`,
+      );
+      await expect(snapshot.refresh()).rejects.toThrow(`No such gadget: ${GADGET_ID}`);
+    }));
 
   it("are refused everyone while the deployment forbids them, and open again once allowed", () =>
-      withImpl(workspace(), async impl => {
-    await seedGadget(impl, GADGET_ID);
-    using gadget = await impl.getGadgetFacet(GADGET_ID);
-    await gadget.write("note", "original");
-    using viewer = await openViewer(impl);
-    using owner = await openOwner(impl);
-    using snapshot = await viewer.getGadgetSnapshot(GADGET_ID);
-    let takenAt = await snapshot.getRefreshedAt();
-    let view = { gadgetId: GADGET_ID, mode: "view" } as const;
-    let viewLink = await owner.createShareLink(view);
-    let useLink = await owner.createShareLink({ gadgetId: GADGET_ID }, undefined, { default: true });
+    withImpl(workspace(), async (impl) => {
+      await seedGadget(impl, GADGET_ID);
+      using gadget = await impl.getGadgetFacet(GADGET_ID);
+      await gadget.write("note", "original");
+      using viewer = await openViewer(impl);
+      using owner = await openOwner(impl);
+      using snapshot = await viewer.getGadgetSnapshot(GADGET_ID);
+      let takenAt = await snapshot.getRefreshedAt();
+      let view = { gadgetId: GADGET_ID, mode: "view" } as const;
+      let viewLink = await owner.createShareLink(view);
+      let useLink = await owner.createShareLink({ gadgetId: GADGET_ID }, undefined, {
+        default: true,
+      });
 
-    allowSnapshotSharing(impl, false);
-    let refused = "Sharing gadget snapshots is disabled on this deployment by an administrator.";
-    let refusal = await viewer.getGadgetSnapshot(GADGET_ID).catch((error: unknown) => error);
-    expect(getSnapshotSharingErrorCode(refusal)).toBe(SNAPSHOT_SHARING_ERROR_CODES.disabled);
-    await expect(owner.getGadgetSnapshot(GADGET_ID)).rejects.toThrow(refused);
-    // An open snapshot keeps the copy it took, and takes no new one.
-    await expect(snapshot.refresh()).rejects.toThrow(refused);
-    expect(await snapshot.getRefreshedAt()).toEqual(takenAt);
-    expect(snapshotNames(impl)).toHaveLength(1);
+      allowSnapshotSharing(impl, false);
+      let refused = "Sharing gadget snapshots is disabled on this deployment by an administrator.";
+      let refusal = await viewer.getGadgetSnapshot(GADGET_ID).catch((error: unknown) => error);
+      expect(getSnapshotSharingErrorCode(refusal)).toBe(SNAPSHOT_SHARING_ERROR_CODES.disabled);
+      await expect(owner.getGadgetSnapshot(GADGET_ID)).rejects.toThrow(refused);
+      // An open snapshot keeps the copy it took, and takes no new one.
+      await expect(snapshot.refresh()).rejects.toThrow(refused);
+      expect(await snapshot.getRefreshedAt()).toEqual(takenAt);
+      expect(snapshotNames(impl)).toHaveLength(1);
 
-    // No view grant is made, nor is anyone narrowed to one: refused before anything is severed.
-    // A view link mints no key a new recipient could redeem, while a live link still does.
-    let grants = impl.storage.collaborators.get(VIEWER);
-    let keys = Array.from(impl.storage.shareKeys.list());
-    await expect(owner.addCollaborator("someone", view)).rejects.toThrow(refused);
-    await expect(owner.createShareLink(view)).rejects.toThrow(refused);
-    await expect(owner.newShareLinkKey(viewLink.linkId)).rejects.toThrow(refused);
-    await expect(owner.removeCollaborator(VIEWER, [], GADGET_ID, true)).rejects.toThrow(refused);
-    await expect(owner.changeDefaultShareLink(useLink.linkId, view, [])).rejects.toThrow(refused);
-    expect(impl.storage.collaborators.get(VIEWER)).toEqual(grants);
-    expect(Array.from(impl.storage.shareKeys.list())).toEqual(keys);
-    await owner.newShareLinkKey(useLink.linkId);
-    expect(Array.from(impl.storage.shareKeys.list())).toHaveLength(keys.length + 1);
+      // No view grant is made, nor is anyone narrowed to one: refused before anything is severed.
+      // A view link mints no key a new recipient could redeem, while a live link still does.
+      let grants = impl.storage.collaborators.get(VIEWER);
+      let keys = Array.from(impl.storage.shareKeys.list());
+      await expect(owner.addCollaborator("someone", view)).rejects.toThrow(refused);
+      await expect(owner.createShareLink(view)).rejects.toThrow(refused);
+      await expect(owner.newShareLinkKey(viewLink.linkId)).rejects.toThrow(refused);
+      await expect(owner.removeCollaborator(VIEWER, [], GADGET_ID, true)).rejects.toThrow(refused);
+      await expect(owner.changeDefaultShareLink(useLink.linkId, view, [])).rejects.toThrow(refused);
+      expect(impl.storage.collaborators.get(VIEWER)).toEqual(grants);
+      expect(Array.from(impl.storage.shareKeys.list())).toEqual(keys);
+      await owner.newShareLinkKey(useLink.linkId);
+      expect(Array.from(impl.storage.shareKeys.list())).toHaveLength(keys.length + 1);
 
-    // The view grant is kept, and opens what the gadget now holds once allowed again.
-    expect(await viewer.isViewOnly(GADGET_ID)).toBe(true);
-    await gadget.write("note", "later");
-    allowSnapshotSharing(impl, true);
-    using reopened = await viewer.getGadgetSnapshot(GADGET_ID);
-    using copy = await reopened.connectToGadget();
-    expect(await copy.read("note")).toBe("later");
-  }));
+      // The view grant is kept, and opens what the gadget now holds once allowed again.
+      expect(await viewer.isViewOnly(GADGET_ID)).toBe(true);
+      await gadget.write("note", "later");
+      allowSnapshotSharing(impl, true);
+      using reopened = await viewer.getGadgetSnapshot(GADGET_ID);
+      using copy = await reopened.connectToGadget();
+      expect(await copy.read("note")).toBe("later");
+    }));
 
-  it("are deleted when disposed, and with their gadget", () => withImpl(workspace(), async impl => {
-    await seedGadget(impl, GADGET_ID);
-    using client = await openViewer(impl);
-    let disposed = await client.getGadgetSnapshot(GADGET_ID);
-    let copy = await disposed.connectToGadget();
-    await copy.write("note", "viewer's edit");
+  it("are deleted when disposed, and with their gadget", () =>
+    withImpl(workspace(), async (impl) => {
+      await seedGadget(impl, GADGET_ID);
+      using client = await openViewer(impl);
+      let disposed = await client.getGadgetSnapshot(GADGET_ID);
+      let copy = await disposed.connectToGadget();
+      await copy.write("note", "viewer's edit");
 
-    disposed[Symbol.dispose]();
-    expect(snapshotNames(impl)).toEqual([]);
-    // A stub that outlived its snapshot reaches nothing.
-    await expectRejected(copy.read("note"));
-    copy[Symbol.dispose]();
+      disposed[Symbol.dispose]();
+      expect(snapshotNames(impl)).toEqual([]);
+      // A stub that outlived its snapshot reaches nothing.
+      await expectRejected(copy.read("note"));
+      copy[Symbol.dispose]();
 
-    using kept = await client.getGadgetSnapshot(GADGET_ID);
-    expect(snapshotNames(impl)).toHaveLength(1);
-    await impl.removeWorkpiece(GADGET_ID);
-    expect(snapshotNames(impl)).toEqual([]);
-    await expect(kept.connectToGadget()).rejects.toThrow("This snapshot is no longer available.");
-  }));
+      using kept = await client.getGadgetSnapshot(GADGET_ID);
+      expect(snapshotNames(impl)).toHaveLength(1);
+      await impl.removeWorkpiece(GADGET_ID);
+      expect(snapshotNames(impl)).toEqual([]);
+      await expect(kept.connectToGadget()).rejects.toThrow("This snapshot is no longer available.");
+    }));
 
   it("are deleted by the next instance, storage and all", async () => {
     let stub = workspace();
     let facetName = "";
-    await withImpl(stub, async impl => {
+    await withImpl(stub, async (impl) => {
       await seedGadget(impl, GADGET_ID);
       using gadget = await impl.getGadgetFacet(GADGET_ID);
       await gadget.write("note", "original");
       facetName = impl.createGadgetSnapshot(GADGET_ID).facetName;
       await impl.ctx.storage.sync();
     });
-    await expect(runInDurableObject(stub, (_instance, ctx) => { ctx.abort("Injected reset"); }))
-        .rejects.toThrow("Injected reset");
+    await expect(
+      runInDurableObject(stub, (_instance, ctx) => {
+        ctx.abort("Injected reset");
+      }),
+    ).rejects.toThrow("Injected reset");
 
-    await withImpl(env.TEST_OVERSEER.get(stub.id), async impl => {
+    await withImpl(env.TEST_OVERSEER.get(stub.id), async (impl) => {
       expect(snapshotNames(impl)).toEqual([]);
       // Re-recording it starts the facet afresh: its copied storage is gone.
       impl.storage.gadgetSnapshots.put({ facetName, gadgetId: GADGET_ID });
       using copy = impl.getSnapshotFacet({
-        facetName, gadgetId: GADGET_ID, commitId: impl.getGadgetHead(GADGET_ID)!,
+        facetName,
+        gadgetId: GADGET_ID,
+        commitId: impl.getGadgetHead(GADGET_ID)!,
         refreshedAt: new Date(),
       });
       expect(await copy.read("note")).toBeNull();
@@ -389,12 +453,14 @@ describe("gadget snapshots", () => {
   it("free their storage even when their records can't be deleted", async () => {
     let stub = workspace();
     let facetNames: string[] = [];
-    await withImpl(stub, async impl => {
+    await withImpl(stub, async (impl) => {
       await seedGadget(impl, GADGET_ID);
       using gadget = await impl.getGadgetFacet(GADGET_ID);
       await gadget.write("note", "original");
-      facetNames = [impl.createGadgetSnapshot(GADGET_ID).facetName,
-                    impl.createGadgetSnapshot(GADGET_ID).facetName];
+      facetNames = [
+        impl.createGadgetSnapshot(GADGET_ID).facetName,
+        impl.createGadgetSnapshot(GADGET_ID).facetName,
+      ];
       for (let facetName of facetNames) {
         using copy = impl.getSnapshotFacet(recorded(impl, facetName));
         expect(await copy.read("note")).toBe("original");
@@ -403,19 +469,23 @@ describe("gadget snapshots", () => {
       impl.storage.gadgetSnapshots.delete = () => {
         throw new Error("Exceeded the maximum database size.");
       };
-      expect(() => impl.deleteGadgetSnapshots(facetNames))
-          .toThrow("Exceeded the maximum database size.");
+      expect(() => impl.deleteGadgetSnapshots(facetNames)).toThrow(
+        "Exceeded the maximum database size.",
+      );
       expect(snapshotNames(impl)).toEqual(facetNames.toSorted());
       for (let facetName of facetNames) {
         using copy = impl.getSnapshotFacet(recorded(impl, facetName));
         expect(await copy.read("note")).toBeNull();
       }
     });
-    await expect(runInDurableObject(stub, (_instance, ctx) => { ctx.abort("Injected reset"); }))
-        .rejects.toThrow("Injected reset");
+    await expect(
+      runInDurableObject(stub, (_instance, ctx) => {
+        ctx.abort("Injected reset");
+      }),
+    ).rejects.toThrow("Injected reset");
 
     // The next instance deletes the records left behind.
-    await withImpl(env.TEST_OVERSEER.get(stub.id), async impl => {
+    await withImpl(env.TEST_OVERSEER.get(stub.id), async (impl) => {
       expect(snapshotNames(impl)).toEqual([]);
     });
   });
@@ -430,12 +500,14 @@ describe("gadget snapshots", () => {
     let kv: SyncKvStorage | undefined;
     let facets: DurableObjectFacets | undefined;
     let storage: DurableObjectStorage | undefined;
-    await withImpl(stub, async impl => {
+    await withImpl(stub, async (impl) => {
       await seedGadget(impl, GADGET_ID);
       using gadget = await impl.getGadgetFacet(GADGET_ID);
       await gadget.write("note", "original");
-      facetNames = [impl.createGadgetSnapshot(GADGET_ID).facetName,
-                    impl.createGadgetSnapshot(GADGET_ID).facetName].toSorted();
+      facetNames = [
+        impl.createGadgetSnapshot(GADGET_ID).facetName,
+        impl.createGadgetSnapshot(GADGET_ID).facetName,
+      ].toSorted();
       // Leave the held-staging migration pending, which runs before the snapshots are deleted.
       impl.storage.version.put(10);
       await impl.ctx.storage.sync();
@@ -443,11 +515,14 @@ describe("gadget snapshots", () => {
       facets = Object.getPrototypeOf(impl.ctx.facets);
       storage = Object.getPrototypeOf(impl.ctx.storage);
     });
-    await expect(runInDurableObject(stub, (_instance, ctx) => { ctx.abort("Injected reset"); }))
-        .rejects.toThrow("Injected reset");
+    await expect(
+      runInDurableObject(stub, (_instance, ctx) => {
+        ctx.abort("Injected reset");
+      }),
+    ).rejects.toThrow("Injected reset");
 
     let deletes: string[] = [];
-    let freed = () => facetNames.every(name => deletes.includes(`facet ${name}`));
+    let freed = () => facetNames.every((name) => deletes.includes(`facet ${name}`));
     let committed = false;
     let refuseWhileFull = () => {
       if (!freed()) throw new Error("Exceeded the maximum database size.");
@@ -459,12 +534,12 @@ describe("gadget snapshots", () => {
     let kvDelete = kv!.delete;
     let facetDelete = facets!.delete;
     let getCurrentBookmark = storage!.getCurrentBookmark;
-    kv!.put = function(this: SyncKvStorage, key: string, value: unknown) {
+    kv!.put = function (this: SyncKvStorage, key: string, value: unknown) {
       refuseUntilCommitted();
       kvPut.call(this, key, value);
     };
-    kv!.delete = function(this: SyncKvStorage, key: string) {
-      let facetName = facetNames.find(name => key.endsWith(name));
+    kv!.delete = function (this: SyncKvStorage, key: string) {
+      let facetName = facetNames.find((name) => key.endsWith(name));
       if (facetName === undefined) {
         refuseUntilCommitted();
       } else {
@@ -473,19 +548,19 @@ describe("gadget snapshots", () => {
       }
       return kvDelete.call(this, key);
     };
-    facets!.delete = function(this: DurableObjectFacets, name: string) {
+    facets!.delete = function (this: DurableObjectFacets, name: string) {
       if (facetNames.includes(name)) deletes.push(`facet ${name}`);
       facetDelete.call(this, name);
     };
     // Only a wait that started once both facets were gone covers their deletes.
-    storage!.getCurrentBookmark = async function(this: DurableObjectStorage) {
+    storage!.getCurrentBookmark = async function (this: DurableObjectStorage) {
       let waitedForDeletes = freed();
       let bookmark = await getCurrentBookmark.call(this);
       if (waitedForDeletes) committed = true;
       return bookmark;
     };
     try {
-      await withImpl(env.TEST_OVERSEER.get(stub.id), async impl => {
+      await withImpl(env.TEST_OVERSEER.get(stub.id), async (impl) => {
         expect(snapshotNames(impl)).toEqual([]);
         expect(impl.storage.version.get()).toBe(OVERSEER_STORAGE_VERSION);
         for (let facetName of facetNames) {
@@ -500,7 +575,9 @@ describe("gadget snapshots", () => {
       facets!.delete = facetDelete;
       storage!.getCurrentBookmark = getCurrentBookmark;
     }
-    expect(deletes).toEqual([...facetNames.map(name => `facet ${name}`),
-                             ...facetNames.map(name => `record ${name}`)]);
+    expect(deletes).toEqual([
+      ...facetNames.map((name) => `facet ${name}`),
+      ...facetNames.map((name) => `record ${name}`),
+    ]);
   });
 });

@@ -6,7 +6,7 @@
 // Runs against a real OverseerDurableObject (the TEST_OVERSEER binding) feeding the real directory
 // it reaches through ctx.exports, read back through the TEST_USER_DIRECTORY binding.
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import { env } from "cloudflare:workers";
 import { runInDurableObject } from "cloudflare:test";
 import { MAX_DIRECTORY_TEXT_LENGTH, type AiChatAuthorInfo } from "@gadgets/workshop-shared/api";
@@ -59,7 +59,10 @@ async function withFeed(fn: (feed: Feed) => Promise<void>): Promise<void> {
     let impl = (instance as unknown as { impl: any }).impl;
     let unique = crypto.randomUUID();
     let feed: Feed = {
-      impl, instance, state, id: state.id.toString(),
+      impl,
+      instance,
+      state,
+      id: state.id.toString(),
       owner: { type: "user", id: `owner-${unique}@example.test`, name: "Owner" },
       gadgetReads: { count: 0 },
     };
@@ -82,108 +85,127 @@ async function listed(feed: Feed, directory = env.TEST_USER_DIRECTORY.getByName(
 }
 
 describe("the workspace's directory feed", () => {
-  it("converges the directory on the newest title, clamped", () => withFeed(async feed => {
-    initialise(feed);
-    feed.impl.storage.title.put("First");
-    feed.impl.storage.title.put("Second");
-    await expect.poll(() => listed(feed)).toMatchObject([{
-      id: feed.id, title: "Second", owner: { id: feed.owner.id }, created: CREATED,
-    }]);
+  it("converges the directory on the newest title, clamped", () =>
+    withFeed(async (feed) => {
+      initialise(feed);
+      feed.impl.storage.title.put("First");
+      feed.impl.storage.title.put("Second");
+      await expect
+        .poll(() => listed(feed))
+        .toMatchObject([
+          {
+            id: feed.id,
+            title: "Second",
+            owner: { id: feed.owner.id },
+            created: CREATED,
+          },
+        ]);
 
-    let long = "x".repeat(5000);
-    feed.impl.storage.title.put(long);
-    await expect.poll(async () => (await listed(feed))[0]?.title)
+      let long = "x".repeat(5000);
+      feed.impl.storage.title.put(long);
+      await expect
+        .poll(async () => (await listed(feed))[0]?.title)
         .toBe(long.slice(0, MAX_DIRECTORY_TEXT_LENGTH));
-  }));
+    }));
 
-  it("records what the directory acknowledged and skips a sync that would change nothing",
-      () => withFeed(async feed => {
-    initialise(feed);
-    feed.impl.storage.title.put("Plans");
-    await expect.poll(() => feed.impl.storage.directoryRev.get())
+  it("records what the directory acknowledged and skips a sync that would change nothing", () =>
+    withFeed(async (feed) => {
+      initialise(feed);
+      feed.impl.storage.title.put("Plans");
+      await expect
+        .poll(() => feed.impl.storage.directoryRev.get())
         .toBe(feed.impl.storage.titleRev.get());
 
-    let real = feed.impl.directories;
-    let sends = 0;
-    feed.impl.directories = {
-      getByName: (name: string) => {
-        sends++;
-        return real.getByName(name);
-      },
-    };
-    feed.impl.syncDirectory();
-    feed.impl.markDirectoryDirty();
-    await scheduler.wait(100);
-    expect(sends).toBe(0);
-  }));
+      let real = feed.impl.directories;
+      let sends = 0;
+      feed.impl.directories = {
+        getByName: (name: string) => {
+          sends++;
+          return real.getByName(name);
+        },
+      };
+      feed.impl.syncDirectory();
+      feed.impl.markDirectoryDirty();
+      await scheduler.wait(100);
+      expect(sends).toBe(0);
+    }));
 
-  it("backfills the creation time once from the owner's record", () => withFeed(async feed => {
-    initialise(feed);
-    feed.impl.storage.title.put("Plans");
-    await expect.poll(() => feed.impl.storage.createdAt.get()).toStrictEqual(CREATED);
-    expect(feed.gadgetReads.count).toBe(1);
+  it("backfills the creation time once from the owner's record", () =>
+    withFeed(async (feed) => {
+      initialise(feed);
+      feed.impl.storage.title.put("Plans");
+      await expect.poll(() => feed.impl.storage.createdAt.get()).toStrictEqual(CREATED);
+      expect(feed.gadgetReads.count).toBe(1);
 
-    feed.impl.storage.title.put("Plans, revised");
-    await expect.poll(async () => (await listed(feed))[0]?.title).toBe("Plans, revised");
-    expect(feed.gadgetReads.count).toBe(1);
-    expect((await listed(feed))[0].created).toStrictEqual(CREATED);
-  }));
+      feed.impl.storage.title.put("Plans, revised");
+      await expect.poll(async () => (await listed(feed))[0]?.title).toBe("Plans, revised");
+      expect(feed.gadgetReads.count).toBe(1);
+      expect((await listed(feed))[0].created).toStrictEqual(CREATED);
+    }));
 
-  it("reports activity when given it", () => withFeed(async feed => {
-    initialise(feed);
-    feed.impl.storage.title.put("Plans");
-    await expect.poll(() => listed(feed)).toHaveLength(1);
-    let lastActive = new Date(Date.now() - 1000);
-    feed.impl.syncDirectory(lastActive);
-    await expect.poll(async () => (await listed(feed))[0]?.lastActive).toStrictEqual(lastActive);
-  }));
+  it("reports activity when given it", () =>
+    withFeed(async (feed) => {
+      initialise(feed);
+      feed.impl.storage.title.put("Plans");
+      await expect.poll(() => listed(feed)).toHaveLength(1);
+      let lastActive = new Date(Date.now() - 1000);
+      feed.impl.syncDirectory(lastActive);
+      await expect.poll(async () => (await listed(feed))[0]?.lastActive).toStrictEqual(lastActive);
+    }));
 
-  it("takes the workspace out, and adds it back only once re-armed", () => withFeed(async feed => {
-    initialise(feed);
-    feed.impl.storage.title.put("Plans");
-    await expect.poll(() => listed(feed)).toHaveLength(1);
+  it("takes the workspace out, and adds it back only once re-armed", () =>
+    withFeed(async (feed) => {
+      initialise(feed);
+      feed.impl.storage.title.put("Plans");
+      await expect.poll(() => listed(feed)).toHaveLength(1);
 
-    await feed.impl.removeFromDirectory();
-    expect(await listed(feed)).toStrictEqual([]);
-    expect(feed.impl.storage.directoryRev.get()).toBe(-1);
+      await feed.impl.removeFromDirectory();
+      expect(await listed(feed)).toStrictEqual([]);
+      expect(feed.impl.storage.directoryRev.get()).toBe(-1);
 
-    feed.impl.storage.title.put("Plans, after removal");
-    feed.impl.markDirectoryDirty();
-    feed.impl.syncDirectory();
-    await scheduler.wait(200);
-    expect(await listed(feed)).toStrictEqual([]);
+      feed.impl.storage.title.put("Plans, after removal");
+      feed.impl.markDirectoryDirty();
+      feed.impl.syncDirectory();
+      await scheduler.wait(200);
+      expect(await listed(feed)).toStrictEqual([]);
 
-    feed.impl.directoryRemoved = false;
-    feed.impl.syncDirectory();
-    await expect.poll(async () => (await listed(feed))[0]?.title).toBe("Plans, after removal");
-  }));
+      feed.impl.directoryRemoved = false;
+      feed.impl.syncDirectory();
+      await expect.poll(async () => (await listed(feed))[0]?.title).toBe("Plans, after removal");
+    }));
 
-  it("lets a deletion complete while a directory sync is in flight", () => withFeed(async feed => {
-    // A fresh directory instance is held busy, and the workspace's sync to it parks.
-    let heldName = crypto.randomUUID();
-    let held = () => env.TEST_USER_DIRECTORY.getByName(heldName);
-    void runInDurableObject(held(), (_directory, state) =>
-        state.blockConcurrencyWhile(() => scheduler.wait(2000)));
-    await scheduler.wait(100);
+  it(
+    "lets a deletion complete while a directory sync is in flight",
+    () =>
+      withFeed(async (feed) => {
+        // A fresh directory instance is held busy, and the workspace's sync to it parks.
+        let heldName = crypto.randomUUID();
+        let held = () => env.TEST_USER_DIRECTORY.getByName(heldName);
+        void runInDurableObject(held(), (_directory, state) =>
+          state.blockConcurrencyWhile(() => scheduler.wait(2000)),
+        );
+        await scheduler.wait(100);
 
-    let impl = feed.impl;
-    impl.directories = { getByName: () => held() };
-    impl.ensureAmbientCapsules = async () => {};
+        let impl = feed.impl;
+        impl.directories = { getByName: () => held() };
+        impl.ensureAmbientCapsules = async () => {};
 
-    // The session's close notification, as a plain function.
-    let notifyClosed: any = Object.assign(async () => {}, {
-      dup: () => notifyClosed,
-      [Symbol.dispose]: () => {},
-    });
+        // The session's close notification, as a plain function.
+        let notifyClosed: any = Object.assign(async () => {}, {
+          dup: () => notifyClosed,
+          [Symbol.dispose]: () => {},
+        });
 
-    // The owner's first open initialises the workspace and starts a sync, parked on the hold.
-    let client = await feed.instance.open(OWNER_USER_ID, feed.owner.id, notifyClosed);
-    expect(impl.storage.directoryRev.get()).toBe(-1);
+        // The owner's first open initialises the workspace and starts a sync, parked on the hold.
+        let client = await feed.instance.open(OWNER_USER_ID, feed.owner.id, notifyClosed);
+        expect(impl.storage.directoryRev.get()).toBe(-1);
 
-    let started = Date.now();
-    await client.deleteSelf();
-    expect(Date.now() - started).toBeLessThan(2000 + 5000);
-    expect([...feed.state.storage.kv.list()]).toStrictEqual([]);
-    expect(await listed(feed, held())).toStrictEqual([]);
-  }), 30_000);
+        let started = Date.now();
+        await client.deleteSelf();
+        expect(Date.now() - started).toBeLessThan(2000 + 5000);
+        expect([...feed.state.storage.kv.list()]).toStrictEqual([]);
+        expect(await listed(feed, held())).toStrictEqual([]);
+      }),
+    30_000,
+  );
 });

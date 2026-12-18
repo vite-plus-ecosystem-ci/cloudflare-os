@@ -10,7 +10,7 @@ import {
   type GatekeeperClient,
   type Overseer,
 } from "@gadgets/workshop-shared/api";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import type { ComposerDocument, ComposerSelection } from "./composerDocument";
 import type { StoredComposerDraft } from "./draft/composerDraft";
 
@@ -19,9 +19,10 @@ const iconState = vi.hoisted(() => ({
 }));
 
 vi.mock("../../../components/format/formatIconImage", () => ({
-  formatIconDataUrl: () => new Promise<string>((resolve) => {
-    iconState.resolve = resolve;
-  }),
+  formatIconDataUrl: () =>
+    new Promise<string>((resolve) => {
+      iconState.resolve = resolve;
+    }),
 }));
 
 import { writeComposerDraft } from "./draft/composerDraft";
@@ -94,7 +95,8 @@ const sessionOverseer = (gatekeeper?: RpcStub<GatekeeperClient<any>>) => {
     async () => {
       if (!gatekeeper) throw new Error("No such gatekeeper");
       return gatekeeper;
-    });
+    },
+  );
   return {
     getGatekeeperById,
     getOverseer: () => ({ getGatekeeperById }) as unknown as RpcStub<Overseer>,
@@ -118,16 +120,21 @@ describe("useComposerResources", () => {
   });
 
   const renderHarness = async (
-    createCapsuleGatekeeper: (accountId: number, url: string) =>
-      Promise<CreatedCapsuleGatekeeper | null>,
+    createCapsuleGatekeeper: (
+      accountId: number,
+      url: string,
+    ) => Promise<CreatedCapsuleGatekeeper | null>,
     draftOptions: { storageKey?: string; logoSlot?: string } = {},
     deferToReplacementSession = true,
   ) => {
-    const onSelectionRequest = vi.fn<(
-      selection: ComposerSelection,
-      documentRevision: number,
-      options?: { ifFocused?: boolean },
-    ) => void>();
+    const onSelectionRequest =
+      vi.fn<
+        (
+          selection: ComposerSelection,
+          documentRevision: number,
+          options?: { ifFocused?: boolean },
+        ) => void
+      >();
     const onConnectionCreated = vi.fn<() => void>();
     const onError = vi.fn<(title: string, description?: string, configure?: () => void) => void>();
     let controls: {
@@ -163,7 +170,9 @@ describe("useComposerResources", () => {
     root = createRoot(container);
     await act(async () => root!.render(<Harness />));
     return {
-      get controls() { return controls; },
+      get controls() {
+        return controls;
+      },
       onConnectionCreated,
       onError,
       onSelectionRequest,
@@ -183,13 +192,15 @@ describe("useComposerResources", () => {
 
     expect(harness.controls.draft.document).toEqual({
       text: "Plan ",
-      capsules: [{
-        start: 0,
-        length: 4,
-        gatekeeperId: 7,
-        description,
-        vendorId: "vendor",
-      }],
+      capsules: [
+        {
+          start: 0,
+          length: 4,
+          gatekeeperId: 7,
+          description,
+          vendorId: "vendor",
+        },
+      ],
       formats: [],
       command: null,
     });
@@ -198,14 +209,20 @@ describe("useComposerResources", () => {
     expect(harness.onConnectionCreated).toHaveBeenCalledOnce();
     expect(harness.onSelectionRequest).toHaveBeenCalledWith(
       { start: 5, end: 5 },
-      expect.any(Number), undefined);
+      expect.any(Number),
+      undefined,
+    );
   });
 
   it("sends the URL with its query and reports the gatekeeper's refusal", async () => {
     const link = "https://chat.google.com/room/AAQANZZTsQ8?cls=7&tab=1";
-    const refusal = "Google Chat resource URLs must not include fragments or query parameters other than cls.";
-    const createCapsuleGatekeeper = vi.fn<(accountId: number, url: string) =>
-      Promise<CreatedCapsuleGatekeeper | null>>(async () => { throw new Error(refusal); });
+    const refusal =
+      "Google Chat resource URLs must not include fragments or query parameters other than cls.";
+    const createCapsuleGatekeeper = vi.fn<
+      (accountId: number, url: string) => Promise<CreatedCapsuleGatekeeper | null>
+    >(async () => {
+      throw new Error(refusal);
+    });
     vi.spyOn(console, "error").mockImplementation(() => {});
     const harness = await renderHarness(createCapsuleGatekeeper);
     act(() => {
@@ -217,15 +234,22 @@ describe("useComposerResources", () => {
     await act(async () => harness.controls.resources.createCapsule(resolution));
 
     expect(createCapsuleGatekeeper).toHaveBeenCalledWith(3, link);
-    expect(harness.onError).toHaveBeenCalledWith("Failed to add resource", refusal, expect.any(Function));
+    expect(harness.onError).toHaveBeenCalledWith(
+      "Failed to add resource",
+      refusal,
+      expect.any(Function),
+    );
     expect(harness.controls.draft.document).toEqual(emptyDocument(link));
   });
 
   it("disposes but rejects a resource result after a newer edit", async () => {
     let resolveDescription!: (value: typeof description) => void;
-    const gatekeeper = fakeGatekeeper(() => new Promise((resolve) => {
-      resolveDescription = resolve;
-    }));
+    const gatekeeper = fakeGatekeeper(
+      () =>
+        new Promise((resolve) => {
+          resolveDescription = resolve;
+        }),
+    );
     const harness = await renderHarness(async () => ({ gatekeeper: gatekeeper.stub }));
     act(() => {
       harness.controls.draft.recordEdit();
@@ -257,9 +281,12 @@ describe("useComposerResources", () => {
 
   it("commits an accepted resource after the caret leaves its URL", async () => {
     let resolveDescription!: (value: typeof description) => void;
-    const gatekeeper = fakeGatekeeper(() => new Promise((resolve) => {
-      resolveDescription = resolve;
-    }));
+    const gatekeeper = fakeGatekeeper(
+      () =>
+        new Promise((resolve) => {
+          resolveDescription = resolve;
+        }),
+    );
     const harness = await renderHarness(async () => ({ gatekeeper: gatekeeper.stub }));
     act(() => {
       harness.controls.draft.recordEdit();
@@ -294,13 +321,16 @@ describe("useComposerResources", () => {
       return 1;
     });
     let resolveDescription!: (value: typeof description) => void;
-    const gatekeeper = fakeGatekeeper(() => new Promise((resolve) => {
-      resolveDescription = resolve;
-    }));
-    const harness = await renderHarness(
-      async () => ({ gatekeeper: gatekeeper.stub }),
-      { storageKey: "draft:user-a", logoSlot: "[icon]" },
+    const gatekeeper = fakeGatekeeper(
+      () =>
+        new Promise((resolve) => {
+          resolveDescription = resolve;
+        }),
     );
+    const harness = await renderHarness(async () => ({ gatekeeper: gatekeeper.stub }), {
+      storageKey: "draft:user-a",
+      logoSlot: "[icon]",
+    });
     act(() => harness.controls.resources.scanAt(15));
     const creation = harness.controls.resources.createCapsule(resolution);
     await act(async () => Promise.resolve());
@@ -322,9 +352,12 @@ describe("useComposerResources", () => {
 
   it("rejects a resource result after explicit dismissal", async () => {
     let resolveDescription!: (value: typeof description) => void;
-    const gatekeeper = fakeGatekeeper(() => new Promise((resolve) => {
-      resolveDescription = resolve;
-    }));
+    const gatekeeper = fakeGatekeeper(
+      () =>
+        new Promise((resolve) => {
+          resolveDescription = resolve;
+        }),
+    );
     const harness = await renderHarness(async () => ({ gatekeeper: gatekeeper.stub }));
     act(() => {
       harness.controls.draft.recordEdit();
@@ -364,16 +397,19 @@ describe("useComposerResources", () => {
     const dispose = vi.fn<() => void>();
     const remove = vi.fn<() => Promise<void>>(async () => {});
     const gatekeeper = {
-      getId: () => new Promise<number>((resolve) => { resolveId = resolve; }),
+      getId: () =>
+        new Promise<number>((resolve) => {
+          resolveId = resolve;
+        }),
       describe: async () => description,
       getCreationSpec: async () => ({ type: "gatekeeper" as const, vendorId: "vendor" }),
       remove,
       [Symbol.dispose]: dispose,
     } as unknown as RpcStub<GatekeeperClient<any>>;
-    const harness = await renderHarness(
-      async () => null,
-      { storageKey: "draft:user-a", logoSlot: "[icon]" },
-    );
+    const harness = await renderHarness(async () => null, {
+      storageKey: "draft:user-a",
+      logoSlot: "[icon]",
+    });
     act(() => harness.controls.resources.openAttachModal(storedDraft.text.length));
     const creation = harness.controls.resources.attachCreated(gatekeeper);
 
@@ -399,9 +435,10 @@ describe("useComposerResources", () => {
     const dispose = vi.fn<() => void>();
     const remove = vi.fn<() => Promise<void>>(async () => {});
     const gatekeeper = {
-      getId: () => new Promise<number>((_resolve, reject) => {
-        rejectMetadata = reject;
-      }),
+      getId: () =>
+        new Promise<number>((_resolve, reject) => {
+          rejectMetadata = reject;
+        }),
       describe: async () => description,
       getCreationSpec: async () => ({ type: "gatekeeper" as const, vendorId: "vendor" }),
       remove,
@@ -489,13 +526,15 @@ describe("useComposerResources", () => {
 
     expect(harness.controls.draft.document).toEqual({
       text: "See Plan ",
-      capsules: [{
-        start: 4,
-        length: 4,
-        gatekeeperId: 7,
-        description,
-        vendorId: "vendor",
-      }],
+      capsules: [
+        {
+          start: 4,
+          length: 4,
+          gatekeeperId: 7,
+          description,
+          vendorId: "vendor",
+        },
+      ],
       formats: [],
       command: null,
     });
@@ -506,7 +545,9 @@ describe("useComposerResources", () => {
     expect(harness.onConnectionCreated).toHaveBeenCalledOnce();
     expect(harness.onSelectionRequest).toHaveBeenCalledWith(
       { start: 9, end: 9 },
-      expect.any(Number), undefined);
+      expect.any(Number),
+      undefined,
+    );
     expect(harness.onError).toHaveBeenCalledOnce();
   });
 
@@ -514,9 +555,7 @@ describe("useComposerResources", () => {
     const { harness, configure } = await failPaste(async () => null);
     act(() => {
       harness.controls.draft.recordEdit();
-      harness.controls.draft.replaceDocument(
-        emptyDocument(`Please see ${description.url} today`),
-      );
+      harness.controls.draft.replaceDocument(emptyDocument(`Please see ${description.url} today`));
     });
 
     act(() => configure!());
@@ -541,8 +580,9 @@ describe("useComposerResources", () => {
     act(() => configure!());
     await act(async () => harness.controls.resources.attachCreated(createdGatekeeper().stub));
 
-    expect(harness.controls.draft.document.text)
-      .toBe(`Compare ${other} with Plan and ${description.url}`);
+    expect(harness.controls.draft.document.text).toBe(
+      `Compare ${other} with Plan and ${description.url}`,
+    );
     expect(harness.controls.draft.document.capsules).toEqual([
       expect.objectContaining({ start: 14 + other.length, length: 4, gatekeeperId: 7 }),
     ]);
@@ -607,7 +647,10 @@ describe("useComposerResources", () => {
       [Symbol.dispose]: dying.dispose,
     } as unknown as RpcStub<GatekeeperClient<any>>;
     const harness = await renderHarness(
-      async () => ({ gatekeeper: stub, id: 7 }), {}, deferToReplacementSession);
+      async () => ({ gatekeeper: stub, id: 7 }),
+      {},
+      deferToReplacementSession,
+    );
     act(() => {
       harness.controls.draft.recordEdit();
       harness.controls.draft.replaceDocument(emptyDocument(`See ${description.url}`));
@@ -633,7 +676,9 @@ describe("useComposerResources", () => {
       harness,
       wait: async () => {
         act(() => harness.controls.resources.openAttachModal(0));
-        const dying = fakeGatekeeper(async () => { throw new Error("Peer closed WebSocket"); });
+        const dying = fakeGatekeeper(async () => {
+          throw new Error("Peer closed WebSocket");
+        });
         await act(async () => harness.controls.resources.attachCreated(dying.stub, 7));
       },
     };
@@ -644,37 +689,48 @@ describe("useComposerResources", () => {
   describe("when the workspace restarts under the new connection", () => {
     const restartFailures: [string, () => Error][] = [
       ["the restart refusal", () => createGatekeeperError(GATEKEEPER_ERROR_CODES.pendingRestart)],
-      ["the lost session", () => new Error("Peer closed WebSocket: 3000 RPC session was shut down by disposing the main stub")],
+      [
+        "the lost session",
+        () =>
+          new Error(
+            "Peer closed WebSocket: 3000 RPC session was shut down by disposing the main stub",
+          ),
+      ],
     ];
 
-    it.each(restartFailures)("places the modal's capsule on the replacement session after %s", async (_name, failure) => {
-      vi.spyOn(console, "debug").mockImplementation(() => {});
-      const harness = await renderHarness(async () => null);
-      act(() => harness.controls.resources.openAttachModal(0));
-      const dying = fakeGatekeeper(async () => { throw failure(); });
+    it.each(restartFailures)(
+      "places the modal's capsule on the replacement session after %s",
+      async (_name, failure) => {
+        vi.spyOn(console, "debug").mockImplementation(() => {});
+        const harness = await renderHarness(async () => null);
+        act(() => harness.controls.resources.openAttachModal(0));
+        const dying = fakeGatekeeper(async () => {
+          throw failure();
+        });
 
-      await act(async () => harness.controls.resources.attachCreated(dying.stub, 7));
+        await act(async () => harness.controls.resources.attachCreated(dying.stub, 7));
 
-      expect(harness.controls.resources.attachModalOpen).toBe(false);
-      expect(harness.controls.draft.document.capsules).toEqual([]);
-      expect(dying.remove).not.toHaveBeenCalled();
-      expect(dying.dispose).toHaveBeenCalledOnce();
-      expect(harness.onError).not.toHaveBeenCalled();
+        expect(harness.controls.resources.attachModalOpen).toBe(false);
+        expect(harness.controls.draft.document.capsules).toEqual([]);
+        expect(dying.remove).not.toHaveBeenCalled();
+        expect(dying.dispose).toHaveBeenCalledOnce();
+        expect(harness.onError).not.toHaveBeenCalled();
 
-      const replacement = createdGatekeeper();
-      const session = sessionOverseer(replacement.stub);
-      await act(async () => harness.controls.replaceSession(session.getOverseer));
+        const replacement = createdGatekeeper();
+        const session = sessionOverseer(replacement.stub);
+        await act(async () => harness.controls.replaceSession(session.getOverseer));
 
-      expect(session.getGatekeeperById).toHaveBeenCalledWith(7);
-      expect(harness.controls.draft.document.text).toBe("Plan ");
-      expect(harness.controls.draft.document.capsules).toEqual([
-        expect.objectContaining({ start: 0, length: 4, gatekeeperId: 7, vendorId: "vendor" }),
-      ]);
-      expect(replacement.remove).not.toHaveBeenCalled();
-      expect(replacement.dispose).toHaveBeenCalledOnce();
-      expect(harness.onConnectionCreated).toHaveBeenCalledOnce();
-      expect(harness.onError).not.toHaveBeenCalled();
-    });
+        expect(session.getGatekeeperById).toHaveBeenCalledWith(7);
+        expect(harness.controls.draft.document.text).toBe("Plan ");
+        expect(harness.controls.draft.document.capsules).toEqual([
+          expect.objectContaining({ start: 0, length: 4, gatekeeperId: 7, vendorId: "vendor" }),
+        ]);
+        expect(replacement.remove).not.toHaveBeenCalled();
+        expect(replacement.dispose).toHaveBeenCalledOnce();
+        expect(harness.onConnectionCreated).toHaveBeenCalledOnce();
+        expect(harness.onError).not.toHaveBeenCalled();
+      },
+    );
 
     it("places a pasted URL's capsule on the replacement session with the id the create returned", async () => {
       const { harness, dying } = await pasteOnDyingSession();
@@ -699,7 +755,10 @@ describe("useComposerResources", () => {
       expect(harness.onConnectionCreated).toHaveBeenCalledOnce();
       // The user may be typing elsewhere by now: the caret moves only if the composer has focus.
       expect(harness.onSelectionRequest).toHaveBeenCalledWith(
-        { start: 9, end: 9 }, expect.any(Number), { ifFocused: true });
+        { start: 9, end: 9 },
+        expect.any(Number),
+        { ifFocused: true },
+      );
     });
 
     it("offers no picker on the URL whose capsule is waiting", async () => {
@@ -714,13 +773,16 @@ describe("useComposerResources", () => {
       vi.spyOn(console, "debug").mockImplementation(() => {});
       const harness = await renderHarness(async () => null);
       act(() => harness.controls.resources.openAttachModal(0));
-      const dying = fakeGatekeeper(async () => { throw new Error("Peer closed WebSocket"); });
+      const dying = fakeGatekeeper(async () => {
+        throw new Error("Peer closed WebSocket");
+      });
 
       await act(async () => harness.controls.resources.attachCreated(dying.stub, 7));
       expect(harness.controls.resources.isCreatingResource).toBe(true);
 
       await act(async () =>
-        harness.controls.replaceSession(sessionOverseer(createdGatekeeper().stub).getOverseer));
+        harness.controls.replaceSession(sessionOverseer(createdGatekeeper().stub).getOverseer),
+      );
 
       expect(harness.controls.draft.document.capsules).toEqual([
         expect.objectContaining({ gatekeeperId: 7 }),
@@ -735,10 +797,15 @@ describe("useComposerResources", () => {
       const { harness, dying } = await pasteOnDyingSession(false);
 
       expect(harness.onError).toHaveBeenCalledWith(
-        "Failed to add resource", undefined, expect.any(Function));
+        "Failed to add resource",
+        undefined,
+        expect.any(Function),
+      );
       expect(dying.remove).toHaveBeenCalledOnce();
       expect(consoleError).toHaveBeenCalledWith(
-        "Failed to remove unused resource connection:", expect.any(Error));
+        "Failed to remove unused resource connection:",
+        expect.any(Error),
+      );
       expect(harness.controls.resources.isCreatingResource).toBe(false);
     });
 
@@ -747,7 +814,8 @@ describe("useComposerResources", () => {
       act(() => {
         harness.controls.draft.recordEdit();
         harness.controls.draft.replaceDocument(
-          emptyDocument(`See ${description.url} and https://example.com/other`));
+          emptyDocument(`See ${description.url} and https://example.com/other`),
+        );
       });
 
       act(() => harness.controls.resources.scanAt(40));
@@ -755,17 +823,20 @@ describe("useComposerResources", () => {
       act(() => harness.controls.resources.openAttachModal(0));
       expect(harness.controls.resources.attachModalOpen).toBe(false);
       expect(harness.onError).toHaveBeenCalledWith(
-        "Please wait for the resource connection to finish");
+        "Please wait for the resource connection to finish",
+      );
 
       await act(async () =>
-        harness.controls.replaceSession(sessionOverseer(createdGatekeeper().stub).getOverseer));
+        harness.controls.replaceSession(sessionOverseer(createdGatekeeper().stub).getOverseer),
+      );
       act(() => harness.controls.resources.openAttachModal(0));
       expect(harness.controls.resources.attachModalOpen).toBe(true);
     });
 
     it("closes a picker left open when a capsule starts waiting", async () => {
       const createCapsuleGatekeeper = vi.fn<() => Promise<CreatedCapsuleGatekeeper | null>>(
-        async () => null);
+        async () => null,
+      );
       const { harness, wait } = await modalCapsuleWaitsBesideUrl(createCapsuleGatekeeper);
       expect(harness.controls.resources.activeUrl).not.toBeNull();
 
@@ -789,7 +860,8 @@ describe("useComposerResources", () => {
       expect(harness.controls.resources.attachModalOpen).toBe(false);
 
       await act(async () =>
-        harness.controls.replaceSession(sessionOverseer(createdGatekeeper().stub).getOverseer));
+        harness.controls.replaceSession(sessionOverseer(createdGatekeeper().stub).getOverseer),
+      );
       act(() => configureAgain!());
       expect(harness.controls.resources.attachModalOpen).toBe(true);
       expect(harness.controls.resources.attachModalPrefill?.url).toBe(description.url);
@@ -806,7 +878,8 @@ describe("useComposerResources", () => {
 
       act(() => harness.controls.resources.scanAt(12));
       expect(harness.controls.resources.activeUrl).toEqual(
-        expect.objectContaining({ text: description.url }));
+        expect.objectContaining({ text: description.url }),
+      );
     });
 
     it("unblocks Send when the replacement session cannot place the capsule", async () => {
@@ -822,10 +895,15 @@ describe("useComposerResources", () => {
     it("tries the next session when a reopen fails before it recovers", async () => {
       const { harness } = await pasteOnDyingSession();
       const reset = new Error("Durable Object reset because its code was updated.");
-      const failedReopen = vi.fn<(id: number) => Promise<never>>(async () => { throw reset; });
+      const failedReopen = vi.fn<(id: number) => Promise<never>>(async () => {
+        throw reset;
+      });
 
-      await act(async () => harness.controls.replaceSession(
-        () => ({ getGatekeeperById: failedReopen }) as unknown as RpcStub<Overseer>));
+      await act(async () =>
+        harness.controls.replaceSession(
+          () => ({ getGatekeeperById: failedReopen }) as unknown as RpcStub<Overseer>,
+        ),
+      );
 
       expect(failedReopen).toHaveBeenCalledWith(7);
       expect(harness.onError).not.toHaveBeenCalled();
@@ -833,7 +911,8 @@ describe("useComposerResources", () => {
 
       const replacement = createdGatekeeper();
       await act(async () =>
-        harness.controls.replaceSession(sessionOverseer(replacement.stub).getOverseer));
+        harness.controls.replaceSession(sessionOverseer(replacement.stub).getOverseer),
+      );
 
       expect(harness.controls.draft.document.capsules).toEqual([
         expect.objectContaining({ gatekeeperId: 7 }),
@@ -847,14 +926,17 @@ describe("useComposerResources", () => {
       vi.spyOn(console, "error").mockImplementation(() => {});
       const harness = await renderHarness(async () => null);
       act(() => harness.controls.resources.openAttachModal(0));
-      const dying = fakeGatekeeper(async () => { throw new Error("Peer closed WebSocket"); });
+      const dying = fakeGatekeeper(async () => {
+        throw new Error("Peer closed WebSocket");
+      });
       await act(async () => harness.controls.resources.attachCreated(dying.stub, 7));
 
       const vendorReset = fakeGatekeeper(async () => {
         throw new Error("Durable Object reset because its code was updated.");
       });
       await act(async () =>
-        harness.controls.replaceSession(sessionOverseer(vendorReset.stub).getOverseer));
+        harness.controls.replaceSession(sessionOverseer(vendorReset.stub).getOverseer),
+      );
 
       expect(harness.onError).toHaveBeenCalledWith("Failed to add resource", undefined);
       expect(vendorReset.remove).toHaveBeenCalledOnce();
@@ -869,13 +951,17 @@ describe("useComposerResources", () => {
       const harness = await renderHarness(async () => null);
       act(() => harness.controls.resources.openAttachModal(0));
       let fail!: () => void;
-      const dying = fakeGatekeeper(() => new Promise((_resolve, reject) => {
-        fail = () => reject(new Error("Peer closed WebSocket"));
-      }));
+      const dying = fakeGatekeeper(
+        () =>
+          new Promise((_resolve, reject) => {
+            fail = () => reject(new Error("Peer closed WebSocket"));
+          }),
+      );
       const creation = harness.controls.resources.attachCreated(dying.stub, 7);
       const replacement = createdGatekeeper();
       await act(async () =>
-        harness.controls.replaceSession(sessionOverseer(replacement.stub).getOverseer));
+        harness.controls.replaceSession(sessionOverseer(replacement.stub).getOverseer),
+      );
 
       await act(async () => {
         fail();
@@ -891,10 +977,13 @@ describe("useComposerResources", () => {
     it("removes the connection and reports a failure the new session does not cure", async () => {
       const harness = await renderHarness(async () => null);
       act(() => harness.controls.resources.openAttachModal(0));
-      const refused = fakeGatekeeper(async () => { throw new Error("The vendor refused"); });
+      const refused = fakeGatekeeper(async () => {
+        throw new Error("The vendor refused");
+      });
 
-      await expect(act(async () => harness.controls.resources.attachCreated(refused.stub, 7)))
-        .rejects.toThrow("The vendor refused");
+      await expect(
+        act(async () => harness.controls.resources.attachCreated(refused.stub, 7)),
+      ).rejects.toThrow("The vendor refused");
 
       expect(refused.remove).toHaveBeenCalledOnce();
       const session = sessionOverseer(createdGatekeeper().stub);
@@ -908,7 +997,9 @@ describe("useComposerResources", () => {
       vi.spyOn(console, "error").mockImplementation(() => {});
       const harness = await renderHarness(async () => null);
       act(() => harness.controls.resources.openAttachModal(0));
-      const dying = fakeGatekeeper(async () => { throw new Error("Peer closed WebSocket"); });
+      const dying = fakeGatekeeper(async () => {
+        throw new Error("Peer closed WebSocket");
+      });
       await act(async () => harness.controls.resources.attachCreated(dying.stub, 7));
 
       await act(async () => harness.controls.replaceSession(sessionOverseer().getOverseer));
@@ -924,9 +1015,11 @@ describe("useComposerResources", () => {
 // the pending creation, not sent after it resolves.
 const overseerCreating = (gatekeeper: RpcStub<GatekeeperClient<any>> | null) => {
   const getId = vi.fn<() => Promise<number>>(() =>
-    gatekeeper ? Promise.resolve(7) : Promise.reject(new Error("null has no getId")));
+    gatekeeper ? Promise.resolve(7) : Promise.reject(new Error("null has no getId")),
+  );
   const newGatekeeper = vi.fn<(accountId: number, url: string) => unknown>(() =>
-    Object.assign(Promise.resolve(gatekeeper), { getId }));
+    Object.assign(Promise.resolve(gatekeeper), { getId }),
+  );
   return { getId, newGatekeeper, overseer: { newGatekeeper } as unknown as RpcStub<Overseer> };
 };
 
@@ -935,8 +1028,10 @@ describe("newCapsuleGatekeeper", () => {
     const gatekeeper = createdGatekeeper();
     const { getId, newGatekeeper, overseer } = overseerCreating(gatekeeper.stub);
 
-    await expect(newCapsuleGatekeeper(overseer, 3, description.url))
-      .resolves.toEqual({ gatekeeper: gatekeeper.stub, id: 7 });
+    await expect(newCapsuleGatekeeper(overseer, 3, description.url)).resolves.toEqual({
+      gatekeeper: gatekeeper.stub,
+      id: 7,
+    });
     expect(newGatekeeper).toHaveBeenCalledWith(3, description.url);
     expect(getId).toHaveBeenCalledOnce();
   });

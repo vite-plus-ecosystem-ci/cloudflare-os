@@ -1,4 +1,4 @@
-import { defineConfig } from "vitest/config";
+import { defineConfig } from "vite-plus";
 
 /** The renderer held to its limits in Node, over modules compiled from the vendored files' bytes. */
 export default defineConfig({

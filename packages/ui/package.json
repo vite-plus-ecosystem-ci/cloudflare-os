@@ -21,11 +21,7 @@
   "scripts": {
     "build": "tsc",
     "clean": "rm -rf dist",
-    "test:run": "vitest run"
-  },
-  "peerDependencies": {
-    "@cloudflare/kumo": "^2.19.0",
-    "react": "^19.3.1"
+    "test:run": "vp test run"
   },
   "dependencies": {
     "@hugeicons/core-free-icons": "^4.4.0",
@@ -45,7 +41,10 @@
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "typescript": "catalog:",
-    "vite": "catalog:",
-    "vitest": "catalog:"
+    "vite": "catalog:"
+  },
+  "peerDependencies": {
+    "@cloudflare/kumo": "^2.19.0",
+    "react": "^19.3.1"
   }
 }

@@ -2,20 +2,54 @@ import { createHash } from "node:crypto";
 import { ActionJournal, defineActions } from "@gadgets/gatekeeper-kit/actions";
 import { ActionFileStore, type ActionFileReference } from "@gadgets/gatekeeper-kit/action-files";
 import type { ActionDescription } from "@gadgets/workshop-shared/gatekeeper";
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi, type Mock } from "vitest";
 import {
-  APPROVAL_READ_MAX_MS, DriveApi, DriveApiRequestError, FOLDER_MIME_TYPE, UPLOAD_TOKEN_PROPERTY,
-  type DriveContentVersion, type DriveFile, type DriveScopeNode,
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  vi,
+  type Mock,
+} from "vite-plus/test";
+import {
+  APPROVAL_READ_MAX_MS,
+  DriveApi,
+  DriveApiRequestError,
+  FOLDER_MIME_TYPE,
+  UPLOAD_TOKEN_PROPERTY,
+  type DriveContentVersion,
+  type DriveFile,
+  type DriveScopeNode,
 } from "../src/drive-api";
 import { FILE_READ_IDLE_MS } from "../src/drive-file-read";
-import { GOOGLE_DOC_MIME_TYPE, GOOGLE_SHEET_MIME_TYPE, type DriveBindingScope } from "../src/drive-session";
+import {
+  GOOGLE_DOC_MIME_TYPE,
+  GOOGLE_SHEET_MIME_TYPE,
+  type DriveBindingScope,
+} from "../src/drive-session";
 import { SHEET_FORMULAS_UNCHECKED } from "../src/drive-copies";
 import {
-  captureUpload, DRIVE_UPLOAD_DEFINITIONS, DRIVE_UPLOADS, MAX_UPLOADS_WAITING_BYTES,
-  ReadHeldUploads, replacedFile, replacedVersion, UPLOAD_FILE_STORE, uploadBytes, uploadContentType,
-  uploadConversion, type DriveUploadAction, type DriveUploadActions, type DriveUploadsHost,
+  captureUpload,
+  DRIVE_UPLOAD_DEFINITIONS,
+  DRIVE_UPLOADS,
+  MAX_UPLOADS_WAITING_BYTES,
+  ReadHeldUploads,
+  replacedFile,
+  replacedVersion,
+  UPLOAD_FILE_STORE,
+  uploadBytes,
+  uploadContentType,
+  uploadConversion,
+  type DriveUploadAction,
+  type DriveUploadActions,
+  type DriveUploadsHost,
 } from "../src/drive-uploads";
-import { CREDENTIALS_NOT_ACCEPTED, WRITES_GRANT_MISSING, type WriteAttempt } from "../src/drive-writes";
+import {
+  CREDENTIALS_NOT_ACCEPTED,
+  WRITES_GRANT_MISSING,
+  type WriteAttempt,
+} from "../src/drive-writes";
 import { FakeKv } from "./fake-kv";
 
 const MIB = 1024 * 1024;
@@ -102,11 +136,16 @@ class NodeDigestStream extends WritableStream<ArrayBuffer | ArrayBufferView> {
     let hash = createHash(algorithm.replace("-", "").toLowerCase());
     let done = Promise.withResolvers<ArrayBuffer>();
     super({
-      write: chunk => {
-        hash.update(ArrayBuffer.isView(chunk)
-          ? new Uint8Array(chunk.buffer, chunk.byteOffset, chunk.byteLength) : new Uint8Array(chunk));
+      write: (chunk) => {
+        hash.update(
+          ArrayBuffer.isView(chunk)
+            ? new Uint8Array(chunk.buffer, chunk.byteOffset, chunk.byteLength)
+            : new Uint8Array(chunk),
+        );
       },
-      close: () => { done.resolve(new Uint8Array(hash.digest()).buffer); },
+      close: () => {
+        done.resolve(new Uint8Array(hash.digest()).buffer);
+      },
     });
     this.digest = done.promise;
   }
@@ -126,12 +165,18 @@ afterEach(() => {
 
 /** FakeKv scanned in key order within a scan's page bounds, as Durable Object storage is. */
 class OrderedKv extends FakeKv {
-  override list<T>(
-    { prefix, startAfter, limit }: { prefix: string; startAfter?: string; limit?: number },
-  ): Iterable<[string, T]> {
+  override list<T>({
+    prefix,
+    startAfter,
+    limit,
+  }: {
+    prefix: string;
+    startAfter?: string;
+    limit?: number;
+  }): Iterable<[string, T]> {
     let found = [...super.list<T>({ prefix })]
       .filter(([key]) => startAfter === undefined || key > startAfter)
-      .toSorted(([left], [right]) => left < right ? -1 : left > right ? 1 : 0);
+      .toSorted(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0));
     return limit === undefined ? found : found.slice(0, limit);
   }
 }
@@ -139,12 +184,15 @@ class OrderedKv extends FakeKv {
 /** The store an upload's bytes are kept in, as the Drive facet builds it, over its own storage. */
 function uploadFiles(): { store: ActionFileStore; kv: OrderedKv } {
   let kv = new OrderedKv();
-  return { store: new ActionFileStore({ kv, transactionSync: run => run() }, UPLOAD_FILE_STORE), kv };
+  return {
+    store: new ActionFileStore({ kv, transactionSync: (run) => run() }, UPLOAD_FILE_STORE),
+    kv,
+  };
 }
 
 /** The keys of the bytes `kv` keeps, the store's running total aside. */
 function keptKeys(kv: FakeKv): string[] {
-  return [...kv.entries.keys()].filter(key => key !== TOTAL);
+  return [...kv.entries.keys()].filter((key) => key !== TOTAL);
 }
 
 function sha256(bytes: string | Uint8Array): string {
@@ -154,13 +202,18 @@ function sha256(bytes: string | Uint8Array): string {
 /** A stream of `count` pieces of `size` zero bytes, and whether it was cancelled. */
 function zeros(count: number, size: number) {
   let cancelled = false;
-  let stream = new ReadableStream<Uint8Array>({
-    pull(controller) {
-      if (count-- > 0) controller.enqueue(new Uint8Array(size));
-      else controller.close();
+  let stream = new ReadableStream<Uint8Array>(
+    {
+      pull(controller) {
+        if (count-- > 0) controller.enqueue(new Uint8Array(size));
+        else controller.close();
+      },
+      cancel() {
+        cancelled = true;
+      },
     },
-    cancel() { cancelled = true; },
-  }, { highWaterMark: 0 });
+    { highWaterMark: 0 },
+  );
   return { stream, cancelled: () => cancelled };
 }
 
@@ -186,22 +239,29 @@ describe("keeping an upload's bytes", () => {
     expect(streamed).toMatchObject({ size: MIB + 9, digest: sha256(`${long}tail`) });
     expect(new TextDecoder().decode(await store.read(streamed))).toBe(`${long}tail`);
 
-    expect(await captureUpload(store, uploadBytes(""))).toMatchObject({ size: 0, digest: sha256("") });
+    expect(await captureUpload(store, uploadBytes(""))).toMatchObject({
+      size: 0,
+      digest: sha256(""),
+    });
   });
 
   it("refuses a string or bytes over 25 MiB before keeping anything", async () => {
     let { store, kv } = uploadFiles();
     // A string short enough in UTF-16 units can still be too long in UTF-8.
     for (let content of [
-      "a".repeat(25 * MIB + 1), "é".repeat(12.5 * MIB + 1), new Uint8Array(25 * MIB + 1),
+      "a".repeat(25 * MIB + 1),
+      "é".repeat(12.5 * MIB + 1),
+      new Uint8Array(25 * MIB + 1),
     ]) {
-      await expect((async () => captureUpload(store, uploadBytes(content)))()).rejects
-        .toThrow(TOO_LARGE_WHOLE);
+      await expect((async () => captureUpload(store, uploadBytes(content)))()).rejects.toThrow(
+        TOO_LARGE_WHOLE,
+      );
     }
     expect([...kv.entries.keys()]).toEqual([]);
 
-    expect(await captureUpload(store, uploadBytes(new Uint8Array(25 * MIB)))).toMatchObject(
-      { size: 25 * MIB });
+    expect(await captureUpload(store, uploadBytes(new Uint8Array(25 * MIB)))).toMatchObject({
+      size: 25 * MIB,
+    });
   });
 
   it("refuses a stream past 100 MiB, keeping none of it and cancelling the rest", async () => {
@@ -220,12 +280,21 @@ describe("keeping an upload's bytes", () => {
     let { store, kv } = uploadFiles();
     let cancelled = false;
     // One whole chunk of the store's, then nothing more.
-    let stream = new ReadableStream<Uint8Array>({
-      start(controller) { controller.enqueue(new Uint8Array(MIB)); },
-      cancel() { cancelled = true; },
-    }, { highWaterMark: 0 });
+    let stream = new ReadableStream<Uint8Array>(
+      {
+        start(controller) {
+          controller.enqueue(new Uint8Array(MIB));
+        },
+        cancel() {
+          cancelled = true;
+        },
+      },
+      { highWaterMark: 0 },
+    );
 
-    let capturing = expect(captureUpload(store, uploadBytes(stream))).rejects.toThrow(STREAM_STALLED);
+    let capturing = expect(captureUpload(store, uploadBytes(stream))).rejects.toThrow(
+      STREAM_STALLED,
+    );
     await vi.advanceTimersByTimeAsync(FILE_READ_IDLE_MS - 1);
     expect(kv.get(TOTAL)).toBe(MIB);
     await vi.advanceTimersByTimeAsync(1);
@@ -239,15 +308,19 @@ describe("keeping an upload's bytes", () => {
   it("refuses a stream that gives something other than bytes, keeping none of what came before", async () => {
     let { store, kv } = uploadFiles();
     let pieces: unknown[] = [new Uint8Array(MIB), undefined, new Uint8Array(1)];
-    let stream = new ReadableStream<Uint8Array>({
-      pull(controller) {
-        if (pieces.length) controller.enqueue(pieces.shift() as Uint8Array);
-        else controller.close();
+    let stream = new ReadableStream<Uint8Array>(
+      {
+        pull(controller) {
+          if (pieces.length) controller.enqueue(pieces.shift() as Uint8Array);
+          else controller.close();
+        },
       },
-    }, { highWaterMark: 0 });
+      { highWaterMark: 0 },
+    );
 
-    await expect(captureUpload(store, uploadBytes(stream))).rejects
-      .toThrow("A queued-action file stream must give Uint8Array chunks.");
+    await expect(captureUpload(store, uploadBytes(stream))).rejects.toThrow(
+      "A queued-action file stream must give Uint8Array chunks.",
+    );
     expect(keptKeys(kv)).toEqual([]);
     expect(kv.get(TOTAL)).toBe(0);
   });
@@ -257,7 +330,9 @@ describe("keeping an upload's bytes", () => {
     kv.put(TOTAL, MAX_UPLOADS_WAITING_BYTES - 4);
 
     await expect(captureUpload(store, uploadBytes("12345"))).rejects.toThrow(TOO_MUCH_WAITING);
-    await expect(captureUpload(store, uploadBytes(streamOf("12345")))).rejects.toThrow(TOO_MUCH_WAITING);
+    await expect(captureUpload(store, uploadBytes(streamOf("12345")))).rejects.toThrow(
+      TOO_MUCH_WAITING,
+    );
     expect(keptKeys(kv)).toEqual([]);
     expect(kv.get(TOTAL)).toBe(MAX_UPLOADS_WAITING_BYTES - 4);
 
@@ -283,7 +358,7 @@ describe("keeping an upload's bytes", () => {
     let held = new ReadHeldUploads(store);
     let file = await captureUpload(store, uploadBytes("kept"));
     // A chunk past the file's last, which the store refuses to open.
-    let last = keptKeys(kv).find(key => key.endsWith(":chunk:0000"))!;
+    let last = keptKeys(kv).find((key) => key.endsWith(":chunk:0000"))!;
     kv.put(last.replace(/0000$/, "0001"), new Uint8Array(1));
 
     await expect(held.readStream(file)).rejects.toThrow("incomplete or corrupted");
@@ -293,13 +368,16 @@ describe("keeping an upload's bytes", () => {
 
   it("holds a stream's bytes from the turn their capture is stored, ahead of a sweep queued then", async () => {
     let kv = new OrderedKv();
-    let held = new ReadHeldUploads(new ActionFileStore({ kv, transactionSync: run => run() }, UPLOAD_FILE_STORE));
+    let held = new ReadHeldUploads(
+      new ActionFileStore({ kv, transactionSync: (run) => run() }, UPLOAD_FILE_STORE),
+    );
     let put = kv.put.bind(kv);
     kv.put = (key, value) => {
       put(key, value);
       // A sweep already queued, as the end of an upload's resolution queues one, of every
       // allocation: a stream's is dated from when its capture began, which may be long past.
-      if (key.endsWith(":manifest")) queueMicrotask(() => held.pruneUnreferenced(new Set(), Infinity));
+      if (key.endsWith(":manifest"))
+        queueMicrotask(() => held.pruneUnreferenced(new Set(), Infinity));
     };
 
     let file = await captureUpload(held, streamOf("kept ", "whole"));
@@ -317,13 +395,16 @@ describe("uploadContentType", () => {
     expect(uploadContentType("notes", "x", undefined, "text/csv")).toBe("text/csv");
     expect(uploadContentType("notes.constructor", "x", undefined, "text/csv")).toBe("text/csv");
     expect(uploadContentType("notes", "x", undefined)).toBe("text/plain");
-    expect(uploadContentType("notes", new Uint8Array(), undefined)).toBe("application/octet-stream");
+    expect(uploadContentType("notes", new Uint8Array(), undefined)).toBe(
+      "application/octet-stream",
+    );
     expect(uploadContentType("notes.tar", stream, undefined)).toBe("application/octet-stream");
     expect(uploadContentType("plan.docx", "x", undefined)).toBe(DOCX);
   });
 
   it("refuses a type that is not one, and Google's own types", () => {
-    let bare = "mimeType must be a bare type/subtype such as text/plain, with no parameters such as " +
+    let bare =
+      "mimeType must be a bare type/subtype such as text/plain, with no parameters such as " +
       ";charset=UTF-8.";
     expect(() => uploadContentType("a", "x", "not a type")).toThrow(bare);
     // As a fetched response's Content-Type gives it, which callers pass up to its `;`.
@@ -331,32 +412,43 @@ describe("uploadContentType", () => {
     expect(uploadContentType("a", "x", "text/plain")).toBe("text/plain");
     expect(() => uploadContentType("a", "x", "Application/Vnd.Google-Apps.Document")).toThrow(
       "mimeType names a Google file type, which an upload cannot be. Upload an Office file with " +
-      "convertTo to make a Google file.");
+        "convertTo to make a Google file.",
+    );
   });
 });
 
 describe("uploadConversion", () => {
   it("converts an Office file into its Google type, named without its extension", () => {
-    expect(uploadConversion("Plan.docx", DOCX, "document"))
-      .toEqual({ mimeType: GOOGLE_DOC_MIME_TYPE, name: "Plan" });
+    expect(uploadConversion("Plan.docx", DOCX, "document")).toEqual({
+      mimeType: GOOGLE_DOC_MIME_TYPE,
+      name: "Plan",
+    });
   });
 
   // Drive imports CSV and TSV into Sheets, as it does Excel files.
   it("converts a CSV or TSV file into a Google Sheet, named without its extension", () => {
     let csv = uploadContentType("sales.csv", "region,total\nWest,42", undefined);
-    expect(uploadConversion("sales.csv", csv, "spreadsheet"))
-      .toEqual({ mimeType: GOOGLE_SHEET_MIME_TYPE, name: "sales" });
-    expect(uploadConversion("Sales.TSV", "text/tab-separated-values", "spreadsheet"))
-      .toEqual({ mimeType: GOOGLE_SHEET_MIME_TYPE, name: "Sales" });
-    expect(uploadConversion("export", "text/csv", "spreadsheet"))
-      .toEqual({ mimeType: GOOGLE_SHEET_MIME_TYPE, name: "export" });
+    expect(uploadConversion("sales.csv", csv, "spreadsheet")).toEqual({
+      mimeType: GOOGLE_SHEET_MIME_TYPE,
+      name: "sales",
+    });
+    expect(uploadConversion("Sales.TSV", "text/tab-separated-values", "spreadsheet")).toEqual({
+      mimeType: GOOGLE_SHEET_MIME_TYPE,
+      name: "Sales",
+    });
+    expect(uploadConversion("export", "text/csv", "spreadsheet")).toEqual({
+      mimeType: GOOGLE_SHEET_MIME_TYPE,
+      name: "export",
+    });
   });
 
   it("refuses a type that does not convert into the one asked for", () => {
-    expect(() => uploadConversion("sales.csv", "text/csv", "document"))
-      .toThrow("Only a .docx, .doc, .odt or .rtf file converts to a Google Doc.");
-    expect(() => uploadConversion("photo.png", "image/png", "spreadsheet"))
-      .toThrow("Only an .xlsx, .xls, .xlsm, .ods, .csv or .tsv file converts to a Google Sheet.");
+    expect(() => uploadConversion("sales.csv", "text/csv", "document")).toThrow(
+      "Only a .docx, .doc, .odt or .rtf file converts to a Google Doc.",
+    );
+    expect(() => uploadConversion("photo.png", "image/png", "spreadsheet")).toThrow(
+      "Only an .xlsx, .xls, .xlsm, .ods, .csv or .tsv file converts to a Google Sheet.",
+    );
   });
 });
 
@@ -370,25 +462,38 @@ describe("what overwrite replaces", () => {
     expect(() => replacedFile([named("F")], false)).toThrow(NAME_TAKEN);
     expect(() => replacedFile([named("F")], undefined)).toThrow(NAME_TAKEN);
     expect(() => replacedFile([named("F"), named("G")], true)).toThrow(NAME_AMBIGUOUS);
-    for (let mimeType of [FOLDER_MIME_TYPE, GOOGLE_DOC_MIME_TYPE, "application/vnd.google-apps.shortcut"]) {
+    for (let mimeType of [
+      FOLDER_MIME_TYPE,
+      GOOGLE_DOC_MIME_TYPE,
+      "application/vnd.google-apps.shortcut",
+    ]) {
       expect(() => replacedFile([named("F", mimeType)], true), mimeType).toThrow(NOT_REPLACEABLE);
     }
   });
 
   it("refuses a converted upload of a name already there, offering no overwrite", () => {
     expect(replacedFile([], undefined, "report")).toBeUndefined();
-    expect(() => replacedFile([named("F")], undefined, "report")).toThrow(new Error(
-      'A file named "report", as this converted upload would be, is already in that folder. ' +
-      "Choose another name: a conversion makes a new Google file, and cannot replace one."));
+    expect(() => replacedFile([named("F")], undefined, "report")).toThrow(
+      new Error(
+        'A file named "report", as this converted upload would be, is already in that folder. ' +
+          "Choose another name: a conversion makes a new Google file, and cannot replace one.",
+      ),
+    );
   });
 
   it("records the version replaced, refused without a checksum to tell it by or leave to change its content", () => {
     let version: DriveContentVersion = {
-      id: "F", headRevisionId: "rev-1", sha256Checksum: sha256("old"), size: "3",
-      modifiedTime: "2026-05-01T10:00:00.000Z", canModifyContent: true,
+      id: "F",
+      headRevisionId: "rev-1",
+      sha256Checksum: sha256("old"),
+      size: "3",
+      modifiedTime: "2026-05-01T10:00:00.000Z",
+      canModifyContent: true,
     };
     expect(replacedVersion(version)).toEqual({
-      headRevisionId: "rev-1", sha256Checksum: sha256("old"), size: 3,
+      headRevisionId: "rev-1",
+      sha256Checksum: sha256("old"),
+      size: 3,
       modifiedTime: "2026-05-01T10:00:00.000Z",
     });
     // An editor of a file whose content is locked may change all of it but its content.
@@ -403,7 +508,9 @@ describe("what overwrite replaces", () => {
 });
 
 const UPLOAD_ACTIONS = defineActions<DriveUploadsHost, DriveUploadActions>(
-  DRIVE_UPLOAD_DEFINITIONS, { fence: "none", vendorId: "google" });
+  DRIVE_UPLOAD_DEFINITIONS,
+  { fence: "none", vendorId: "google" },
+);
 
 const unexpected = async (): Promise<never> => {
   throw new Error("Unexpected call");
@@ -419,7 +526,11 @@ const rateLimited = () =>
 /** A live folder the account can add to, as a scope proof reads it. */
 function folder(id: string, parent: string): DriveScopeNode {
   return {
-    id, mimeType: FOLDER_MIME_TYPE, parents: [parent], trashed: false, canListChildren: true,
+    id,
+    mimeType: FOLDER_MIME_TYPE,
+    parents: [parent],
+    trashed: false,
+    canListChildren: true,
     canAddChildren: true,
   };
 }
@@ -441,7 +552,8 @@ function stallingDrive(...answers: Response[]) {
   });
   let deadline = new AbortController();
   return {
-    drive: new DriveApi(async () => "tok"), asked,
+    drive: new DriveApi(async () => "tok"),
+    asked,
     timeout: vi.spyOn(AbortSignal, "timeout").mockReturnValue(deadline.signal),
     pass: () => deadline.abort(new DOMException("The operation timed out.", "TimeoutError")),
   };
@@ -476,7 +588,8 @@ function throughDrive(
  */
 function session(made: string) {
   return (method: string, range: string | null): Response => {
-    if (method === "POST" || method === "PATCH") return new Response(null, { headers: { Location: SESSION } });
+    if (method === "POST" || method === "PATCH")
+      return new Response(null, { headers: { Location: SESSION } });
     if (method === "DELETE" || !range) return new Response(null);
     let [, last, total] = /^bytes \d+-(\d+)\/(\d+|\*)$/.exec(range) ?? [];
     return total === "*"
@@ -495,12 +608,21 @@ function harness(scope: DriveBindingScope = ACCOUNT) {
   let nodes: Record<string, DriveScopeNode | undefined> = {
     B: folder("B", "A"),
     R: {
-      id: "R", name: "report.txt", mimeType: "text/plain", parents: ["B"], trashed: false,
-      canEdit: true, canModifyContent: true,
+      id: "R",
+      name: "report.txt",
+      mimeType: "text/plain",
+      parents: ["B"],
+      trashed: false,
+      canEdit: true,
+      canModifyContent: true,
     },
   };
   let version: DriveContentVersion = {
-    id: "R", headRevisionId: "rev-1", sha256Checksum: sha256("old"), size: "3", canModifyContent: true,
+    id: "R",
+    headRevisionId: "rev-1",
+    sha256Checksum: sha256("old"),
+    size: "3",
+    canModifyContent: true,
   };
   let attempts = new Map<number, WriteAttempt>();
   let made = new Map<number, string>();
@@ -523,12 +645,17 @@ function harness(scope: DriveBindingScope = ACCOUNT) {
     }
     let id = target.create.id ?? `N${nextFile++}`;
     if (nodes[id]) return undefined;
-    nodes[id] = { id, mimeType: target.create.mimeType ?? contentType, parents: target.create.parents };
+    nodes[id] = {
+      id,
+      mimeType: target.create.mimeType ?? contentType,
+      parents: target.create.parents,
+    };
     return { id, mimeType: nodes[id].mimeType };
   };
   let api = {
-    getScopeNodes: vi.fn<DriveApi["getScopeNodes"]>(async ids =>
-      ids.map(id => nodes[id] && structuredClone(nodes[id]))),
+    getScopeNodes: vi.fn<DriveApi["getScopeNodes"]>(async (ids) =>
+      ids.map((id) => nodes[id] && structuredClone(nodes[id])),
+    ),
     getComment: vi.fn<DriveApi["getComment"]>(unexpected),
     listComments: vi.fn<DriveApi["listComments"]>(unexpected),
     listReplies: vi.fn<DriveApi["listReplies"]>(unexpected),
@@ -541,9 +668,11 @@ function harness(scope: DriveBindingScope = ACCOUNT) {
     swapParent: vi.fn<DriveApi["swapParent"]>(unexpected),
     renameFile: vi.fn<DriveApi["renameFile"]>(unexpected),
     findByToken: vi.fn<DriveApi["findByToken"]>(async () => undefined),
-    findNamed: vi.fn<DriveApi["findNamed"]>(async (folderId, name) => Object.values(nodes)
-      .filter(node => node?.name === name && node.parents?.includes(folderId))
-      .map(node => ({ id: node!.id, name, mimeType: node!.mimeType }))),
+    findNamed: vi.fn<DriveApi["findNamed"]>(async (folderId, name) =>
+      Object.values(nodes)
+        .filter((node) => node?.name === name && node.parents?.includes(folderId))
+        .map((node) => ({ id: node!.id, name, mimeType: node!.mimeType })),
+    ),
     getContentVersion: vi.fn<DriveApi["getContentVersion"]>(async () => ({ ...version })),
     keepRevision: vi.fn<DriveApi["keepRevision"]>(async () => {}),
     upload: vi.fn<DriveApi["upload"]>(upload),
@@ -551,33 +680,59 @@ function harness(scope: DriveBindingScope = ACCOUNT) {
   let host: DriveUploadsHost = {
     api,
     docs: {
-      getDocumentWithSuggestions: unexpected, getRevisionId: unexpected, insertComment: unexpected,
-      suggest: unexpected, replyToSuggestion: unexpected,
+      getDocumentWithSuggestions: unexpected,
+      getRevisionId: unexpected,
+      insertComment: unexpected,
+      suggest: unexpected,
+      replyToSuggestion: unexpected,
     },
     scope: () => scope,
     writeRefusal: async () => writeRefusal,
     attempts: {
-      get: id => attempts.get(id),
-      put: (id, attempt) => { attempts.set(id, attempt); },
-      delete: id => { attempts.delete(id); },
+      get: (id) => attempts.get(id),
+      put: (id, attempt) => {
+        attempts.set(id, attempt);
+      },
+      delete: (id) => {
+        attempts.delete(id);
+      },
     },
-    madeFiles: { put: (id, fileId) => { made.set(id, fileId); } },
-    uploads: { readStream: file => store.readStream(file) },
+    madeFiles: {
+      put: (id, fileId) => {
+        made.set(id, fileId);
+      },
+    },
+    uploads: { readStream: (file) => store.readStream(file) },
   };
   let journal = new ActionJournal<DriveUploadAction>(new FakeKv(), { namespace: "drive" });
   let actions = UPLOAD_ACTIONS.bind(journal, host);
   let queue = {
-    submitAction: async (_id: number, description: ActionDescription) => { described = description; },
+    submitAction: async (_id: number, description: ActionDescription) => {
+      described = description;
+    },
   };
   let submit = <K extends keyof DriveUploadActions>(kind: K, payload: DriveUploadActions[K]) =>
     actions.submit(queue, kind, payload);
   /** What every upload of `content`, kept in the store, carries into folder `B`. */
   let base = async (content: string) => ({
-    name: "notes.txt", contentType: "text/plain", file: await store.capture(new TextEncoder().encode(content)),
-    toFolderId: "B", toName: "Archive", queuedAt: "2026-05-01T10:00:00.000Z",
+    name: "notes.txt",
+    contentType: "text/plain",
+    file: await store.capture(new TextEncoder().encode(content)),
+    toFolderId: "B",
+    toName: "Archive",
+    queuedAt: "2026-05-01T10:00:00.000Z",
   });
   return {
-    api, journal, actions, attempts, made, nodes, store, uploaded, submit, upload,
+    api,
+    journal,
+    actions,
+    attempts,
+    made,
+    nodes,
+    store,
+    uploaded,
+    submit,
+    upload,
     /** Has the binding refuse changes from now on, as one whose writes grant was withdrawn does. */
     refuseWrites(refusal: string): void {
       writeRefusal = refusal;
@@ -586,16 +741,26 @@ function harness(scope: DriveBindingScope = ACCOUNT) {
     change(changes: Partial<DriveContentVersion>): void {
       version = { ...version, ...changes };
     },
-    newFile: async (content: string): Promise<DriveUploadActions["uploadFile"]> =>
-      ({ ...await base(content), fileId: "U" }),
-    converted: async (content: string): Promise<DriveUploadActions["uploadConverted"]> =>
-      ({ ...await base(content), name: "plan", contentType: DOCX, token: "t0k3n", convertTo: "document" }),
+    newFile: async (content: string): Promise<DriveUploadActions["uploadFile"]> => ({
+      ...(await base(content)),
+      fileId: "U",
+    }),
+    converted: async (content: string): Promise<DriveUploadActions["uploadConverted"]> => ({
+      ...(await base(content)),
+      name: "plan",
+      contentType: DOCX,
+      token: "t0k3n",
+      convertTo: "document",
+    }),
     replacement: async (content: string): Promise<DriveUploadActions["replaceFile"]> => ({
-      ...await base(content), name: "report.txt", fileId: "R",
+      ...(await base(content)),
+      name: "report.txt",
+      fileId: "R",
       replaced: { headRevisionId: "rev-1", sha256Checksum: sha256("old"), size: 3 },
     }),
     async card<K extends keyof DriveUploadActions>(
-      kind: K, payload: DriveUploadActions[K],
+      kind: K,
+      payload: DriveUploadActions[K],
     ): Promise<ActionDescription> {
       await submit(kind, payload);
       if (!described) throw new Error("nothing was described");
@@ -603,7 +768,10 @@ function harness(scope: DriveBindingScope = ACCOUNT) {
     },
     /** Applies an action, answering `null` when it applied and the failure's message otherwise. */
     apply: (id: number): Promise<string | null> =>
-      actions.apply(id).then(() => null, (error: Error) => error.message),
+      actions.apply(id).then(
+        () => null,
+        (error: Error) => error.message,
+      ),
     /** Makes the next upload do what Drive does with it, then answer `error`. */
     uploadThenAnswer(error: Error): void {
       api.upload.mockImplementationOnce(async (...args) => {
@@ -627,7 +795,9 @@ describe("Drive upload verdicts and approval cards", () => {
     let plain = harness();
     let card = await plain.card("uploadFile", await plain.newFile("hello"));
     expect(card).toMatchObject({
-      title: "Upload a file to Google Drive", actionKind: DRIVE_UPLOADS, autoApprovable: true,
+      title: "Upload a file to Google Drive",
+      actionKind: DRIVE_UPLOADS,
+      autoApprovable: true,
       implementsRevert: false,
     });
     // Shown under its reserved ID while it waits, so the call does not wait for its decision.
@@ -635,21 +805,33 @@ describe("Drive upload verdicts and approval cards", () => {
     expect(plain.actions.autoApprovableKinds()).toEqual([DRIVE_UPLOADS]);
 
     let converting = harness();
-    expect(await converting.card("uploadConverted", await converting.converted("docx"))).toMatchObject({
-      actionKind: DRIVE_UPLOADS, autoApprovable: true, awaitDecision: true,
+    expect(
+      await converting.card("uploadConverted", await converting.converted("docx")),
+    ).toMatchObject({
+      actionKind: DRIVE_UPLOADS,
+      autoApprovable: true,
+      awaitDecision: true,
     });
     // Rule 4: Google runs the formulas a Sheet import holds, which nothing checks.
     let sheeting = harness();
     let sheet = await sheeting.card("uploadConvertedSheet", {
-      ...await sheeting.converted("a,b"), contentType: "text/csv", convertTo: "spreadsheet",
+      ...(await sheeting.converted("a,b")),
+      contentType: "text/csv",
+      convertTo: "spreadsheet",
     });
-    expect(sheet).toMatchObject({ actionKind: DRIVE_UPLOADS, autoApprovable: false, awaitDecision: true });
+    expect(sheet).toMatchObject({
+      actionKind: DRIVE_UPLOADS,
+      autoApprovable: false,
+      awaitDecision: true,
+    });
     expect(sheet.description.split("\n\n")).toContain(SHEET_FORMULAS_UNCHECKED);
     // Rule 1: it replaces what the file holds.
     let replacing = harness();
     let replace = await replacing.card("replaceFile", await replacing.replacement("new"));
     expect(replace).toMatchObject({
-      title: "Replace a Google Drive file's content", actionKind: DRIVE_UPLOADS, autoApprovable: false,
+      title: "Replace a Google Drive file's content",
+      actionKind: DRIVE_UPLOADS,
+      autoApprovable: false,
       awaitDecision: true,
     });
     expect(replace.description).toContain("Its current version stays in its version history");
@@ -665,8 +847,13 @@ describe("Drive upload verdicts and approval cards", () => {
       { label: "Type", kind: "inline", value: "text/plain" },
       { label: "Size", kind: "inline", value: "5 bytes" },
       {
-        label: "File", kind: "file", name: "notes.txt", mediaType: "text/plain", size: 5,
-        sha256: sha256("hello"), origin: "agent",
+        label: "File",
+        kind: "file",
+        name: "notes.txt",
+        mediaType: "text/plain",
+        size: 5,
+        sha256: sha256("hello"),
+        origin: "agent",
       },
     ]);
     expect(shown.descriptionIsComplete).toBeUndefined();
@@ -678,10 +865,13 @@ describe("Drive upload sends", () => {
     let { api, journal, uploaded, nodes, submit, apply, newFile } = harness();
     let id = await submit("uploadFile", await newFile("hello"));
     expect(await apply(id)).toBeNull();
-    expect(uploaded).toEqual([{
-      content: "hello", contentType: "text/plain",
-      target: { create: { id: "U", name: "notes.txt", parents: ["B"] } },
-    }]);
+    expect(uploaded).toEqual([
+      {
+        content: "hello",
+        contentType: "text/plain",
+        target: { create: { id: "U", name: "notes.txt", parents: ["B"] } },
+      },
+    ]);
     expect(api.upload).toHaveBeenCalledTimes(1);
     expect(nodes.U?.parents).toEqual(["B"]);
     expect(journal.get(id)).toBeUndefined();
@@ -692,7 +882,11 @@ describe("Drive upload sends", () => {
     nodes.B = { ...folder("B", "A"), driveId: "D" };
     expect(await apply(await submit("uploadFile", await newFile("hello")))).toBeNull();
     expect(api.findNamed).toHaveBeenCalledWith(
-      "B", "notes.txt", { kind: "drive", driveId: "D" }, expect.any(AbortSignal));
+      "B",
+      "notes.txt",
+      { kind: "drive", driveId: "D" },
+      expect.any(AbortSignal),
+    );
   });
 
   it("finds the file an unanswered upload made under its ID, and never uploads it again", async () => {
@@ -704,7 +898,9 @@ describe("Drive upload sends", () => {
     expect(attempts.has(id)).toBe(true);
     expect(await apply(id)).toBeNull();
     expect(api.upload).toHaveBeenCalledTimes(1);
-    expect(api.getScopeNodes).toHaveBeenLastCalledWith(["U", "B"], { signal: expect.any(AbortSignal) });
+    expect(api.getScopeNodes).toHaveBeenLastCalledWith(["U", "B"], {
+      signal: expect.any(AbortSignal),
+    });
   });
 
   it("uploads again under the same ID when none was made, and counts the ID refused as used as made", async () => {
@@ -718,25 +914,30 @@ describe("Drive upload sends", () => {
 
     let used = harness();
     used.api.upload.mockResolvedValueOnce(undefined);
-    expect(await used.apply(await used.submit("uploadFile", await used.newFile("hello")))).toBeNull();
+    expect(
+      await used.apply(await used.submit("uploadFile", await used.newFile("hello"))),
+    ).toBeNull();
     expect(used.api.upload).toHaveBeenCalledTimes(1);
   });
 
   it.each([
     ["hidden", undefined],
     ["seen without its contents", { ...folder("B", "A"), canListChildren: false }],
-  ])("keeps an unanswered upload unconfirmed, sending nothing, while its folder is %s", async (_, seen) => {
-    let { api, attempts, journal, nodes, submit, apply, newFile, lastChunkLost } = harness();
-    lastChunkLost(unconfirmed());
-    let id = await submit("uploadFile", await newFile("hello"));
-    expect(await apply(id)).toBe(UNCONFIRMED_UPLOAD);
-    // The file may be there out of the account's sight, so its look proves nothing.
-    nodes.B = seen;
-    expect(await apply(id)).toBe(UNCONFIRMED_UPLOAD);
-    expect(journal.get(id)?.state).toBe("pending");
-    expect(attempts.has(id)).toBe(true);
-    expect(api.upload).toHaveBeenCalledTimes(1);
-  });
+  ])(
+    "keeps an unanswered upload unconfirmed, sending nothing, while its folder is %s",
+    async (_, seen) => {
+      let { api, attempts, journal, nodes, submit, apply, newFile, lastChunkLost } = harness();
+      lastChunkLost(unconfirmed());
+      let id = await submit("uploadFile", await newFile("hello"));
+      expect(await apply(id)).toBe(UNCONFIRMED_UPLOAD);
+      // The file may be there out of the account's sight, so its look proves nothing.
+      nodes.B = seen;
+      expect(await apply(id)).toBe(UNCONFIRMED_UPLOAD);
+      expect(journal.get(id)?.state).toBe("pending");
+      expect(attempts.has(id)).toBe(true);
+      expect(api.upload).toHaveBeenCalledTimes(1);
+    },
+  );
 
   it("keeps an unanswered upload unconfirmed, sending nothing, when Drive does not answer its look in time", async () => {
     let { api, attempts, journal, submit, apply, newFile, lastChunkLost } = harness();
@@ -747,7 +948,9 @@ describe("Drive upload sends", () => {
     api.getScopeNodes.mockImplementation((...args) => drive.getScopeNodes(...args));
 
     let outcome: string | null | undefined;
-    void apply(id).then(message => { outcome = message; });
+    void apply(id).then((message) => {
+      outcome = message;
+    });
     await vi.waitFor(() => expect(asked.count).toBe(1));
     expect(timeout.mock.calls).toEqual([[APPROVAL_READ_MAX_MS]]);
     pass();
@@ -761,19 +964,47 @@ describe("Drive upload sends", () => {
   it("refuses at approval an upload that can no longer be made, uploading nothing", async () => {
     /** What a case may change between the queueing and the approval. */
     type Since = {
-      nodes: Record<string, DriveScopeNode | undefined>; store: ActionFileStore;
-      file: ActionFileReference; findNamed: Mock<DriveApi["findNamed"]>;
+      nodes: Record<string, DriveScopeNode | undefined>;
+      store: ActionFileStore;
+      file: ActionFileReference;
+      findNamed: Mock<DriveApi["findNamed"]>;
     };
     let cases: [string, (since: Since) => void, string][] = [
-      ["a file of that name since", ({ findNamed }) => {
-        findNamed.mockResolvedValue([{ id: "X", name: "notes.txt", mimeType: "text/plain" }]);
-      }, NAME_TAKEN_SINCE],
-      ["bytes gone", ({ store, file }) => { store.delete(file); }, BYTES_GONE],
-      ["folder in the trash", ({ nodes }) => { nodes.B = { ...folder("B", "A"), trashed: true }; },
-        FOLDER_IN_TRASH],
-      ["folder closed", ({ nodes }) => { nodes.B = { ...folder("B", "A"), canAddChildren: false }; },
-        CANNOT_UPLOAD],
-      ["folder gone", ({ nodes }) => { nodes.B = undefined; }, NO_FOLDER],
+      [
+        "a file of that name since",
+        ({ findNamed }) => {
+          findNamed.mockResolvedValue([{ id: "X", name: "notes.txt", mimeType: "text/plain" }]);
+        },
+        NAME_TAKEN_SINCE,
+      ],
+      [
+        "bytes gone",
+        ({ store, file }) => {
+          store.delete(file);
+        },
+        BYTES_GONE,
+      ],
+      [
+        "folder in the trash",
+        ({ nodes }) => {
+          nodes.B = { ...folder("B", "A"), trashed: true };
+        },
+        FOLDER_IN_TRASH,
+      ],
+      [
+        "folder closed",
+        ({ nodes }) => {
+          nodes.B = { ...folder("B", "A"), canAddChildren: false };
+        },
+        CANNOT_UPLOAD,
+      ],
+      [
+        "folder gone",
+        ({ nodes }) => {
+          nodes.B = undefined;
+        },
+        NO_FOLDER,
+      ],
     ];
     for (let [what, change, message] of cases) {
       let { api, journal, nodes, store, submit, apply, newFile } = harness();
@@ -793,8 +1024,9 @@ describe("Drive upload sends", () => {
     api.findNamed.mockResolvedValue([{ id: "X", name: "plan", mimeType: GOOGLE_DOC_MIME_TYPE }]);
     expect(await apply(id)).toBe(
       "A file of the name this converted upload would have has since appeared in that folder, so " +
-      "nothing was uploaded. Upload it again under another name: a conversion makes a new Google " +
-      "file, and cannot replace one.");
+        "nothing was uploaded. Upload it again under another name: a conversion makes a new Google " +
+        "file, and cannot replace one.",
+    );
     expect(journal.get(id)?.state).toBe("failed");
     expect(api.upload).not.toHaveBeenCalled();
   });
@@ -804,31 +1036,40 @@ describe("Drive upload sends", () => {
   it.each([
     ["the second page of its name search", "uploadFile"],
     ["the version read of the file it replaces", "replaceFile"],
-  ] as const)("leaves an upload pending, unmarked and unsent when Drive does not answer %s in time", async (_, kind) => {
-    let { api, attempts, journal, submit, apply, newFile, replacement } = harness();
-    let id = kind === "uploadFile"
-      ? await submit(kind, await newFile("hello"))
-      : await submit(kind, await replacement("new"));
-    let { drive, asked, timeout, pass } = kind === "uploadFile"
-      // Drive answers the search's first page, and never its second.
-      ? stallingDrive(Response.json({ files: [], nextPageToken: "p2" }))
-      : stallingDrive();
-    if (kind === "uploadFile") api.findNamed.mockImplementation((...args) => drive.findNamed(...args));
-    api.getContentVersion.mockImplementation((...args) => drive.getContentVersion(...args));
+  ] as const)(
+    "leaves an upload pending, unmarked and unsent when Drive does not answer %s in time",
+    async (_, kind) => {
+      let { api, attempts, journal, submit, apply, newFile, replacement } = harness();
+      let id =
+        kind === "uploadFile"
+          ? await submit(kind, await newFile("hello"))
+          : await submit(kind, await replacement("new"));
+      let { drive, asked, timeout, pass } =
+        kind === "uploadFile"
+          ? // Drive answers the search's first page, and never its second.
+            stallingDrive(Response.json({ files: [], nextPageToken: "p2" }))
+          : stallingDrive();
+      if (kind === "uploadFile")
+        api.findNamed.mockImplementation((...args) => drive.findNamed(...args));
+      api.getContentVersion.mockImplementation((...args) => drive.getContentVersion(...args));
 
-    let outcome: string | null | undefined;
-    void apply(id).then(message => { outcome = message; });
-    await vi.waitFor(() => expect(asked.count).toBe(kind === "uploadFile" ? 2 : 1));
-    // A deadline for each read: the folder's proof, the name search, then a replacement's version
-    // read.
-    expect(timeout.mock.calls).toEqual(
-      Array.from({ length: kind === "uploadFile" ? 2 : 3 }, () => [APPROVAL_READ_MAX_MS]));
-    pass();
-    await vi.waitFor(() => expect(outcome).toBe(DRIVE_DID_NOT_ANSWER));
-    expect(journal.get(id)?.state).toBe("pending");
-    expect(attempts.has(id)).toBe(false);
-    expect(api.upload).not.toHaveBeenCalled();
-  });
+      let outcome: string | null | undefined;
+      void apply(id).then((message) => {
+        outcome = message;
+      });
+      await vi.waitFor(() => expect(asked.count).toBe(kind === "uploadFile" ? 2 : 1));
+      // A deadline for each read: the folder's proof, the name search, then a replacement's version
+      // read.
+      expect(timeout.mock.calls).toEqual(
+        Array.from({ length: kind === "uploadFile" ? 2 : 3 }, () => [APPROVAL_READ_MAX_MS]),
+      );
+      pass();
+      await vi.waitFor(() => expect(outcome).toBe(DRIVE_DID_NOT_ANSWER));
+      expect(journal.get(id)?.state).toBe("pending");
+      expect(attempts.has(id)).toBe(false);
+      expect(api.upload).not.toHaveBeenCalled();
+    },
+  );
 
   it("leaves an upload pending, unmarked and unsent when Drive does not answer its folder's proof in time", async () => {
     let { api, attempts, journal, submit, apply, newFile } = harness();
@@ -837,7 +1078,9 @@ describe("Drive upload sends", () => {
     api.getScopeNodes.mockImplementation((...args) => drive.getScopeNodes(...args));
 
     let outcome: string | null | undefined;
-    void apply(id).then(message => { outcome = message; });
+    void apply(id).then((message) => {
+      outcome = message;
+    });
     await vi.waitFor(() => expect(asked.count).toBe(1));
     expect(timeout.mock.calls).toEqual([[APPROVAL_READ_MAX_MS]]);
     pass();
@@ -853,12 +1096,20 @@ describe("Drive converted upload sends", () => {
     let { api, made, nodes, submit, apply, converted } = harness();
     let id = await submit("uploadConverted", await converted("docx bytes"));
     expect(await apply(id)).toBeNull();
-    expect(api.upload).toHaveBeenCalledWith(expect.any(ReadableStream), DOCX, {
-      create: {
-        name: "plan", parents: ["B"], mimeType: GOOGLE_DOC_MIME_TYPE,
-        appProperties: { [UPLOAD_TOKEN_PROPERTY]: "t0k3n" },
+    expect(api.upload).toHaveBeenCalledWith(
+      expect.any(ReadableStream),
+      DOCX,
+      {
+        create: {
+          name: "plan",
+          parents: ["B"],
+          mimeType: GOOGLE_DOC_MIME_TYPE,
+          appProperties: { [UPLOAD_TOKEN_PROPERTY]: "t0k3n" },
+        },
       },
-    }, expect.any(Function), expect.any(Function));
+      expect.any(Function),
+      expect.any(Function),
+    );
     expect(made.get(id)).toBe("N1");
     expect(nodes.N1?.mimeType).toBe(GOOGLE_DOC_MIME_TYPE);
   });
@@ -871,7 +1122,11 @@ describe("Drive converted upload sends", () => {
     found.api.findByToken.mockResolvedValue({ id: "N1", mimeType: GOOGLE_DOC_MIME_TYPE });
     expect(await found.apply(id)).toBeNull();
     expect(found.api.findByToken).toHaveBeenCalledWith(
-      UPLOAD_TOKEN_PROPERTY, "t0k3n", { kind: "user" }, expect.any(AbortSignal));
+      UPLOAD_TOKEN_PROPERTY,
+      "t0k3n",
+      { kind: "user" },
+      expect.any(AbortSignal),
+    );
     expect(found.api.upload).toHaveBeenCalledTimes(1);
     expect(found.made.get(id)).toBe("N1");
 
@@ -889,35 +1144,43 @@ describe("Drive converted upload sends", () => {
   it.each([
     ["another type", { mimeType: DOCX }],
     ["no type", {}],
-  ] as const)("fails a converted upload Google Drive answers with %s, recording nothing", async (_, type) => {
-    let sent = harness();
-    sent.api.upload.mockImplementationOnce(async (...args) =>
-      ({ id: (await sent.upload(...args))!.id, ...type }));
-    let id = await sent.submit("uploadConverted", await sent.converted("docx"));
-    expect(await sent.apply(id)).toBe(NOT_CONVERTED);
-    expect(sent.journal.get(id)).toMatchObject({ state: "failed", outcome: "unknown" });
-    expect(sent.made.size).toBe(0);
-    // Its marker stays, as any unknown outcome's does, until the user rejects it.
-    expect(sent.attempts.has(id)).toBe(true);
+  ] as const)(
+    "fails a converted upload Google Drive answers with %s, recording nothing",
+    async (_, type) => {
+      let sent = harness();
+      sent.api.upload.mockImplementationOnce(async (...args) => ({
+        id: (await sent.upload(...args))!.id,
+        ...type,
+      }));
+      let id = await sent.submit("uploadConverted", await sent.converted("docx"));
+      expect(await sent.apply(id)).toBe(NOT_CONVERTED);
+      expect(sent.journal.get(id)).toMatchObject({ state: "failed", outcome: "unknown" });
+      expect(sent.made.size).toBe(0);
+      // Its marker stays, as any unknown outcome's does, until the user rejects it.
+      expect(sent.attempts.has(id)).toBe(true);
 
-    // The same when a look finds it after a lost answer, which is never sent again.
-    let found = harness();
-    found.uploadThenAnswer(unconfirmed());
-    let again = await found.submit("uploadConverted", await found.converted("docx"));
-    expect(await found.apply(again)).toBe(UNCONFIRMED_CONVERTED);
-    found.api.findByToken.mockResolvedValue({ id: "N1", ...type });
-    expect(await found.apply(again)).toBe(NOT_CONVERTED);
-    expect(found.journal.get(again)).toMatchObject({ state: "failed", outcome: "unknown" });
-    expect(found.made.size).toBe(0);
-    expect(found.attempts.has(again)).toBe(true);
-    expect(found.api.upload).toHaveBeenCalledTimes(1);
-  });
+      // The same when a look finds it after a lost answer, which is never sent again.
+      let found = harness();
+      found.uploadThenAnswer(unconfirmed());
+      let again = await found.submit("uploadConverted", await found.converted("docx"));
+      expect(await found.apply(again)).toBe(UNCONFIRMED_CONVERTED);
+      found.api.findByToken.mockResolvedValue({ id: "N1", ...type });
+      expect(await found.apply(again)).toBe(NOT_CONVERTED);
+      expect(found.journal.get(again)).toMatchObject({ state: "failed", outcome: "unknown" });
+      expect(found.made.size).toBe(0);
+      expect(found.attempts.has(again)).toBe(true);
+      expect(found.api.upload).toHaveBeenCalledTimes(1);
+    },
+  );
 
   // A claim the failure's record never replaced is handed back as undecided by the next approval
   // (GoogleDriveGatekeeper's #adoptOrphanedClaim()), so the marker must still say a file was made.
   it("looks again for a converted upload of another type whose failure was not recorded, sending nothing more", async () => {
     let { api, journal, submit, apply, converted, upload } = harness();
-    api.upload.mockImplementationOnce(async (...args) => ({ id: (await upload(...args))!.id, mimeType: DOCX }));
+    api.upload.mockImplementationOnce(async (...args) => ({
+      id: (await upload(...args))!.id,
+      mimeType: DOCX,
+    }));
     api.findByToken.mockResolvedValue({ id: "N1", mimeType: DOCX });
     let id = await submit("uploadConverted", await converted("docx"));
     let markFailed = vi.spyOn(journal, "markFailed").mockImplementationOnce(() => {
@@ -941,11 +1204,15 @@ describe("Drive converted upload sends", () => {
     let id = await submit("uploadConverted", await converted("docx"));
     expect(await apply(id)).toBe(UNCONFIRMED_CONVERTED);
     // Drive answers the search's first page, and never its second.
-    let { drive, asked, timeout, pass } = stallingDrive(Response.json({ files: [], nextPageToken: "p2" }));
+    let { drive, asked, timeout, pass } = stallingDrive(
+      Response.json({ files: [], nextPageToken: "p2" }),
+    );
     api.findByToken.mockImplementation((...args) => drive.findByToken(...args));
 
     let outcome: string | null | undefined;
-    void apply(id).then(message => { outcome = message; });
+    void apply(id).then((message) => {
+      outcome = message;
+    });
     await vi.waitFor(() => expect(asked.count).toBe(2));
     expect(timeout.mock.calls).toEqual([[APPROVAL_READ_MAX_MS]]);
     pass();
@@ -960,10 +1227,13 @@ describe("Drive converted upload sends", () => {
     let { api, attempts, journal, made, submit, apply, converted } = harness();
     let requests = throughDrive(api, (method, range) => {
       // The last chunk's answer is lost, and Drive then refuses the question of what it holds.
-      if (method === "PUT" && range === "bytes 0-3/4") throw new TypeError("network connection lost");
+      if (method === "PUT" && range === "bytes 0-3/4")
+        throw new TypeError("network connection lost");
       if (method === "PUT") {
-        return new Response(JSON.stringify({ error: { code: 403, errors: [{ reason: "forbidden" }] } }),
-          { status: 403 });
+        return new Response(
+          JSON.stringify({ error: { code: 403, errors: [{ reason: "forbidden" }] } }),
+          { status: 403 },
+        );
       }
       return session("N1")(method, range);
     });
@@ -1001,7 +1271,10 @@ describe("Drive converted upload sends", () => {
     let { api, attempts, journal, made, submit, apply, converted } = harness();
     let down = true;
     let requests = throughDrive(api, (method, range) =>
-      method === "POST" && down ? new Response("{}", { status: 503 }) : session("N1")(method, range));
+      method === "POST" && down
+        ? new Response("{}", { status: 503 })
+        : session("N1")(method, range),
+    );
     let id = await submit("uploadConverted", await converted("docx"));
     let applied = apply(id);
     await vi.advanceTimersByTimeAsync(60_000);
@@ -1022,11 +1295,20 @@ describe("Drive converted upload sends", () => {
     let incomplete = true;
     // A 308 with no `Range`: the session holds none of the file, which Drive makes only once it
     // has all of it.
-    let requests = throughDrive(api, (method, range) => method === "PUT" && incomplete
-      ? new Response(null, { status: 308 }) : session("N1")(method, range));
+    let requests = throughDrive(api, (method, range) =>
+      method === "PUT" && incomplete
+        ? new Response(null, { status: 308 })
+        : session("N1")(method, range),
+    );
     let id = await submit("uploadConverted", await converted("docx"));
     expect(await apply(id)).toBe(NOT_SENT);
-    expect(requests).toEqual(["POST", "PUT bytes 0-3/4", "PUT bytes 0-3/4", "PUT bytes 0-3/4", "DELETE"]);
+    expect(requests).toEqual([
+      "POST",
+      "PUT bytes 0-3/4",
+      "PUT bytes 0-3/4",
+      "PUT bytes 0-3/4",
+      "DELETE",
+    ]);
     expect(journal.get(id)?.state).toBe("pending");
     expect(attempts.has(id)).toBe(false);
 
@@ -1041,8 +1323,11 @@ describe("Drive converted upload sends", () => {
     let { api, attempts, journal, made, submit, apply, converted } = harness();
     let expired = true;
     // A 404 to a request that sends bytes: the session expired, and took none of them.
-    let requests = throughDrive(api, (method, range) => method === "PUT" && expired
-      ? new Response(null, { status: 404 }) : session("N1")(method, range));
+    let requests = throughDrive(api, (method, range) =>
+      method === "PUT" && expired
+        ? new Response(null, { status: 404 })
+        : session("N1")(method, range),
+    );
     let id = await submit("uploadConverted", await converted("docx"));
     expect(await apply(id)).toBe(NOT_SENT);
     expect(requests).toEqual(["POST", "PUT bytes 0-3/4", "DELETE"]);
@@ -1061,48 +1346,63 @@ describe("Drive converted upload sends", () => {
   it.each([
     ["the session is gone", () => new Response(null, { status: 404 })],
     ["Drive stays too busy to say what the session holds", () => rateLimited()],
-  ])("leaves a converted upload to send again when its last chunk is rate limited, then %s", async (_, probe) => {
-    vi.useFakeTimers();
-    let { api, attempts, journal, made, submit, apply, converted } = harness();
-    let busy = true;
-    let requests = throughDrive(api, (method, range) => {
-      if (method !== "PUT" || !busy) return session("N1")(method, range);
-      return range === "bytes 0-3/4" ? rateLimited() : probe();
-    });
-    let id = await submit("uploadConverted", await converted("docx"));
-    let applied = apply(id);
-    await vi.advanceTimersByTimeAsync(5_000);
-    expect(await applied).toBe(NOT_SENT);
-    expect(requests.slice(0, 3)).toEqual(["POST", "PUT bytes 0-3/4", "PUT bytes */4"]);
-    expect(journal.get(id)?.state).toBe("pending");
-    expect(attempts.has(id)).toBe(false);
+  ])(
+    "leaves a converted upload to send again when its last chunk is rate limited, then %s",
+    async (_, probe) => {
+      vi.useFakeTimers();
+      let { api, attempts, journal, made, submit, apply, converted } = harness();
+      let busy = true;
+      let requests = throughDrive(api, (method, range) => {
+        if (method !== "PUT" || !busy) return session("N1")(method, range);
+        return range === "bytes 0-3/4" ? rateLimited() : probe();
+      });
+      let id = await submit("uploadConverted", await converted("docx"));
+      let applied = apply(id);
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(await applied).toBe(NOT_SENT);
+      expect(requests.slice(0, 3)).toEqual(["POST", "PUT bytes 0-3/4", "PUT bytes */4"]);
+      expect(journal.get(id)?.state).toBe("pending");
+      expect(attempts.has(id)).toBe(false);
 
-    busy = false;
-    expect(await apply(id)).toBeNull();
-    expect(api.findByToken).not.toHaveBeenCalled();
-    expect(made.get(id)).toBe("N1");
-  });
+      busy = false;
+      expect(await apply(id)).toBeNull();
+      expect(api.findByToken).not.toHaveBeenCalled();
+      expect(made.get(id)).toBe("N1");
+    },
+  );
 
   // The session may have made the file before it went: a 404 after either says nothing of that.
   it.each([
-    ["its answer is lost", (): Response => { throw new TypeError("network connection lost"); }],
-    ["Drive says the session holds all of it", () =>
-      new Response(null, { status: 308, headers: { Range: "bytes=0-3" } })],
-  ])("keeps a converted upload to look for when, once its last chunk is sent and %s, the session is gone", async (_, answer) => {
-    vi.useFakeTimers();
-    let { api, attempts, journal, submit, apply, converted } = harness();
-    let requests = throughDrive(api, (method, range) => {
-      if (method === "PUT" && range === "bytes 0-3/4") return answer();
-      return method === "PUT" ? new Response(null, { status: 404 }) : session("N1")(method, range);
-    });
-    let id = await submit("uploadConverted", await converted("docx"));
-    let applied = apply(id);
-    await vi.advanceTimersByTimeAsync(1_000);
-    expect(await applied).toBe(UNCONFIRMED_CONVERTED);
-    expect(requests).toEqual(["POST", "PUT bytes 0-3/4", "PUT bytes */4", "DELETE"]);
-    expect(journal.get(id)?.state).toBe("pending");
-    expect(attempts.has(id)).toBe(true);
-  });
+    [
+      "its answer is lost",
+      (): Response => {
+        throw new TypeError("network connection lost");
+      },
+    ],
+    [
+      "Drive says the session holds all of it",
+      () => new Response(null, { status: 308, headers: { Range: "bytes=0-3" } }),
+    ],
+  ])(
+    "keeps a converted upload to look for when, once its last chunk is sent and %s, the session is gone",
+    async (_, answer) => {
+      vi.useFakeTimers();
+      let { api, attempts, journal, submit, apply, converted } = harness();
+      let requests = throughDrive(api, (method, range) => {
+        if (method === "PUT" && range === "bytes 0-3/4") return answer();
+        return method === "PUT"
+          ? new Response(null, { status: 404 })
+          : session("N1")(method, range);
+      });
+      let id = await submit("uploadConverted", await converted("docx"));
+      let applied = apply(id);
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(await applied).toBe(UNCONFIRMED_CONVERTED);
+      expect(requests).toEqual(["POST", "PUT bytes 0-3/4", "PUT bytes */4", "DELETE"]);
+      expect(journal.get(id)?.state).toBe("pending");
+      expect(attempts.has(id)).toBe(true);
+    },
+  );
 
   it("leaves a converted upload to send again when the proof before resending a last chunk that never arrived is not answered in time", async () => {
     let { api, attempts, journal, made, submit, apply, converted } = harness();
@@ -1117,15 +1417,22 @@ describe("Drive converted upload sends", () => {
       if (++proofs !== 3) return scopeNodes(ids, reads);
       stalled.resolve();
       let signal = reads?.signal;
-      return new Promise((_, reject) => signal?.addEventListener("abort", () => reject(signal.reason)));
+      return new Promise((_, reject) =>
+        signal?.addEventListener("abort", () => reject(signal.reason)),
+      );
     });
     let incomplete = true;
-    let requests = throughDrive(api, (method, range) => method === "PUT" && incomplete
-      ? new Response(null, { status: 308 }) : session("N1")(method, range));
+    let requests = throughDrive(api, (method, range) =>
+      method === "PUT" && incomplete
+        ? new Response(null, { status: 308 })
+        : session("N1")(method, range),
+    );
     let id = await submit("uploadConverted", await converted("docx"));
 
     let outcome: string | null | undefined;
-    void apply(id).then(message => { outcome = message; });
+    void apply(id).then((message) => {
+      outcome = message;
+    });
     await stalled.promise;
     incomplete = false;
     deadline.abort(new DOMException("The operation timed out.", "TimeoutError"));
@@ -1148,9 +1455,14 @@ describe("Drive converted upload sends", () => {
   it("leaves a converted upload whose session Drive refused the approval's token for pending, and sends it once at the next approval", async () => {
     let { api, attempts, journal, made, submit, apply, converted } = harness();
     let refused = true;
-    let requests = throughDrive(api, (method, range) => method === "POST" && refused
-      ? Response.json({ error: { code: 401, errors: [{ reason: "authError" }] } }, { status: 401 })
-      : session("N1")(method, range));
+    let requests = throughDrive(api, (method, range) =>
+      method === "POST" && refused
+        ? Response.json(
+            { error: { code: 401, errors: [{ reason: "authError" }] } },
+            { status: 401 },
+          )
+        : session("N1")(method, range),
+    );
     let id = await submit("uploadConverted", await converted("docx"));
     expect(await apply(id)).toBe(CREDENTIALS_NOT_ACCEPTED);
     expect(requests).toEqual(["POST"]);
@@ -1171,9 +1483,12 @@ describe("Drive replacement sends", () => {
     let id = await submit("replaceFile", await replacement("new"));
     expect(await apply(id)).toBeNull();
     expect(api.keepRevision).toHaveBeenCalledWith("R", "rev-1");
-    expect(api.keepRevision.mock.invocationCallOrder[0])
-      .toBeLessThan(api.upload.mock.invocationCallOrder[0]);
-    expect(uploaded).toEqual([{ content: "new", contentType: "text/plain", target: { replace: "R" } }]);
+    expect(api.keepRevision.mock.invocationCallOrder[0]).toBeLessThan(
+      api.upload.mock.invocationCallOrder[0],
+    );
+    expect(uploaded).toEqual([
+      { content: "new", contentType: "text/plain", target: { replace: "R" } },
+    ]);
   });
 
   it("refuses a file whose content changed since it was queued, keeping and replacing nothing", async () => {
@@ -1202,10 +1517,24 @@ describe("Drive replacement sends", () => {
   it("refuses a file no longer the only one of its name in the folder, keeping and replacing nothing", async () => {
     type Nodes = Record<string, DriveScopeNode | undefined>;
     let cases: [string, (nodes: Nodes) => void][] = [
-      ["renamed", nodes => { nodes.R = { ...nodes.R!, name: "archive.txt" }; }],
-      ["another of the name", nodes => {
-        nodes.X = { id: "X", name: "report.txt", mimeType: "text/plain", parents: ["B"], trashed: false };
-      }],
+      [
+        "renamed",
+        (nodes) => {
+          nodes.R = { ...nodes.R!, name: "archive.txt" };
+        },
+      ],
+      [
+        "another of the name",
+        (nodes) => {
+          nodes.X = {
+            id: "X",
+            name: "report.txt",
+            mimeType: "text/plain",
+            parents: ["B"],
+            trashed: false,
+          };
+        },
+      ],
     ];
     for (let [what, change] of cases) {
       let { api, journal, nodes, submit, apply, replacement } = harness();
@@ -1219,15 +1548,18 @@ describe("Drive replacement sends", () => {
   });
 
   it("proves the file again once its version is read, keeping and replacing nothing when it left the binding", async () => {
-    let { api, journal, nodes, submit, apply, replacement } = harness({ kind: "folder", folderId: "A" });
+    let { api, journal, nodes, submit, apply, replacement } = harness({
+      kind: "folder",
+      folderId: "A",
+    });
     nodes.A = folder("A", "root");
     let read = api.getContentVersion.getMockImplementation()!;
-    api.getContentVersion.mockImplementationOnce(async fileId => {
+    api.getContentVersion.mockImplementationOnce(async (fileId) => {
       // Moved out of the bound folder while its version is read.
       nodes.R = { ...nodes.R!, parents: ["elsewhere"] };
       return read(fileId);
     });
-    let id = await submit("replaceFile", { ...await replacement("new"), folderIds: ["A"] });
+    let id = await submit("replaceFile", { ...(await replacement("new")), folderIds: ["A"] });
     expect(await apply(id)).toBe(NO_REPLACED_FILE);
     expect(journal.get(id)?.state).toBe("failed");
     expect(api.keepRevision).not.toHaveBeenCalled();
@@ -1238,10 +1570,13 @@ describe("Drive replacement sends", () => {
     for (let renaming of ["getContentVersion", "keepRevision"]) {
       let { api, attempts, journal, nodes, uploaded, submit, apply, replacement } = harness();
       // Renamed while Drive answers, which a search by name made before cannot see.
-      let rename = () => { nodes.R = { ...nodes.R!, name: "archive.txt" }; };
+      let rename = () => {
+        nodes.R = { ...nodes.R!, name: "archive.txt" };
+      };
       let read = api.getContentVersion.getMockImplementation()!;
-      if (renaming === "keepRevision") api.keepRevision.mockImplementationOnce(async () => rename());
-      else api.getContentVersion.mockImplementationOnce(async fileId => (rename(), read(fileId)));
+      if (renaming === "keepRevision")
+        api.keepRevision.mockImplementationOnce(async () => rename());
+      else api.getContentVersion.mockImplementationOnce(async (fileId) => (rename(), read(fileId)));
       let id = await submit("replaceFile", await replacement("new"));
       expect(await apply(id), renaming).toBe(NOT_THE_NAMED_FILE);
       expect(journal.get(id)?.state, renaming).toBe("failed");
@@ -1254,7 +1589,10 @@ describe("Drive replacement sends", () => {
 
   it("refuses for good when Drive will not keep the version, and waits out a rate limit or a pin it did not answer", async () => {
     for (let [refusal, said] of [
-      [new DriveApiRequestError(403, "insufficientFilePermissions"), `${PIN_REFUSED} [http=403 reason=insufficientFilePermissions]`],
+      [
+        new DriveApiRequestError(403, "insufficientFilePermissions"),
+        `${PIN_REFUSED} [http=403 reason=insufficientFilePermissions]`,
+      ],
       [new DriveApiRequestError(400), `${PIN_REFUSED} [http=400]`],
     ] as const) {
       let { api, journal, submit, apply, replacement } = harness();
@@ -1281,9 +1619,13 @@ describe("Drive replacement sends", () => {
       let proofs = api.getScopeNodes.mock.calls.length;
       expect(await apply(id), later.name).toBeNull();
       // The file is proved again before the pin is sent again.
-      expect(api.getScopeNodes.mock.invocationCallOrder[proofs], later.name)
-        .toBeLessThan(api.keepRevision.mock.invocationCallOrder[1]);
-      expect(uploaded.map(({ content }) => content), later.name).toEqual(["new"]);
+      expect(api.getScopeNodes.mock.invocationCallOrder[proofs], later.name).toBeLessThan(
+        api.keepRevision.mock.invocationCallOrder[1],
+      );
+      expect(
+        uploaded.map(({ content }) => content),
+        later.name,
+      ).toEqual(["new"]);
     }
   });
 
@@ -1347,7 +1689,9 @@ describe("Drive replacement sends", () => {
     api.getContentVersion.mockImplementation((...args) => drive.getContentVersion(...args));
 
     let outcome: string | null | undefined;
-    void apply(id).then(message => { outcome = message; });
+    void apply(id).then((message) => {
+      outcome = message;
+    });
     await vi.waitFor(() => expect(asked.count).toBe(1));
     expect(timeout.mock.calls).toEqual([[APPROVAL_READ_MAX_MS]]);
     pass();
@@ -1364,7 +1708,8 @@ describe("Drive upload scope at the request that makes the file", () => {
 
   it("proves the folder, and the file replaced, again before the last chunk, sending it no further once either left", async () => {
     let cases: [string, "uploadFile" | "replaceFile", string][] = [
-      ["the folder moved", "uploadFile", NO_FOLDER], ["the file moved", "replaceFile", NO_REPLACED_FILE],
+      ["the folder moved", "uploadFile", NO_FOLDER],
+      ["the file moved", "replaceFile", NO_REPLACED_FILE],
     ];
     for (let [what, kind, message] of cases) {
       let { api, attempts, journal, nodes, submit, apply, newFile, replacement } = harness(AT_A);
@@ -1378,9 +1723,10 @@ describe("Drive upload scope at the request that makes the file", () => {
         }
         return session(kind === "uploadFile" ? "U" : "R")(method, range);
       });
-      let id = kind === "uploadFile"
-        ? await submit(kind, { ...await newFile(content), folderIds: ["A"] })
-        : await submit(kind, { ...await replacement(content), folderIds: ["A"] });
+      let id =
+        kind === "uploadFile"
+          ? await submit(kind, { ...(await newFile(content)), folderIds: ["A"] })
+          : await submit(kind, { ...(await replacement(content)), folderIds: ["A"] });
 
       expect(await apply(id), what).toBe(message);
       expect(requests.slice(1), what).toEqual([`PUT bytes 0-${CHUNK - 1}/*`, "DELETE"]);
@@ -1394,22 +1740,25 @@ describe("Drive upload scope at the request that makes the file", () => {
   it.each([
     ["made it", () => Response.json({ id: "N1", mimeType: GOOGLE_DOC_MIME_TYPE }), null],
     ["will not say", () => new Response("{}", { status: 403 }), UNCONFIRMED_CONVERTED],
-  ] as const)("proves nothing again once Drive holds every byte of an upload, and asks whether it %s", async (_, probe, outcome) => {
-    let { api, journal, nodes, submit, apply, converted } = harness(AT_A);
-    nodes.A = folder("A", "root");
-    let requests = throughDrive(api, (method, range) => {
-      if (range === "bytes 0-3/4") {
-        // Moved out of the bound folder once the last chunk went.
-        nodes.B = folder("B", "elsewhere");
-        return new Response(null, { status: 308, headers: { Range: "bytes=0-3" } });
-      }
-      return range === "bytes */4" ? probe() : session("N1")(method, range);
-    });
-    let id = await submit("uploadConverted", { ...await converted("docx"), folderIds: ["A"] });
-    expect(await apply(id)).toBe(outcome);
-    expect(requests.slice(0, 3)).toEqual(["POST", "PUT bytes 0-3/4", "PUT bytes */4"]);
-    expect(journal.get(id)?.state).toBe(outcome === null ? undefined : "pending");
-  });
+  ] as const)(
+    "proves nothing again once Drive holds every byte of an upload, and asks whether it %s",
+    async (_, probe, outcome) => {
+      let { api, journal, nodes, submit, apply, converted } = harness(AT_A);
+      nodes.A = folder("A", "root");
+      let requests = throughDrive(api, (method, range) => {
+        if (range === "bytes 0-3/4") {
+          // Moved out of the bound folder once the last chunk went.
+          nodes.B = folder("B", "elsewhere");
+          return new Response(null, { status: 308, headers: { Range: "bytes=0-3" } });
+        }
+        return range === "bytes */4" ? probe() : session("N1")(method, range);
+      });
+      let id = await submit("uploadConverted", { ...(await converted("docx")), folderIds: ["A"] });
+      expect(await apply(id)).toBe(outcome);
+      expect(requests.slice(0, 3)).toEqual(["POST", "PUT bytes 0-3/4", "PUT bytes */4"]);
+      expect(journal.get(id)?.state).toBe(outcome === null ? undefined : "pending");
+    },
+  );
 
   it("sends no last chunk once the binding no longer grants changes", async () => {
     let { api, attempts, journal, submit, apply, newFile, refuseWrites } = harness();
@@ -1439,7 +1788,9 @@ describe("Drive upload scope at the request that makes the file", () => {
     });
 
     let outcome: string | null | undefined;
-    void apply(id).then(message => { outcome = message; });
+    void apply(id).then((message) => {
+      outcome = message;
+    });
     await vi.waitFor(() => expect(asked.count).toBe(1));
     // One deadline each for the check's proof, its name search, and the proof before the chunk.
     expect(timeout).toHaveBeenCalledTimes(3);

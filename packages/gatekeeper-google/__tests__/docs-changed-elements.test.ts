@@ -2,7 +2,7 @@
 // differ are decoded to find it.
 
 import { createSimulationStore } from "@gadgets/gatekeeper-kit/simulation-store";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import type { StructuralElement } from "../src/docs-api";
 import { changedElements, changedLists, type ChangedElements } from "../src/docs-changed-elements";
 import { docTabReducer, type DocEdit, type QueuedDocRecord } from "../src/docs-replay";
@@ -22,55 +22,87 @@ const BLOCKS = [
   ...lines("Line", 12),
   grid(["alpha", "beta"], ["gamma", "delta"]),
   ...lines("Mid", 6),
-  item("One", "N1"), item("Two", "N1"), item("Three", "N1"),
+  item("One", "N1"),
+  item("Two", "N1"),
+  item("Three", "N1"),
   ...lines("Gap", 6),
-  item("Four", "N1"), item("Five", "N1"), item("Six", "N1"),
+  item("Four", "N1"),
+  item("Five", "N1"),
+  item("Six", "N1"),
   ...lines("Tail", 6),
 ];
 const LISTS = { N1: { listProperties: { nestingLevels: presetLevels(true) } } };
 
 /** A paragraph's text, or a table's as its rows of cells. */
-const text = (element: StructuralElement): unknown => element.table
-  ? (element.table.tableRows ?? []).map(row =>
-    (row.tableCells ?? []).map(cell => (cell.content ?? []).map(text).join("")))
-  : (element.paragraph?.elements ?? []).map(part => part.textRun?.content ?? "").join("");
+const text = (element: StructuralElement): unknown =>
+  element.table
+    ? (element.table.tableRows ?? []).map((row) =>
+        (row.tableCells ?? []).map((cell) => (cell.content ?? []).map(text).join("")),
+      )
+    : (element.paragraph?.elements ?? []).map((part) => part.textRun?.content ?? "").join("");
 
 function scenario() {
-  let { storage, store, base } = keptUnder(fakeDocStorage(), buildTab(BLOCKS, LISTS), "changed", RUNS_OF_THREE);
+  let { storage, store, base } = keptUnder(
+    fakeDocStorage(),
+    buildTab(BLOCKS, LISTS),
+    "changed",
+    RUNS_OF_THREE,
+  );
   let saved = store.tab(base).body.content;
-  let runs = (version: DocVersion) => storage.sql.exec<{ runs: number }>(
-    "SELECT COUNT(*) AS runs FROM doc_seq WHERE version = ?", version.id).one().runs;
+  let runs = (version: DocVersion) =>
+    storage.sql
+      .exec<{ runs: number }>("SELECT COUNT(*) AS runs FROM doc_seq WHERE version = ?", version.id)
+      .one().runs;
   return {
-    store, base, runs,
+    store,
+    base,
+    runs,
     /** The saved element that reads `content`: its range. */
     at(content: string) {
-      let { startIndex = 0, endIndex } = saved.find(element => text(element) === content)!;
+      let { startIndex = 0, endIndex } = saved.find((element) => text(element) === content)!;
       return { start: startIndex, end: endIndex };
     },
-    table: saved.find(element => element.table)!,
+    table: saved.find((element) => element.table)!,
   };
 }
 
-const queued = (id: number, edit: DocEdit): QueuedDocRecord =>
-  ({ id, action: { ...edit, tabId: TAB, markdownVersion: MARKDOWN_RENDERING_VERSION } });
-const replace = (oldMarkdown: string, newMarkdown: string, inTable?: true): DocEdit =>
-  ({ type: "replaceText", oldMarkdown, newMarkdown, ...(inTable ? { inTable } : {}) });
+const queued = (id: number, edit: DocEdit): QueuedDocRecord => ({
+  id,
+  action: { ...edit, tabId: TAB, markdownVersion: MARKDOWN_RENDERING_VERSION },
+});
+const replace = (oldMarkdown: string, newMarkdown: string, inTable?: true): DocEdit => ({
+  type: "replaceText",
+  oldMarkdown,
+  newMarkdown,
+  ...(inTable ? { inTable } : {}),
+});
 
 /** `base` with `edits` applied in order, none refused. */
 function pendingOf(store: DocStore, base: DocVersion, ...edits: DocEdit[]): DocVersion {
-  let { entity, refused } = createSimulationStore(docTabReducer(store))
-    .fold(TAB, base, edits.map((edit, id) => queued(id, edit)));
+  let { entity, refused } = createSimulationStore(docTabReducer(store)).fold(
+    TAB,
+    base,
+    edits.map((edit, id) => queued(id, edit)),
+  );
   expect(refused.map(({ refusal }) => refusal.reason)).toEqual([]);
   return entity!;
 }
 
 /** An element without its indexes. */
-const unplaced = (element: StructuralElement): unknown => JSON.parse(JSON.stringify(
-  element, (key, value) => key === "startIndex" || key === "endIndex" ? undefined : value));
+const unplaced = (element: StructuralElement): unknown =>
+  JSON.parse(
+    JSON.stringify(element, (key, value) =>
+      key === "startIndex" || key === "endIndex" ? undefined : value,
+    ),
+  );
 
 /** `saved` with each change's elements in place of the range it names. */
-function patched(saved: readonly StructuralElement[], found: readonly ChangedElements[]): StructuralElement[] {
-  let out: StructuralElement[] = [], at = 0;
+function patched(
+  saved: readonly StructuralElement[],
+  found: readonly ChangedElements[],
+): StructuralElement[] {
+  let out: StructuralElement[] = [],
+    at = 0;
   let passed = (index: number) => at < saved.length && (saved[at].startIndex ?? 0) < index;
   for (let { start, end, elements } of found) {
     while (passed(start)) out.push(saved[at++]);
@@ -129,9 +161,14 @@ describe("the elements a tab's pending edits change", () => {
 
     let { found, decoded, elements } = changes(store, base, pending);
 
-    expect(found).toEqual([{ start: base.bodyEndIndex, end: base.bodyEndIndex, elements: ["Appended.\n"] }]);
+    expect(found).toEqual([
+      { start: base.bodyEndIndex, end: base.bodyEndIndex, elements: ["Appended.\n"] },
+    ]);
     // The elements carry the indexes they have in the pending tab.
-    expect(elements[0][0]).toMatchObject({ startIndex: base.bodyEndIndex, endIndex: pending.bodyEndIndex });
+    expect(elements[0][0]).toMatchObject({
+      startIndex: base.bodyEndIndex,
+      endIndex: pending.bodyEndIndex,
+    });
     // The saved tab's last run stands in the pending tab as it was: only the new run is read.
     expect(decoded).toBe(1);
   });
@@ -157,17 +194,41 @@ describe("the elements a tab's pending edits change", () => {
 
   it("names a table with rows added, or a cell rewritten, as the whole table", () => {
     let { store, base, table } = scenario();
-    let call: TableCall = { method: "insertTableRows", lines: { table: 0, at: 1, cells: [["new", "row"]] } };
+    let call: TableCall = {
+      method: "insertTableRows",
+      lines: { table: 0, at: 1, cells: [["new", "row"]] },
+    };
     let rows = pendingOf(store, base, prepareTableChange(store, base, call, "the tab").change);
     let cell = pendingOf(store, base, replace("gamma", "GAMMA", true));
     let range = { start: table.startIndex, end: table.endIndex };
 
     expect(changes(store, base, rows)).toMatchObject({
-      found: [{ ...range, elements: [[["alpha\n", "beta\n"], ["new\n", "row\n"], ["gamma\n", "delta\n"]]] }],
+      found: [
+        {
+          ...range,
+          elements: [
+            [
+              ["alpha\n", "beta\n"],
+              ["new\n", "row\n"],
+              ["gamma\n", "delta\n"],
+            ],
+          ],
+        },
+      ],
       decoded: 2,
     });
     expect(changes(store, base, cell)).toMatchObject({
-      found: [{ ...range, elements: [[["alpha\n", "beta\n"], ["GAMMA\n", "delta\n"]]] }],
+      found: [
+        {
+          ...range,
+          elements: [
+            [
+              ["alpha\n", "beta\n"],
+              ["GAMMA\n", "delta\n"],
+            ],
+          ],
+        },
+      ],
       decoded: 2,
     });
   });
@@ -192,11 +253,20 @@ describe("the elements a tab's pending edits change", () => {
     let lists = (saved: DocVersion | undefined, pending: DocVersion) =>
       changedLists(store, saved, pending, changedElements(store, saved, pending));
     let levels = (found: ReturnType<typeof lists>) =>
-      Object.values(found).map(list => list.listProperties?.nestingLevels?.[0]);
+      Object.values(found).map((list) => list.listProperties?.nestingLevels?.[0]);
 
-    expect(lists(base, pendingOf(store, base, replace("1. Three", "1. Three\n1. Extra")))).toEqual({});
-    let made = lists(base, pendingOf(store, base,
-      replace("Mid 02", "Mid 02\n\n1. First"), replace("Tail 02", "Tail 02\n\n- Dot")));
+    expect(lists(base, pendingOf(store, base, replace("1. Three", "1. Three\n1. Extra")))).toEqual(
+      {},
+    );
+    let made = lists(
+      base,
+      pendingOf(
+        store,
+        base,
+        replace("Mid 02", "Mid 02\n\n1. First"),
+        replace("Tail 02", "Tail 02\n\n- Dot"),
+      ),
+    );
     expect(levels(made)).toMatchObject([{ glyphType: "DECIMAL" }, { glyphSymbol: "●" }]);
     expect(Object.keys(made)).not.toContain("N1");
     // A tab with no saved version makes every list it names.
@@ -205,9 +275,16 @@ describe("the elements a tab's pending edits change", () => {
 
   it("names text an edit added and a later edit rewrote as it reads at last", () => {
     let { store, base, at } = scenario();
-    let pending = pendingOf(store, base, replace("Line 04", "Line four"), replace("Line four", "Line 4!"));
+    let pending = pendingOf(
+      store,
+      base,
+      replace("Line 04", "Line four"),
+      replace("Line four", "Line 4!"),
+    );
 
-    expect(changes(store, base, pending).found).toEqual([{ ...at("Line 04\n"), elements: ["Line 4!\n"] }]);
+    expect(changes(store, base, pending).found).toEqual([
+      { ...at("Line 04\n"), elements: ["Line 4!\n"] },
+    ]);
   });
 
   it("names every element of a tab with no saved version, and nothing between equal versions", () => {
@@ -221,15 +298,29 @@ describe("the elements a tab's pending edits change", () => {
 
   it("passes the runs of a long tab by their place, and decodes those of its edits alone", () => {
     let long = Array.from({ length: 20_000 }, (_, at) => `Line ${String(at).padStart(5, "0")}.`);
-    let { storage, store, base } = keptUnder(fakeDocStorage(), linesWithTablesTab(TAB, long, [10_000]), "long");
-    let pending = pendingOf(store, base,
-      replace(long[7], "First."), replace("cell 0", "Cell.", true), replace(long[19_999], "Last."));
+    let { storage, store, base } = keptUnder(
+      fakeDocStorage(),
+      linesWithTablesTab(TAB, long, [10_000]),
+      "long",
+    );
+    let pending = pendingOf(
+      store,
+      base,
+      replace(long[7], "First."),
+      replace("cell 0", "Cell.", true),
+      replace(long[19_999], "Last."),
+    );
 
     let { found, decoded } = changes(store, base, pending);
 
-    expect(found.map(({ elements }) => elements)).toEqual([["First.\n"], [[["Cell.\n"]]], ["Last.\n"]]);
-    let { runs } = storage.sql.exec<{ runs: number }>(
-      "SELECT COUNT(*) AS runs FROM doc_seq WHERE version = ?", base.id).one();
+    expect(found.map(({ elements }) => elements)).toEqual([
+      ["First.\n"],
+      [[["Cell.\n"]]],
+      ["Last.\n"],
+    ]);
+    let { runs } = storage.sql
+      .exec<{ runs: number }>("SELECT COUNT(*) AS runs FROM doc_seq WHERE version = ?", base.id)
+      .one();
     // A run of each version for each edit, and one more where an edit's run was cut in two.
     expect({ runs, decoded }).toEqual({ runs: 135, decoded: 3 * 2 + 1 });
   });
@@ -240,10 +331,18 @@ describe("the elements a tab's pending edits change", () => {
     for (let seed = 1; seed <= 40; seed++) {
       let random = seeded(seed);
       let pick = <T>(of: readonly T[]) => of[Math.floor(random() * of.length)];
-      let chosen = new Set(Array.from({ length: 1 + Math.floor(random() * 4) }, () =>
-        `${pick(labels)} 0${Math.floor(random() * 6)}`));
-      let edits = [...chosen].map(line =>
-        replace(line, pick([`${line} edited`, `${line}\n\nAfter ${line}`, `Before ${line}\n\n${line}`])));
+      let chosen = new Set(
+        Array.from(
+          { length: 1 + Math.floor(random() * 4) },
+          () => `${pick(labels)} 0${Math.floor(random() * 6)}`,
+        ),
+      );
+      let edits = [...chosen].map((line) =>
+        replace(
+          line,
+          pick([`${line} edited`, `${line}\n\nAfter ${line}`, `Before ${line}\n\n${line}`]),
+        ),
+      );
 
       let { found, decoded } = changes(store, base, pendingOf(store, base, ...edits));
 

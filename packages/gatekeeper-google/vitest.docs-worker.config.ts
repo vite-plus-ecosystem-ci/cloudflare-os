@@ -1,7 +1,7 @@
 import { cloudflareTest } from "@cloudflare/vitest-plugin";
 import capnwebValidate from "capnweb-validate/vite";
 import { kCurrentWorker } from "miniflare";
-import { defineConfig } from "vitest/config";
+import { defineConfig } from "vite-plus";
 import deployed from "./cloudflare.config.ts";
 import { textModules } from "./vitest.text-modules.ts";
 
@@ -38,10 +38,16 @@ export default defineConfig({
           CALENDAR_TEST_HOOKS: { className: "CalendarTestHooks", useSQLite: true },
           DOC_COPY_HOST: { className: "DocCopyHost", useSQLite: true },
           DOC_STORE_HOST: { className: "DocStoreHost", useSQLite: true },
-          GOOGLE_CALENDAR_GATEKEEPER: { className: "GoogleCalendarGatekeeperImpl", useSQLite: true },
+          GOOGLE_CALENDAR_GATEKEEPER: {
+            className: "GoogleCalendarGatekeeperImpl",
+            useSQLite: true,
+          },
           GOOGLE_DOC_GATEKEEPER: { className: "GoogleDocGatekeeperImpl", useSQLite: true },
           GOOGLE_DRIVE_GATEKEEPER: { className: "GoogleDriveGatekeeperImpl", useSQLite: true },
-          GOOGLE_DRIVE_GATEKEEPER_READ_ONLY: { className: "ReadOnlyDriveGatekeeper", useSQLite: true },
+          GOOGLE_DRIVE_GATEKEEPER_READ_ONLY: {
+            className: "ReadOnlyDriveGatekeeper",
+            useSQLite: true,
+          },
           GOOGLE_SHEETS_GATEKEEPER: { className: "GoogleSheetsGatekeeperImpl", useSQLite: true },
           GOOGLE_SLIDES_GATEKEEPER: { className: "GoogleSlidesGatekeeperImpl", useSQLite: true },
           TEST_HOOKS: { className: "TestHooks", useSQLite: true },

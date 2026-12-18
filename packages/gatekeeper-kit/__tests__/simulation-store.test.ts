@@ -1,5 +1,5 @@
 import * as fc from "fast-check";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import { PROPERTY_RUN_OPTIONS } from "@gadgets/scripts/property-runs";
 import { createSimulationView, ProvisionalIds, type SimulationRecord } from "../src/simulation";
 import {
@@ -38,21 +38,32 @@ type Context = EntityContext<string, Base, Refusal>;
 type Fold = EntityFold<Page, Queued, Refusal>;
 
 const initial = (base: Base): Page => ({ lines: base.seed });
-const wrote = (page: Page, text: string): EntityStep<Page, Refusal> =>
-  ({ kind: "applied", value: { lines: [...page.lines, text] } });
-const declined = (reason: string, closes?: true): EntityStep<Page, Refusal> =>
-  ({ kind: "refused", refusal: closes ? { reason, closes } : { reason } });
+const wrote = (page: Page, text: string): EntityStep<Page, Refusal> => ({
+  kind: "applied",
+  value: { lines: [...page.lines, text] },
+});
+const declined = (reason: string, closes?: true): EntityStep<Page, Refusal> => ({
+  kind: "refused",
+  refusal: closes ? { reason, closes } : { reason },
+});
 
 /**
  * `needs` is applied or refused by the base, as a document's refusals are, and `gated` by the
  * page and by the refusals of the call, as a change to a document's tables is.
  */
-function reduce(page: Page | undefined, record: Queued, context: Context): EntityStep<Page, Refusal> {
+function reduce(
+  page: Page | undefined,
+  record: Queued,
+  context: Context,
+): EntityStep<Page, Refusal> {
   const { action } = record;
   switch (action.kind) {
-    case "add": return page === undefined ? declined("no page") : wrote(page, action.text);
-    case "noop": return { kind: "known-no-effect" };
-    case "refuse": return declined(action.why, action.closes);
+    case "add":
+      return page === undefined ? declined("no page") : wrote(page, action.text);
+    case "noop":
+      return { kind: "known-no-effect" };
+    case "refuse":
+      return declined(action.why, action.closes);
     case "needs":
       if (page === undefined) return declined("no page");
       return context.base?.seed.includes(action.text)
@@ -67,7 +78,8 @@ function reduce(page: Page | undefined, record: Queued, context: Context): Entit
       return page === undefined
         ? { kind: "applied", value: { lines: [`made by ${record.id}`] } }
         : { kind: "known-no-effect" };
-    case "delete": return page === undefined ? { kind: "known-no-effect" } : { kind: "deleted" };
+    case "delete":
+      return page === undefined ? { kind: "known-no-effect" } : { kind: "deleted" };
     case "stop":
       return action.over === undefined || (page?.lines.length ?? 0) > action.over
         ? { kind: "unsupported", reason: action.why }
@@ -97,19 +109,27 @@ const unmarked = (record: Queued): boolean => record.invalid === undefined;
 /** The list with every record of `ids` marked, as a journal hands it back after the marks. */
 const marked = (records: readonly Queued[], ids: Iterable<number>): Queued[] => {
   const which = new Set(ids);
-  return records.map(record => (which.has(record.id) ? { ...record, invalid: "refused" } : record));
+  return records.map((record) =>
+    which.has(record.id) ? { ...record, invalid: "refused" } : record,
+  );
 };
 const refusedIds = (result: Fold): number[] => result.refused.map(({ record }) => record.id);
 
-const on = (record: Queued, ...pages: string[]): Queued =>
-  ({ ...record, action: { ...record.action, on: pages } });
+const on = (record: Queued, ...pages: string[]): Queued => ({
+  ...record,
+  action: { ...record.action, on: pages },
+});
 const add = (id: number, text = `line ${id}`): Queued => ({ id, action: { kind: "add", text } });
 const noop = (id: number): Queued => ({ id, action: { kind: "noop" } });
-const refuse = (id: number, why: string, closes?: true): Queued =>
-  ({ id, action: { kind: "refuse", why, ...(closes && { closes }) } });
+const refuse = (id: number, why: string, closes?: true): Queued => ({
+  id,
+  action: { kind: "refuse", why, ...(closes && { closes }) },
+});
 const needs = (id: number, text: string): Queued => ({ id, action: { kind: "needs", text } });
-const gated = (id: number, text = `line ${id}`): Queued =>
-  ({ id, action: { kind: "gated", text } });
+const gated = (id: number, text = `line ${id}`): Queued => ({
+  id,
+  action: { kind: "gated", text },
+});
 const create = (id: number): Queued => ({ id, action: { kind: "create" } });
 const remove = (id: number): Queued => ({ id, action: { kind: "delete" } });
 const stop = (id: number, why: string): Queued => ({ id, action: { kind: "stop", why } });
@@ -120,7 +140,7 @@ function counting() {
   const contexts: Context[] = [];
   const initials: Base[] = [];
   const store = createSimulationStore<string, Base, Page, Queued, Refusal>({
-    initial: base => {
+    initial: (base) => {
       initials.push(base);
       return initial(base);
     },
@@ -147,7 +167,9 @@ const draft = (base: Base): Draft => ({ lines: [...base.seed] });
  * and returns it, where `reduce` returns another page. A created page is built here.
  */
 function reduceInPlace(
-  page: Draft | undefined, record: Queued, context: Context,
+  page: Draft | undefined,
+  record: Queued,
+  context: Context,
 ): EntityStep<Draft, Refusal> {
   const step = reduce(page, record, context);
   if (step.kind !== "applied") return step;
@@ -164,7 +186,7 @@ function noting<Entity>(options: SimulationStoreOptions<string, Base, Entity, Qu
   const seen: Queued[] = [];
   const noted = { drafts: 0 };
   const store = createSimulationStore<string, Base, Entity, Queued, Refusal>({
-    initial: base => {
+    initial: (base) => {
       noted.drafts++;
       return options.initial(base);
     },
@@ -189,7 +211,9 @@ const anyChange: fc.Arbitrary<Action> = fc.oneof(
   {
     weight: 1,
     arbitrary: fc.record({
-      kind: fc.constant("refuse" as const), why: letter, closes: fc.constant(true as const),
+      kind: fc.constant("refuse" as const),
+      why: letter,
+      closes: fc.constant(true as const),
     }),
   },
   { weight: 2, arbitrary: fc.record({ kind: fc.constant("needs" as const), text: letter }) },
@@ -199,7 +223,9 @@ const anyChange: fc.Arbitrary<Action> = fc.oneof(
   {
     weight: 1,
     arbitrary: fc.record({
-      kind: fc.constant("stop" as const), why: letter, over: fc.constantFrom(2, 4),
+      kind: fc.constant("stop" as const),
+      why: letter,
+      over: fc.constantFrom(2, 4),
     }),
   },
 );
@@ -225,8 +251,11 @@ const wholeQueue = (
         seen.set(id, state);
       }
       if (state.stopped !== undefined) continue;
-      const step = reduce(
-        state.entity, record, { id, base: bases.get(id), refusals: [...state.refusals] });
+      const step = reduce(state.entity, record, {
+        id,
+        base: bases.get(id),
+        refusals: [...state.refusals],
+      });
       if (step.kind === "applied") state.entity = step.value;
       else if (step.kind === "deleted") state.entity = undefined;
       else if (step.kind === "refused") {
@@ -250,11 +279,17 @@ const seeded = (seed: number) => {
 };
 /** The changes a generated record is picked from. */
 const changes = (text: string): Action[] => [
-  { kind: "create" }, { kind: "delete" },
-  { kind: "add", text }, { kind: "add", text }, { kind: "add", text },
-  { kind: "gated", text }, { kind: "gated", text },
-  { kind: "needs", text: "a" }, { kind: "refuse", why: text, closes: true },
-  { kind: "noop" }, { kind: "stop", why: text, over: 3 },
+  { kind: "create" },
+  { kind: "delete" },
+  { kind: "add", text },
+  { kind: "add", text },
+  { kind: "add", text },
+  { kind: "gated", text },
+  { kind: "gated", text },
+  { kind: "needs", text: "a" },
+  { kind: "refuse", why: text, closes: true },
+  { kind: "noop" },
+  { kind: "stop", why: text, over: 3 },
 ];
 
 describe("createSimulationStore", () => {
@@ -427,41 +462,48 @@ describe("createSimulationStore", () => {
     expect(result.entity).toEqual({ lines: ["seed", "line 1", "line 3"] });
   });
 
-  it("folds a record that targets several entities for each alone: refused on one, it still " +
-    "applies to the other until it is left out", () => {
-    const { store } = counting();
-    const has: Base = { seed: ["x"] };
-    const lacks: Base = { seed: [] };
-    const pending = [add(1), on(needs(2, "x"), "a", "b"), on(add(3), "b")];
-    const view = createSimulationView(pending, targets);
-    expect(view.forTarget("a").map(({ id }) => id)).toEqual([1, 2]);
-    expect(view.forTarget("b").map(({ id }) => id)).toEqual([2, 3]);
+  it(
+    "folds a record that targets several entities for each alone: refused on one, it still " +
+      "applies to the other until it is left out",
+    () => {
+      const { store } = counting();
+      const has: Base = { seed: ["x"] };
+      const lacks: Base = { seed: [] };
+      const pending = [add(1), on(needs(2, "x"), "a", "b"), on(add(3), "b")];
+      const view = createSimulationView(pending, targets);
+      expect(view.forTarget("a").map(({ id }) => id)).toEqual([1, 2]);
+      expect(view.forTarget("b").map(({ id }) => id)).toEqual([2, 3]);
 
-    const a = store.fold("a", lacks, view.forTarget("a"));
-    expect(a).toEqual({
-      entity: { lines: ["line 1"] },
-      refused: [{ record: pending[1], refusal: { reason: "no x" } }],
-    });
-    // The other entity's fold knows nothing of that refusal.
-    expect(store.fold("b", has, view.forTarget("b"))).toEqual({
-      entity: { lines: ["x", "x", "line 3"] },
-      refused: [],
-    });
+      const a = store.fold("a", lacks, view.forTarget("a"));
+      expect(a).toEqual({
+        entity: { lines: ["line 1"] },
+        refused: [{ record: pending[1], refusal: { reason: "no x" } }],
+      });
+      // The other entity's fold knows nothing of that refusal.
+      expect(store.fold("b", has, view.forTarget("b"))).toEqual({
+        entity: { lines: ["x", "x", "line 3"] },
+        refused: [],
+      });
 
-    // The caller marks what the fold of `a` refused and leaves it out of every list: `a` reads
-    // as it did, and `b` without the record.
-    const left = createSimulationView(marked(pending, refusedIds(a)).filter(unmarked), targets);
-    expect(store.fold("a", lacks, left.forTarget("a"))).toEqual(
-      { entity: { lines: ["line 1"] }, refused: [] });
-    expect(store.fold("b", has, left.forTarget("b"))).toEqual(
-      { entity: { lines: ["x", "line 3"] }, refused: [] });
-  });
+      // The caller marks what the fold of `a` refused and leaves it out of every list: `a` reads
+      // as it did, and `b` without the record.
+      const left = createSimulationView(marked(pending, refusedIds(a)).filter(unmarked), targets);
+      expect(store.fold("a", lacks, left.forTarget("a"))).toEqual({
+        entity: { lines: ["line 1"] },
+        refused: [],
+      });
+      expect(store.fold("b", has, left.forTarget("b"))).toEqual({
+        entity: { lines: ["x", "line 3"] },
+        refused: [],
+      });
+    },
+  );
 
   it("lets a throw from initial or reduce pass, and folds from the beginning at the next call", () => {
     const calls: number[] = [];
     const broken: Base = { seed: ["broken"] };
     const store = createSimulationStore<string, Base, Page, Queued, Refusal>({
-      initial: given => {
+      initial: (given) => {
         if (given === broken) throw new Error("no initial entity");
         return initial(given);
       },
@@ -484,7 +526,7 @@ describe("createSimulationStore", () => {
 
   it("takes as applied the entity a reducer was given", () => {
     const inPlace = createSimulationStore<string, Base, string[], Queued>({
-      initial: given => [...given.seed],
+      initial: (given) => [...given.seed],
       reduce: (lines, record) => {
         lines?.push(`line ${record.id}`);
         return { kind: "applied", value: lines ?? [] };
@@ -494,7 +536,7 @@ describe("createSimulationStore", () => {
     expect(base.seed).toEqual(["seed"]);
 
     const unchanged = createSimulationStore<string, Base, Base, Queued>({
-      initial: given => given,
+      initial: (given) => given,
       reduce: () => ({ kind: "known-no-effect" }),
     });
     const left = unchanged.fold("a", base, [add(1), add(2)]);
@@ -503,7 +545,7 @@ describe("createSimulationStore", () => {
 
     const primitive = createSimulationStore<string, Base, number, Queued>({
       initial: () => 0,
-      reduce: count => ({ kind: "applied", value: count ?? 0 }),
+      reduce: (count) => ({ kind: "applied", value: count ?? 0 }),
     });
     expect(primitive.fold("a", base, [add(1), add(2)])).toEqual({ entity: 0, refused: [] });
   });
@@ -519,7 +561,7 @@ describe("createSimulationStore", () => {
     const held = frozen(["seed"]);
     const made: Draft[] = [];
     const store = createSimulationStore<string, Base, Draft, Queued, Refusal>({
-      initial: given => {
+      initial: (given) => {
         made.push(draft(given));
         return made[made.length - 1];
       },
@@ -535,28 +577,31 @@ describe("createSimulationStore", () => {
 
   // The fold hands `reduce` what `initial` returned and takes no copy of it. Which is why a
   // store whose reducer works in place makes its draft in `initial`.
-  it("copies nothing itself: a reducer that writes a draft `initial` did not make writes the " +
-    "caller's base", () => {
-    const store = createSimulationStore<string, string[], string[], Queued>({
-      initial: lines => lines,
-      reduce: (lines, record) => {
-        lines?.push(`line ${record.id}`);
-        return { kind: "applied", value: lines ?? [] };
-      },
-    });
-    const held = ["seed"];
+  it(
+    "copies nothing itself: a reducer that writes a draft `initial` did not make writes the " +
+      "caller's base",
+    () => {
+      const store = createSimulationStore<string, string[], string[], Queued>({
+        initial: (lines) => lines,
+        reduce: (lines, record) => {
+          lines?.push(`line ${record.id}`);
+          return { kind: "applied", value: lines ?? [] };
+        },
+      });
+      const held = ["seed"];
 
-    expect(store.fold("a", held, [add(1)]).entity).toBe(held);
-    expect(held).toEqual(["seed", "line 1"]);
-    expect(store.fold("a", held, [add(1)]).entity).toEqual(["seed", "line 1", "line 1"]);
-  });
+      expect(store.fold("a", held, [add(1)]).entity).toBe(held);
+      expect(held).toEqual(["seed", "line 1"]);
+      expect(store.fold("a", held, [add(1)]).entity).toEqual(["seed", "line 1", "line 1"]);
+    },
+  );
 
   it("leaves the draft as it was for a refused, a known-no-effect and an unsupported step", () => {
     const held = frozen(["seed"]);
     const made: Draft[] = [];
     const around = new Map<number, { before: Draft | undefined; after: Draft | undefined }>();
     const store = createSimulationStore<string, Base, Draft, Queued, Refusal>({
-      initial: given => {
+      initial: (given) => {
         made.push(draft(given));
         return made[made.length - 1];
       },
@@ -567,8 +612,7 @@ describe("createSimulationStore", () => {
         return step;
       },
     });
-    const list =
-      [add(1), refuse(2, "no"), noop(3), needs(4, "absent"), stop(5, "x"), add(6)];
+    const list = [add(1), refuse(2, "no"), noop(3), needs(4, "absent"), stop(5, "x"), add(6)];
     const result = store.fold("a", held, list);
 
     for (const id of [2, 3, 4, 5]) {
@@ -585,7 +629,7 @@ describe("createSimulationStore", () => {
   it("starts another draft where a create follows a delete", () => {
     const made: Draft[] = [];
     const store = createSimulationStore<string, Base, Draft, Queued, Refusal>({
-      initial: given => {
+      initial: (given) => {
         made.push(draft(given));
         return made[made.length - 1];
       },
@@ -598,8 +642,10 @@ describe("createSimulationStore", () => {
     expect(entity).not.toBe(made[0]);
     expect(made[0].lines).toEqual(["seed", "line 1"]);
 
-    expect(store.fold("a", frozen(["seed"]), [remove(1)])).toEqual(
-      { entity: undefined, refused: [] });
+    expect(store.fold("a", frozen(["seed"]), [remove(1)])).toEqual({
+      entity: undefined,
+      refused: [],
+    });
   });
 
   describe("a base of any value", () => {
@@ -607,8 +653,13 @@ describe("createSimulationStore", () => {
     const anyBase = () => {
       const initials: unknown[] = [];
       const bases: unknown[] = [];
-      const store = createSimulationStore<string, unknown, { from: unknown; ids: number[] }, Queued>({
-        initial: given => {
+      const store = createSimulationStore<
+        string,
+        unknown,
+        { from: unknown; ids: number[] },
+        Queued
+      >({
+        initial: (given) => {
           initials.push(given);
           return { from: given, ids: [] };
         },
@@ -616,20 +667,23 @@ describe("createSimulationStore", () => {
           bases.push(context.base);
           return {
             kind: "applied",
-            value: entity === undefined
-              ? { from: "no base", ids: [record.id] }
-              : { ...entity, ids: [...entity.ids, record.id] },
+            value:
+              entity === undefined
+                ? { from: "no base", ids: [record.id] }
+                : { ...entity, ids: [...entity.ids, record.id] },
           };
         },
       });
       return { store, initials, bases };
     };
 
-    it.each([0, "", false, null, "text"])("takes %j for a base", value => {
+    it.each([0, "", false, null, "text"])("takes %j for a base", (value) => {
       const { store, initials, bases } = anyBase();
 
-      expect(store.fold("a", value, [add(1), add(2)])).toEqual(
-        { entity: { from: value, ids: [1, 2] }, refused: [] });
+      expect(store.fold("a", value, [add(1), add(2)])).toEqual({
+        entity: { from: value, ids: [1, 2] },
+        refused: [],
+      });
       expect(initials).toHaveLength(1);
       expect(initials[0]).toBe(value);
       expect(bases).toHaveLength(2);
@@ -643,8 +697,10 @@ describe("createSimulationStore", () => {
     it("takes only undefined for no base", () => {
       const { store, initials, bases } = anyBase();
 
-      expect(store.fold("a", undefined, [add(1)])).toEqual(
-        { entity: { from: "no base", ids: [1] }, refused: [] });
+      expect(store.fold("a", undefined, [add(1)])).toEqual({
+        entity: { from: "no base", ids: [1] },
+        refused: [],
+      });
       expect(initials).toEqual([]);
       expect(bases).toEqual([undefined]);
     });
@@ -654,8 +710,10 @@ describe("createSimulationStore", () => {
   // the list has them.
   it("folds the records in the order given, whatever their ids", () => {
     const pure = createSimulationStore<string, Base, Page, Queued, Refusal>({ initial, reduce });
-    const drafted = createSimulationStore<string, Base, Draft, Queued, Refusal>(
-      { initial: draft, reduce: reduceInPlace });
+    const drafted = createSimulationStore<string, Base, Draft, Queued, Refusal>({
+      initial: draft,
+      reduce: reduceInPlace,
+    });
 
     const unordered = [add(3, "x"), add(1, "y"), add(3, "z"), add(1, "y")];
     expect(pure.fold("a", base, unordered).entity?.lines).toEqual(["seed", "x", "y", "z", "y"]);
@@ -680,11 +738,11 @@ describe("createSimulationStore", () => {
     const held = frozen(["seed"]);
     const made: Draft[] = [];
     const store = createSimulationStore<string, Base, Draft, Queued, Refusal>({
-      initial: given => {
+      initial: (given) => {
         made.push(draft(given));
         return made[made.length - 1];
       },
-      reduce: page => {
+      reduce: (page) => {
         page?.lines.push("written first");
         return step;
       },
@@ -696,9 +754,11 @@ describe("createSimulationStore", () => {
     expect(result.entity?.lines).toEqual(["seed", "written first"]);
     expect(held.seed).toEqual(["seed"]);
     expect(result.refused).toEqual(
-      step.kind === "refused" ? [{ record, refusal: { reason: "late" } }] : []);
+      step.kind === "refused" ? [{ record, refusal: { reason: "late" } }] : [],
+    );
     expect(result.stopped).toEqual(
-      step.kind === "unsupported" ? { record, reason: "late" } : undefined);
+      step.kind === "unsupported" ? { record, reason: "late" } : undefined,
+    );
   });
 
   // Property: a fold through a store equals one pass over the records with the reducer itself,
@@ -712,13 +772,16 @@ describe("createSimulationStore", () => {
     fc.assert(
       fc.property(
         fc.option(fc.subarray(alphabet)),
-        fc.array(fc.record({ id: fc.integer({ min: 1, max: 8 }), action: anyChange }), { maxLength: 30 }),
+        fc.array(fc.record({ id: fc.integer({ min: 1, max: 8 }), action: anyChange }), {
+          maxLength: 30,
+        }),
         (seed, records: Queued[]) => {
           const held = seed === null ? undefined : frozen(seed);
           const want = fresh("a", held, records);
-          const reduced = want.stopped === undefined
-            ? records
-            : records.slice(0, records.indexOf(want.stopped.record) + 1);
+          const reduced =
+            want.stopped === undefined
+              ? records
+              : records.slice(0, records.indexOf(want.stopped.record) + 1);
 
           for (const { store, seen, noted, reset } of [pure, drafted]) {
             for (let time = 0; time < 2; time++) {
@@ -732,7 +795,8 @@ describe("createSimulationStore", () => {
           if (seed !== null) expect(held).toEqual({ seed });
         },
       ),
-      { ...PROPERTY_RUN_OPTIONS, numRuns: 1000 });
+      { ...PROPERTY_RUN_OPTIONS, numRuns: 1000 },
+    );
   }, 120_000);
 
   // Property: reading an entity through the view and a store equals one pass over the whole
@@ -755,16 +819,21 @@ describe("createSimulationStore", () => {
       // make: once a create is applied the provider holds the entity as `x1` or `x2`.
       const ids = new ProvisionalIds<string>(fakeKv(), {
         namespace: "sim:",
-        isProvisional: id => id.startsWith("p"),
+        isProvisional: (id) => id.startsWith("p"),
       });
-      const provisional = [ids.allocate(n => `p${n}`), ids.allocate(n => `p${n}`)];
+      const provisional = [ids.allocate((n) => `p${n}`), ids.allocate((n) => `p${n}`)];
       const resolved = (action: Action): readonly string[] =>
-        targets(action).map(id => ids.resolve(id));
-      const bases = new Map<string, Base>(
-        [["a", { seed: ["a"] }], ["b", { seed: [] }], ["c", { seed: ["a", "b"] }]]);
+        targets(action).map((id) => ids.resolve(id));
+      const bases = new Map<string, Base>([
+        ["a", { seed: ["a"] }],
+        ["b", { seed: [] }],
+        ["c", { seed: ["a", "b"] }],
+      ]);
       const store = createSimulationStore<string, Base, Page, Queued, Refusal>({ initial, reduce });
-      const drafted = createSimulationStore<string, Base, Draft, Queued, Refusal>(
-        { initial: draft, reduce: reduceInPlace });
+      const drafted = createSimulationStore<string, Base, Draft, Queued, Refusal>({
+        initial: draft,
+        reduce: reduceInPlace,
+      });
       let pending: Queued[] = [];
       let nextId = 1;
       let lately = new Set<number>();
@@ -798,14 +867,15 @@ describe("createSimulationStore", () => {
             const real = `x${made.slice(1)}`;
             ids.bind(made, real);
             bases.set(real, { seed: ["a"] });
-            pending = pending.filter(({ action }) =>
-              !(action.kind === "create" && targets(action).includes(made)));
+            pending = pending.filter(
+              ({ action }) => !(action.kind === "create" && targets(action).includes(made)),
+            );
           }
         }
 
         const view = createSimulationView(pending, resolved);
         const expected = wholeQueue(bases, pending, resolved);
-        const entities = new Set([...bases.keys(), ...pending.flatMap(r => resolved(r.action))]);
+        const entities = new Set([...bases.keys(), ...pending.flatMap((r) => resolved(r.action))]);
         for (const id of entities) {
           if (random() >= 0.6) continue;
           const own = view.forTarget(id).filter(unmarked);
@@ -817,7 +887,10 @@ describe("createSimulationStore", () => {
           expect(got.stopped?.record.id, where).toBe(want.stopped);
           const written = drafted.fold(id, bases.get(id), own);
           expect(written.entity, where).toEqual(want.entity);
-          expect(written.refused.map(({ record }) => record.id), where).toEqual(want.refused);
+          expect(
+            written.refused.map(({ record }) => record.id),
+            where,
+          ).toEqual(want.refused);
           expect(written.stopped?.record.id, where).toBe(want.stopped);
           for (const refused of refusedIds(got)) lately.add(refused);
           reads++;
@@ -845,14 +918,22 @@ type Change =
 type Staged = SimulationRecord<Change>;
 
 const task = (id: string, at: number, title = `task ${id}`): Task => ({ id, at, title });
-const opens = (id: number, ref: string, at: number, title = `task ${ref}`): Staged =>
-  ({ id, action: { kind: "open", ref, title, at } });
-const retitles = (id: number, title: string, ...tasks: string[]): Staged =>
-  ({ id, action: { kind: "retitle", tasks, title } });
-const finishes = (id: number, target: string): Staged =>
-  ({ id, action: { kind: "finish", task: target } });
-const discards = (id: number, target: string): Staged =>
-  ({ id, action: { kind: "discard", task: target } });
+const opens = (id: number, ref: string, at: number, title = `task ${ref}`): Staged => ({
+  id,
+  action: { kind: "open", ref, title, at },
+});
+const retitles = (id: number, title: string, ...tasks: string[]): Staged => ({
+  id,
+  action: { kind: "retitle", tasks, title },
+});
+const finishes = (id: number, target: string): Staged => ({
+  id,
+  action: { kind: "finish", task: target },
+});
+const discards = (id: number, target: string): Staged => ({
+  id,
+  action: { kind: "discard", task: target },
+});
 
 const taskIds = (action: Change): readonly string[] =>
   action.kind === "open" ? [action.ref] : action.kind === "retitle" ? action.tasks : [action.task];
@@ -868,7 +949,7 @@ function listing(staged: Staged[], created: string[] = []) {
   const reduced: number[] = [];
   let views = 0;
   const store = createSimulationStore<string, Task, Task, Staged>({
-    initial: row => row,
+    initial: (row) => row,
     reduce: (row, { id, action }) => {
       reduced.push(id);
       if (action.kind === "open") {
@@ -890,7 +971,7 @@ function listing(staged: Staged[], created: string[] = []) {
       views++;
       return createSimulationView(journal.staged, taskIds);
     },
-    id: row => row.id,
+    id: (row) => row.id,
     compare: newestFirst,
     keeps: unfinished,
     created: () => journal.created,
@@ -908,7 +989,7 @@ type DraftTask = { id: string; at: number; title: string; done?: true };
 function draftListing(staged: Staged[], created: string[] = []) {
   const journal = { staged, created };
   const store = createSimulationStore<string, DraftTask, DraftTask, Staged>({
-    initial: row => ({ ...row }),
+    initial: (row) => ({ ...row }),
     reduce: (row, { action }) => {
       if (action.kind === "open") {
         return row === undefined
@@ -925,7 +1006,7 @@ function draftListing(staged: Staged[], created: string[] = []) {
   const list = simulatedList({
     store,
     view: () => createSimulationView(journal.staged, taskIds),
-    id: row => row.id,
+    id: (row) => row.id,
     compare: newestFirst,
     keeps: unfinished,
     created: () => journal.created,
@@ -937,24 +1018,26 @@ describe("simulatedList", () => {
   it("does not show a row whose fold stopped, provider row or stand-in, and throws nothing", () => {
     const stuck = (stuckOn: string) => {
       const store = createSimulationStore<string, Task, Task, Staged>({
-        initial: row => row,
+        initial: (row) => row,
         reduce: (row, { action }) => {
           if (action.kind === "finish" && action.task === stuckOn) {
             return { kind: "unsupported", reason: "it cannot be replayed" };
           }
-          if (action.kind === "open") return { kind: "applied", value: task(action.ref, action.at) };
+          if (action.kind === "open")
+            return { kind: "applied", value: task(action.ref, action.at) };
           return action.kind === "discard" ? { kind: "deleted" } : { kind: "known-no-effect" };
         },
       });
       // The record after the stop deletes the row: showing the fold's entity would show it.
       const staged = [opens(1, "~1", 5), finishes(2, stuckOn), discards(3, stuckOn)];
-      return () => simulatedList({
-        store,
-        view: () => createSimulationView(staged, taskIds),
-        id: row => row.id,
-        compare: newestFirst,
-        created: () => ["~1"],
-      });
+      return () =>
+        simulatedList({
+          store,
+          view: () => createSimulationView(staged, taskIds),
+          id: (row) => row.id,
+          compare: newestFirst,
+          created: () => ["~1"],
+        });
     };
 
     const onRow = stuck("a")();
@@ -969,9 +1052,10 @@ describe("simulatedList", () => {
     // A stand-in shown until a record its fold cannot replay is staged is hidden from the next
     // refresh on.
     const store = createSimulationStore<string, Task, Task, Staged>({
-      initial: row => row,
+      initial: (row) => row,
       reduce: (row, { action }) => {
-        if (action.kind === "finish") return { kind: "unsupported", reason: "it cannot be replayed" };
+        if (action.kind === "finish")
+          return { kind: "unsupported", reason: "it cannot be replayed" };
         if (action.kind === "open") return { kind: "applied", value: task(action.ref, action.at) };
         return { kind: "known-no-effect" };
       },
@@ -980,7 +1064,7 @@ describe("simulatedList", () => {
     const later = simulatedList({
       store,
       view: () => createSimulationView(staged, taskIds),
-      id: row => row.id,
+      id: (row) => row.id,
       compare: newestFirst,
       created: () => ["~1"],
     });
@@ -1007,13 +1091,13 @@ describe("simulatedList", () => {
 
   it("shows every row when the listing has no filter", () => {
     const store = createSimulationStore<string, Task, Task, Staged>({
-      initial: row => row,
-      reduce: row => ({ kind: "applied", value: { ...row!, done: true } }),
+      initial: (row) => row,
+      reduce: (row) => ({ kind: "applied", value: { ...row!, done: true } }),
     });
     const list = simulatedList({
       store,
       view: () => createSimulationView([finishes(1, "a")], taskIds),
-      id: row => row.id,
+      id: (row) => row.id,
       compare: newestFirst,
     });
 
@@ -1073,15 +1157,16 @@ describe("simulatedList", () => {
   it("asks the listing's filter of a stand-in as it is served, not only at a refresh", () => {
     let shown = true;
     const store = createSimulationStore<string, Task, Task, Staged>({
-      initial: row => row,
-      reduce: (row, { action }) => action.kind === "open" && row === undefined
-        ? { kind: "applied", value: task(action.ref, action.at) }
-        : { kind: "known-no-effect" },
+      initial: (row) => row,
+      reduce: (row, { action }) =>
+        action.kind === "open" && row === undefined
+          ? { kind: "applied", value: task(action.ref, action.at) }
+          : { kind: "known-no-effect" },
     });
     const list = simulatedList({
       store,
       view: () => createSimulationView([opens(1, "~1", 5)], taskIds),
-      id: row => row.id,
+      id: (row) => row.id,
       compare: newestFirst,
       keeps: () => shown,
       created: () => ["~1"],
@@ -1120,7 +1205,9 @@ describe("simulatedList", () => {
 
   it("folds the stand-ins again at every refresh", () => {
     const { journal, list, reduced } = listing(
-      [opens(1, "~1", 5), retitles(2, "final", "~1", "a"), opens(3, "~2", 7)], ["~1", "~2"]);
+      [opens(1, "~1", 5), retitles(2, "final", "~1", "a"), opens(3, "~2", 7)],
+      ["~1", "~2"],
+    );
     // The two stand-ins, then the provider's row.
     expect(reduced).toEqual([1, 2, 3]);
     expect(list.overlay(task("a", 1))).toEqual([task("a", 1, "final")]);
@@ -1147,18 +1234,21 @@ describe("simulatedList", () => {
     expect(provided).toEqual(task("a", 1));
   });
 
-  it("leaves a stand-in it served as it was when a refresh folds it again, with a reducer that " +
-    "works in place", () => {
-    const { journal, list } = draftListing([opens(1, "~1", 5)], ["~1"]);
-    const first = list.inject.items[0];
-    const asServed = structuredClone(first);
+  it(
+    "leaves a stand-in it served as it was when a refresh folds it again, with a reducer that " +
+      "works in place",
+    () => {
+      const { journal, list } = draftListing([opens(1, "~1", 5)], ["~1"]);
+      const first = list.inject.items[0];
+      const asServed = structuredClone(first);
 
-    journal.staged = [...journal.staged, retitles(2, "later", "~1")];
-    list.refresh();
-    expect(first).toEqual(asServed);
-    expect(list.inject.revalidate(first)).toEqual(task("~1", 5, "later"));
-    expect(list.inject.revalidate(first)).not.toBe(first);
-  });
+      journal.staged = [...journal.staged, retitles(2, "later", "~1")];
+      list.refresh();
+      expect(first).toEqual(asServed);
+      expect(list.inject.revalidate(first)).toEqual(task("~1", 5, "later"));
+      expect(list.inject.revalidate(first)).not.toBe(first);
+    },
+  );
 
   it("reads the view at every fold, and the pending creates only at refresh", () => {
     const { journal, list, views } = listing([opens(1, "~1", 5)], ["~1"]);
@@ -1204,7 +1294,7 @@ describe("simulatedList", () => {
   it("makes no stand-in and folds nothing at a refresh where the listing has no pending creates", () => {
     let reduced = 0;
     const store = createSimulationStore<string, Task, Task, Staged>({
-      initial: row => row,
+      initial: (row) => row,
       reduce: () => {
         reduced++;
         return { kind: "known-no-effect" };
@@ -1213,7 +1303,7 @@ describe("simulatedList", () => {
     const list = simulatedList({
       store,
       view: () => createSimulationView([opens(1, "~1", 5)], taskIds),
-      id: row => row.id,
+      id: (row) => row.id,
       compare: newestFirst,
     });
 
@@ -1233,7 +1323,10 @@ describe("the usage recipe's document reads", () => {
   type Change = { tabId: string; edit: Edit; invalidatedReason?: string };
   type Queued = { id: number; action: Change };
 
-  const applyEdit = (tab: Tab, edit: Edit): { ok: true; tab: Tab } | { ok: false; reason: string } =>
+  const applyEdit = (
+    tab: Tab,
+    edit: Edit,
+  ): { ok: true; tab: Tab } | { ok: false; reason: string } =>
     tab.text.slice(edit.at, edit.at + edit.expected.length) === edit.expected
       ? { ok: true, tab: { ...tab, text: write(tab.text, edit) } }
       : { ok: false, reason: `The tab no longer reads "${edit.expected}" there.` };
@@ -1256,16 +1349,17 @@ describe("the usage recipe's document reads", () => {
     duringFetch: (() => void) | undefined;
     readonly #api = {
       get: async () => {
-        let tabs = this.provider.tabs.map(tab => ({ ...tab }));
+        let tabs = this.provider.tabs.map((tab) => ({ ...tab }));
         this.duringFetch?.();
         this.duringFetch = undefined;
         return { tabs };
       },
     };
     #replay = createSimulationStore<string, Tab, Tab, Queued, string>({
-      initial: tab => tab,
+      initial: (tab) => tab,
       reduce: (tab, { action }, { refusals }) => {
-        if (tab === undefined) return { kind: "refused", refusal: "The tab is not in the document." };
+        if (tab === undefined)
+          return { kind: "refused", refusal: "The tab is not in the document." };
         if (refusals.length > 0) {
           return { kind: "refused", refusal: "An earlier edit of the tab was refused." };
         }
@@ -1288,15 +1382,18 @@ describe("the usage recipe's document reads", () => {
       return this.#actions.runExclusive(async () => {
         const pending = this.#journal.listPending();
         const doc = await this.#api.get();
-        const tab = doc.tabs.find(tab => tab.id === tabId);
+        const tab = doc.tabs.find((tab) => tab.id === tabId);
         return this.#fold(tabId, tab, pending)?.text;
       });
     }
 
     #fold(tabId: string, tab: Tab | undefined, pending: readonly Queued[]): Tab | undefined {
-      const view = createSimulationView(pending, action => [action.tabId]);
+      const view = createSimulationView(pending, (action) => [action.tabId]);
       const { entity, refused } = this.#replay.fold(
-        tabId, tab, view.forTarget(tabId).filter(record => !record.action.invalidatedReason));
+        tabId,
+        tab,
+        view.forTarget(tabId).filter((record) => !record.action.invalidatedReason),
+      );
       for (const { record, refusal } of refused) this.#journal.markInvalid(record.id, refusal);
       return entity;
     }

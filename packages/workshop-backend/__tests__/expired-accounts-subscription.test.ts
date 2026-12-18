@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vite-plus/test";
 import { env } from "cloudflare:workers";
 import { runInDurableObject } from "cloudflare:test";
 import type { RpcStub } from "capnweb";
@@ -68,11 +68,18 @@ function makeFakeVendor(displayName: string) {
 }
 
 function makeFakeSubscriber() {
-  const added: Array<{ id: number; vendorId: string; credentialsValid: boolean; supportedResources: SupportedResource[] }> = [];
+  const added: Array<{
+    id: number;
+    vendorId: string;
+    credentialsValid: boolean;
+    supportedResources: SupportedResource[];
+  }> = [];
   const removed: number[] = [];
   let readyCount = 0;
   const subscriber = {
-    dup() { return subscriber; },
+    dup() {
+      return subscriber;
+    },
     async add(
       id: number,
       _description: AccountDescription,
@@ -162,15 +169,21 @@ describe("UserDurableObject.subscribeConnectedAccounts({ expiredOnly: true })", 
     await inDo(async (user) => {
       let resolveDescribe!: (desc: VendorDescription) => void;
       user.vendors.set("google", {
-        describe: () => new Promise<VendorDescription>((resolve) => {
-          resolveDescribe = resolve;
-        }),
+        describe: () =>
+          new Promise<VendorDescription>((resolve) => {
+            resolveDescribe = resolve;
+          }),
       } as unknown as Fetcher<GatekeeperVendor>);
-      const google = user.ctx.exports.FakeGatekeeperAccount({ props: { name: "google-disconnected-initial" } });
+      const google = user.ctx.exports.FakeGatekeeperAccount({
+        props: { name: "google-disconnected-initial" },
+      });
       user.storage.nextAccountId.put(2);
       user.storage.connectedAccounts.put({
-        id: 1, account: google, vendorId: "google",
-        description: { displayName: "alice@work.com" }, credentialsExpired: true,
+        id: 1,
+        account: google,
+        vendorId: "google",
+        description: { displayName: "alice@work.com" },
+        credentialsExpired: true,
       });
 
       const { subscriber, added, removed, readyCount } = makeFakeSubscriber();
@@ -197,13 +210,16 @@ describe("UserDurableObject.subscribeConnectedAccounts({ expiredOnly: true })", 
     await inDo(async (user) => {
       let resolveDescribe!: (desc: VendorDescription) => void;
       const slowVendor = {
-        describe: () => new Promise<VendorDescription>((resolve) => {
-          resolveDescribe = resolve;
-        }),
+        describe: () =>
+          new Promise<VendorDescription>((resolve) => {
+            resolveDescribe = resolve;
+          }),
       } as unknown as Fetcher<GatekeeperVendor>;
       user.vendors.set("google", slowVendor);
 
-      const google = user.ctx.exports.FakeGatekeeperAccount({ props: { name: "google-mid-flight" } });
+      const google = user.ctx.exports.FakeGatekeeperAccount({
+        props: { name: "google-mid-flight" },
+      });
       user.storage.nextAccountId.put(2);
       user.storage.connectedAccounts.put({
         id: 1,
@@ -262,9 +278,11 @@ describe("UserDurableObject.subscribeConnectedAccounts({ expiredOnly: true })", 
       });
 
       const { subscriber, added } = makeFakeSubscriber();
-      const subscription = await user.subscribeConnectedAccounts(subscriber, { vendorIds: ["google"] });
+      const subscription = await user.subscribeConnectedAccounts(subscriber, {
+        vendorIds: ["google"],
+      });
       try {
-        expect(added.map(a => a.vendorId)).toEqual(["google"]);
+        expect(added.map((a) => a.vendorId)).toEqual(["google"]);
         expect(googleVendor.describeCalls()).toBe(1);
         expect(slackVendor.describeCalls()).toBe(0);
         expect(await slack.calls()).toEqual([]);

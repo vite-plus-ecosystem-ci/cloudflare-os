@@ -3,7 +3,7 @@
 
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import type { ChatMode } from "@gadgets/workshop-shared/api";
 import { ComposerModeSelector } from "./ComposerModeSelector";
 
@@ -19,14 +19,23 @@ afterEach(() => {
   container = null;
 });
 
-function render(props: { mode: ChatMode; restricted?: boolean; onModeChange?: (mode: ChatMode) => void }) {
+function render(props: {
+  mode: ChatMode;
+  restricted?: boolean;
+  onModeChange?: (mode: ChatMode) => void;
+}) {
   container = document.createElement("div");
   document.body.append(container);
   root = createRoot(container);
-  act(() => root!.render(
-    <ComposerModeSelector mode={props.mode} restricted={props.restricted ?? false}
-      onModeChange={props.onModeChange} />,
-  ));
+  act(() =>
+    root!.render(
+      <ComposerModeSelector
+        mode={props.mode}
+        restricted={props.restricted ?? false}
+        onModeChange={props.onModeChange}
+      />,
+    ),
+  );
   return container;
 }
 

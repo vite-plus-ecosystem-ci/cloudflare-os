@@ -1,25 +1,40 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import {
-  findResourceType, getGrantedResourceTypeIds, getResourceTypeId, requestedResourceUrlPatterns,
-  resolveRequestedResource, resourceTypeUrlPattern, type SupportedResource,
+  findResourceType,
+  getGrantedResourceTypeIds,
+  getResourceTypeId,
+  requestedResourceUrlPatterns,
+  resolveRequestedResource,
+  resourceTypeUrlPattern,
+  type SupportedResource,
 } from "@gadgets/workshop-shared/gatekeeper";
 import { filterEnabledResources, normalizeAdminConfig } from "../src/admin-config";
 
 const repository: SupportedResource = {
-  id: "repository", urlPattern: "https://git.example/repos/:repo", title: "Repository", description: "Code",
+  id: "repository",
+  urlPattern: "https://git.example/repos/:repo",
+  title: "Repository",
+  description: "Code",
 };
 const issue: SupportedResource = {
-  id: "issue", urlPattern: "https://git.example/repos/:repo/issues/:id", title: "Issue", description: "Issue",
+  id: "issue",
+  urlPattern: "https://git.example/repos/:repo/issues/:id",
+  title: "Issue",
+  description: "Issue",
 };
 const renamed = { ...repository, urlPattern: "https://git.example/projects/:repo" };
 
 describe("vendor-scoped resource type identity", () => {
   it("keeps an ID reference working across pattern changes and never falls back from an unknown ID", () => {
-    expect(findResourceType([renamed, issue], "repository", repository.urlPattern)).toEqual(renamed);
+    expect(findResourceType([renamed, issue], "repository", repository.urlPattern)).toEqual(
+      renamed,
+    );
     expect(findResourceType([repository], "retired", repository.urlPattern)).toBeUndefined();
     expect(findResourceType([repository], undefined, repository.urlPattern)).toEqual(repository);
     expect(findResourceType([renamed], undefined, repository.urlPattern)).toBeUndefined();
-    expect(findResourceType([repository], undefined, "https://git.example/repos/*")).toBeUndefined();
+    expect(
+      findResourceType([repository], undefined, "https://git.example/repos/*"),
+    ).toBeUndefined();
   });
 
   it("supports older gatekeepers without IDs without inventing one from a title", () => {
@@ -30,34 +45,52 @@ describe("vendor-scoped resource type identity", () => {
   });
 
   it("selects an explicit connection type and rejects an unknown ID despite a matching URL", () => {
-    expect(resolveRequestedResource([renamed, issue], undefined, "repository"))
-      .toEqual({ ok: true, resource: renamed });
-    expect(resolveRequestedResource([repository], "https://git.example/repos/test", "retired").ok)
-      .toBe(false);
+    expect(resolveRequestedResource([renamed, issue], undefined, "repository")).toEqual({
+      ok: true,
+      resource: renamed,
+    });
+    expect(
+      resolveRequestedResource([repository], "https://git.example/repos/test", "retired").ok,
+    ).toBe(false);
   });
 
   it("translates only exact legacy grants and preserves empty-vs-full and ID precedence", () => {
     expect(getGrantedResourceTypeIds({}, [repository])).toBeUndefined();
     expect(getGrantedResourceTypeIds({ grantedResourceUrlPatterns: [] }, [repository])).toEqual([]);
-    expect(getGrantedResourceTypeIds({ grantedResourceUrlPatterns: [repository.urlPattern] }, [repository]))
-      .toEqual(["repository"]);
-    expect(getGrantedResourceTypeIds({ grantedResourceUrlPatterns: [repository.urlPattern] }, [renamed]))
-      .toEqual([]);
-    expect(getGrantedResourceTypeIds({
-      grantedResourceTypeIds: [], grantedResourceUrlPatterns: [repository.urlPattern],
-    }, [repository])).toEqual([]);
-    expect(getGrantedResourceTypeIds({ grantedResourceTypeIds: ["repository"] }, [renamed]))
-      .toEqual(["repository"]);
+    expect(
+      getGrantedResourceTypeIds({ grantedResourceUrlPatterns: [repository.urlPattern] }, [
+        repository,
+      ]),
+    ).toEqual(["repository"]);
+    expect(
+      getGrantedResourceTypeIds({ grantedResourceUrlPatterns: [repository.urlPattern] }, [renamed]),
+    ).toEqual([]);
+    expect(
+      getGrantedResourceTypeIds(
+        {
+          grantedResourceTypeIds: [],
+          grantedResourceUrlPatterns: [repository.urlPattern],
+        },
+        [repository],
+      ),
+    ).toEqual([]);
+    expect(
+      getGrantedResourceTypeIds({ grantedResourceTypeIds: ["repository"] }, [renamed]),
+    ).toEqual(["repository"]);
   });
 
   it("keeps account-connect scope selection explicit, including no resources", () => {
     expect(requestedResourceUrlPatterns(undefined, [repository])).toBeUndefined();
     expect(requestedResourceUrlPatterns({ resourceTypeIds: [] }, [repository])).toEqual([]);
-    expect(requestedResourceUrlPatterns({ resourceTypeIds: ["repository"] }, [renamed]))
-      .toEqual([renamed.urlPattern]);
-    expect(() => requestedResourceUrlPatterns({ resourceTypeIds: ["retired"] }, [repository])).toThrow();
-    expect(() => requestedResourceUrlPatterns({ resourceTypeIds: [], resourceUrlPatterns: [] }, [repository]))
-      .toThrow("not both");
+    expect(requestedResourceUrlPatterns({ resourceTypeIds: ["repository"] }, [renamed])).toEqual([
+      renamed.urlPattern,
+    ]);
+    expect(() =>
+      requestedResourceUrlPatterns({ resourceTypeIds: ["retired"] }, [repository]),
+    ).toThrow();
+    expect(() =>
+      requestedResourceUrlPatterns({ resourceTypeIds: [], resourceUrlPatterns: [] }, [repository]),
+    ).toThrow("not both");
     expect(resourceTypeUrlPattern([repository], repository.urlPattern)).toBe(repository.urlPattern);
     expect(() => resourceTypeUrlPattern([renamed], repository.urlPattern)).toThrow();
   });

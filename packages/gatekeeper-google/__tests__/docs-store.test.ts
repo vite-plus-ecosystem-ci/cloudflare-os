@@ -1,42 +1,94 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { createSimulationStore } from "@gadgets/gatekeeper-kit/simulation-store";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vite-plus/test";
 import type { GoogleDocsRequest, GoogleDocsTab } from "../src/docs-api";
 import * as model from "../src/docs-model";
 import {
-  applyDocsRequests, hasModelFootnotes, hasModelIndexes, isModelIndexed, replayCost,
+  applyDocsRequests,
+  hasModelFootnotes,
+  hasModelIndexes,
+  isModelIndexed,
+  replayCost,
   unindexedTabRefusal,
 } from "../src/docs-model";
 import { storedTabReading, unwrapped } from "../src/docs-reading";
 import {
-  docEditKey, docEditResult, docTabReducer, renderTab, type DocEdit, type DocRefusal,
+  docEditKey,
+  docEditResult,
+  docTabReducer,
+  renderTab,
+  type DocEdit,
+  type DocRefusal,
   type QueuedDocRecord,
 } from "../src/docs-replay";
 import { DOC_COPY_FORMAT_VERSION, DOC_COPY_UNREADABLE, pruneTab } from "../src/docs-replica";
 import {
-  DOC_COPY_APPROVAL_GRAIN_MS, DOC_ROW_BYTES, DOC_STORE_FORMAT, DocRowTooLargeError, DocStore,
-  docStoreCost, heldDoc, runId, type DocCopyHead, type DocPending, type DocRunSummary,
-  type DocStoreCost, type DocVersion, type StoredRun,
+  DOC_COPY_APPROVAL_GRAIN_MS,
+  DOC_ROW_BYTES,
+  DOC_STORE_FORMAT,
+  DocRowTooLargeError,
+  DocStore,
+  docStoreCost,
+  heldDoc,
+  runId,
+  type DocCopyHead,
+  type DocPending,
+  type DocRunSummary,
+  type DocStoreCost,
+  type DocVersion,
+  type StoredRun,
 } from "../src/docs-store";
 import { cutRuns, RUN_SIZES, type RunSizes } from "../src/docs-runs";
 import { tableCellCount, tableShape } from "../src/docs-tables";
 import {
-  advanceCarry, docTabToMarkdown, initialCarry, joinRenderedRun, MARKDOWN_RENDERING_VERSION,
-  renderRun, type DocTabSnapshot,
+  advanceCarry,
+  docTabToMarkdown,
+  initialCarry,
+  joinRenderedRun,
+  MARKDOWN_RENDERING_VERSION,
+  renderRun,
+  type DocTabSnapshot,
 } from "../src/markdown-converter";
 import {
-  buildTab, BULLET_LIST, footnote, grid, item, NUMBERED_LIST, para, tableAt, type BlockSpec,
+  buildTab,
+  BULLET_LIST,
+  footnote,
+  grid,
+  item,
+  NUMBERED_LIST,
+  para,
+  tableAt,
+  type BlockSpec,
   type Lists,
 } from "./doc-fixture";
 import { fakeDocStorage, fakeDocStore, type FakeDocStorage } from "./doc-store-fake";
 import { readFixtures } from "./docs-live-fixtures";
 import { appendRun, largeTabs, summaryOf, throughJson } from "./render-run-tabs";
 import {
-  ANOTHER_DIGEST_SCENARIO, anotherDigestScenario, CAP_COST, CAP_COST_PAIRS, capCostScenario,
-  countedStorage, fetchedRows, listRunsTab, proseTab, RUNS_OF_THREE, scenarioEdit,
-  spent as statementsSpent, STORE_SCENARIO, storedRows, storeScenario, SWEEP_COST, SWEEP_COST_PAIRS,
-  sweepCostScenario, tableScans, tinyTablesTab, wholeTabsFetched, type CapCase, type SweepCase,
+  ANOTHER_DIGEST_SCENARIO,
+  anotherDigestScenario,
+  CAP_COST,
+  CAP_COST_PAIRS,
+  capCostScenario,
+  countedStorage,
+  fetchedRows,
+  listRunsTab,
+  proseTab,
+  RUNS_OF_THREE,
+  scenarioEdit,
+  spent as statementsSpent,
+  STORE_SCENARIO,
+  storedRows,
+  storeScenario,
+  SWEEP_COST,
+  SWEEP_COST_PAIRS,
+  sweepCostScenario,
+  tableScans,
+  tinyTablesTab,
+  wholeTabsFetched,
+  type CapCase,
+  type SweepCase,
   type WholeTabsFetched,
 } from "./doc-store-scenarios";
 
@@ -84,23 +136,32 @@ const ONE: RunSizes = { ...RUN_SIZES, elements: 1 };
 
 /** The names of the runs `tab` is stored as under `sizes`, in order. */
 const runIds = (tab: GoogleDocsTab, sizes: RunSizes = RUN_SIZES) =>
-  [...cutRuns(tab.body.content, sizes)].map(run => runId(run.json));
+  [...cutRuns(tab.body.content, sizes)].map((run) => runId(run.json));
 
 const PROSE = () => tabOf("t1", [para("One"), para("Two")]);
 const NOTES = () => tabOf("t2", [para("Notes"), grid(["a", "b"], ["c", "d"]), para("End")]);
 
 /** A document of `tabs` as a keep takes it, with no write marker, its runs cut to `sizes`. */
 function copyOf(
-  tabs: GoogleDocsTab[], more: { revision?: string; fetchedAt?: number } = {},
+  tabs: GoogleDocsTab[],
+  more: { revision?: string; fetchedAt?: number } = {},
   sizes: RunSizes = RUN_SIZES,
 ): WholeTabsFetched {
   return wholeTabsFetched(
-    { revision: "r1", fetchedAt: 1_000, tabs: tabs.map(tab => ({ tab, writeMarkers: [] })), ...more },
-    sizes);
+    {
+      revision: "r1",
+      fetchedAt: 1_000,
+      tabs: tabs.map((tab) => ({ tab, writeMarkers: [] })),
+      ...more,
+    },
+    sizes,
+  );
 }
 
 function opened(
-  format?: string, made?: string, sizes?: RunSizes,
+  format?: string,
+  made?: string,
+  sizes?: RunSizes,
 ): { storage: FakeDocStorage; store: DocStore } {
   let storage = fakeDocStorage();
   return { storage, store: new DocStore(storage, format, made, sizes) };
@@ -109,7 +170,8 @@ function opened(
 /** The base version of the `at`-th tab of the copy `head` names. */
 function baseOf(store: DocStore, head: DocCopyHead, at = 0, doc = DOC): DocVersion {
   let version = store.version(doc, head.versions[at], {
-    ...head.outline[at], writeMarkers: head.writeMarkers[at],
+    ...head.outline[at],
+    writeMarkers: head.writeMarkers[at],
   });
   if (!version) throw new Error("The copy's base version is not stored.");
   return version;
@@ -135,7 +197,8 @@ function scenarioBaseResult(store: DocStore, version: DocVersion): DocVersion {
  * comparisons are measured where asked.
  */
 type Spent = Omit<
-  DocStoreCost, "ingestPeakBufferedBytes" | "viewWidenings" | "pieceWidenings" | "spanCharsCompared"
+  DocStoreCost,
+  "ingestPeakBufferedBytes" | "viewWidenings" | "pieceWidenings" | "spanCharsCompared"
 >;
 
 /** What `run` spent in the store: the counts' differences, and the peaks from 0. */
@@ -159,7 +222,7 @@ function spent(run: () => unknown): Spent {
 /** The summary of `version` as storage holds it: read with no run decoded and nothing rendered. */
 function storedSummary(store: DocStore, version: DocVersion): DocRunSummary {
   let summary: DocRunSummary | undefined;
-  let cost = spent(() => summary = store.summary(version));
+  let cost = spent(() => (summary = store.summary(version)));
   expect(cost).toMatchObject({ runsDecoded: 0, runsRendered: 0, rowsWritten: 0 });
   if (!summary) throw new Error("The summary was not read.");
   return summary;
@@ -169,24 +232,28 @@ function storedSummary(store: DocStore, version: DocVersion): DocRunSummary {
 function newStatements(storage: FakeDocStorage, run: () => unknown): string[] {
   let before = new Set(storage.statements());
   run();
-  return storage.statements().filter(statement => !before.has(statement));
+  return storage.statements().filter((statement) => !before.has(statement));
 }
 
 /** How many rows each table of documents holds. */
 function counts(storage: FakeDocStorage): Record<string, number> {
-  return Object.fromEntries(Object.entries(storage.rows())
-    .filter(([table]) => table !== "doc_format")
-    .map(([table, rows]) => [table, rows.length]));
+  return Object.fromEntries(
+    Object.entries(storage.rows())
+      .filter(([table]) => table !== "doc_format")
+      .map(([table, rows]) => [table, rows.length]),
+  );
 }
 
 const EMPTY = { doc_copy: 0, doc_md: 0, doc_result: 0, doc_run: 0, doc_seq: 0, doc_version: 0 };
 
 /** The UTF-16 code units of `text`, in hex: a test's message cannot print half of a surrogate pair. */
-const units = (text: string) => Array.from(text, unit => unit.charCodeAt(0).toString(16));
+const units = (text: string) => Array.from(text, (unit) => unit.charCodeAt(0).toString(16));
 
 /** The names of `table`'s columns, in the order they were declared. */
 const columnsOf = (storage: FakeDocStorage, table: string) =>
-  storage.sql.exec<{ name: string }>(`SELECT name FROM pragma_table_info('${table}')`).toArray()
+  storage.sql
+    .exec<{ name: string }>(`SELECT name FROM pragma_table_info('${table}')`)
+    .toArray()
     .map(({ name }) => name);
 
 type Row = Record<string, unknown>;
@@ -206,12 +273,24 @@ describe("DocStore", () => {
 
     // Two runs, each rendered as stored: the break, paragraph and list item, then the table alone.
     expect(runs).toHaveLength(2);
-    expect(counts(storage)).toEqual({ ...EMPTY, doc_run: 3, doc_md: 2, doc_seq: 2, doc_version: 1 });
-    expect(rowsOf(storage, "doc_seq").map(row => row.run)).toEqual(runs);
-    expect(rowsOf(storage, "doc_md").map(row => row.run).toSorted()).toEqual(runs.toSorted());
-    expect(rowsOf(storage, "doc_run").map(row => row.id).toSorted()).toEqual([
-      ...runs, runId(JSON.stringify({ lists: tab.lists })),
-    ].toSorted());
+    expect(counts(storage)).toEqual({
+      ...EMPTY,
+      doc_run: 3,
+      doc_md: 2,
+      doc_seq: 2,
+      doc_version: 1,
+    });
+    expect(rowsOf(storage, "doc_seq").map((row) => row.run)).toEqual(runs);
+    expect(
+      rowsOf(storage, "doc_md")
+        .map((row) => row.run)
+        .toSorted(),
+    ).toEqual(runs.toSorted());
+    expect(
+      rowsOf(storage, "doc_run")
+        .map((row) => row.id)
+        .toSorted(),
+    ).toEqual([...runs, runId(JSON.stringify({ lists: tab.lists }))].toSorted());
     expect(version).toMatchObject({ tabId: "t1", title: "Tab t1", doc: DOC, exact: false });
     expect(version.bodyEndIndex).toBe(tab.body.content.at(-1)!.endIndex);
     let decoded = store.tab(version);
@@ -230,7 +309,9 @@ describe("DocStore", () => {
     expect(store.putTab(DOC, { ...tab, tabId: "t9" }, []).id).not.toBe(id);
     let lists: Lists = { N1: { listProperties: { nestingLevels: [{ glyphType: "ALPHA" }] } } };
     expect(store.putTab(DOC, { ...tab, lists }, []).id).not.toBe(id);
-    expect(store.putTab(DOC, tabOf("t1", [item("second", "N1")], NUMBERED_LIST), []).id).not.toBe(id);
+    expect(store.putTab(DOC, tabOf("t1", [item("second", "N1")], NUMBERED_LIST), []).id).not.toBe(
+      id,
+    );
   });
 
   it("names a version without storing it", () => {
@@ -238,7 +319,7 @@ describe("DocStore", () => {
     let tab = PROSE();
 
     let id = "";
-    expect(newStatements(storage, () => id = store.versionId(DOC, tab))).toEqual([]);
+    expect(newStatements(storage, () => (id = store.versionId(DOC, tab)))).toEqual([]);
     expect(counts(storage)).toEqual(EMPTY);
     expect(store.putTab(DOC, tab, []).id).toBe(id);
   });
@@ -261,11 +342,21 @@ describe("DocStore", () => {
     expect(cost.rowsWritten).toBe(0);
     expect(spent(() => store.putTab(DOC, moved, [marker])).rowsWritten).toBe(0);
     expect(last).toEqual({
-      tabId: "t1", title: "Renamed", parentTabId: "t0", index: 3, nestingLevel: 1,
-      id: first.id, doc: DOC, bodyEndIndex: first.bodyEndIndex, exact: false, writeMarkers: [marker],
+      tabId: "t1",
+      title: "Renamed",
+      parentTabId: "t0",
+      index: 3,
+      nestingLevel: 1,
+      id: first.id,
+      doc: DOC,
+      bodyEndIndex: first.bodyEndIndex,
+      exact: false,
+      writeMarkers: [marker],
     });
     let found = store.result(last, "e1");
-    expect(found).toMatchObject({ after: { id: child.id, title: "Renamed", index: 3, writeMarkers: [marker] } });
+    expect(found).toMatchObject({
+      after: { id: child.id, title: "Renamed", index: 3, writeMarkers: [marker] },
+    });
   });
 
   // A kept view reads markers from its record, so a marker or a title alone names another copy.
@@ -274,12 +365,16 @@ describe("DocStore", () => {
     let first = store.keep(DOC, copyOf([PROSE(), NOTES()]), NONE);
     let marker = { writeId: "w1", id: "kix.1" };
     let marked = wholeTabsFetched({
-      revision: "r1", fetchedAt: 2_000,
-      tabs: [{ tab: PROSE(), writeMarkers: [marker] }, { tab: NOTES(), writeMarkers: [] }],
+      revision: "r1",
+      fetchedAt: 2_000,
+      tabs: [
+        { tab: PROSE(), writeMarkers: [marker] },
+        { tab: NOTES(), writeMarkers: [] },
+      ],
     });
     let renamed = copyOf([PROSE(), { ...NOTES(), title: "Renamed" }], { fetchedAt: 3_000 });
 
-    let kept = [marked, renamed].map(copy => {
+    let kept = [marked, renamed].map((copy) => {
       let id = heldDoc(DOC, copy).id;
       let cost = spent(() => expect(store.keep(DOC, copy, NONE).id).toBe(id));
       // The copy's record is the one row written: every version of it was stored.
@@ -292,7 +387,7 @@ describe("DocStore", () => {
     for (let head of kept) expect(head.versions).toEqual(first.versions);
     expect(kept[0]).toMatchObject({ writeMarkers: [[marker], []], outline: first.outline });
     expect(kept[1].writeMarkers).toEqual(first.writeMarkers);
-    expect(kept[1].outline.map(tab => tab.title)).toEqual(["Tab t1", "Renamed"]);
+    expect(kept[1].outline.map((tab) => tab.title)).toEqual(["Tab t1", "Renamed"]);
     expect(counts(storage)).toMatchObject({ doc_copy: 1, doc_version: 2 });
   });
 
@@ -303,14 +398,14 @@ describe("DocStore", () => {
     let before = storage.rows();
 
     let statements: string[] = [];
-    storage.refuse(statement => {
+    storage.refuse((statement) => {
       statements.push(statement);
       return false;
     });
     let cost = spent(() => store.putTab(DOC, tab, []));
 
     expect(cost).toMatchObject({ rowsWritten: 0, runsRendered: 0 });
-    expect(statements.filter(statement => /INSERT|UPDATE|DELETE/.test(statement))).toEqual([]);
+    expect(statements.filter((statement) => /INSERT|UPDATE|DELETE/.test(statement))).toEqual([]);
     expect(storage.rows()).toEqual(before);
   });
 
@@ -334,7 +429,12 @@ describe("DocStore", () => {
 
   // SQLite's TEXT has no half of a surrogate pair: stored as it is, it reads back as U+FFFD.
   it("reads back the Markdown it stored, half of a surrogate pair and a leading mark included", () => {
-    for (let [at, text] of ["tail \ud83d end", "\udc00", "\u0001 marked", "\u0001\"quoted\\"].entries()) {
+    for (let [at, text] of [
+      "tail \ud83d end",
+      "\udc00",
+      "\u0001 marked",
+      '\u0001"quoted\\',
+    ].entries()) {
       let { storage, store } = opened();
       let tab = tabOf(`t${at}`, [para("One"), para(text)]);
       let rendering = docTabToMarkdown(tab);
@@ -343,7 +443,9 @@ describe("DocStore", () => {
       let version = store.putTab(DOC, tab, []);
       // Read from its row each time: the tab is one run, rendered when it was stored.
       for (let read = 0; read < 3; read++) {
-        expect(units(store.markdown(version)), `${at}, read ${read}`).toEqual(units(rendering.markdown));
+        expect(units(store.markdown(version)), `${at}, read ${read}`).toEqual(
+          units(rendering.markdown),
+        );
       }
 
       expect(storedSummary(store, version).markdownLength).toBe(rendering.markdown.length);
@@ -353,7 +455,7 @@ describe("DocStore", () => {
 
   it("stores well-formed Markdown as it is", () => {
     let { storage, store } = opened();
-    let tab = tabOf("t1", [para("\"One\" \u{1F600}"), para("Two")]);
+    let tab = tabOf("t1", [para('"One" \u{1F600}'), para("Two")]);
     let version = store.putTab(DOC, tab, []);
 
     expect(store.markdown(version)).toBe(docTabToMarkdown(tab).markdown);
@@ -363,10 +465,17 @@ describe("DocStore", () => {
   it("summarises a rendering: its length, whether it is blank, its counts", () => {
     let { store } = opened();
     // A table of contents and a paragraph that holds a chip are each a protected range.
-    let tab = tabOf("t1", [
-      para("One"), { structure: "tableOfContents" }, item("first", "N1"), item("second", "N1"),
-      { runs: ["Ask ", { person: { email: "someone@example.com" } }, "\n"] },
-    ], NUMBERED_LIST);
+    let tab = tabOf(
+      "t1",
+      [
+        para("One"),
+        { structure: "tableOfContents" },
+        item("first", "N1"),
+        item("second", "N1"),
+        { runs: ["Ask ", { person: { email: "someone@example.com" } }, "\n"] },
+      ],
+      NUMBERED_LIST,
+    );
     let rendering = docTabToMarkdown(tab);
 
     let summary = {
@@ -392,16 +501,23 @@ describe("DocStore", () => {
     let other = opened(undefined, undefined, ONE).store;
     expect(storedSummary(other, other.putTab(DOC, tab, []))).toEqual(summary);
     expect(summarised(tabOf("t2", [para("")]))).toMatchObject({
-      blank: true, numberedItems: false, blocks: 1,
+      blank: true,
+      numberedItems: false,
+      blocks: 1,
     });
     expect(summarised(PROSE())).toMatchObject({ blank: false, numberedItems: false });
     // A chip with no label renders as nothing and is protected: the tab is not blank.
-    let chip = tabOf("t3", [{ runs: [{ richLink: { title: "", uri: "https://example.com/" } }, "\n"] }]);
+    let chip = tabOf("t3", [
+      { runs: [{ richLink: { title: "", uri: "https://example.com/" } }, "\n"] },
+    ]);
     expect(summarised(chip)).toMatchObject({ blank: false, markdownLength: 1, protectedRanges: 1 });
     // The same of a rendering a read of the Markdown stored.
     for (let [read, held] of [
       [tabOf("t4", [para("")]), { blank: true, protectedRanges: 0, blocks: 1 }],
-      [{ ...chip, tabId: "t5" }, { blank: false, markdownLength: 1, protectedRanges: 1 }],
+      [
+        { ...chip, tabId: "t5" },
+        { blank: false, markdownLength: 1, protectedRanges: 1 },
+      ],
     ] as const) {
       let version = store.putTab(DOC, read, []);
       store.markdown(version);
@@ -411,11 +527,19 @@ describe("DocStore", () => {
 
   it("summarises each table: where it starts, its shape, its cells, whether it holds a numbered list, where its Markdown lies", () => {
     let { store } = opened();
-    let tab = tabOf("t1", [
-      para("Before"), grid(["a", "b"], ["c", "d"]), para("Between"),
-      { table: [[{ paragraphs: [item("one", "N1"), item("two", "N1")] }]] }, para("After"),
-      { table: [[{ paragraphs: [item("one"), item("two")] }]] }, para("Last"),
-    ], { ...NUMBERED_LIST, ...BULLET_LIST });
+    let tab = tabOf(
+      "t1",
+      [
+        para("Before"),
+        grid(["a", "b"], ["c", "d"]),
+        para("Between"),
+        { table: [[{ paragraphs: [item("one", "N1"), item("two", "N1")] }]] },
+        para("After"),
+        { table: [[{ paragraphs: [item("one"), item("two")] }]] },
+        para("Last"),
+      ],
+      { ...NUMBERED_LIST, ...BULLET_LIST },
+    );
     let rendering = docTabToMarkdown(tab);
 
     let version = store.putTab(DOC, tab, []);
@@ -437,8 +561,8 @@ describe("DocStore", () => {
         mdEnd: rendering.sourceMap.tables[at].mdEnd,
       });
     }
-    expect(tables.map(table => table.cells)).toEqual([4, 2, 2]);
-    expect(tables.map(table => table.numbered)).toEqual([false, true, false]);
+    expect(tables.map((table) => table.cells)).toEqual([4, 2, 2]);
+    expect(tables.map((table) => table.numbered)).toEqual([false, true, false]);
     // Each table is a run, so its place sums the runs before it: the same under one-element runs.
     expect(storedSummary(store, version).tables).toEqual(tables);
     let other = opened(undefined, undefined, ONE).store;
@@ -449,7 +573,11 @@ describe("DocStore", () => {
     let { store } = opened();
     let numbered = { table: [[{ paragraphs: [item("one", "N1")] }]] };
     // The second table's list goes on from the first's, so its item is numbered 2.
-    let tab = tabOf("t1", [numbered, para("Between"), numbered, para("After"), grid(["x"])], NUMBERED_LIST);
+    let tab = tabOf(
+      "t1",
+      [numbered, para("Between"), numbered, para("After"), grid(["x"])],
+      NUMBERED_LIST,
+    );
 
     let version = store.putTab(DOC, tab, []);
     let { tables } = store.summary(version);
@@ -488,10 +616,17 @@ describe("DocStore", () => {
     let [opening, ...rest] = decoded.body.content;
     expect(opening).toEqual({ startIndex: 0, endIndex: 1, sectionBreak: {} });
     expect(store.tab(sent)).toEqual({
-      ...decoded, body: { content: [{ endIndex: 1, sectionBreak: {} }, ...rest] },
+      ...decoded,
+      body: { content: [{ endIndex: 1, sectionBreak: {} }, ...rest] },
     });
     // One run and one context under two versions, and the run's one rendering.
-    expect(counts(storage)).toEqual({ ...EMPTY, doc_run: 2, doc_md: 1, doc_seq: 2, doc_version: 2 });
+    expect(counts(storage)).toEqual({
+      ...EMPTY,
+      doc_run: 2,
+      doc_md: 1,
+      doc_seq: 2,
+      doc_version: 2,
+    });
     // A tab as fetched is not the model's: it is indexed before a batch is applied to it.
     let base = store.putTab(DOC, fetched, []);
     expect(base.exact).toBe(false);
@@ -506,9 +641,18 @@ describe("DocStore", () => {
     let head = store.keep(DOC, copyOf(tabs, { revision: "r7", fetchedAt: 4_000 }), NONE);
 
     expect(head).toEqual({
-      id: head.id, revision: "r7", fetchedAt: 4_000, checkedAt: 4_000, stale: false,
-      outline: tabs.map(({ tabId, title, index, nestingLevel }) => ({ tabId, title, index, nestingLevel })),
-      versions: tabs.map(tab => store.versionId(DOC, tab)),
+      id: head.id,
+      revision: "r7",
+      fetchedAt: 4_000,
+      checkedAt: 4_000,
+      stale: false,
+      outline: tabs.map(({ tabId, title, index, nestingLevel }) => ({
+        tabId,
+        title,
+        index,
+        nestingLevel,
+      })),
+      versions: tabs.map((tab) => store.versionId(DOC, tab)),
       writeMarkers: [[], []],
       made: store.head(DOC)!.made,
       bytes: head.bytes,
@@ -517,7 +661,12 @@ describe("DocStore", () => {
     expect(store.tab(baseOf(store, head, 1))).toEqual(tabs[1]);
     // One run for the first tab and three for the second, sharing a context, each rendered.
     expect(counts(storage)).toEqual({
-      ...EMPTY, doc_copy: 1, doc_run: 5, doc_md: 4, doc_seq: 4, doc_version: 2,
+      ...EMPTY,
+      doc_copy: 1,
+      doc_run: 5,
+      doc_md: 4,
+      doc_seq: 4,
+      doc_version: 2,
     });
     // A copy Google reported no revision for has none, as kept and as read back: never a null.
     let bare = store.keep("bare", copyOf([PROSE()], { revision: undefined }), NONE);
@@ -535,7 +684,9 @@ describe("DocStore", () => {
 
     expect(again.id).toBe(first.id);
     expect(again.fetchedAt).toBe(9_000);
-    expect(store.keep(DOC, copyOf([PROSE(), NOTES()], { revision: "r2" }), NONE).id).not.toBe(first.id);
+    expect(store.keep(DOC, copyOf([PROSE(), NOTES()], { revision: "r2" }), NONE).id).not.toBe(
+      first.id,
+    );
     expect(store.keep(DOC, copyOf([PROSE()]), NONE).id).not.toBe(first.id);
     // A changed body under the same revision, or none, is another copy with the same outline.
     for (let revision of ["r1", undefined]) {
@@ -561,7 +712,7 @@ describe("DocStore", () => {
 
     for (let copy of [copyOf([PROSE(), NOTES()]), copyOf([PROSE()], { revision: undefined })]) {
       let id = "";
-      expect(newStatements(storage, () => id = heldDoc(DOC, copy).id)).toEqual([]);
+      expect(newStatements(storage, () => (id = heldDoc(DOC, copy).id))).toEqual([]);
       expect(counts(storage).doc_version).toBe(0);
       expect(store.keep(DOC, copy, NONE).id).toBe(id);
       store.drop(DOC);
@@ -578,10 +729,21 @@ describe("DocStore", () => {
     let second = store.keep(DOC, copyOf([changed, NOTES()], { revision: "r2" }), NONE);
 
     expect(second.versions[1]).toBe(first.versions[1]);
-    expect(rowsOf(storage, "doc_version").map(row => row.id).toSorted()).toEqual([...second.versions].toSorted());
+    expect(
+      rowsOf(storage, "doc_version")
+        .map((row) => row.id)
+        .toSorted(),
+    ).toEqual([...second.versions].toSorted());
     // The changed tab's run and Markdown were replaced; the other tab's runs and the context stay.
-    expect(counts(storage)).toEqual({ doc_copy: 1, doc_md: 4, doc_result: 0, doc_run: 5, doc_seq: 4, doc_version: 2 });
-    expect(rowsOf(storage, "doc_run").map(row => row.id)).not.toContain(runIds(PROSE())[0]);
+    expect(counts(storage)).toEqual({
+      doc_copy: 1,
+      doc_md: 4,
+      doc_result: 0,
+      doc_run: 5,
+      doc_seq: 4,
+      doc_version: 2,
+    });
+    expect(rowsOf(storage, "doc_run").map((row) => row.id)).not.toContain(runIds(PROSE())[0]);
     expect(store.markdown(baseOf(store, second, 0))).toBe(docTabToMarkdown(changed).markdown);
   });
 
@@ -593,7 +755,7 @@ describe("DocStore", () => {
     let root = store.putTab(DOC, tabOf("added", [para("")]), []);
     let added = edited(store, root, "e2");
     let again = copyOf([PROSE(), tabOf("t2", [para("Notes"), para("End")])], { revision: "r2" });
-    let stored = () => [child, root, added].map(version => store.has(version));
+    let stored = () => [child, root, added].map((version) => store.has(version));
 
     // The document is fetched again, its other tab changed, with both edits and the add pending.
     store.keep(DOC, again, { edits: ["e1", "e2"], roots: [root.id] });
@@ -630,8 +792,15 @@ describe("DocStore", () => {
     // Under the other definition the run stays; its earlier rendering goes with its version.
     let second = store.keep(DOC, copyOf([bulleted], { revision: "r2" }), NONE);
     let base = () => baseOf(store, second);
-    expect(counts(storage)).toEqual({ ...EMPTY, doc_copy: 1, doc_run: 2, doc_md: 1, doc_seq: 1, doc_version: 1 });
-    expect(rowsOf(storage, "doc_run").map(row => row.id)).toContain(run);
+    expect(counts(storage)).toEqual({
+      ...EMPTY,
+      doc_copy: 1,
+      doc_run: 2,
+      doc_md: 1,
+      doc_seq: 1,
+      doc_version: 1,
+    });
+    expect(rowsOf(storage, "doc_run").map((row) => row.id)).toContain(run);
     expect(store.markdown(base())).toBe(bulletedText);
     expect(store.summary(base()).numberedItems).toBe(false);
 
@@ -645,10 +814,12 @@ describe("DocStore", () => {
     // A third document defines another list too: the run is keyed by the list it names alone.
     let wider = tabOf("t1", blocks, { ...NUMBERED_LIST, ...BULLET_LIST });
     let third = baseOf(store, store.keep("third", copyOf([wider]), NONE), 0, "third");
-    let listed = (version: DocVersion) => rowsOf(storage, "doc_seq")
-      .filter(row => row.version === version.id).map(({ run, context, carry }) => [run, context, carry]);
-    expect(rowsOf(storage, "doc_version").map(row => row.context)).toHaveLength(3);
-    expect(new Set(rowsOf(storage, "doc_version").map(row => row.context)).size).toBe(3);
+    let listed = (version: DocVersion) =>
+      rowsOf(storage, "doc_seq")
+        .filter((row) => row.version === version.id)
+        .map(({ run, context, carry }) => [run, context, carry]);
+    expect(rowsOf(storage, "doc_version").map((row) => row.context)).toHaveLength(3);
+    expect(new Set(rowsOf(storage, "doc_version").map((row) => row.context)).size).toBe(3);
     expect(listed(third)).toEqual(listed(other));
     expect(listed(third)).not.toEqual(listed(base()));
     expect(counts(storage).doc_md).toBe(3);
@@ -703,7 +874,9 @@ describe("DocStore", () => {
     // Neither a check nor an approval takes the mark of a write away.
     store.touch(DOC, { checkedAt: 6_000 });
     expect(store.head(DOC)).toEqual({ ...due, checkedAt: 6_000, stale: true });
-    expect(spent(() => store.touch(DOC, { approved: { folder: "f1", at: 9_000 } })).rowsWritten).toBe(1);
+    expect(
+      spent(() => store.touch(DOC, { approved: { folder: "f1", at: 9_000 } })).rowsWritten,
+    ).toBe(1);
     expect(store.head(DOC)).toMatchObject({ checkedAt: 6_000, stale: true, folder: "f1" });
 
     expect(rows()).toEqual(before);
@@ -739,35 +912,45 @@ describe("DocStore", () => {
     ["outline is not a list", "outline = '{}'"],
     ["versions is not a list", "versions = '\"v\"'"],
     ["outline and versions differ in length", "versions = '[]'"],
-    ["outline entry names no tab", "outline = '[{\"title\":\"x\"}]'"],
+    ["outline entry names no tab", 'outline = \'[{"title":"x"}]\''],
     ["version is not a string", "versions = '[1]'"],
     ["markers is not a list", "markers = '\"m\"'"],
     ["markers and outline differ in length", "markers = '[]'"],
     ["markers entry is not a list", "markers = '[{}]'"],
-  ])("reads a record whose %s as absent, never throws for it, and replaces it at the next keep", (_what, set) => {
-    let { storage, store } = opened();
-    let first = store.keep(DOC, copyOf([PROSE()]), NONE);
-    store.markdown(baseOf(store, first));
-    storage.sql.exec(`UPDATE doc_copy SET ${set} WHERE doc = ?`, DOC).toArray();
+  ])(
+    "reads a record whose %s as absent, never throws for it, and replaces it at the next keep",
+    (_what, set) => {
+      let { storage, store } = opened();
+      let first = store.keep(DOC, copyOf([PROSE()]), NONE);
+      store.markdown(baseOf(store, first));
+      storage.sql.exec(`UPDATE doc_copy SET ${set} WHERE doc = ?`, DOC).toArray();
 
-    expect(store.head(DOC)).toBeUndefined();
-    expect(store.holds(DOC, first.id)).toBe(true);
-    store.touch(DOC, { checkedAt: 2_000 });
-    store.touch(DOC, { stale: true });
-    let second = store.keep(DOC, copyOf([NOTES()], { revision: "r2" }), NONE);
+      expect(store.head(DOC)).toBeUndefined();
+      expect(store.holds(DOC, first.id)).toBe(true);
+      store.touch(DOC, { checkedAt: 2_000 });
+      store.touch(DOC, { stale: true });
+      let second = store.keep(DOC, copyOf([NOTES()], { revision: "r2" }), NONE);
 
-    expect(store.head(DOC)).toEqual(second);
-    // The one tab's three runs, each with its rendering, and its context.
-    expect(counts(storage)).toEqual({ ...EMPTY, doc_copy: 1, doc_run: 4, doc_md: 3, doc_seq: 3, doc_version: 1 });
-    expect(rowsOf(storage, "doc_version").map(row => row.id)).toEqual(second.versions);
+      expect(store.head(DOC)).toEqual(second);
+      // The one tab's three runs, each with its rendering, and its context.
+      expect(counts(storage)).toEqual({
+        ...EMPTY,
+        doc_copy: 1,
+        doc_run: 4,
+        doc_md: 3,
+        doc_seq: 3,
+        doc_version: 1,
+      });
+      expect(rowsOf(storage, "doc_version").map((row) => row.id)).toEqual(second.versions);
 
-    // A sweep and a drop of such a record remove what it named, and do not throw either.
-    storage.sql.exec(`UPDATE doc_copy SET ${set} WHERE doc = ?`, DOC).toArray();
-    store.sweep(DOC, NONE);
-    expect(counts(storage)).toEqual({ ...EMPTY, doc_copy: 1 });
-    store.drop(DOC);
-    expect(counts(storage)).toEqual(EMPTY);
-  });
+      // A sweep and a drop of such a record remove what it named, and do not throw either.
+      storage.sql.exec(`UPDATE doc_copy SET ${set} WHERE doc = ?`, DOC).toArray();
+      store.sweep(DOC, NONE);
+      expect(counts(storage)).toEqual({ ...EMPTY, doc_copy: 1 });
+      store.drop(DOC);
+      expect(counts(storage)).toEqual(EMPTY);
+    },
+  );
 
   it("records where and when a copy was last approved", () => {
     let { store } = opened();
@@ -779,7 +962,8 @@ describe("DocStore", () => {
     expect(store.head(DOC)).toEqual(head);
 
     let touch = (folder: string | undefined, clock: number) =>
-      spent(() => store.touch(DOC, { approved: { ...(folder ? { folder } : {}), at: clock } })).rowsWritten;
+      spent(() => store.touch(DOC, { approved: { ...(folder ? { folder } : {}), at: clock } }))
+        .rowsWritten;
     expect(touch("f2", at)).toBe(1);
     expect(touch("f2", at)).toBe(0);
     expect(touch("f2", 8 * hour - 1)).toBe(0);
@@ -816,11 +1000,15 @@ describe("DocStore", () => {
 
     let { bodyEndIndex } = baseOf(store, head);
     for (let meta of [
-      "{", "[]", JSON.stringify({ bodyEndIndex, exact: false }),
+      "{",
+      "[]",
+      JSON.stringify({ bodyEndIndex, exact: false }),
       JSON.stringify({ tabId: "t1", bodyEndIndex: `${bodyEndIndex}`, exact: false }),
       JSON.stringify({ tabId: "t1", bodyEndIndex }),
     ]) {
-      storage.sql.exec("UPDATE doc_version SET meta = ? WHERE doc = ? AND id = ?", meta, DOC, id).toArray();
+      storage.sql
+        .exec("UPDATE doc_version SET meta = ? WHERE doc = ? AND id = ?", meta, DOC, id)
+        .toArray();
       expect(store.version(DOC, id, as), meta).toBeUndefined();
     }
   });
@@ -833,20 +1021,29 @@ describe("DocStore", () => {
 
     let stored = spent(() => store.putResult(base, "e1", { requests, after }));
     let found = spent(() => {
-      expect(store.result(base, "e1")).toEqual({ requests, after: { ...after, writeMarkers: base.writeMarkers } });
+      expect(store.result(base, "e1")).toEqual({
+        requests,
+        after: { ...after, writeMarkers: base.writeMarkers },
+      });
     });
 
     expect(stored).toMatchObject({ rowsWritten: 1, resultsStored: 1 });
     expect(found).toMatchObject({ resultsFound: 1, runsDecoded: 0, rowsWritten: 0 });
-    expect(rowsOf(storage, "doc_result")).toEqual([{
-      version: base.id, edit: "e1", made: store.head(DOC)!.made, child: after.id,
-      result: JSON.stringify({ requests }),
-    }]);
+    expect(rowsOf(storage, "doc_result")).toEqual([
+      {
+        version: base.id,
+        edit: "e1",
+        made: store.head(DOC)!.made,
+        child: after.id,
+        result: JSON.stringify({ requests }),
+      },
+    ]);
     expect(store.result(base, "e2")).toBeUndefined();
     expect(store.result(after, "e1")).toBeUndefined();
     // Storing it again changes nothing.
     expect(spent(() => store.putResult(base, "e1", { requests, after }))).toMatchObject({
-      rowsWritten: 0, resultsStored: 0,
+      rowsWritten: 0,
+      resultsStored: 0,
     });
     // An edit that changes nothing gives the version itself, as the handle asked.
     store.putResult(base, "same", { requests: [], after: base });
@@ -867,7 +1064,7 @@ describe("DocStore", () => {
       store.putResult(base, `e${at}`, { refusal });
       expect(store.result(base, `e${at}`)).toEqual({ refusal });
     }
-    expect(rowsOf(storage, "doc_result").map(row => row.child)).toEqual([null, null, null, null]);
+    expect(rowsOf(storage, "doc_result").map((row) => row.child)).toEqual([null, null, null, null]);
   });
 
   it("answers no result once the version it gave is gone", () => {
@@ -899,8 +1096,9 @@ describe("DocStore", () => {
     expect(bytes).toBeGreaterThan(DOC_ROW_BYTES);
     expect(message).toBe(
       `The change an edit makes to tab "t1" of this Google Doc is too large to keep a copy of: ` +
-      `${bytes} bytes as stored, and one stored row holds 8000000. It cannot be read or edited ` +
-      "through this connection until it is made smaller in Google Docs.");
+        `${bytes} bytes as stored, and one stored row holds 8000000. It cannot be read or edited ` +
+        "through this connection until it is made smaller in Google Docs.",
+    );
     expect(counts(storage).doc_result).toBe(0);
   });
 
@@ -935,7 +1133,9 @@ describe("DocStore", () => {
       expect(thrown, String(put)).toBeInstanceOf(DocRowTooLargeError);
       let { message, bytes } = thrown as DocRowTooLargeError;
       expect(bytes).toBeGreaterThan(DOC_ROW_BYTES);
-      expect(message).toMatch(/^A paragraph of tab "t9" of this Google Doc is too large to keep a copy of: /);
+      expect(message).toMatch(
+        /^A paragraph of tab "t9" of this Google Doc is too large to keep a copy of: /,
+      );
       expect(storage.rows()).toEqual(before);
     }
   });
@@ -947,7 +1147,8 @@ describe("DocStore", () => {
     let long = "é".repeat(DOC_ROW_BYTES / 2);
     let table = tabOf("t7", [para("Seven"), grid([long])]);
     let lists: GoogleDocsTab = {
-      ...PROSE(), tabId: "t8",
+      ...PROSE(),
+      tabId: "t8",
       lists: { L1: { listProperties: { nestingLevels: [{ glyphSymbol: long }] } } },
     };
 
@@ -976,7 +1177,13 @@ describe("DocStore", () => {
       let before = storage.rows();
       let child = edited(store, base, "e1");
       store.markdown(child);
-      expect(counts(storage)).toMatchObject({ doc_md: 2, doc_result: 1, doc_run: 3, doc_seq: 2, doc_version: 2 });
+      expect(counts(storage)).toMatchObject({
+        doc_md: 2,
+        doc_result: 1,
+        doc_run: 3,
+        doc_seq: 2,
+        doc_version: 2,
+      });
 
       store.sweep(DOC, NONE);
 
@@ -991,9 +1198,13 @@ describe("DocStore", () => {
       let first = edited(store, base, "e1");
       let second = edited(store, first, "e2");
       // An edit that changes the text back: its version lists the run the first edit's does.
-      let undone = store.putTab(DOC, applyDocsRequests(store.tab(second), [
-        { deleteContentRange: { range: { startIndex: 1, endIndex: 3, tabId: tab.tabId } } },
-      ]), []);
+      let undone = store.putTab(
+        DOC,
+        applyDocsRequests(store.tab(second), [
+          { deleteContentRange: { range: { startIndex: 1, endIndex: 3, tabId: tab.tabId } } },
+        ]),
+        [],
+      );
       store.putResult(second, "e3", { requests: [], after: undone });
       let back = store.tab(undone);
       expect(JSON.stringify(back.body.content)).toBe(JSON.stringify(store.tab(first).body.content));
@@ -1005,7 +1216,14 @@ describe("DocStore", () => {
 
       // Without the first edit nothing reaches the others.
       store.sweep(DOC, { edits: ["e2", "e3"], roots: [] });
-      expect(counts(storage)).toEqual({ ...EMPTY, doc_copy: 1, doc_run: 2, doc_md: 1, doc_seq: 1, doc_version: 1 });
+      expect(counts(storage)).toEqual({
+        ...EMPTY,
+        doc_copy: 1,
+        doc_run: 2,
+        doc_md: 1,
+        doc_seq: 1,
+        doc_version: 1,
+      });
     });
 
     it("keeps the blank tab of a pending add and what the edits queued in it made, and sweeps them once the add is not pending", () => {
@@ -1051,8 +1269,9 @@ describe("DocStore", () => {
 
       store.sweep(DOC, { edits: ["e1"], roots: [] });
 
-      expect(rowsOf(storage, "doc_result").map(row => [row.version, row.edit, row.child]))
-        .toEqual([[base.id, "e1", kept.id]]);
+      expect(
+        rowsOf(storage, "doc_result").map((row) => [row.version, row.edit, row.child]),
+      ).toEqual([[base.id, "e1", kept.id]]);
       expect(counts(storage)).toMatchObject({ doc_version: 2, doc_seq: 2, doc_run: 3 });
     });
 
@@ -1063,13 +1282,13 @@ describe("DocStore", () => {
       let before = storage.rows();
       store.putResult(base, "refused", { refusal: { reason: "No." } });
       store.putResult(base, "same", { requests: [], after: base });
-      expect(rowsOf(storage, "doc_result").map(row => row.child)).toEqual([null, base.id]);
+      expect(rowsOf(storage, "doc_result").map((row) => row.child)).toEqual([null, base.id]);
       let pending = { edits: ["refused", "same"], roots: [] };
       expect(spent(() => store.sweep(DOC, pending)).rowsWritten).toBe(0);
 
       // One of the two is decided: its result goes and the other's stays.
       store.sweep(DOC, { edits: ["same"], roots: [] });
-      expect(rowsOf(storage, "doc_result").map(row => row.edit)).toEqual(["same"]);
+      expect(rowsOf(storage, "doc_result").map((row) => row.edit)).toEqual(["same"]);
 
       store.sweep(DOC, NONE);
       expect(storage.rows()).toEqual(before);
@@ -1083,11 +1302,22 @@ describe("DocStore", () => {
       edited(store, one, "e1");
       let child = edited(store, two, "e1");
       // Each document holds rows of its own: its run, the edit's run, its context and renderings.
-      expect(counts(storage)).toEqual({ doc_copy: 2, doc_md: 4, doc_result: 2, doc_run: 6, doc_seq: 4, doc_version: 4 });
+      expect(counts(storage)).toEqual({
+        doc_copy: 2,
+        doc_md: 4,
+        doc_result: 2,
+        doc_run: 6,
+        doc_seq: 4,
+        doc_version: 4,
+      });
       let content = (doc: string) =>
-        ["doc_md", "doc_run"].map(table => rowsOf(storage, table).filter(row => row.doc === doc));
-      expect(content("one").map(rows => rows.length)).toEqual([2, 3]);
-      expect(content("two").map(rows => rows.map(row => ({ ...row, doc: "one" })))).toEqual(content("one"));
+        ["doc_md", "doc_run"].map((table) =>
+          rowsOf(storage, table).filter((row) => row.doc === doc),
+        );
+      expect(content("one").map((rows) => rows.length)).toEqual([2, 3]);
+      expect(content("two").map((rows) => rows.map((row) => ({ ...row, doc: "one" })))).toEqual(
+        content("one"),
+      );
       let before = content("two");
 
       // The second, its edit pending, is swept while the first holds a dead version: nothing goes.
@@ -1096,14 +1326,21 @@ describe("DocStore", () => {
       // The first, swept with nothing pending, loses its edit's version and what only it listed;
       // the second's rows stay. Then the first is dropped.
       store.sweep("one", NONE);
-      expect(content("one").map(rows => rows.length)).toEqual([1, 2]);
+      expect(content("one").map((rows) => rows.length)).toEqual([1, 2]);
       expect(content("two")).toEqual(before);
       store.drop("one");
 
-      expect(rowsOf(storage, "doc_version").map(row => row.doc)).toEqual(["two", "two"]);
+      expect(rowsOf(storage, "doc_version").map((row) => row.doc)).toEqual(["two", "two"]);
       expect(content("one")).toEqual([[], []]);
       expect(content("two")).toEqual(before);
-      expect(counts(storage)).toEqual({ doc_copy: 1, doc_md: 2, doc_result: 1, doc_run: 3, doc_seq: 2, doc_version: 2 });
+      expect(counts(storage)).toEqual({
+        doc_copy: 1,
+        doc_md: 2,
+        doc_result: 1,
+        doc_run: 3,
+        doc_seq: 2,
+        doc_version: 2,
+      });
       expect(store.markdown(two)).toBe(docTabToMarkdown(PROSE()).markdown);
       expect(store.result(two, "e1")).toMatchObject({ after: { id: child.id } });
       expect(store.tab(child)).toEqual(applyDocsRequests(PROSE(), typing(PROSE(), "e1")));
@@ -1134,7 +1371,7 @@ describe("DocStore", () => {
       });
 
       expect(storage.rows()).toEqual(before);
-      expect(ran.filter(statement => /DELETE|UPDATE|INSERT/.test(statement))).toEqual([]);
+      expect(ran.filter((statement) => /DELETE|UPDATE|INSERT/.test(statement))).toEqual([]);
     });
 
     it("drops a document's copy and everything stored for it", () => {
@@ -1159,7 +1396,7 @@ describe("DocStore", () => {
       let before = storage.rows();
 
       // The results are deleted first, then the run lists; the record goes last.
-      storage.refuse(statement => statement.startsWith("DELETE FROM doc_seq"));
+      storage.refuse((statement) => statement.startsWith("DELETE FROM doc_seq"));
       expect(() => store.drop(DOC)).toThrow("storage refused the write");
       storage.refuse(undefined);
 
@@ -1189,7 +1426,12 @@ describe("DocStore", () => {
     store.touch("one", { stale: true });
     store.touch("one", { approved: { at: 2 } });
     store.holds("two", two.id);
-    store.trial("two", copyOf([PROSE()], { revision: "r2" }), () => NONE, () => undefined);
+    store.trial(
+      "two",
+      copyOf([PROSE()], { revision: "r2" }),
+      () => NONE,
+      () => undefined,
+    );
     store.sweep("one", { edits: ["e1"], roots: [] });
     store.keep("one", copyOf([NOTES()], { revision: "r3" }), NONE);
     store.drop("one");
@@ -1218,7 +1460,9 @@ describe("DocStore", () => {
     // The scenario ran the statements that read runs, copy a list inside storage, remove another
     // digest's renderings, sum sizes, and sweep and drop.
     for (let ran of [
-      /LEFT JOIN doc_md/, /LEFT JOIN doc_run/, /json_each\(doc_run\.json, '\$\.lists'\)/,
+      /LEFT JOIN doc_md/,
+      /LEFT JOIN doc_run/,
+      /json_each\(doc_run\.json, '\$\.lists'\)/,
       /^INSERT OR REPLACE INTO doc_seq [\s\S]*\bSELECT\b[\s\S]*\bFROM doc_seq\b/,
       /^DELETE FROM doc_md WHERE made <>[\s\S]*IN \(SELECT run, context, carry FROM doc_seq\b/,
       /^SELECT COALESCE\(SUM\([\s\S]*\bFROM doc_seq\b/,
@@ -1228,34 +1472,50 @@ describe("DocStore", () => {
       /^DELETE FROM doc_run WHERE doc = \?1\s+AND id IN \(SELECT run FROM[\s\S]*AND id NOT IN/,
       /^DELETE FROM doc_run WHERE doc = \?1\s+AND id IN \(\s*SELECT context FROM[\s\S]*AND id NOT IN/,
       /^DELETE FROM doc_md WHERE doc = \?1 AND made <> \?2$/,
-      /^DELETE FROM doc_md WHERE doc = \?$/, /^DELETE FROM doc_run WHERE doc = \?$/,
+      /^DELETE FROM doc_md WHERE doc = \?$/,
+      /^DELETE FROM doc_run WHERE doc = \?$/,
     ]) {
-      expect(statements.some(statement => ran.test(statement)), String(ran)).toBe(true);
+      expect(
+        statements.some((statement) => ran.test(statement)),
+        String(ran),
+      ).toBe(true);
     }
-    for (let statement of statements.filter(ran => !removed(ran))) {
+    for (let statement of statements.filter((ran) => !removed(ran))) {
       for (let step of storage.plan(statement)) {
         expect(step, statement).not.toMatch(/SCAN doc_(run|md|result|seq|version|copy)\b/);
       }
     }
     // `tableScans` reads every scan, by alias too; the sweep searches lists and content by key.
     expect(tableScans(storage, statements)).toEqual({});
-    for (let statement of statements.filter(ran => /^DELETE FROM doc_(md|run)[^]*NOT IN/.test(ran))) {
-      let searched = storage.plan(statement).filter(step => /\bdoc_(seq|version|md|run)\b/.test(step));
-      expect(searched, statement).toEqual(expect.arrayContaining([
-        expect.stringMatching(/^SEARCH doc_(md|run) USING (COVERING )?INDEX \S+ \(doc=\? AND /),
-      ]));
-      expect(searched.every(step => step.startsWith("SEARCH")), statement).toBe(true);
+    for (let statement of statements.filter((ran) =>
+      /^DELETE FROM doc_(md|run)[^]*NOT IN/.test(ran),
+    )) {
+      let searched = storage
+        .plan(statement)
+        .filter((step) => /\bdoc_(seq|version|md|run)\b/.test(step));
+      expect(searched, statement).toEqual(
+        expect.arrayContaining([
+          expect.stringMatching(/^SEARCH doc_(md|run) USING (COVERING )?INDEX \S+ \(doc=\? AND /),
+        ]),
+      );
+      expect(
+        searched.every((step) => step.startsWith("SEARCH")),
+        statement,
+      ).toBe(true);
     }
   });
 
   it("declares the small columns before the large one", () => {
     let { storage: created } = opened();
-    let tables = created.statements().filter(statement => statement.startsWith("CREATE TABLE"));
+    let tables = created.statements().filter((statement) => statement.startsWith("CREATE TABLE"));
 
     let last: Record<string, string> = {};
     for (let table of tables) {
       let [, name, columns] = /^CREATE TABLE IF NOT EXISTS (\w+) \(([\s\S]*)\) STRICT/.exec(table)!;
-      let declared = columns.split(/,\s*PRIMARY KEY \(/)[0].split(",").map(column => column.trim().split(/\s+/)[0]);
+      let declared = columns
+        .split(/,\s*PRIMARY KEY \(/)[0]
+        .split(",")
+        .map((column) => column.trim().split(/\s+/)[0]);
       last[name] = declared.at(-1)!;
     }
 
@@ -1265,7 +1525,9 @@ describe("DocStore", () => {
     for (let table of tables) {
       expect(/WITHOUT ROWID/.test(table), table).toBe(/doc_(seq|version|copy) /.test(table));
     }
-    expect(created.statements().filter(statement => /CREATE (UNIQUE )?INDEX/.test(statement))).toEqual([]);
+    expect(
+      created.statements().filter((statement) => /CREATE (UNIQUE )?INDEX/.test(statement)),
+    ).toEqual([]);
   });
 
   // `toArray()` puts every row on the heap, so content is read by key with `one()`.
@@ -1281,12 +1543,18 @@ describe("DocStore", () => {
     store.markdown(scenarioBaseResult(store, base));
     store.sweep(DOC, { edits: ["e1"], roots: [] });
 
-    let selected = storage.arrays()
-      .map(statement => /^\s*SELECT\s+(?:DISTINCT\s+)?([\s\S]*?)\s+FROM\b/.exec(statement)?.[1] ?? "")
-      .flatMap(list => list.split(",").map(column => column.trim()));
+    let selected = storage
+      .arrays()
+      .map(
+        (statement) =>
+          /^\s*SELECT\s+(?:DISTINCT\s+)?([\s\S]*?)\s+FROM\b/.exec(statement)?.[1] ?? "",
+      )
+      .flatMap((list) => list.split(",").map((column) => column.trim()));
     expect(selected).toContain("doc_md.summary");
-    expect(selected.filter(column => /^(\w+\.)?(json|md|result)$/.test(column))).toEqual([]);
-    expect(storage.statements().some(statement => /^SELECT (json|md|result) FROM/.test(statement))).toBe(true);
+    expect(selected.filter((column) => /^(\w+\.)?(json|md|result)$/.test(column))).toEqual([]);
+    expect(
+      storage.statements().some((statement) => /^SELECT (json|md|result) FROM/.test(statement)),
+    ).toBe(true);
     expect(storage.openCursors()).toBe(0);
   });
 
@@ -1303,7 +1571,13 @@ describe("DocStore", () => {
       () => store.transaction(() => store.head(DOC)),
       () => store.keep(DOC, copy, pending),
       () => heldDoc(DOC, copy),
-      () => store.trial(DOC, copyOf([NOTES()], { revision: "r2" }), () => pending, unkept => store.markdown(baseOf(store, unkept))),
+      () =>
+        store.trial(
+          DOC,
+          copyOf([NOTES()], { revision: "r2" }),
+          () => pending,
+          (unkept) => store.markdown(baseOf(store, unkept)),
+        ),
       () => store.head(DOC),
       () => store.touch(DOC, { checkedAt: 2 }),
       () => store.touch(DOC, { approved: { at: 2 } }),
@@ -1341,13 +1615,18 @@ describe("DocStore", () => {
     it("reads a document in a trial and leaves no row of it", () => {
       let { storage, store } = opened();
 
-      let read = store.trial(DOC, copyOf([PROSE(), NOTES()]), () => NONE, head => {
-        expect(counts(storage)).toMatchObject({ doc_copy: 0, doc_version: 2 });
-        expect(store.head(DOC)).toBeUndefined();
-        let base = baseOf(store, head);
-        edited(store, base, "e1");
-        return store.markdown(baseOf(store, head, 1));
-      });
+      let read = store.trial(
+        DOC,
+        copyOf([PROSE(), NOTES()]),
+        () => NONE,
+        (head) => {
+          expect(counts(storage)).toMatchObject({ doc_copy: 0, doc_version: 2 });
+          expect(store.head(DOC)).toBeUndefined();
+          let base = baseOf(store, head);
+          edited(store, base, "e1");
+          return store.markdown(baseOf(store, head, 1));
+        },
+      );
 
       expect(read).toBe(docTabToMarkdown(NOTES()).markdown);
       expect(counts(storage)).toEqual(EMPTY);
@@ -1360,24 +1639,34 @@ describe("DocStore", () => {
       let before = storage.rows();
       let changed = tabOf("t2", [para("Notes"), para("Changed")]);
 
-      let made = store.trial(DOC, copyOf([PROSE(), changed], { revision: "r2" }), () => ({ edits: ["e1"], roots: [] }), head => {
-        expect(head.id).not.toBe(stored.id);
-        expect(head.versions[0]).toBe(stored.versions[0]);
-        store.markdown(baseOf(store, head, 1));
-        edited(store, baseOf(store, head, 1), "e1");
-        let child = edited(store, baseOf(store, head, 0), "e1");
-        store.markdown(child);
-        return { child, changed: head.versions[1] };
-      });
+      let made = store.trial(
+        DOC,
+        copyOf([PROSE(), changed], { revision: "r2" }),
+        () => ({ edits: ["e1"], roots: [] }),
+        (head) => {
+          expect(head.id).not.toBe(stored.id);
+          expect(head.versions[0]).toBe(stored.versions[0]);
+          store.markdown(baseOf(store, head, 1));
+          edited(store, baseOf(store, head, 1), "e1");
+          let child = edited(store, baseOf(store, head, 0), "e1");
+          store.markdown(child);
+          return { child, changed: head.versions[1] };
+        },
+      );
 
       expect(store.head(DOC)).toEqual(stored);
       // The changed tab's version, run and Markdown are gone, with what the edit made there.
-      expect(rowsOf(storage, "doc_version").map(row => row.id)).not.toContain(made.changed);
-      expect(rowsOf(storage, "doc_run").map(row => row.id)).not.toContain(runId(JSON.stringify(changed.body.content)));
+      expect(rowsOf(storage, "doc_version").map((row) => row.id)).not.toContain(made.changed);
+      expect(rowsOf(storage, "doc_run").map((row) => row.id)).not.toContain(
+        runId(JSON.stringify(changed.body.content)),
+      );
       // What the edit made in the tab the stored copy holds unchanged is still found.
       let base = baseOf(store, stored);
       expect(store.result(base, "e1")).toMatchObject({ after: { id: made.child.id } });
-      expect(spent(() => store.markdown(made.child))).toMatchObject({ runsDecoded: 0, runsRendered: 0 });
+      expect(spent(() => store.markdown(made.child))).toMatchObject({
+        runsDecoded: 0,
+        runsRendered: 0,
+      });
       store.sweep(DOC, NONE);
       expect(storage.rows()).toEqual(before);
     });
@@ -1386,11 +1675,18 @@ describe("DocStore", () => {
       let { storage, store } = opened();
       let failure = new Error("The read was refused.");
 
-      expect(() => store.trial(DOC, copyOf([PROSE()]), () => NONE, head => {
-        storage.kv.put("action:1", { failed: true });
-        edited(store, baseOf(store, head), "e1");
-        throw failure;
-      })).toThrow(failure);
+      expect(() =>
+        store.trial(
+          DOC,
+          copyOf([PROSE()]),
+          () => NONE,
+          (head) => {
+            storage.kv.put("action:1", { failed: true });
+            edited(store, baseOf(store, head), "e1");
+            throw failure;
+          },
+        ),
+      ).toThrow(failure);
 
       expect(storage.kv.get("action:1")).toEqual({ failed: true });
       expect(counts(storage)).toEqual(EMPTY);
@@ -1401,11 +1697,18 @@ describe("DocStore", () => {
       store.keep(DOC, copyOf([PROSE()]), NONE);
       storage.kv.put("action:1", { failed: false });
       let before = storage.rows();
-      storage.refuse(statement => statement.startsWith("DELETE FROM doc_seq"));
+      storage.refuse((statement) => statement.startsWith("DELETE FROM doc_seq"));
 
-      expect(() => store.trial(DOC, copyOf([NOTES()], { revision: "r2" }), () => NONE, () => {
-        storage.kv.put("action:1", { failed: true });
-      })).toThrow("storage refused the write");
+      expect(() =>
+        store.trial(
+          DOC,
+          copyOf([NOTES()], { revision: "r2" }),
+          () => NONE,
+          () => {
+            storage.kv.put("action:1", { failed: true });
+          },
+        ),
+      ).toThrow("storage refused the write");
 
       storage.refuse(undefined);
       expect(storage.rows()).toEqual(before);
@@ -1417,11 +1720,18 @@ describe("DocStore", () => {
       let stored = store.keep(DOC, copyOf([PROSE()]), NONE);
       let before = storage.rows();
 
-      expect(() => store.trial(DOC, copyOf([PROSE(), NOTES()], { revision: "r2" }), () => ({ edits: ["e1"], roots: [] }), async () => {
-        storage.kv.put("action:1", { failed: true });
-        edited(store, baseOf(store, stored), "e1");
-        await Promise.resolve();
-      })).toThrow("A DocStore transaction must be synchronous: its callback returned a promise.");
+      expect(() =>
+        store.trial(
+          DOC,
+          copyOf([PROSE(), NOTES()], { revision: "r2" }),
+          () => ({ edits: ["e1"], roots: [] }),
+          async () => {
+            storage.kv.put("action:1", { failed: true });
+            edited(store, baseOf(store, stored), "e1");
+            await Promise.resolve();
+          },
+        ),
+      ).toThrow("A DocStore transaction must be synchronous: its callback returned a promise.");
 
       expect(storage.rows()).toEqual(before);
       expect(storage.kv.keys()).toEqual([]);
@@ -1432,14 +1742,24 @@ describe("DocStore", () => {
       let stored = store.keep(DOC, copyOf([PROSE()]), NONE);
       let base = baseOf(store, stored);
 
-      let kept = store.trial(DOC, copyOf([PROSE()]), () => ({ edits: ["queued"], roots: [] }), () => {
-        edited(store, base, "prepared");
-        return edited(store, base, "queued");
-      });
+      let kept = store.trial(
+        DOC,
+        copyOf([PROSE()]),
+        () => ({ edits: ["queued"], roots: [] }),
+        () => {
+          edited(store, base, "prepared");
+          return edited(store, base, "queued");
+        },
+      );
 
-      expect(rowsOf(storage, "doc_result").map(row => [row.version, row.edit, row.child]))
-        .toEqual([[base.id, "queued", kept.id]]);
-      expect(rowsOf(storage, "doc_version").map(row => row.id).toSorted()).toEqual([base.id, kept.id].toSorted());
+      expect(
+        rowsOf(storage, "doc_result").map((row) => [row.version, row.edit, row.child]),
+      ).toEqual([[base.id, "queued", kept.id]]);
+      expect(
+        rowsOf(storage, "doc_version")
+          .map((row) => row.id)
+          .toSorted(),
+      ).toEqual([base.id, kept.id].toSorted());
     });
 
     it("reads what is pending after use", () => {
@@ -1447,11 +1767,16 @@ describe("DocStore", () => {
       let base = baseOf(store, store.keep(DOC, copyOf([PROSE()]), NONE));
       let pending: DocPending = { edits: ["e1"], roots: [] };
 
-      store.trial(DOC, copyOf([PROSE()]), () => pending, () => {
-        edited(store, base, "e1");
-        // The replay marked the record: its edit is not pending when the sweep asks.
-        pending = NONE;
-      });
+      store.trial(
+        DOC,
+        copyOf([PROSE()]),
+        () => pending,
+        () => {
+          edited(store, base, "e1");
+          // The replay marked the record: its edit is not pending when the sweep asks.
+          pending = NONE;
+        },
+      );
 
       expect(counts(storage)).toMatchObject({ doc_result: 0, doc_version: 1 });
     });
@@ -1464,17 +1789,23 @@ describe("DocStore", () => {
 
       let thrown: unknown;
       try {
-        store.trial(DOC, copyOf([PROSE(), large]), () => NONE, () => {
-          used = true;
-        });
+        store.trial(
+          DOC,
+          copyOf([PROSE(), large]),
+          () => NONE,
+          () => {
+            used = true;
+          },
+        );
       } catch (error) {
         thrown = error;
       }
 
       // The element that passes a row is named, not its tab.
       expect(thrown).toBeInstanceOf(DocRowTooLargeError);
-      expect((thrown as Error).message)
-        .toMatch(/^A paragraph of tab "t1" of this Google Doc is too large to keep a copy of: /);
+      expect((thrown as Error).message).toMatch(
+        /^A paragraph of tab "t1" of this Google Doc is too large to keep a copy of: /,
+      );
       expect(used).toBe(false);
       expect(counts(storage)).toEqual(EMPTY);
     });
@@ -1488,13 +1819,23 @@ describe("DocStore", () => {
       let held = storage.rows();
       let pending = { edits: ["e1"], roots: [root.id] };
 
-      store.trial(DOC, copyOf([PROSE()]), () => pending, head => {
-        edited(store, baseOf(store, head), "e1");
-        expect(store.result(root, "e1")).toMatchObject({ after: { id: queued.id } });
-      });
+      store.trial(
+        DOC,
+        copyOf([PROSE()]),
+        () => pending,
+        (head) => {
+          edited(store, baseOf(store, head), "e1");
+          expect(store.result(root, "e1")).toMatchObject({ after: { id: queued.id } });
+        },
+      );
       expect(storage.rows()).toEqual(held);
 
-      store.trial(DOC, copyOf([PROSE()]), () => ({ edits: ["e1"], roots: [] }), () => undefined);
+      store.trial(
+        DOC,
+        copyOf([PROSE()]),
+        () => ({ edits: ["e1"], roots: [] }),
+        () => undefined,
+      );
       expect(counts(storage)).toEqual(EMPTY);
     });
   });
@@ -1517,7 +1858,12 @@ describe("DocStore", () => {
   it("reads a version whose context is not what was stored as unreadable", () => {
     let { storage, store } = opened();
     let base = baseOf(store, store.keep(DOC, copyOf([PROSE()]), NONE));
-    storage.sql.exec("UPDATE doc_run SET json = '{\"lists\":3}' WHERE id = ?", runId(JSON.stringify({ lists: {} }))).toArray();
+    storage.sql
+      .exec(
+        "UPDATE doc_run SET json = '{\"lists\":3}' WHERE id = ?",
+        runId(JSON.stringify({ lists: {} })),
+      )
+      .toArray();
 
     expect(() => pieceAtEnd(store, base)).toThrow(new Error(DOC_COPY_UNREADABLE));
     expect(store.head(DOC)).toBeUndefined();
@@ -1530,7 +1876,9 @@ describe("DocStore", () => {
     store.sweep(DOC, NONE);
 
     for (let read of [
-      () => store.tab(child), () => pieceAtEnd(store, child), () => store.markdown(child),
+      () => store.tab(child),
+      () => pieceAtEnd(store, child),
+      () => store.markdown(child),
       () => store.summary(child),
     ]) {
       store.keep(DOC, copyOf([PROSE()]), NONE);
@@ -1553,13 +1901,17 @@ describe("DocStore", () => {
     let ran = newStatements(storage, () => {
       expect(spent(() => expect(store.has(prose)).toBe(true)).runsDecoded).toBe(0);
     });
-    expect(ran.filter(statement => /\b(json|md|result)\b/.test(statement.split("FROM")[0]))).toEqual([]);
+    expect(
+      ran.filter((statement) => /\b(json|md|result)\b/.test(statement.split("FROM")[0])),
+    ).toEqual([]);
 
     // One of the tab's three runs is gone: its table's.
     storage.sql.exec("DELETE FROM doc_run WHERE id = ?", runIds(NOTES())[1]).toArray();
     expect(store.has(notes)).toBe(false);
     expect(store.has(prose)).toBe(true);
-    storage.sql.exec("DELETE FROM doc_run WHERE id = ?", runId(JSON.stringify({ lists: {} }))).toArray();
+    storage.sql
+      .exec("DELETE FROM doc_run WHERE id = ?", runId(JSON.stringify({ lists: {} })))
+      .toArray();
     expect(store.has(prose)).toBe(false);
     expect(store.has({ ...prose, id: "absent" })).toBe(false);
   });
@@ -1570,12 +1922,14 @@ describe("DocStore", () => {
     storage.kv.put("kept", 1);
     let before = storage.rows();
 
-    expect(() => store.transaction(() => {
-      store.keep(DOC, copyOf([NOTES()], { revision: "r2" }), NONE);
-      storage.kv.put("kept", 2);
-      storage.kv.put("added", 3);
-      throw new Error("The request failed.");
-    })).toThrow("The request failed.");
+    expect(() =>
+      store.transaction(() => {
+        store.keep(DOC, copyOf([NOTES()], { revision: "r2" }), NONE);
+        storage.kv.put("kept", 2);
+        storage.kv.put("added", 3);
+        throw new Error("The request failed.");
+      }),
+    ).toThrow("The request failed.");
 
     expect(storage.rows()).toEqual(before);
     expect(storage.kv.get("kept")).toBe(1);
@@ -1587,11 +1941,13 @@ describe("DocStore", () => {
     let { storage, store } = opened();
     let before = storage.rows();
 
-    expect(() => store.transaction(async () => {
-      store.keep(DOC, copyOf([PROSE()]), NONE);
-      storage.kv.put("added", 1);
-      await Promise.resolve();
-    })).toThrow("A DocStore transaction must be synchronous: its callback returned a promise.");
+    expect(() =>
+      store.transaction(async () => {
+        store.keep(DOC, copyOf([PROSE()]), NONE);
+        storage.kv.put("added", 1);
+        await Promise.resolve();
+      }),
+    ).toThrow("A DocStore transaction must be synchronous: its callback returned a promise.");
 
     expect(storage.rows()).toEqual(before);
     expect(storage.kv.keys()).toEqual([]);
@@ -1601,12 +1957,15 @@ describe("DocStore", () => {
     let { storage, store } = opened();
     let first = store.keep(DOC, copyOf([PROSE(), NOTES()]), NONE);
     let before = storage.rows();
-    let later = copyOf([tabOf("t1", [para("Later")]), tabOf("t2", [para("Also later")])], { revision: "r2" });
+    let later = copyOf([tabOf("t1", [para("Later")]), tabOf("t2", [para("Also later")])], {
+      revision: "r2",
+    });
 
     // The second tab's version, and then the record itself.
     for (let refused of [
       (statement: string, bindings: readonly unknown[]) =>
-        statement.startsWith("INSERT INTO doc_version") && bindings[1] === store.versionId(DOC, later.tabs[1].tab),
+        statement.startsWith("INSERT INTO doc_version") &&
+        bindings[1] === store.versionId(DOC, later.tabs[1].tab),
       (statement: string) => statement.startsWith("INSERT OR REPLACE INTO doc_copy"),
     ]) {
       storage.refuse(refused);
@@ -1641,10 +2000,10 @@ describe("DocStore", () => {
     let head = store.keep(DOC, copyOf([PROSE()]), NONE);
     store.markdown(edited(store, baseOf(store, head), "e1"));
     let before = storage.rows();
-    expect(Object.values(counts(storage)).every(rows => rows > 0)).toBe(true);
+    expect(Object.values(counts(storage)).every((rows) => rows > 0)).toBe(true);
 
     // The results, the run lists and the versions are removed before the renderings.
-    storage.refuse(statement => statement === "DROP TABLE IF EXISTS doc_md");
+    storage.refuse((statement) => statement === "DROP TABLE IF EXISTS doc_md");
     expect(() => new DocStore(storage, "other")).toThrow("storage refused the write");
     storage.refuse(undefined);
 
@@ -1662,13 +2021,17 @@ describe("DocStore", () => {
   it("makes its tables again under another format, with the columns this code defines", () => {
     let { storage: fresh } = opened();
     let storage = fakeDocStorage();
-    storage.sql.exec("CREATE TABLE doc_format (id INTEGER PRIMARY KEY CHECK (id = 0), format TEXT NOT NULL) STRICT");
+    storage.sql.exec(
+      "CREATE TABLE doc_format (id INTEGER PRIMARY KEY CHECK (id = 0), format TEXT NOT NULL) STRICT",
+    );
     storage.sql.exec("INSERT INTO doc_format (id, format) VALUES (0, 'earlier')");
     // An earlier layout: `doc_seq` with no `size`, and a row in it.
     storage.sql.exec(`CREATE TABLE doc_seq (
       version TEXT NOT NULL, seq INTEGER NOT NULL, run TEXT NOT NULL, context TEXT NOT NULL,
       carry TEXT NOT NULL, PRIMARY KEY (version, seq)) STRICT, WITHOUT ROWID`);
-    storage.sql.exec("INSERT INTO doc_seq (version, seq, run, context, carry) VALUES ('v', 0, 'r', 'c', '')");
+    storage.sql.exec(
+      "INSERT INTO doc_seq (version, seq, run, context, carry) VALUES ('v', 0, 'r', 'c', '')",
+    );
 
     for (let open = 0; open < 2; open++) {
       let store = new DocStore(storage);
@@ -1701,20 +2064,23 @@ describe("DocStore", () => {
       return { storage, head, base, child, fetched: fetchedRows(storage, DOC) };
     }
     const PENDING: DocPending = { edits: ["e1"], roots: [] };
-    const madeIn = (storage: FakeDocStorage, table: string) => rowsOf(storage, table).map(row => row.made);
+    const madeIn = (storage: FakeDocStorage, table: string) =>
+      rowsOf(storage, table).map((row) => row.made);
 
     it("opens with one read and no write", () => {
       let { storage } = written();
       let before = storage.rows();
       let statements: string[] = [];
-      storage.refuse(statement => {
+      storage.refuse((statement) => {
         statements.push(statement);
         return false;
       });
 
       let b = new DocStore(storage, undefined, "b");
       // The format's own table and its row: no statement for a table of documents.
-      let ran = statements.filter(statement => !statement.startsWith("CREATE TABLE IF NOT EXISTS doc_format"));
+      let ran = statements.filter(
+        (statement) => !statement.startsWith("CREATE TABLE IF NOT EXISTS doc_format"),
+      );
 
       expect(ran).toEqual(["SELECT format FROM doc_format WHERE id = 0"]);
       expect(storage.rows()).toEqual(before);
@@ -1725,8 +2091,12 @@ describe("DocStore", () => {
       let { storage, base, fetched } = written();
       let b = new DocStore(storage, undefined, "b");
       let calls = [
-        () => b.result(base, "e1"), () => b.markdown(base), () => b.summary(base),
-        () => b.unindexed(base), () => scenarioEdit(b, base, "e1"), () => b.sweep(DOC, PENDING),
+        () => b.result(base, "e1"),
+        () => b.markdown(base),
+        () => b.summary(base),
+        () => b.unindexed(base),
+        () => scenarioEdit(b, base, "e1"),
+        () => b.sweep(DOC, PENDING),
         () => b.sweep(DOC, NONE),
       ];
 
@@ -1764,14 +2134,29 @@ describe("DocStore", () => {
       let markdown = docTabToMarkdown(PROSE()).markdown;
       let summary = a.summary(base);
       // Both digests run the same code, so "a"'s rows are made to say what other code would derive.
-      storage.sql.exec("UPDATE doc_md SET md = 'stale', summary = ?", JSON.stringify({ markdownLength: 5, tables: [] })).toArray();
-      storage.sql.exec("UPDATE doc_result SET result = ?, child = ?", JSON.stringify({ requests: [] }), head.versions[1]).toArray();
+      storage.sql
+        .exec(
+          "UPDATE doc_md SET md = 'stale', summary = ?",
+          JSON.stringify({ markdownLength: 5, tables: [] }),
+        )
+        .toArray();
+      storage.sql
+        .exec(
+          "UPDATE doc_result SET result = ?, child = ?",
+          JSON.stringify({ requests: [] }),
+          head.versions[1],
+        )
+        .toArray();
       let b = new DocStore(storage, undefined, "b");
 
       expect(b.markdown(base)).toBe(markdown);
       // Read from storage: the row is this digest's, whole.
-      expect(spent(() => expect(b.markdown(base)).toBe(markdown))).toMatchObject({ runsRendered: 0 });
-      expect(spent(() => expect(b.summary(base)).toEqual(summary))).toMatchObject({ runsRendered: 0 });
+      expect(spent(() => expect(b.markdown(base)).toBe(markdown))).toMatchObject({
+        runsRendered: 0,
+      });
+      expect(spent(() => expect(b.summary(base)).toEqual(summary))).toMatchObject({
+        runsRendered: 0,
+      });
       expect(scenarioEdit(b, base, "e1").id).toBe(child.id);
       expect(b.result(base, "e1")).toEqual({ requests: typing(PROSE(), "e1"), after: child });
       expect(rowsOf(storage, "doc_result")).toHaveLength(1);
@@ -1783,7 +2168,8 @@ describe("DocStore", () => {
       let a = new DocStore(storage, undefined, "a");
       a.putResult(base, "e2", { refusal });
       let b = new DocStore(storage, undefined, "b");
-      let child = (edit: string) => rowsOf(storage, "doc_result").find(row => row.edit === edit)?.child;
+      let child = (edit: string) =>
+        rowsOf(storage, "doc_result").find((row) => row.edit === edit)?.child;
 
       b.putResult(base, "e2", { requests: [], after: base });
       b.putResult(base, "e1", { refusal });
@@ -1798,16 +2184,21 @@ describe("DocStore", () => {
     it("says again whether the model indexes a tab as fetched that is stored again, so nothing is decoded for it", () => {
       let { storage, base } = written();
       let b = new DocStore(storage, undefined, "b");
-      let derived = () => rowsOf(storage, "doc_version").find(row => row.id === base.id)?.derived;
+      let derived = () => rowsOf(storage, "doc_version").find((row) => row.id === base.id)?.derived;
       expect(derived()).toBe(JSON.stringify({ made: "a", unindexed: false, keyed: true }));
 
       // The tab is in hand: its run is rendered and keyed, and its three rows written in place.
       expect(spent(() => expect(b.putTab(DOC, PROSE(), []).id).toBe(base.id))).toMatchObject({
-        rowsWritten: 3, runsDecoded: 0, runsRendered: 1,
+        rowsWritten: 3,
+        runsDecoded: 0,
+        runsRendered: 1,
       });
 
       expect(derived()).toBe(JSON.stringify({ made: "b", unindexed: false, keyed: true }));
-      expect(spent(() => expect(b.unindexed(base)).toBe(false))).toMatchObject({ runsDecoded: 0, rowsWritten: 0 });
+      expect(spent(() => expect(b.unindexed(base)).toBe(false))).toMatchObject({
+        runsDecoded: 0,
+        rowsWritten: 0,
+      });
       expect(spent(() => b.putTab(DOC, PROSE(), [])).rowsWritten).toBe(0);
     });
 
@@ -1821,7 +2212,13 @@ describe("DocStore", () => {
 
       expect(rowsOf(storage, "doc_md")).toEqual([]);
       expect(b.head(DOC)).toEqual({ ...head, made: "b" });
-      expect(counts(storage)).toEqual({ ...EMPTY, doc_copy: 1, doc_run: 5, doc_seq: 4, doc_version: 2 });
+      expect(counts(storage)).toEqual({
+        ...EMPTY,
+        doc_copy: 1,
+        doc_run: 5,
+        doc_seq: 4,
+        doc_version: 2,
+      });
     });
 
     it("removes the other digest's renderings of the tab beside the one a pending edit of this digest was made in", () => {
@@ -1837,8 +2234,11 @@ describe("DocStore", () => {
       b.sweep(DOC, PENDING);
 
       expect(madeIn(storage, "doc_md")).toEqual(["b", "b"]);
-      expect(rowsOf(storage, "doc_version").map(row => row.id).toSorted())
-        .toEqual([...head.versions, child.id].toSorted());
+      expect(
+        rowsOf(storage, "doc_version")
+          .map((row) => row.id)
+          .toSorted(),
+      ).toEqual([...head.versions, child.id].toSorted());
       expect(b.result(base, "e1")).toMatchObject({ after: { id: child.id } });
     });
 
@@ -1858,14 +2258,21 @@ describe("DocStore", () => {
     it("sweeps one document and leaves another's rows of the other digest, unread", () => {
       let { storage, base } = written();
       let a = new DocStore(storage, undefined, "a");
-      let second = baseOf(a, a.keep("second", copyOf([tabOf("t1", [para("Second")])]), NONE), 0, "second");
+      let second = baseOf(
+        a,
+        a.keep("second", copyOf([tabOf("t1", [para("Second")])]), NONE),
+        0,
+        "second",
+      );
       a.markdown(second);
       scenarioEdit(a, second, "e1");
       let b = new DocStore(storage, undefined, "b");
 
       b.sweep(DOC, PENDING);
 
-      expect(rowsOf(storage, "doc_result").map(row => [row.version, row.made])).toEqual([[second.id, "a"]]);
+      expect(rowsOf(storage, "doc_result").map((row) => [row.version, row.made])).toEqual([
+        [second.id, "a"],
+      ]);
       expect(madeIn(storage, "doc_md")).toEqual(["a", "a"]);
       expect(b.head("second")!.made).toBe("a");
       expect(b.result(second, "e1")).toBeUndefined();
@@ -1877,12 +2284,12 @@ describe("DocStore", () => {
       let { storage, base } = written();
       let b = new DocStore(storage, undefined, "b");
       let before = storage.rows();
-      storage.refuse(statement => statement.startsWith("DELETE FROM doc_md"));
+      storage.refuse((statement) => statement.startsWith("DELETE FROM doc_md"));
 
       expect(() => b.sweep(DOC, PENDING)).toThrow("storage refused the write");
 
       expect(storage.rows()).toEqual(before);
-      storage.refuse(statement => /^(INSERT|UPDATE)/.test(statement));
+      storage.refuse((statement) => /^(INSERT|UPDATE)/.test(statement));
       expect(b.result(base, "e1")).toBeUndefined();
       expect(() => b.markdown(base)).toThrow("storage refused the write");
       storage.refuse(undefined);
@@ -1904,12 +2311,14 @@ describe("DocStore", () => {
 
     let ran = newStatements(storage, () => {
       let cost = spent(() => {
-        expect(versions.map(version => store.unindexed(version))).toEqual([false, true]);
+        expect(versions.map((version) => store.unindexed(version))).toEqual([false, true]);
       });
       expect(cost).toMatchObject({ runsDecoded: 0, rowsWritten: 0 });
     });
     expect(ran).toEqual([]);
-    expect(storage.statements()).toContain("SELECT derived FROM doc_version WHERE doc = ? AND id = ?");
+    expect(storage.statements()).toContain(
+      "SELECT derived FROM doc_version WHERE doc = ? AND id = ?",
+    );
   });
 
   it("answers that the model indexes a version it made, reading nothing", () => {
@@ -1934,10 +2343,13 @@ describe("DocStore", () => {
       let tab = PROSE();
       let made = store.putTab(DOC, applyDocsRequests(tab, typing(tab, "x")), []);
       expect(walk).toHaveBeenCalledTimes(0);
-      expect(rowsOf(storage, "doc_version").find(row => row.id === made.id)?.derived)
-        .toBe(JSON.stringify({
-          made: store.keep("other", copyOf([]), NONE).made, unindexed: false, keyed: true,
-        }));
+      expect(rowsOf(storage, "doc_version").find((row) => row.id === made.id)?.derived).toBe(
+        JSON.stringify({
+          made: store.keep("other", copyOf([]), NONE).made,
+          unindexed: false,
+          keyed: true,
+        }),
+      );
 
       store.putTab(DOC, tab, []);
       expect(walk).toHaveBeenCalledTimes(1);
@@ -1956,7 +2368,7 @@ describe("DocStore", () => {
     // The tab's three runs, and the Markdown of each rendered alone, in order.
     let runs = [...cutRuns(tab.body.content, RUN_SIZES)];
     let carry = initialCarry();
-    let lengths = runs.map(run => {
+    let lengths = runs.map((run) => {
       let rendered = renderRun(run.elements, tab, carry, { mdStart: 0 });
       advanceCarry(carry, rendered.summary);
       return rendered.markdown.length;
@@ -1968,30 +2380,40 @@ describe("DocStore", () => {
 
     // Storing holds one run's Markdown at a time, so the peak is the longest run's.
     let version = store.putTab("first", tab, []);
-    expect(peak(() => version = store.putTab(DOC, tab, []))).toBe(longest);
+    expect(peak(() => (version = store.putTab(DOC, tab, [])))).toBe(longest);
     expect(peak(() => store.putTab(DOC, tab, []))).toBe(0);
     // A version's Markdown answered is the tab's.
     expect(peak(() => store.markdown(version))).toBe(length);
     expect(peak(() => store.summary(version))).toBe(0);
     // An append's piece here is the whole tab: the closure of the last paragraph holds all three runs.
-    expect(peak(() => docEditResult(store, version, { type: "appendText", markdown: "More" }))).toBe(length);
+    expect(
+      peak(() => docEditResult(store, version, { type: "appendText", markdown: "More" })),
+    ).toBe(length);
     // On a longer tab the piece is the last two runs, joined.
     let longer = tabOf("t3", [
-      para("Notes"), grid(["a", "b"]), para("Middle"), grid(["c", "d"]), para("Near"), para("End"),
+      para("Notes"),
+      grid(["a", "b"]),
+      para("Middle"),
+      grid(["c", "d"]),
+      para("Near"),
+      para("End"),
     ]);
     let longerCarry = initialCarry();
-    let longerLengths = [...cutRuns(longer.body.content, RUN_SIZES)].map(run => {
+    let longerLengths = [...cutRuns(longer.body.content, RUN_SIZES)].map((run) => {
       let rendered = renderRun(run.elements, longer, longerCarry, { mdStart: 0 });
       advanceCarry(longerCarry, rendered.summary);
       return rendered.markdown.length;
     });
     expect(longerLengths).toHaveLength(5);
     let stored = store.putTab("longer", longer, []);
-    expect(peak(() => docEditResult(store, stored, { type: "appendText", markdown: "More" })))
-      .toBe(longerLengths[3] + longerLengths[4]);
-    expect(longerLengths[3] + longerLengths[4]).toBeLessThan(docTabToMarkdown(longer).markdown.length);
+    expect(peak(() => docEditResult(store, stored, { type: "appendText", markdown: "More" }))).toBe(
+      longerLengths[3] + longerLengths[4],
+    );
+    expect(longerLengths[3] + longerLengths[4]).toBeLessThan(
+      docTabToMarkdown(longer).markdown.length,
+    );
     // Two bytes a character, from a run's read to its parse and from its cut to its store.
-    let longestRun = 2 * Math.max(...runs.map(run => run.json.length));
+    let longestRun = 2 * Math.max(...runs.map((run) => run.json.length));
     expect(spent(() => store.tab(version)).peakRunBytesInHand).toBe(longestRun);
     expect(spent(() => store.putTab(DOC, tab, [])).peakRunBytesInHand).toBe(longestRun);
   });
@@ -2017,24 +2439,49 @@ describe("DocStore", () => {
 // A version of several runs
 // ---------------------------------------------------------------------------
 
-type ListRow = { version: string; seq: number; run: string; context: string; carry: string; size: number };
-type MarkdownRow = { run: string; context: string; carry: string; made: string; summary: string; md: string };
+type ListRow = {
+  version: string;
+  seq: number;
+  run: string;
+  context: string;
+  carry: string;
+  size: number;
+};
+type MarkdownRow = {
+  run: string;
+  context: string;
+  carry: string;
+  made: string;
+  summary: string;
+  md: string;
+};
 
 /** The rows of `version`'s run list, in order. */
 const listOf = (storage: FakeDocStorage, version: DocVersion) =>
-  (rowsOf(storage, "doc_seq") as ListRow[]).filter(row => row.version === version.id);
+  (rowsOf(storage, "doc_seq") as ListRow[]).filter((row) => row.version === version.id);
 
 /** The row of the rendering `row` names, where one is stored. */
 const renderingOf = (storage: FakeDocStorage, { run, context, carry }: ListRow) =>
-  (rowsOf(storage, "doc_md") as MarkdownRow[])
-    .find(row => row.run === run && row.context === context && row.carry === carry);
+  (rowsOf(storage, "doc_md") as MarkdownRow[]).find(
+    (row) => row.run === run && row.context === context && row.carry === carry,
+  );
 
 describe("DocStore, a version of several runs", () => {
   // Eight one-element runs whose keys show a carried number, a blank line before, and nothing ('').
-  const SEVERAL = () => tabOf("t1", [
-    para("Intro"), item("first", "N1"), item("second", "N1"), para("Between"),
-    item("third", "N1"), grid(["a", "b"], ["c", "d"]), para("Close"),
-  ], NUMBERED_LIST);
+  const SEVERAL = () =>
+    tabOf(
+      "t1",
+      [
+        para("Intro"),
+        item("first", "N1"),
+        item("second", "N1"),
+        para("Between"),
+        item("third", "N1"),
+        grid(["a", "b"], ["c", "d"]),
+        para("Close"),
+      ],
+      NUMBERED_LIST,
+    );
   const [BREAK, INTRO, SECOND, THIRD, TABLE, CLOSE] = [0, 1, 3, 5, 6, 7];
   const BLANK_LINE = JSON.stringify({ s: true });
 
@@ -2046,41 +2493,65 @@ describe("DocStore, a version of several runs", () => {
     let list = listOf(storage, version);
     // Where each run's Markdown stands in the tab's: the running sum of the summaries' lengths.
     let start = 0;
-    let inPlace = list.map(row => {
+    let inPlace = list.map((row) => {
       let { markdownLength } = JSON.parse(renderingOf(storage, row)!.summary) as DocRunSummary;
-      return whole.markdown.slice(start, start += markdownLength);
+      return whole.markdown.slice(start, (start += markdownLength));
     });
     /** What `renderRun` gives the elements of run `at` from the initial carry. */
-    let alone = (at: number) => renderRun(
-      [...cutRuns(tab.body.content, ONE)][at].elements, tab, initialCarry(), { mdStart: 0 }).markdown;
+    let alone = (at: number) =>
+      renderRun([...cutRuns(tab.body.content, ONE)][at].elements, tab, initialCarry(), {
+        mdStart: 0,
+      }).markdown;
     return { storage, store, version, tab, whole, list, inPlace, alone };
   }
 
   /** Removes the rendering `row` names. */
-  const remove = (storage: FakeDocStorage, { run, context, carry }: ListRow) => storage.sql.exec(
-    "DELETE FROM doc_md WHERE run = ? AND context = ? AND carry = ?", run, context, carry).toArray();
+  const remove = (storage: FakeDocStorage, { run, context, carry }: ListRow) =>
+    storage.sql
+      .exec("DELETE FROM doc_md WHERE run = ? AND context = ? AND carry = ?", run, context, carry)
+      .toArray();
 
   it("is cut into eight runs, each keyed by what it shows of the carry", () => {
     let { list, inPlace, whole } = kept();
 
     expect(list).toHaveLength(8);
-    expect(list.map(row => row.carry)).toEqual([
-      "", "", BLANK_LINE, "", BLANK_LINE, JSON.stringify({ n: { N1: { 0: 2 } }, s: true }),
-      BLANK_LINE, BLANK_LINE,
+    expect(list.map((row) => row.carry)).toEqual([
+      "",
+      "",
+      BLANK_LINE,
+      "",
+      BLANK_LINE,
+      JSON.stringify({ n: { N1: { 0: 2 } }, s: true }),
+      BLANK_LINE,
+      BLANK_LINE,
     ]);
     // The three items read the tab's one list, and no other run reads anything of the context.
     let [, , first] = list;
     expect(first.context).toMatch(/^[0-9a-f]{64}$/);
-    expect(list.map(row => row.context)).toEqual(
-      ["", "", first.context, first.context, "", first.context, "", ""]);
+    expect(list.map((row) => row.context)).toEqual([
+      "",
+      "",
+      first.context,
+      first.context,
+      "",
+      first.context,
+      "",
+      "",
+    ]);
     expect(inPlace.join("")).toBe(whole.markdown);
-    expect(inPlace.slice(0, 6)).toEqual(
-      ["", "Intro\n", "\n1. first\n", "1. second\n", "\nBetween\n", "\n3. third\n"]);
+    expect(inPlace.slice(0, 6)).toEqual([
+      "",
+      "Intro\n",
+      "\n1. first\n",
+      "1. second\n",
+      "\nBetween\n",
+      "\n3. third\n",
+    ]);
   });
 
   it("decodes a version of several runs in order", () => {
     let { store, version, tab } = kept();
-    let longest = Math.max(...[...cutRuns(tab.body.content, ONE)].map(run => run.json.length));
+    let longest = Math.max(...[...cutRuns(tab.body.content, ONE)].map((run) => run.json.length));
 
     let cost = spent(() => expect(store.tab(version)).toEqual(tab));
 
@@ -2096,7 +2567,7 @@ describe("DocStore, a version of several runs", () => {
 
     expect(cost).toMatchObject({ runsDecoded: 0, runsRendered: 0, rowsWritten: 0 });
     // Each row holds ITS run's Markdown, and none the tab's.
-    let stored = list.map(row => renderingOf(storage, row)!.md);
+    let stored = list.map((row) => renderingOf(storage, row)!.md);
     expect(stored).toEqual(inPlace);
     expect(stored).not.toContain(whole.markdown);
     expect(counts(storage).doc_md).toBe(8);
@@ -2104,7 +2575,14 @@ describe("DocStore, a version of several runs", () => {
 
   it("joins the summaries of a version's runs", () => {
     let { storage, store, version, whole, list } = kept();
-    let fields = ["blank", "blocks", "markdownLength", "numberedItems", "protectedRanges", "tables"];
+    let fields = [
+      "blank",
+      "blocks",
+      "markdownLength",
+      "numberedItems",
+      "protectedRanges",
+      "tables",
+    ];
 
     let summary = storedSummary(store, version);
 
@@ -2131,7 +2609,9 @@ describe("DocStore, a version of several runs", () => {
     expect(empty.store.summary(empty.version)).toEqual(summaryOf(empty.whole));
     expect(empty.store.summary(empty.version).blank).toBe(true);
     let later = kept(tabOf("t3", [para(""), para("Text")]));
-    expect(JSON.parse(renderingOf(later.storage, later.list[BREAK])!.summary)).toMatchObject({ blank: true });
+    expect(JSON.parse(renderingOf(later.storage, later.list[BREAK])!.summary)).toMatchObject({
+      blank: true,
+    });
     expect(later.store.summary(later.version)).toEqual(summaryOf(later.whole));
     expect(later.store.summary(later.version).blank).toBe(false);
   });
@@ -2143,54 +2623,61 @@ describe("DocStore, a version of several runs", () => {
     ["the opening section break's, which writes nothing", BREAK, "markdown"],
     ["the third item's, read by the summary first", THIRD, "summary"],
     ["the table's, read by the summary first", TABLE, "summary"],
-  ] as const)("a version with one run's rendering missing renders that run alone: %s", (_name, at, read) => {
-    let { storage, store, version, whole, list, inPlace, alone } = kept();
-    let before = rowsOf(storage, "doc_md");
-    remove(storage, list[at]);
-    expect(counts(storage).doc_md).toBe(7);
-    let renders = replayCost.renders;
+  ] as const)(
+    "a version with one run's rendering missing renders that run alone: %s",
+    (_name, at, read) => {
+      let { storage, store, version, whole, list, inPlace, alone } = kept();
+      let before = rowsOf(storage, "doc_md");
+      remove(storage, list[at]);
+      expect(counts(storage).doc_md).toBe(7);
+      let renders = replayCost.renders;
 
-    let cost = spent(() => {
-      if (read === "markdown") expect(store.markdown(version)).toBe(whole.markdown);
-      else expect(store.summary(version)).toEqual(summaryOf(whole));
-    });
+      let cost = spent(() => {
+        if (read === "markdown") expect(store.markdown(version)).toBe(whole.markdown);
+        else expect(store.summary(version)).toEqual(summaryOf(whole));
+      });
 
-    // That run alone, with the carry it is entered with: never the tab.
-    expect(cost).toMatchObject({ runsDecoded: 1, runsRendered: 1, rowsWritten: 1 });
-    expect(replayCost.renders).toBe(renders);
-    // The row written holds that run's Markdown under the list's key; every other row is as it was.
-    expect(renderingOf(storage, list[at])!.md).toBe(inPlace[at]);
-    expect(rowsOf(storage, "doc_md")).toEqual(before);
-    expect(store.markdown(version)).toBe(whole.markdown);
-    expect(spent(() => {
-      store.markdown(version);
-      store.summary(version);
-    })).toMatchObject({ runsDecoded: 0, runsRendered: 0, rowsWritten: 0 });
+      // That run alone, with the carry it is entered with: never the tab.
+      expect(cost).toMatchObject({ runsDecoded: 1, runsRendered: 1, rowsWritten: 1 });
+      expect(replayCost.renders).toBe(renders);
+      // The row written holds that run's Markdown under the list's key; every other row is as it was.
+      expect(renderingOf(storage, list[at])!.md).toBe(inPlace[at]);
+      expect(rowsOf(storage, "doc_md")).toEqual(before);
+      expect(store.markdown(version)).toBe(whole.markdown);
+      expect(
+        spent(() => {
+          store.markdown(version);
+          store.summary(version);
+        }),
+      ).toMatchObject({ runsDecoded: 0, runsRendered: 0, rowsWritten: 0 });
 
-    if (at === THIRD) {
-      // The carry matters: rendered alone with the initial carry, the run would read otherwise.
-      expect(JSON.parse(list[at].carry)).toEqual({ n: { N1: { 0: 2 } }, s: true });
-      expect(inPlace[at]).toBe("\n3. third\n");
-      expect(alone(at)).toBe("1. third\n");
-    } else if (at === CLOSE) {
-      expect(list[at].carry).toBe(BLANK_LINE);
-      expect(inPlace[at]).toBe("\nClose\n");
-      expect(alone(at)).toBe("Close\n");
-    } else if (at === SECOND) {
-      // A continued item shows nothing of the carry: in place it reads as it does alone.
-      expect(list[at].carry).toBe("");
-      expect(inPlace[at]).toBe("1. second\n");
-      expect(alone(at)).toBe(inPlace[at]);
-    } else if (at === TABLE) {
-      // Its place matters: the read answered the table's start in the tab, the row from the run's.
-      let [own] = (JSON.parse(renderingOf(storage, list[at])!.summary) as DocRunSummary).tables;
-      expect(own.start).toBe(0);
-      expect(summaryOf(whole).tables[0].start).toBe(list.slice(0, at).reduce((sum, row) => sum + row.size, 0));
-      expect(summaryOf(whole).tables[0].start).toBeGreaterThan(0);
-    } else {
-      expect([list[at].context, list[at].carry, inPlace[at]]).toEqual(["", "", ""]);
-    }
-  });
+      if (at === THIRD) {
+        // The carry matters: rendered alone with the initial carry, the run would read otherwise.
+        expect(JSON.parse(list[at].carry)).toEqual({ n: { N1: { 0: 2 } }, s: true });
+        expect(inPlace[at]).toBe("\n3. third\n");
+        expect(alone(at)).toBe("1. third\n");
+      } else if (at === CLOSE) {
+        expect(list[at].carry).toBe(BLANK_LINE);
+        expect(inPlace[at]).toBe("\nClose\n");
+        expect(alone(at)).toBe("Close\n");
+      } else if (at === SECOND) {
+        // A continued item shows nothing of the carry: in place it reads as it does alone.
+        expect(list[at].carry).toBe("");
+        expect(inPlace[at]).toBe("1. second\n");
+        expect(alone(at)).toBe(inPlace[at]);
+      } else if (at === TABLE) {
+        // Its place matters: the read answered the table's start in the tab, the row from the run's.
+        let [own] = (JSON.parse(renderingOf(storage, list[at])!.summary) as DocRunSummary).tables;
+        expect(own.start).toBe(0);
+        expect(summaryOf(whole).tables[0].start).toBe(
+          list.slice(0, at).reduce((sum, row) => sum + row.size, 0),
+        );
+        expect(summaryOf(whole).tables[0].start).toBeGreaterThan(0);
+      } else {
+        expect([list[at].context, list[at].carry, inPlace[at]]).toEqual(["", "", ""]);
+      }
+    },
+  );
 
   it("two versions that share their first runs read their own Markdown", () => {
     // Two tabs of one document that open with the same paragraph and differ after it.
@@ -2214,15 +2701,20 @@ describe("DocStore, a version of several runs", () => {
 
     // A missing shared rendering is rendered again, that run alone, by whichever version reads
     // first.
-    for (let [at, markdown] of [[INTRO, "Same\n"], [BREAK, ""]] as const) {
+    for (let [at, markdown] of [
+      [INTRO, "Same\n"],
+      [BREAK, ""],
+    ] as const) {
       let before = rowsOf(storage, "doc_md");
       remove(storage, shared(at));
-      expect(spent(() => expect(store.markdown(two.version)).toBe("Same\n\nBeta\n")))
-        .toMatchObject({ runsDecoded: 1, runsRendered: 1, rowsWritten: 1 });
+      expect(spent(() => expect(store.markdown(two.version)).toBe("Same\n\nBeta\n"))).toMatchObject(
+        { runsDecoded: 1, runsRendered: 1, rowsWritten: 1 },
+      );
       expect(renderingOf(storage, shared(at))!.md).toBe(markdown);
       expect(rowsOf(storage, "doc_md")).toEqual(before);
-      expect(spent(() => expect(store.markdown(one.version)).toBe("Same\n\nAlpha\n")))
-        .toMatchObject({ runsDecoded: 0, runsRendered: 0, rowsWritten: 0 });
+      expect(
+        spent(() => expect(store.markdown(one.version)).toBe("Same\n\nAlpha\n")),
+      ).toMatchObject({ runsDecoded: 0, runsRendered: 0, rowsWritten: 0 });
     }
   });
 
@@ -2231,49 +2723,86 @@ describe("DocStore, a version of several runs", () => {
     let before = rowsOf(storage, "doc_md");
     let { run, context, carry } = list[THIRD];
     // The mark of a Markdown stored as JSON, before text that is not JSON.
-    storage.sql.exec(
-      "UPDATE doc_md SET md = ?4 WHERE run = ?1 AND context = ?2 AND carry = ?3",
-      run, context, carry, "\u0001not a Markdown this code stored").toArray();
+    storage.sql
+      .exec(
+        "UPDATE doc_md SET md = ?4 WHERE run = ?1 AND context = ?2 AND carry = ?3",
+        run,
+        context,
+        carry,
+        "\u0001not a Markdown this code stored",
+      )
+      .toArray();
 
-    expect(spent(() => expect(store.markdown(version)).toBe(whole.markdown)))
-      .toMatchObject({ runsDecoded: 1, runsRendered: 1, rowsWritten: 1 });
+    expect(spent(() => expect(store.markdown(version)).toBe(whole.markdown))).toMatchObject({
+      runsDecoded: 1,
+      runsRendered: 1,
+      rowsWritten: 1,
+    });
     // Written over: the row reads back, and the next read renders nothing.
     expect(renderingOf(storage, list[THIRD])!.md).toBe(inPlace[THIRD]);
     expect(rowsOf(storage, "doc_md")).toEqual(before);
-    expect(spent(() => store.markdown(version)))
-      .toMatchObject({ runsDecoded: 0, runsRendered: 0, rowsWritten: 0 });
+    expect(spent(() => store.markdown(version))).toMatchObject({
+      runsDecoded: 0,
+      runsRendered: 0,
+      rowsWritten: 0,
+    });
 
     // And a summary that does not read back, through a read of the summary.
-    storage.sql.exec(
-      "UPDATE doc_md SET summary = '{}' WHERE run = ?1 AND context = ?2 AND carry = ?3",
-      run, context, carry).toArray();
-    expect(spent(() => expect(store.summary(version)).toEqual(summaryOf(whole))))
-      .toMatchObject({ runsDecoded: 1, runsRendered: 1, rowsWritten: 1 });
+    storage.sql
+      .exec(
+        "UPDATE doc_md SET summary = '{}' WHERE run = ?1 AND context = ?2 AND carry = ?3",
+        run,
+        context,
+        carry,
+      )
+      .toArray();
+    expect(spent(() => expect(store.summary(version)).toEqual(summaryOf(whole)))).toMatchObject({
+      runsDecoded: 1,
+      runsRendered: 1,
+      rowsWritten: 1,
+    });
     expect(rowsOf(storage, "doc_md")).toEqual(before);
-    expect(spent(() => store.summary(version)))
-      .toMatchObject({ runsDecoded: 0, runsRendered: 0, rowsWritten: 0 });
+    expect(spent(() => store.summary(version))).toMatchObject({
+      runsDecoded: 0,
+      runsRendered: 0,
+      rowsWritten: 0,
+    });
 
     // And a summary that holds what a reader asks but not the run's own summary.
     let { run: _run, ...asked } = JSON.parse(renderingOf(storage, list[THIRD])!.summary);
     expect(Object.keys(asked).toSorted()).toEqual(Object.keys(summaryOf(whole)).toSorted());
-    storage.sql.exec(
-      "UPDATE doc_md SET summary = ?4 WHERE run = ?1 AND context = ?2 AND carry = ?3",
-      run, context, carry, JSON.stringify(asked)).toArray();
-    expect(spent(() => expect(store.summary(version)).toEqual(summaryOf(whole))))
-      .toMatchObject({ runsDecoded: 1, runsRendered: 1, rowsWritten: 1 });
+    storage.sql
+      .exec(
+        "UPDATE doc_md SET summary = ?4 WHERE run = ?1 AND context = ?2 AND carry = ?3",
+        run,
+        context,
+        carry,
+        JSON.stringify(asked),
+      )
+      .toArray();
+    expect(spent(() => expect(store.summary(version)).toEqual(summaryOf(whole)))).toMatchObject({
+      runsDecoded: 1,
+      runsRendered: 1,
+      rowsWritten: 1,
+    });
     expect(rowsOf(storage, "doc_md")).toEqual(before);
     expect(store.markdown(version)).toBe(whole.markdown);
   });
 
   // A record that says its keys are the store's over an empty list, as a part-swept version leaves.
   it.each(["markdown", "summary", "tab"] as const)(
-    "a keyed version whose list is gone is unreadable, never an empty tab: %s", read => {
+    "a keyed version whose list is gone is unreadable, never an empty tab: %s",
+    (read) => {
       let { storage, store } = opened(undefined, undefined, ONE);
       let version = baseOf(store, store.keep(DOC, copyOf([SEVERAL()], {}, ONE), NONE));
       let whole = docTabToMarkdown(SEVERAL());
-      expect(store[read](version)).toEqual({
-        markdown: whole.markdown, summary: summaryOf(whole), tab: SEVERAL(),
-      }[read]);
+      expect(store[read](version)).toEqual(
+        {
+          markdown: whole.markdown,
+          summary: summaryOf(whole),
+          tab: SEVERAL(),
+        }[read],
+      );
       storage.sql.exec("DELETE FROM doc_seq WHERE version = ?", version.id).toArray();
 
       expect(() => store[read](version)).toThrow(new Error(DOC_COPY_UNREADABLE));
@@ -2287,30 +2816,41 @@ describe("DocStore, a version of several runs", () => {
   // decoded with the number of the references before it, which the carry holds.
   it("a run rendered alone, or keyed again, shows its footnotes numbered by their place in the tab", () => {
     let on = opened(undefined, "a", ONE);
-    let { storage, store, version, whole, list, inPlace } = kept(tabOf("t1", [
-      { runs: ["First", footnote(1), ".\n"] }, { runs: ["Second", footnote(2), ".\n"] },
-      { runs: ["Third", footnote(3), ".\n"] },
-    ]), DOC, on);
+    let { storage, store, version, whole, list, inPlace } = kept(
+      tabOf("t1", [
+        { runs: ["First", footnote(1), ".\n"] },
+        { runs: ["Second", footnote(2), ".\n"] },
+        { runs: ["Third", footnote(3), ".\n"] },
+      ]),
+      DOC,
+      on,
+    );
     let last = 3;
     expect(list).toHaveLength(4);
     // The third paragraph's run stores its reference as 1; its key holds the two before it.
-    expect(rowsOf(storage, "doc_run").find(row => row.id === list[last].run)!.json)
-      .toContain('"footnoteNumber":1');
+    expect(rowsOf(storage, "doc_run").find((row) => row.id === list[last].run)!.json).toContain(
+      '"footnoteNumber":1',
+    );
     expect(JSON.parse(list[last].carry)).toEqual({ f: 2, s: true });
     expect(inPlace[last]).toBe("\nThird\\[3\\].\n");
     let before = rowsOf(storage, "doc_md");
 
     remove(storage, list[last]);
-    expect(spent(() => expect(store.markdown(version)).toBe(whole.markdown)))
-      .toMatchObject({ runsDecoded: 1, runsRendered: 1, rowsWritten: 1 });
+    expect(spent(() => expect(store.markdown(version)).toBe(whole.markdown))).toMatchObject({
+      runsDecoded: 1,
+      runsRendered: 1,
+      rowsWritten: 1,
+    });
     expect(rowsOf(storage, "doc_md")).toEqual(before);
 
     // Under another digest every run is rendered again, each under the key it had.
     let other = new DocStore(storage, undefined, "b", ONE);
-    expect(spent(() => expect(other.markdown(version)).toBe(whole.markdown)))
-      .toMatchObject({ runsDecoded: 4, runsRendered: 4 });
+    expect(spent(() => expect(other.markdown(version)).toBe(whole.markdown))).toMatchObject({
+      runsDecoded: 4,
+      runsRendered: 4,
+    });
     expect(listOf(storage, version)).toEqual(list);
-    expect(rowsOf(storage, "doc_md")).toEqual(before.map(row => ({ ...row, made: "b" })));
+    expect(rowsOf(storage, "doc_md")).toEqual(before.map((row) => ({ ...row, made: "b" })));
     expect(other.summary(version)).toEqual(summaryOf(whole));
   });
 
@@ -2318,10 +2858,20 @@ describe("DocStore, a version of several runs", () => {
   // that one fact of them is the context a run rendered alone, or keyed again, is handed.
   it("a run rendered alone, or keyed again, reads the tab's named styles", () => {
     let tab: GoogleDocsTab = {
-      ...tabOf("t1", [para("Intro"), { runs: ["Under\n"], namedStyleType: "SUBTITLE" }, para("Close")]),
-      namedStyles: { styles: [{ namedStyleType: "NORMAL_TEXT" }, { namedStyleType: "SUBTITLE", textStyle: {} }] },
+      ...tabOf("t1", [
+        para("Intro"),
+        { runs: ["Under\n"], namedStyleType: "SUBTITLE" },
+        para("Close"),
+      ]),
+      namedStyles: {
+        styles: [{ namedStyleType: "NORMAL_TEXT" }, { namedStyleType: "SUBTITLE", textStyle: {} }],
+      },
     };
-    let { storage, store, version, whole, list, inPlace } = kept(tab, DOC, opened(undefined, "a", ONE));
+    let { storage, store, version, whole, list, inPlace } = kept(
+      tab,
+      DOC,
+      opened(undefined, "a", ONE),
+    );
     let subtitle = 2;
     let { namedStyles: _styles, ...unstyled } = tab;
     expect(inPlace[subtitle]).toBe("\nUnder\n");
@@ -2330,15 +2880,18 @@ describe("DocStore, a version of several runs", () => {
     let before = rowsOf(storage, "doc_md");
 
     remove(storage, list[subtitle]);
-    expect(spent(() => expect(store.markdown(version)).toBe(whole.markdown)))
-      .toMatchObject({ runsDecoded: 1, runsRendered: 1, rowsWritten: 1 });
+    expect(spent(() => expect(store.markdown(version)).toBe(whole.markdown))).toMatchObject({
+      runsDecoded: 1,
+      runsRendered: 1,
+      rowsWritten: 1,
+    });
     expect(rowsOf(storage, "doc_md")).toEqual(before);
 
     // Under another digest every run is rendered again, each under the key it had.
     let other = new DocStore(storage, undefined, "b", ONE);
     expect(other.markdown(version)).toBe(whole.markdown);
     expect(listOf(storage, version)).toEqual(list);
-    expect(rowsOf(storage, "doc_md")).toEqual(before.map(row => ({ ...row, made: "b" })));
+    expect(rowsOf(storage, "doc_md")).toEqual(before.map((row) => ({ ...row, made: "b" })));
   });
 
   // Keyed again, a table's run is summarised with the table's start in that run, as a keep does.
@@ -2352,35 +2905,59 @@ describe("DocStore, a version of several runs", () => {
     let other = new DocStore(storage, undefined, "b", ONE);
 
     expect(other.summary(version)).toEqual(summaryOf(whole));
-    expect(other.summary(version).tables.map(table => table.start)).toEqual([start]);
+    expect(other.summary(version).tables.map((table) => table.start)).toEqual([start]);
     expect(listOf(storage, version)).toEqual(list);
-    expect(rowsOf(storage, "doc_md")).toEqual(before.map(row => ({ ...row, made: "b" })));
+    expect(rowsOf(storage, "doc_md")).toEqual(before.map((row) => ({ ...row, made: "b" })));
   });
 
   it("a rendering stored under a key the list does not name is not served", () => {
     let { storage, store, version, whole, list } = kept();
     let { run, context } = list[THIRD];
     // What another version would have stored of the same run entered with another carry.
-    let planted = { run, context, carry: BLANK_LINE, made: store.keep("other", copyOf([], {}, ONE), NONE).made };
-    storage.sql.exec(
-      "INSERT INTO doc_md (doc, run, context, carry, made, summary, md) VALUES (?, ?, ?, ?, ?, ?, ?)",
-      DOC, run, context, planted.carry, planted.made, renderingOf(storage, list[THIRD])!.summary,
-      "\n1. planted\n").toArray();
+    let planted = {
+      run,
+      context,
+      carry: BLANK_LINE,
+      made: store.keep("other", copyOf([], {}, ONE), NONE).made,
+    };
+    storage.sql
+      .exec(
+        "INSERT INTO doc_md (doc, run, context, carry, made, summary, md) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        DOC,
+        run,
+        context,
+        planted.carry,
+        planted.made,
+        renderingOf(storage, list[THIRD])!.summary,
+        "\n1. planted\n",
+      )
+      .toArray();
 
-    expect(spent(() => expect(store.markdown(version)).toBe(whole.markdown)))
-      .toMatchObject({ runsDecoded: 0, runsRendered: 0, rowsWritten: 0 });
-    expect(renderingOf(storage, { ...list[THIRD], carry: planted.carry })!.md).toBe("\n1. planted\n");
+    expect(spent(() => expect(store.markdown(version)).toBe(whole.markdown))).toMatchObject({
+      runsDecoded: 0,
+      runsRendered: 0,
+      rowsWritten: 0,
+    });
+    expect(renderingOf(storage, { ...list[THIRD], carry: planted.carry })!.md).toBe(
+      "\n1. planted\n",
+    );
   });
 
   it("has asks of a version's runs with one statement", () => {
     let small = kept();
     let large = opened(undefined, undefined, ONE);
     let long = large.store.putTab(
-      DOC, tabOf("large", Array.from({ length: 2_000 }, (_, at) => para(`Line ${at}.`))), []);
+      DOC,
+      tabOf(
+        "large",
+        Array.from({ length: 2_000 }, (_, at) => para(`Line ${at}.`)),
+      ),
+      [],
+    );
     /** Every statement `run` gave storage, in order. */
     let asked = (storage: FakeDocStorage, run: () => unknown) => {
       let statements: string[] = [];
-      storage.refuse(statement => {
+      storage.refuse((statement) => {
         statements.push(statement);
         return false;
       });
@@ -2393,12 +2970,17 @@ describe("DocStore, a version of several runs", () => {
     let statements = asked(small.storage, () => expect(small.store.has(small.version)).toBe(true));
     // The version's record, its runs and its context: three, whatever the number of runs.
     expect(statements).toHaveLength(3);
-    expect(asked(large.storage, () => expect(large.store.has(long)).toBe(true))).toEqual(statements);
+    expect(asked(large.storage, () => expect(large.store.has(long)).toBe(true))).toEqual(
+      statements,
+    );
     // The runs are reached by their key's index, and no content is read.
     let [, runs] = statements;
     expect(runs).toContain("LEFT JOIN doc_run");
-    expect(small.storage.plan(runs).filter(step => /doc_run/.test(step)))
-      .toEqual([expect.stringMatching(/^SEARCH doc_run USING COVERING INDEX \S+ \(doc=\? AND id=\?\) LEFT-JOIN$/)]);
+    expect(small.storage.plan(runs).filter((step) => /doc_run/.test(step))).toEqual([
+      expect.stringMatching(
+        /^SEARCH doc_run USING COVERING INDEX \S+ \(doc=\? AND id=\?\) LEFT-JOIN$/,
+      ),
+    ]);
 
     // One listed run is gone.
     let { storage, store, version, list } = small;
@@ -2406,8 +2988,9 @@ describe("DocStore, a version of several runs", () => {
     expect(store.has(version)).toBe(false);
     // The context is gone.
     let again = kept();
-    again.storage.sql.exec(
-      "DELETE FROM doc_run WHERE id = ?", rowsOf(again.storage, "doc_version")[0].context).toArray();
+    again.storage.sql
+      .exec("DELETE FROM doc_run WHERE id = ?", rowsOf(again.storage, "doc_version")[0].context)
+      .toArray();
     expect(again.store.has(again.version)).toBe(false);
     // The list is empty.
     let emptied = kept();
@@ -2417,12 +3000,18 @@ describe("DocStore, a version of several runs", () => {
 
   it("a run of no element among others is unreadable", () => {
     let { storage, store } = opened(undefined, undefined, ONE);
-    let version = baseOf(store, store.keep(DOC, copyOf([tabOf("t1", [para("One"), para("Two")])], {}, ONE), NONE));
+    let version = baseOf(
+      store,
+      store.keep(DOC, copyOf([tabOf("t1", [para("One"), para("Two")])], {}, ONE), NONE),
+    );
     expect(listOf(storage, version)).toHaveLength(3);
     // The middle run is made the run of an empty body, stored under its own name.
-    storage.sql.exec("INSERT INTO doc_run (doc, id, json) VALUES (?, ?, '[]')", DOC, runId("[]")).toArray();
-    storage.sql.exec(
-      "UPDATE doc_seq SET run = ? WHERE version = ? AND seq = 1", runId("[]"), version.id).toArray();
+    storage.sql
+      .exec("INSERT INTO doc_run (doc, id, json) VALUES (?, ?, '[]')", DOC, runId("[]"))
+      .toArray();
+    storage.sql
+      .exec("UPDATE doc_seq SET run = ? WHERE version = ? AND seq = 1", runId("[]"), version.id)
+      .toArray();
 
     expect(() => store.tab(version)).toThrow(new Error(DOC_COPY_UNREADABLE));
     expect(store.head(DOC)).toBeUndefined();
@@ -2430,17 +3019,26 @@ describe("DocStore, a version of several runs", () => {
 
   it("a run of no element among others is unreadable when its elements are asked for", () => {
     let { storage, store } = opened(undefined, undefined, ONE);
-    let version = baseOf(store, store.keep(DOC, copyOf([tabOf("t1", [para("One"), para("Two")])], {}, ONE), NONE));
+    let version = baseOf(
+      store,
+      store.keep(DOC, copyOf([tabOf("t1", [para("One"), para("Two")])], {}, ONE), NONE),
+    );
     let next = store.reader(version, 0);
     let runs: StoredRun[] = [];
     for (let run = next(); run; run = next()) runs.push(run);
     expect(runs).toHaveLength(3);
     // The middle run's row is made to hold what an empty body's does.
-    storage.sql.exec(
-      "UPDATE doc_run SET json = '[]' WHERE doc = ? AND id = ?", DOC, listOf(storage, version)[1].run).toArray();
+    storage.sql
+      .exec(
+        "UPDATE doc_run SET json = '[]' WHERE doc = ? AND id = ?",
+        DOC,
+        listOf(storage, version)[1].run,
+      )
+      .toArray();
 
-    expect(() => runs[1].elements(version.bodyEndIndex - runs[2].size - runs[1].size))
-      .toThrow(new Error(DOC_COPY_UNREADABLE));
+    expect(() => runs[1].elements(version.bodyEndIndex - runs[2].size - runs[1].size)).toThrow(
+      new Error(DOC_COPY_UNREADABLE),
+    );
     expect(store.head(DOC)).toBeUndefined();
   });
 
@@ -2454,16 +3052,27 @@ describe("DocStore, a version of several runs", () => {
       ["a run is not a list of elements", "run", "UPDATE doc_run SET json = '{}' WHERE id = ?"],
       ["the context is gone", "context", "DELETE FROM doc_run WHERE id = ?"],
       ["the context is not JSON", "context", "UPDATE doc_run SET json = 'not json' WHERE id = ?"],
-      ["the context's lists are not an object", "context", "UPDATE doc_run SET json = '{\"lists\":7}' WHERE id = ?"],
-      ["the context's named styles are not an object", "context",
-        "UPDATE doc_run SET json = '{\"lists\":{\"N1\":{}},\"namedStyles\":7}' WHERE id = ?"],
-      ["a list's definition is not an object", "context", "UPDATE doc_run SET json = '{\"lists\":{\"N1\":7}}' WHERE id = ?"],
+      [
+        "the context's lists are not an object",
+        "context",
+        "UPDATE doc_run SET json = '{\"lists\":7}' WHERE id = ?",
+      ],
+      [
+        "the context's named styles are not an object",
+        "context",
+        'UPDATE doc_run SET json = \'{"lists":{"N1":{}},"namedStyles":7}\' WHERE id = ?',
+      ],
+      [
+        "a list's definition is not an object",
+        "context",
+        'UPDATE doc_run SET json = \'{"lists":{"N1":7}}\' WHERE id = ?',
+      ],
     ] as const)("is unreadable where %s, and its copy is dropped", (_what, damaged, statement) => {
       for (let read of ["markdown", "summary"] as const) {
         let { storage, store } = opened(undefined, undefined, ONE);
         let base = baseOf(store, store.keep(DOC, copyOf([SEVERAL()], {}, ONE), NONE));
         let third = listOf(storage, base)[THIRD];
-        let { context } = rowsOf(storage, "doc_version").find(row => row.id === base.id)!;
+        let { context } = rowsOf(storage, "doc_version").find((row) => row.id === base.id)!;
         // Its own digest renders only the run lacking a rendering; another renders every run.
         let reader = digest === undefined ? store : new DocStore(storage, undefined, digest, ONE);
         if (digest === undefined) remove(storage, third);
@@ -2486,11 +3095,13 @@ describe("DocStore, a version of several runs", () => {
     let renders = replayCost.renders;
 
     let piece!: DocTabSnapshot;
-    let made = spent(() => piece = pieceAtEnd(store, version));
+    let made = spent(() => (piece = pieceAtEnd(store, version)));
 
     // Tried from the last run (1), the run before (2), a scout (3) and made from the closure's start (3).
     expect(made).toMatchObject({
-      runsDecoded: 1 + 2 + 3 + 3, runsRendered: 1 + 2 + 3 + 3, rowsWritten: 0,
+      runsDecoded: 1 + 2 + 3 + 3,
+      runsRendered: 1 + 2 + 3 + 3,
+      rowsWritten: 0,
     });
     // No tab is rendered: the store renders runs.
     expect(replayCost.renders - renders).toBe(0);
@@ -2525,27 +3136,42 @@ describe("DocStore, runs cut by content", () => {
   const line = (at: number) => `Line ${String(at).padStart(5, "0")}.`;
   let large: GoogleDocsTab | undefined;
   /** A tab of 20,000 paragraphs, built once. Never changed. */
-  const LARGE = () => large ??= tabOf("large", Array.from({ length: 20_000 }, (_, at) => para(line(at))));
+  const LARGE = () =>
+    (large ??= tabOf(
+      "large",
+      Array.from({ length: 20_000 }, (_, at) => para(line(at))),
+    ));
 
   /** Break, paragraph, item, interrupting paragraph, item numbered over it; the second at `SECOND`. */
-  const INTERRUPTED = () => tabOf(
-    "t1", [para("Intro"), item("first", "N1"), para("Between"), item("second", "N1")], NUMBERED_LIST);
+  const INTERRUPTED = () =>
+    tabOf(
+      "t1",
+      [para("Intro"), item("first", "N1"), para("Between"), item("second", "N1")],
+      NUMBERED_LIST,
+    );
   const SECOND = 4;
   /** Sets the carry key version `version`'s list names for the run at `seq`. */
   const listCarry = (storage: FakeDocStorage, version: DocVersion, seq: number, carry: string) =>
-    storage.sql.exec(
-      "UPDATE doc_seq SET carry = ?3 WHERE version = ?1 AND seq = ?2", version.id, seq, carry).toArray();
+    storage.sql
+      .exec("UPDATE doc_seq SET carry = ?3 WHERE version = ?1 AND seq = ?2", version.id, seq, carry)
+      .toArray();
   /** The digest each stored rendering was made under. */
-  const madeBy = (storage: FakeDocStorage) => rowsOf(storage, "doc_md").map(row => row.made);
+  const madeBy = (storage: FakeDocStorage) => rowsOf(storage, "doc_md").map((row) => row.made);
 
   /** The record of an append to tab `tabId`, as a replay folds it. */
   const append = (tabId: string): QueuedDocRecord => ({
     id: 1,
-    action: { type: "appendText", markdown: "More", tabId, markdownVersion: MARKDOWN_RENDERING_VERSION },
+    action: {
+      type: "appendText",
+      markdown: "More",
+      tabId,
+      markdownVersion: MARKDOWN_RENDERING_VERSION,
+    },
   });
   /** What a replay refuses an append to `version` with, where it does. */
   const refusalOf = (store: DocStore, version: DocVersion) =>
-    createSimulationStore(docTabReducer(store)).fold(version.tabId, version, [append(version.tabId)])
+    createSimulationStore(docTabReducer(store))
+      .fold(version.tabId, version, [append(version.tabId)])
       .refused.map(({ refusal }) => refusal);
   const UNINDEXED = [{ reason: unindexedTabRefusal("appendText").message, unindexed: true }];
 
@@ -2555,15 +3181,17 @@ describe("DocStore, runs cut by content", () => {
     let whole = docTabToMarkdown(tab);
 
     let version = store.putTab("first", tab, []);
-    let cost = spent(() => version = store.putTab(DOC, tab, []));
+    let cost = spent(() => (version = store.putTab(DOC, tab, [])));
 
     let list = listOf(storage, version);
-    let lengths = [...cutRuns(tab.body.content, RUN_SIZES)].map(run => run.json.length);
+    let lengths = [...cutRuns(tab.body.content, RUN_SIZES)].map((run) => run.json.length);
     expect(list).toHaveLength(133);
     expect(lengths).toHaveLength(133);
     // No run of several elements passes 64 KiB, and one run is in hand at a time.
     expect(Math.max(...lengths)).toBeLessThanOrEqual(RUN_SIZES.most);
-    expect(lengths.reduce((sum, length) => sum + length, 0) / lengths.length).toBeGreaterThan(24_000);
+    expect(lengths.reduce((sum, length) => sum + length, 0) / lengths.length).toBeGreaterThan(
+      24_000,
+    );
     expect(cost.peakRunBytesInHand).toBe(2 * Math.max(...lengths));
     expect(cost.peakRunBytesInHand).toBeLessThanOrEqual(2 * 65_536);
     // Each run is rendered once, alone, as the tab is stored.
@@ -2576,7 +3204,10 @@ describe("DocStore, runs cut by content", () => {
   // A tab is as many rows as it has runs: only one element is held to a row.
   it("keeps a tab far larger than a row would take as one value", () => {
     let { store } = opened();
-    let tab = tabOf("t1", Array.from({ length: 1_200 }, (_, at) => para(`${line(at)} ${"x".repeat(8_000)}`)));
+    let tab = tabOf(
+      "t1",
+      Array.from({ length: 1_200 }, (_, at) => para(`${line(at)} ${"x".repeat(8_000)}`)),
+    );
     expect(JSON.stringify(tab.body.content).length).toBeGreaterThan(DOC_ROW_BYTES);
 
     let version = baseOf(store, store.keep(DOC, copyOf([tab]), NONE));
@@ -2586,17 +3217,24 @@ describe("DocStore, runs cut by content", () => {
   });
 
   /** `LARGE()` with the text of each paragraph `changed` names replaced by what it gives. */
-  const largeWith = (changed: Record<number, string>) => tabOf(
-    "large", Array.from({ length: 20_000 }, (_, at) => para(changed[at] ?? line(at))));
+  const largeWith = (changed: Record<number, string>) =>
+    tabOf(
+      "large",
+      Array.from({ length: 20_000 }, (_, at) => para(changed[at] ?? line(at))),
+    );
   /** The rows of `list` whose run `beside` does not list: the runs a change replaced. */
   const notIn = (list: ListRow[], beside: ListRow[]) => {
-    let known = new Set(beside.map(row => row.run));
-    return list.filter(row => !known.has(row.run));
+    let known = new Set(beside.map((row) => row.run));
+    return list.filter((row) => !known.has(row.run));
   };
   /** The rows of `list` whose rendering's key `beside` does not list. */
   const keyedApart = (list: ListRow[], beside: ListRow[]) => {
-    let known = new Set(beside.map(({ run, context, carry }) => JSON.stringify([run, context, carry])));
-    return list.filter(({ run, context, carry }) => !known.has(JSON.stringify([run, context, carry])));
+    let known = new Set(
+      beside.map(({ run, context, carry }) => JSON.stringify([run, context, carry])),
+    );
+    return list.filter(
+      ({ run, context, carry }) => !known.has(JSON.stringify([run, context, carry])),
+    );
   };
   /** Whether a statement asks storage whether a rendering stands under a key. */
   const looksUpRendering = ([statement]: [string, readonly unknown[]]) =>
@@ -2604,7 +3242,7 @@ describe("DocStore, runs cut by content", () => {
   let builtOnce: ReturnType<typeof largeTabs> | undefined;
   /** A tab of `largeTabs()`, pruned as a fetch prunes it. The tabs are built once. Never changed. */
   const largeTab = (name: string) =>
-    pruneTab((builtOnce ??= largeTabs()).find(tab => tab.name === name)!.tab);
+    pruneTab((builtOnce ??= largeTabs()).find((tab) => tab.name === name)!.tab);
   /** The runs `store.putSlice` rendered to store while `run` ran, not the piece's for builders. */
   function renderedToStore(store: DocStore, run: () => unknown): number {
     let rendered = 0;
@@ -2630,7 +3268,7 @@ describe("DocStore, runs cut by content", () => {
     let cost!: Spent;
     let renders = replayCost.renders;
     let toStore = renderedToStore(store, () => {
-      cost = spent(() => made = docEditResult(store, base, edit).after);
+      cost = spent(() => (made = docEditResult(store, base, edit).after));
     });
     return { made, cost, toStore, renders: replayCost.renders - renders };
   }
@@ -2668,15 +3306,30 @@ describe("DocStore, runs cut by content", () => {
     expect(c).toBeLessThanOrEqual(3);
     // The child lists its parent's runs under their keys, but for the one the edit changed.
     expect(child[0]).toEqual({ ...parent[0], version: made.id });
-    expect(child.filter(row => row !== changed[0]).map(({ run, context, carry }) => [run, context, carry]))
-      .toEqual(parent.filter(row => row.seq !== changed[0].seq)
-        .map(({ run, context, carry }) => [run, context, carry]));
+    expect(
+      child
+        .filter((row) => row !== changed[0])
+        .map(({ run, context, carry }) => [run, context, carry]),
+    ).toEqual(
+      parent
+        .filter((row) => row.seq !== changed[0].seq)
+        .map(({ run, context, carry }) => [run, context, carry]),
+    );
     expect(counts(storage)).toEqual({
-      ...before, doc_run: before.doc_run + c, doc_md: before.doc_md + c, doc_seq: before.doc_seq + m,
-      doc_version: before.doc_version + 1, doc_result: 1,
+      ...before,
+      doc_run: before.doc_run + c,
+      doc_md: before.doc_md + c,
+      doc_seq: before.doc_seq + m,
+      doc_version: before.doc_version + 1,
+      doc_result: 1,
     });
     // Decoded: the piece's run, which the slice takes; rendered: it and the run cut; none keyed.
-    expect(cost).toMatchObject({ runsDecoded: 1, runsRendered: 1 + c, runsKeyed: 0, resultsStored: 1 });
+    expect(cost).toMatchObject({
+      runsDecoded: 1,
+      runsRendered: 1 + c,
+      runsKeyed: 0,
+      resultsStored: 1,
+    });
     expect(toStore).toBe(c);
     expect(renders).toBe(0);
     expect(store.markdown(made)).toBe(docTabToMarkdown(store.tab(made)).markdown);
@@ -2684,7 +3337,9 @@ describe("DocStore, runs cut by content", () => {
 
   /** A list item made two near the start of a tab of `largeTabs()` that is a numbered list. */
   const ITEM_ADDED: DocEdit = {
-    type: "replaceText", oldMarkdown: "Item 00010.", newMarkdown: "Item 00010.\n1. Added.",
+    type: "replaceText",
+    oldMarkdown: "Item 00010.",
+    newMarkdown: "Item 00010.\n1. Added.",
   };
 
   // The carry never settles, but every later run shows `1.` at its level: keyed, never rendered.
@@ -2696,7 +3351,7 @@ describe("DocStore, runs cut by content", () => {
     let before = counts(storage);
 
     let spentOn!: ReturnType<typeof editCost>;
-    let statements = asked(storage, () => spentOn = editCost(store, base, ITEM_ADDED));
+    let statements = asked(storage, () => (spentOn = editCost(store, base, ITEM_ADDED)));
     let { made, cost, toStore } = spentOn;
 
     let child = listOf(storage, made);
@@ -2710,7 +3365,10 @@ describe("DocStore, runs cut by content", () => {
     expect(statements.filter(looksUpRendering)).toEqual([]);
     expect(toStore).toBe(c);
     expect(keyedApart(child, parent)).toEqual(changed);
-    expect(counts(storage)).toMatchObject({ doc_run: before.doc_run + c, doc_md: before.doc_md + c });
+    expect(counts(storage)).toMatchObject({
+      doc_run: before.doc_run + c,
+      doc_md: before.doc_md + c,
+    });
     expect(store.markdown(made)).toBe(docTabToMarkdown(store.tab(made)).markdown);
   });
 
@@ -2735,7 +3393,10 @@ describe("DocStore, runs cut by content", () => {
     // Rendered: the piece's run, the run cut, and every later run that opens a stretch of the list (r).
     expect(cost).toMatchObject({ runsDecoded: 1 + r, runsRendered: 1 + c + r, runsKeyed: later });
     expect(toStore).toBe(c + r);
-    expect(counts(storage)).toMatchObject({ doc_run: before.doc_run + c, doc_md: before.doc_md + c + r });
+    expect(counts(storage)).toMatchObject({
+      doc_run: before.doc_run + c,
+      doc_md: before.doc_md + c + r,
+    });
     expect(store.markdown(made)).toBe(docTabToMarkdown(store.tab(made)).markdown);
   });
 
@@ -2745,7 +3406,7 @@ describe("DocStore, runs cut by content", () => {
     let tab = largeWith({ 3_000: "Changed early.", 15_000: "Changed late." });
 
     let head!: DocCopyHead;
-    let cost = spent(() => head = store.keep(DOC, copyOf([tab], { revision: "r2" }), NONE));
+    let cost = spent(() => (head = store.keep(DOC, copyOf([tab], { revision: "r2" }), NONE)));
 
     let changed = notIn(listOf(storage, baseOf(store, head)), parent);
     expect(changed).toHaveLength(2);
@@ -2758,14 +3419,21 @@ describe("DocStore, runs cut by content", () => {
   // Each tab is stored beside the earlier base of the tab with its id, wherever it stood before.
   it("a refetch that brings a tab put in first and a later tab changed keys each tab beside its own earlier base", () => {
     let { store } = opened(undefined, undefined, ONE);
-    let lines = (tabId: string, third = `${tabId} line 3.`) => tabOf(
-      tabId, [1, 2, 3, 4, 5].map(at => para(at === 3 ? third : `${tabId} line ${at}.`)));
+    let lines = (tabId: string, third = `${tabId} line 3.`) =>
+      tabOf(
+        tabId,
+        [1, 2, 3, 4, 5].map((at) => para(at === 3 ? third : `${tabId} line ${at}.`)),
+      );
     store.keep(DOC, copyOf([lines("t1"), lines("t2")], {}, ONE), NONE);
-    let tabs = [tabOf("t0", [para("Zero"), para("Nought"), para("Nil")]), lines("t1"), lines("t2", "Changed.")];
+    let tabs = [
+      tabOf("t0", [para("Zero"), para("Nought"), para("Nil")]),
+      lines("t1"),
+      lines("t2", "Changed."),
+    ];
     let put = runIds(tabs[0], ONE).length;
 
     let head!: DocCopyHead;
-    let cost = spent(() => head = store.keep(DOC, copyOf(tabs, { revision: "r2" }, ONE), NONE));
+    let cost = spent(() => (head = store.keep(DOC, copyOf(tabs, { revision: "r2" }, ONE), NONE)));
 
     // Rendered: the new tab's runs and the last tab's changed paragraph; keyed: the one after it.
     expect(put).toBe(4);
@@ -2790,7 +3458,9 @@ describe("DocStore, runs cut by content", () => {
       let reference = (id: string) => ({ footnote: { id, number: String(++number) } });
       let blocks: BlockSpec[] = [];
       for (let at = 0; at < 20_000; at++) {
-        blocks.push(at % 500 === 0 ? { runs: [line(at), reference(`note-${at}`), "\n"] } : para(line(at)));
+        blocks.push(
+          at % 500 === 0 ? { runs: [line(at), reference(`note-${at}`), "\n"] } : para(line(at)),
+        );
         if (added && at === 9) blocks.push({ runs: ["Added", reference("note-added"), "\n"] });
       }
       return tabOf("large", blocks);
@@ -2803,23 +3473,36 @@ describe("DocStore, runs cut by content", () => {
 
     // The earlier base stays, as a pending record's root would keep it, until the sweep below.
     let head!: DocCopyHead;
-    let cost = spent(() => head = store.keep(
-      DOC, copyOf([tab], { revision: "r2" }), { edits: [], roots: [base.id] }));
+    let cost = spent(
+      () =>
+        (head = store.keep(DOC, copyOf([tab], { revision: "r2" }), {
+          edits: [],
+          roots: [base.id],
+        })),
+    );
 
     let fetched = listOf(storage, baseOf(store, head));
     let changed = notIn(fetched, parent);
-    let later = fetched.filter(row => row.seq > changed.at(-1)!.seq);
+    let later = fetched.filter((row) => row.seq > changed.at(-1)!.seq);
     let holdsFootnote = (row: ListRow) =>
       JSON.parse(renderingOf(storage, row)!.summary).run.numberedFootnotes > 0;
-    let [n, m, c, L, F] =
-      [parent.length, fetched.length, changed.length, later.length, later.filter(holdsFootnote).length];
+    let [n, m, c, L, F] = [
+      parent.length,
+      fetched.length,
+      changed.length,
+      later.length,
+      later.filter(holdsFootnote).length,
+    ];
     expect([n, m, c, L, F]).toEqual([132, 132, 2, 130, 39]);
     expect(c).toBeLessThanOrEqual(3);
     // A later run's stored JSON does not hold the count before it: each has the id it had.
-    expect(later.map(row => row.run)).toEqual(parent.slice(-L).map(row => row.run));
+    expect(later.map((row) => row.run)).toEqual(parent.slice(-L).map((row) => row.run));
     expect(counts(storage)).toEqual({
-      ...before, doc_run: before.doc_run + c, doc_md: before.doc_md + c + F,
-      doc_seq: before.doc_seq + m, doc_version: before.doc_version + 1,
+      ...before,
+      doc_run: before.doc_run + c,
+      doc_md: before.doc_md + c + F,
+      doc_seq: before.doc_seq + m,
+      doc_version: before.doc_version + 1,
     });
     // Rendered: the changed runs (c) and later runs whose key holds the count (F); keyed: all
     // later.
@@ -2839,13 +3522,15 @@ describe("DocStore, runs cut by content", () => {
 
   const TABLES = 300;
   /** `TABLES` identical small tables among paragraphs; `added` puts one more in the middle. */
-  const manyTables = (added = false) => tabOf("t1", [
-    para("Between 0."),
-    ...Array.from({ length: TABLES }, (_, at) => [
-      grid(["a", "b"]), para(`Between ${at + 1}.`),
-      ...(added && at === 149 ? [grid(["a", "b"]), para("Added.")] : []),
-    ]).flat(),
-  ]);
+  const manyTables = (added = false) =>
+    tabOf("t1", [
+      para("Between 0."),
+      ...Array.from({ length: TABLES }, (_, at) => [
+        grid(["a", "b"]),
+        para(`Between ${at + 1}.`),
+        ...(added && at === 149 ? [grid(["a", "b"]), para("Added.")] : []),
+      ]).flat(),
+    ]);
 
   // A repeated id costs keys, not renders; a tab of many tables writes a list as long every time.
   it("a table like the others put in keys every later run and renders the one run that is new", () => {
@@ -2861,7 +3546,7 @@ describe("DocStore, runs cut by content", () => {
     let head!: DocCopyHead;
     let cost!: Spent;
     let statements = asked(storage, () => {
-      cost = spent(() => head = store.keep(DOC, copyOf([tab], { revision: "r2" }), NONE));
+      cost = spent(() => (head = store.keep(DOC, copyOf([tab], { revision: "r2" }), NONE)));
     });
 
     let fetched = listOf(storage, baseOf(store, head));
@@ -2878,7 +3563,11 @@ describe("DocStore, runs cut by content", () => {
     let { storage, store } = opened();
     let base = baseOf(store, store.keep(DOC, copyOf([manyTables()]), NONE));
     let n = listOf(storage, base).length;
-    let edit: DocEdit = { type: "replaceText", oldMarkdown: "Between 150.", newMarkdown: "Changed." };
+    let edit: DocEdit = {
+      type: "replaceText",
+      oldMarkdown: "Between 150.",
+      newMarkdown: "Changed.",
+    };
 
     let { made, cost, toStore } = editCost(store, base, edit);
 
@@ -2886,7 +3575,9 @@ describe("DocStore, runs cut by content", () => {
     // The piece: tried (1), the run before (2), scouted (3), made (5); then the run cut; none
     // keyed.
     expect(cost).toMatchObject({
-      runsDecoded: 1 + 2 + 3 + 5, runsRendered: (1 + 2 + 3 + 5) + 1, runsKeyed: 0,
+      runsDecoded: 1 + 2 + 3 + 5,
+      runsRendered: 1 + 2 + 3 + 5 + 1,
+      runsKeyed: 0,
     });
     expect(toStore).toBe(1);
     expect(store.markdown(made)).toBe(docTabToMarkdown(store.tab(made)).markdown);
@@ -2895,16 +3586,23 @@ describe("DocStore, runs cut by content", () => {
   // Through an edit the carries are compared before a later run is read.
   it("an edit that leaves the carry as it was keys no later run", () => {
     let { storage, store } = opened(undefined, undefined, ONE);
-    let tab = tabOf("t1", [para("Intro"), item("one", "N1"), item("two", "N1"), para("After")], NUMBERED_LIST);
+    let tab = tabOf(
+      "t1",
+      [para("Intro"), item("one", "N1"), item("two", "N1"), para("After")],
+      NUMBERED_LIST,
+    );
     let base = baseOf(store, store.keep(DOC, copyOf([tab], {}, ONE), NONE));
     let n = listOf(storage, base).length;
 
-    let { made, cost, toStore } = editCost(
-      store, base, { type: "replaceText", oldMarkdown: "one", newMarkdown: "uno" });
+    let { made, cost, toStore } = editCost(store, base, {
+      type: "replaceText",
+      oldMarkdown: "one",
+      newMarkdown: "uno",
+    });
 
     expect(n).toBe(5);
     // The piece is the whole tab here (1 + 2 + 3 + n runs), then the changed item.
-    expect(cost).toMatchObject({ runsRendered: (1 + 2 + 3 + n) + 1, runsKeyed: 0 });
+    expect(cost).toMatchObject({ runsRendered: 1 + 2 + 3 + n + 1, runsKeyed: 0 });
     expect(toStore).toBe(1);
     expect(store.markdown(made)).toBe(docTabToMarkdown(store.tab(made)).markdown);
   });
@@ -2912,8 +3610,12 @@ describe("DocStore, runs cut by content", () => {
   // After a re-keyed run the walk compares the carries, never assuming them the same.
   it("a refetch keys the run directly after a change even where the carries are the same", () => {
     let { storage, store } = opened(undefined, undefined, ONE);
-    let items = (first: string) => tabOf(
-      "t1", [para("Intro"), item(first, "N1"), item("two", "N1"), para("After")], NUMBERED_LIST);
+    let items = (first: string) =>
+      tabOf(
+        "t1",
+        [para("Intro"), item(first, "N1"), item("two", "N1"), para("After")],
+        NUMBERED_LIST,
+      );
     let base = baseOf(store, store.keep(DOC, copyOf([items("one")], {}, ONE), NONE));
     let n = listOf(storage, base).length;
 
@@ -2925,13 +3627,20 @@ describe("DocStore, runs cut by content", () => {
   });
 
   /** Paragraph, items `first` and `same`, paragraph: with `first` = `same`, one run at two places. */
-  const TWO_ITEMS = (first: string) => tabOf(
-    "t1", [para("Intro"), item(first, "N1"), item("same", "N1"), para("After")], NUMBERED_LIST);
+  const TWO_ITEMS = (first: string) =>
+    tabOf(
+      "t1",
+      [para("Intro"), item(first, "N1"), item("same", "N1"), para("After")],
+      NUMBERED_LIST,
+    );
 
   // A run listed at several places is known under each place's key: opening and continuing items.
   it("a run re-keyed onto the key the earlier base lists for it at a later place asks storage nothing", () => {
     let { storage, store } = opened(undefined, undefined, ONE);
-    let parent = listOf(storage, baseOf(store, store.keep(DOC, copyOf([TWO_ITEMS("same")], {}, ONE), NONE)));
+    let parent = listOf(
+      storage,
+      baseOf(store, store.keep(DOC, copyOf([TWO_ITEMS("same")], {}, ONE), NONE)),
+    );
     let [opens, continues] = [parent[2], parent[3]];
     expect(continues.run).toBe(opens.run);
     expect(continues.carry).not.toBe(opens.carry);
@@ -2940,7 +3649,7 @@ describe("DocStore, runs cut by content", () => {
     let head!: DocCopyHead;
     let cost!: Spent;
     let statements = asked(storage, () => {
-      cost = spent(() => head = store.keep(DOC, copyOf([tab], { revision: "r2" }, ONE), NONE));
+      cost = spent(() => (head = store.keep(DOC, copyOf([tab], { revision: "r2" }, ONE), NONE)));
     });
 
     // Rendered: the changed item; keyed: the next, as the base keys it there, and the last
@@ -2948,7 +3657,11 @@ describe("DocStore, runs cut by content", () => {
     expect(cost).toMatchObject({ runsDecoded: 0, runsRendered: 1, runsKeyed: 2 });
     expect(statements.filter(looksUpRendering)).toEqual([]);
     let fetched = listOf(storage, baseOf(store, head));
-    expect(fetched[3]).toMatchObject({ run: opens.run, context: continues.context, carry: continues.carry });
+    expect(fetched[3]).toMatchObject({
+      run: opens.run,
+      context: continues.context,
+      carry: continues.carry,
+    });
     let whole = docTabToMarkdown(tab);
     let read = spent(() => expect(store.markdown(baseOf(store, head))).toBe(whole.markdown));
     expect(read).toMatchObject({ runsDecoded: 0, runsRendered: 0, rowsWritten: 0 });
@@ -2956,38 +3669,56 @@ describe("DocStore, runs cut by content", () => {
   });
 
   /** Paragraph, two numbered items, paragraph; with `between`, a paragraph of `text` between. */
-  const ITEMS = (between: boolean, text = "Between") => tabOf("t1", [
-    para("Intro"), item("one", "N1"), ...(between ? [para(text)] : []), item("two", "N1"),
-    para("After"),
-  ], NUMBERED_LIST);
+  const ITEMS = (between: boolean, text = "Between") =>
+    tabOf(
+      "t1",
+      [
+        para("Intro"),
+        item("one", "N1"),
+        ...(between ? [para(text)] : []),
+        item("two", "N1"),
+        para("After"),
+      ],
+      NUMBERED_LIST,
+    );
 
   // Neither fetch replaces a run, but the second item's key differs on each side of the change.
   it.each([
     ["removed from between two items of a list", true, 1],
     ["put in between two items of a list", false, 2],
-  ] as const)("a refetch that brings a paragraph %s re-keys the item after it", (_what, between, rendered) => {
-    let { storage, store } = opened(undefined, undefined, ONE);
-    let parent = listOf(storage, baseOf(store, store.keep(DOC, copyOf([ITEMS(between)], {}, ONE), NONE)));
-    let tab = ITEMS(!between);
+  ] as const)(
+    "a refetch that brings a paragraph %s re-keys the item after it",
+    (_what, between, rendered) => {
+      let { storage, store } = opened(undefined, undefined, ONE);
+      let parent = listOf(
+        storage,
+        baseOf(store, store.keep(DOC, copyOf([ITEMS(between)], {}, ONE), NONE)),
+      );
+      let tab = ITEMS(!between);
 
-    let head!: DocCopyHead;
-    let cost = spent(() => head = store.keep(DOC, copyOf([tab], { revision: "r2" }, ONE), NONE));
+      let head!: DocCopyHead;
+      let cost = spent(
+        () => (head = store.keep(DOC, copyOf([tab], { revision: "r2" }, ONE), NONE)),
+      );
 
-    let fetched = listOf(storage, baseOf(store, head));
-    expect([parent.length, fetched.length]).toEqual(between ? [6, 5] : [5, 6]);
-    // Only a paragraph put in is a run the earlier base does not list.
-    expect(notIn(fetched, parent)).toHaveLength(rendered - 1);
-    // The second item is the one run both list that is keyed apart.
-    let second = fetched.at(-2)!;
-    expect(keyedApart(fetched, parent).filter(row => row.run === parent.at(-2)!.run)).toEqual([second]);
-    // Rendered: a paragraph put in and the re-keyed second item; keyed: that item alone.
-    expect(cost).toMatchObject({ runsDecoded: 0, runsRendered: rendered, runsKeyed: 1 });
-    let whole = docTabToMarkdown(tab);
-    let read = spent(() => expect(store.markdown(baseOf(store, head))).toBe(whole.markdown));
-    expect(read).toMatchObject({ runsDecoded: 0, runsRendered: 0, rowsWritten: 0 });
-    expect(whole.markdown).toContain(between ? "1. one\n1. two\n" : "\nBetween\n\n2. two\n");
-    expect(store.summary(baseOf(store, head))).toEqual(summaryOf(whole));
-  });
+      let fetched = listOf(storage, baseOf(store, head));
+      expect([parent.length, fetched.length]).toEqual(between ? [6, 5] : [5, 6]);
+      // Only a paragraph put in is a run the earlier base does not list.
+      expect(notIn(fetched, parent)).toHaveLength(rendered - 1);
+      // The second item is the one run both list that is keyed apart.
+      let second = fetched.at(-2)!;
+      expect(keyedApart(fetched, parent).filter((row) => row.run === parent.at(-2)!.run)).toEqual([
+        second,
+      ]);
+      // Rendered: a paragraph put in and the re-keyed second item; keyed: that item alone.
+      expect(cost).toMatchObject({ runsDecoded: 0, runsRendered: rendered, runsKeyed: 1 });
+      let whole = docTabToMarkdown(tab);
+      let read = spent(() => expect(store.markdown(baseOf(store, head))).toBe(whole.markdown));
+      expect(read).toMatchObject({ runsDecoded: 0, runsRendered: 0, rowsWritten: 0 });
+      expect(whole.markdown).toContain(between ? "1. one\n1. two\n" : "\nBetween\n\n2. two\n");
+      expect(store.summary(baseOf(store, head))).toEqual(summaryOf(whole));
+    },
+  );
 
   // A pending root stores the second item's rendering under the walk's key: one statement finds it.
   it("a run re-keyed onto a key another version's rendering is stored under asks storage once and is not rendered", () => {
@@ -2995,13 +3726,16 @@ describe("DocStore, runs cut by content", () => {
     let root = store.putTab(DOC, ITEMS(true), []);
     let pending: DocPending = { edits: [], roots: [root.id] };
     let theirs = listOf(storage, root);
-    let parent = listOf(storage, baseOf(store, store.keep(DOC, copyOf([ITEMS(false)], {}, ONE), pending)));
+    let parent = listOf(
+      storage,
+      baseOf(store, store.keep(DOC, copyOf([ITEMS(false)], {}, ONE), pending)),
+    );
     let tab = ITEMS(true, "Other");
 
     let head!: DocCopyHead;
     let cost!: Spent;
     let statements = asked(storage, () => {
-      cost = spent(() => head = store.keep(DOC, copyOf([tab], { revision: "r2" }, ONE), pending));
+      cost = spent(() => (head = store.keep(DOC, copyOf([tab], { revision: "r2" }, ONE), pending)));
     });
 
     // Rendered: the paragraph put in; keyed: the second item, found under another version's row.
@@ -3011,8 +3745,9 @@ describe("DocStore, runs cut by content", () => {
     expect(second).toMatchObject({ run, context, carry });
     expect(context).not.toBe("");
     expect(carry).not.toBe(parent.at(-2)!.carry);
-    expect(statements.filter(looksUpRendering).map(([, bound]) => bound.slice(0, 3)))
-      .toEqual([[run, context, carry]]);
+    expect(statements.filter(looksUpRendering).map(([, bound]) => bound.slice(0, 3))).toEqual([
+      [run, context, carry],
+    ]);
     let whole = docTabToMarkdown(tab);
     let read = spent(() => expect(store.markdown(baseOf(store, head))).toBe(whole.markdown));
     expect(read).toMatchObject({ runsDecoded: 0, runsRendered: 0, rowsWritten: 0 });
@@ -3022,13 +3757,21 @@ describe("DocStore, runs cut by content", () => {
   // A re-keyed run is moved past like any other: a table rendered after it starts where it stands.
   it("a table put in after a re-keyed run is summarised where it stands", () => {
     let { storage, store } = opened(undefined, undefined, ONE);
-    store.keep(DOC, copyOf([tabOf("t1", [para("One"), para("Two"), para("Three")])], {}, ONE), NONE);
+    store.keep(
+      DOC,
+      copyOf([tabOf("t1", [para("One"), para("Two"), para("Three")])], {}, ONE),
+      NONE,
+    );
     let tab = tabOf("t1", [
-      para("Changed"), para("Two"), para("Three"), grid(["a", "b"], ["c", "d"]), para("End"),
+      para("Changed"),
+      para("Two"),
+      para("Three"),
+      grid(["a", "b"], ["c", "d"]),
+      para("End"),
     ]);
 
     let head!: DocCopyHead;
-    let cost = spent(() => head = store.keep(DOC, copyOf([tab], { revision: "r2" }, ONE), NONE));
+    let cost = spent(() => (head = store.keep(DOC, copyOf([tab], { revision: "r2" }, ONE), NONE)));
 
     // Rendered: the changed paragraph, the table and the one after; keyed: the paragraph after.
     expect(cost).toMatchObject({ runsDecoded: 0, runsRendered: 3, runsKeyed: 1 });
@@ -3036,36 +3779,48 @@ describe("DocStore, runs cut by content", () => {
     let list = listOf(storage, version);
     expect(list).toHaveLength(6);
     let whole = docTabToMarkdown(tab);
-    expect(summaryOf(whole).tables.map(table => table.start))
-      .toEqual([list.slice(0, 4).reduce((sum, row) => sum + row.size, 0)]);
+    expect(summaryOf(whole).tables.map((table) => table.start)).toEqual([
+      list.slice(0, 4).reduce((sum, row) => sum + row.size, 0),
+    ]);
     expect(storedSummary(store, version)).toEqual(summaryOf(whole));
     expect(store.markdown(version)).toBe(whole.markdown);
   });
 
   // The steps of the recordings at which a later run's Markdown changes with no number moved:
   // the run after the change starts with a blank line it did not start with, or the reverse.
-  it.each([["list-text-edits", 4], ["lists-to-paragraphs", 2]] as const)(
-    "a key that changes without a number moving is found: %s, step %i", (name, step) => {
-      let { steps, before } = readFixtures().find(fixture => fixture.name === name)!;
-      let tabs = [before, ...steps.map(({ after }) => after)].map(tab => pruneTab(throughJson(tab)));
-      let { storage, store } = opened(undefined, undefined, ONE);
-      let parent = listOf(storage, baseOf(store, store.keep(DOC, copyOf([tabs[step - 1]], {}, ONE), NONE)));
+  it.each([
+    ["list-text-edits", 4],
+    ["lists-to-paragraphs", 2],
+  ] as const)("a key that changes without a number moving is found: %s, step %i", (name, step) => {
+    let { steps, before } = readFixtures().find((fixture) => fixture.name === name)!;
+    let tabs = [before, ...steps.map(({ after }) => after)].map((tab) =>
+      pruneTab(throughJson(tab)),
+    );
+    let { storage, store } = opened(undefined, undefined, ONE);
+    let parent = listOf(
+      storage,
+      baseOf(store, store.keep(DOC, copyOf([tabs[step - 1]], {}, ONE), NONE)),
+    );
 
-      let head!: DocCopyHead;
-      let cost = spent(() => head = store.keep(DOC, copyOf([tabs[step]], { revision: "r2" }, ONE), NONE));
+    let head!: DocCopyHead;
+    let cost = spent(
+      () => (head = store.keep(DOC, copyOf([tabs[step]], { revision: "r2" }, ONE), NONE)),
+    );
 
-      let fetched = listOf(storage, baseOf(store, head));
-      // A run both versions list is rendered again, under another key than the earlier base's.
-      let shared = new Set(parent.map(row => row.run));
-      expect(keyedApart(fetched, parent).filter(row => shared.has(row.run)).length).toBeGreaterThan(0);
-      expect(cost.runsKeyed).toBeGreaterThan(0);
-      expect(cost.runsRendered).toBeLessThan(fetched.length);
-      expect(store.markdown(baseOf(store, head))).toBe(docTabToMarkdown(tabs[step]).markdown);
-    });
+    let fetched = listOf(storage, baseOf(store, head));
+    // A run both versions list is rendered again, under another key than the earlier base's.
+    let shared = new Set(parent.map((row) => row.run));
+    expect(keyedApart(fetched, parent).filter((row) => shared.has(row.run)).length).toBeGreaterThan(
+      0,
+    );
+    expect(cost.runsKeyed).toBeGreaterThan(0);
+    expect(cost.runsRendered).toBeLessThan(fetched.length);
+    expect(store.markdown(baseOf(store, head))).toBe(docTabToMarkdown(tabs[step]).markdown);
+  });
 
   /** Five paragraphs: under runs of one element, the opening break and a run each. */
-  const SEVERAL = (fourth = "Four") => tabOf(
-    "t1", [para("One"), para("Two"), para("Three"), para(fourth), para("Five")]);
+  const SEVERAL = (fourth = "Four") =>
+    tabOf("t1", [para("One"), para("Two"), para("Three"), para(fourth), para("Five")]);
   const FOURTH: DocEdit = { type: "replaceText", oldMarkdown: "Four", newMarkdown: "Vier" };
   /**
    * The runs the piece around `FOURTH` decodes and renders: tried from its run (1) and the run
@@ -3091,7 +3846,9 @@ describe("DocStore, runs cut by content", () => {
     expect(n).toBe(6);
     // Under another digest the scan keys the version first (n runs), then the piece and the run cut.
     expect(cost).toMatchObject({
-      runsDecoded: n + FOURTH_PIECE, runsRendered: n + FOURTH_PIECE + 1, runsKeyed: 0,
+      runsDecoded: n + FOURTH_PIECE,
+      runsRendered: n + FOURTH_PIECE + 1,
+      runsKeyed: 0,
     });
     expect(toStore).toBe(1);
     expect(store.markdown(made)).toBe(docTabToMarkdown(SEVERAL("Vier")).markdown);
@@ -3112,10 +3869,14 @@ describe("DocStore, runs cut by content", () => {
       expect([n, m]).toEqual([6, 6]);
       // The lacking run, rendered alone by the scan; the piece; and the run cut.
       expect(cost).toMatchObject({
-        runsDecoded: 1 + FOURTH_PIECE, runsRendered: 1 + FOURTH_PIECE + 1, runsKeyed: 0,
+        runsDecoded: 1 + FOURTH_PIECE,
+        runsRendered: 1 + FOURTH_PIECE + 1,
+        runsKeyed: 0,
       });
       expect(toStore).toBe(1);
-      let read = spent(() => expect(store.markdown(made)).toBe(docTabToMarkdown(SEVERAL("Vier")).markdown));
+      let read = spent(() =>
+        expect(store.markdown(made)).toBe(docTabToMarkdown(SEVERAL("Vier")).markdown),
+      );
       expect(read).toMatchObject({ runsDecoded: 0, runsRendered: 0 });
       // The scan stored the row the parent lacked: that run's Markdown alone.
       read = spent(() => expect(store.markdown(base)).toBe(docTabToMarkdown(SEVERAL()).markdown));
@@ -3127,7 +3888,9 @@ describe("DocStore, runs cut by content", () => {
     it("where its summary does not read back", () => {
       let { storage, store, base, parent } = severalKept();
       let row = renderingOf(storage, parent[LACKING]);
-      storage.sql.exec(`UPDATE doc_md SET summary = '{}' ${KEY}`, ...keyOf(parent[LACKING])).toArray();
+      storage.sql
+        .exec(`UPDATE doc_md SET summary = '{}' ${KEY}`, ...keyOf(parent[LACKING]))
+        .toArray();
 
       let { made, cost, toStore } = editCost(store, base, FOURTH);
 
@@ -3136,10 +3899,14 @@ describe("DocStore, runs cut by content", () => {
       // As where the row is gone: the scan finds the summary unreadable, renders that run
       // alone and writes its row over.
       expect(cost).toMatchObject({
-        runsDecoded: 1 + FOURTH_PIECE, runsRendered: 1 + FOURTH_PIECE + 1, runsKeyed: 0,
+        runsDecoded: 1 + FOURTH_PIECE,
+        runsRendered: 1 + FOURTH_PIECE + 1,
+        runsKeyed: 0,
       });
       expect(toStore).toBe(1);
-      let read = spent(() => expect(store.markdown(made)).toBe(docTabToMarkdown(SEVERAL("Vier")).markdown));
+      let read = spent(() =>
+        expect(store.markdown(made)).toBe(docTabToMarkdown(SEVERAL("Vier")).markdown),
+      );
       expect(read).toMatchObject({ runsDecoded: 0, runsRendered: 0 });
       read = spent(() => expect(store.markdown(base)).toBe(docTabToMarkdown(SEVERAL()).markdown));
       expect(read).toMatchObject({ runsDecoded: 0, runsRendered: 0 });
@@ -3158,8 +3925,12 @@ describe("DocStore, runs cut by content", () => {
         storage.sql.exec(`DELETE FROM doc_md ${KEY}`, ...keyOf(parent[LOST])).toArray();
         storage.sql.exec("DELETE FROM doc_run WHERE id = ?", parent[LOST].run).toArray();
       } else {
-        storage.sql.exec(
-          "DELETE FROM doc_run WHERE id = (SELECT context FROM doc_version WHERE id = ?)", base.id).toArray();
+        storage.sql
+          .exec(
+            "DELETE FROM doc_run WHERE id = (SELECT context FROM doc_version WHERE id = ?)",
+            base.id,
+          )
+          .toArray();
       }
       return kept;
     }
@@ -3170,10 +3941,16 @@ describe("DocStore, runs cut by content", () => {
       let { store, base, parent } = damaged("run");
 
       let head!: DocCopyHead;
-      let cost = spent(() => head = store.keep(DOC, copyOf([CHANGED()], { revision: "r2" }, ONE), NONE));
+      let cost = spent(
+        () => (head = store.keep(DOC, copyOf([CHANGED()], { revision: "r2" }, ONE), NONE)),
+      );
 
       // Runs before the one lacking a summary keep their keys; it and all after are rendered.
-      expect(cost).toMatchObject({ runsDecoded: 0, runsRendered: parent.length - LOST, runsKeyed: 0 });
+      expect(cost).toMatchObject({
+        runsDecoded: 0,
+        runsRendered: parent.length - LOST,
+        runsKeyed: 0,
+      });
       expect(store.version(DOC, base.id, base)).toBeUndefined();
       let fetched = baseOf(store, head);
       let read = spent(() => expect(store.markdown(fetched)).toBe(whole(CHANGED())));
@@ -3186,13 +3963,18 @@ describe("DocStore, runs cut by content", () => {
       let { store, base, parent } = damaged("run");
 
       let head!: DocCopyHead;
-      let cost = spent(() => head = store.keep(DOC, copyOf([SEVERAL()], { revision: "r2" }, ONE), NONE));
+      let cost = spent(
+        () => (head = store.keep(DOC, copyOf([SEVERAL()], { revision: "r2" }, ONE), NONE)),
+      );
 
       // Keyed as cut: the run lacking a rendering and those after it rendered, missing rows
       // written.
       expect(head.versions).toEqual([base.id]);
       expect(cost).toMatchObject({
-        runsDecoded: 0, runsRendered: parent.length - LOST, runsKeyed: 0, rowsWritten: 3,
+        runsDecoded: 0,
+        runsRendered: parent.length - LOST,
+        runsKeyed: 0,
+        rowsWritten: 3,
       });
       // The read that follows joins what is stored.
       let read = spent(() => expect(store.markdown(base)).toBe(whole(SEVERAL())));
@@ -3228,8 +4010,8 @@ describe("DocStore, runs cut by content", () => {
       cost = spent(() => store.keep(DOC, copyOf([SEVERAL("Vier")], { revision: "r2" }, ONE), NONE));
     }).map(([statement]) => statement);
 
-    expect(statements.filter(statement => /SELECT\s+(json|md)\b/.test(statement))).toEqual([]);
-    expect(statements.some(statement => statement.includes("LEFT JOIN doc_md"))).toBe(true);
+    expect(statements.filter((statement) => /SELECT\s+(json|md)\b/.test(statement))).toEqual([]);
+    expect(statements.some((statement) => statement.includes("LEFT JOIN doc_md"))).toBe(true);
     expect(cost).toMatchObject({ runsDecoded: 0, runsRendered: 1, runsKeyed: 1 });
   });
 
@@ -3238,7 +4020,9 @@ describe("DocStore, runs cut by content", () => {
     storage.sql.exec("DELETE FROM doc_seq WHERE version = ?", base.id).toArray();
 
     let head!: DocCopyHead;
-    let cost = spent(() => head = store.keep(DOC, copyOf([SEVERAL("Vier")], { revision: "r2" }, ONE), NONE));
+    let cost = spent(
+      () => (head = store.keep(DOC, copyOf([SEVERAL("Vier")], { revision: "r2" }, ONE), NONE)),
+    );
 
     expect(cost).toMatchObject({ runsDecoded: 0, runsRendered: parent.length, runsKeyed: 0 });
     expect(store.markdown(baseOf(store, head))).toBe(docTabToMarkdown(SEVERAL("Vier")).markdown);
@@ -3247,44 +4031,72 @@ describe("DocStore, runs cut by content", () => {
   it("a list defined otherwise under the same id renders the runs that name it and no other", () => {
     // Under runs of one element: the opening break, then the items of the list `LA` at 1, 4
     // and 7, before, between and after the items of `LB` (2, 5) and the paragraphs (3, 6).
-    let defined = (la: Lists[string]) => tabOf("t1", [
-      item("a one", "LA"), item("b one", "LB"), para("Plain one"), item("a two", "LA"),
-      item("b two", "LB"), para("Plain two"), item("a three", "LA"),
-    ], { LA: la, LB: NUMBERED_LIST.N1 });
+    let defined = (la: Lists[string]) =>
+      tabOf(
+        "t1",
+        [
+          item("a one", "LA"),
+          item("b one", "LB"),
+          para("Plain one"),
+          item("a two", "LA"),
+          item("b two", "LB"),
+          para("Plain two"),
+          item("a three", "LA"),
+        ],
+        { LA: la, LB: NUMBERED_LIST.N1 },
+      );
     let [numbered, bulleted] = [defined(NUMBERED_LIST.N1), defined(BULLET_LIST.L1)];
     let { storage, store } = opened(undefined, undefined, ONE);
     let base = baseOf(store, store.keep(DOC, copyOf([numbered], {}, ONE), NONE));
     let parent = listOf(storage, base);
-    let rows = parent.map(row => renderingOf(storage, row));
+    let rows = parent.map((row) => renderingOf(storage, row));
 
     // The earlier base stays, as a pending record's root keeps it.
     let head!: DocCopyHead;
-    let cost = spent(() => head = store.keep(
-      DOC, copyOf([bulleted], { revision: "r2" }, ONE), { edits: [], roots: [base.id] }));
+    let cost = spent(
+      () =>
+        (head = store.keep(DOC, copyOf([bulleted], { revision: "r2" }, ONE), {
+          edits: [],
+          roots: [base.id],
+        })),
+    );
 
     let fetched = listOf(storage, baseOf(store, head));
     // The body is the same: every run has the id it had.
-    expect(fetched.map(row => row.run)).toEqual(parent.map(row => row.run));
-    let redefined = fetched.filter((row, at) => row.context !== parent[at].context).map(row => row.seq);
+    expect(fetched.map((row) => row.run)).toEqual(parent.map((row) => row.run));
+    let redefined = fetched
+      .filter((row, at) => row.context !== parent[at].context)
+      .map((row) => row.seq);
     expect(redefined).toEqual([1, 4, 7]);
     // Rendered: the three runs naming the redefined list; keyed: the four after the first of them.
     expect(cost).toMatchObject({ runsDecoded: 0, runsRendered: 3, runsKeyed: 4 });
     // A run that names another list, or none, keeps its row, and the earlier base's rows stand.
     for (let at of [0, 2, 3, 5, 6]) expect(keyOf(fetched[at])).toEqual(keyOf(parent[at]));
-    expect(parent.map(row => renderingOf(storage, row))).toEqual(rows);
+    expect(parent.map((row) => renderingOf(storage, row))).toEqual(rows);
     expect(store.markdown(baseOf(store, head))).toBe(docTabToMarkdown(bulleted).markdown);
     expect(store.markdown(base)).toBe(docTabToMarkdown(numbered).markdown);
   });
 
   describe("sweep, with lists of many rows", () => {
-    const EDIT: DocEdit = { type: "replaceText", oldMarkdown: line(9_000), newMarkdown: "Changed." };
+    const EDIT: DocEdit = {
+      type: "replaceText",
+      oldMarkdown: line(9_000),
+      newMarkdown: "Changed.",
+    };
     /** The large tab kept and edited in the middle: the two lists and the runs the edit changed. */
     function editedLarge() {
       let { storage, store } = opened();
       let base = baseOf(store, store.keep(DOC, copyOf([LARGE()]), NONE));
       let made = docEditResult(store, base, EDIT).after;
       let [parent, child] = [listOf(storage, base), listOf(storage, made)];
-      return { storage, store, base, n: parent.length, m: child.length, c: notIn(child, parent).length };
+      return {
+        storage,
+        store,
+        base,
+        n: parent.length,
+        m: child.length,
+        c: notIn(child, parent).length,
+      };
     }
 
     // The store's part of an approval: the copy marked stale, the same sweep, the edit unqueued.
@@ -3294,7 +4106,7 @@ describe("DocStore, runs cut by content", () => {
 
       store.touch(DOC, { stale: true });
       let cost!: Spent;
-      let statements = asked(storage, () => cost = spent(() => store.sweep(DOC, NONE)));
+      let statements = asked(storage, () => (cost = spent(() => store.sweep(DOC, NONE))));
 
       expect(statements).toHaveLength(10);
 
@@ -3302,16 +4114,24 @@ describe("DocStore, runs cut by content", () => {
       let tab = largeWith({ 9_000: "Changed." });
       let head!: DocCopyHead;
       statements = asked(storage, () => {
-        cost = spent(() => head = store.keep(DOC, copyOf([tab], { revision: "r2" }), NONE));
+        cost = spent(() => (head = store.keep(DOC, copyOf([tab], { revision: "r2" }), NONE)));
       });
 
       // Rendered: the changed runs, stored again (one term). Keyed: the run after them.
       expect(cost).toMatchObject({ runsDecoded: 0, runsRendered: c, runsKeyed: 1 });
       // That keep's sweep: one `DELETE` each for renderings, runs and contexts; then results, list,
       // record.
-      expect(statements.map(([statement]) => /^DELETE FROM (\w+)/.exec(statement)?.[1]).filter(Boolean))
-        .toEqual(["doc_md", "doc_run", "doc_run", "doc_result", "doc_seq", "doc_version"]);
-      expect(counts(storage)).toEqual({ ...before, doc_result: 0, doc_seq: n, doc_version: 1, doc_md: n, doc_run: n + 1 });
+      expect(
+        statements.map(([statement]) => /^DELETE FROM (\w+)/.exec(statement)?.[1]).filter(Boolean),
+      ).toEqual(["doc_md", "doc_run", "doc_run", "doc_result", "doc_seq", "doc_version"]);
+      expect(counts(storage)).toEqual({
+        ...before,
+        doc_result: 0,
+        doc_seq: n,
+        doc_version: 1,
+        doc_md: n,
+        doc_run: n + 1,
+      });
       expect(store.markdown(baseOf(store, head))).toBe(docTabToMarkdown(tab).markdown);
     });
 
@@ -3319,20 +4139,37 @@ describe("DocStore, runs cut by content", () => {
     it("a sweep reads two rows a run of every list of its document, and none of another's", () => {
       let { storage, store, base } = editedLarge();
       let first = docEditResult(store, base, EDIT).after;
-      let second: DocEdit = { type: "replaceText", oldMarkdown: line(15_000), newMarkdown: "Changed too." };
+      let second: DocEdit = {
+        type: "replaceText",
+        oldMarkdown: line(15_000),
+        newMarkdown: "Changed too.",
+      };
       let dead = docEditResult(store, first, second).after;
       // Another document holds the same tab, and so a list of as many rows.
       let other = store.keep("other", copyOf([LARGE()]), NONE);
       expect(counts(storage)).toMatchObject({ doc_version: 4, doc_seq: 4 * 133 });
 
-      let statements = asked(storage, () => store.sweep(DOC, { edits: [docEditKey(EDIT)], roots: [] }));
+      let statements = asked(storage, () =>
+        store.sweep(DOC, { edits: [docEditKey(EDIT)], roots: [] }),
+      );
 
       // No statement passes over a table; the list reads name the dead and the two live versions.
-      expect(statements.filter(([statement]) => statement.startsWith("SELECT DISTINCT"))).toEqual([]);
-      let comparing = statements.filter(([statement]) => /^DELETE FROM doc_(md|run)[^]*FROM doc_seq/.test(statement));
-      expect(comparing.map(([statement]) => /^DELETE FROM (\w+)/.exec(statement)![1])).toEqual(["doc_md", "doc_run"]);
-      let listed = (ids: unknown) => (JSON.parse(String(ids)) as string[])
-        .reduce((rows, id) => rows + rowsOf(storage, "doc_seq").filter(row => row.version === id).length, 0);
+      expect(statements.filter(([statement]) => statement.startsWith("SELECT DISTINCT"))).toEqual(
+        [],
+      );
+      let comparing = statements.filter(([statement]) =>
+        /^DELETE FROM doc_(md|run)[^]*FROM doc_seq/.test(statement),
+      );
+      expect(comparing.map(([statement]) => /^DELETE FROM (\w+)/.exec(statement)![1])).toEqual([
+        "doc_md",
+        "doc_run",
+      ]);
+      let listed = (ids: unknown) =>
+        (JSON.parse(String(ids)) as string[]).reduce(
+          (rows, id) =>
+            rows + rowsOf(storage, "doc_seq").filter((row) => row.version === id).length,
+          0,
+        );
       for (let [, [doc, gone, live]] of comparing) {
         expect(doc).toBe(DOC);
         expect(JSON.parse(String(gone))).toEqual([dead.id]);
@@ -3341,16 +4178,23 @@ describe("DocStore, runs cut by content", () => {
       }
       // The lists were whole when the two ran: 3 lists of 133 rows, read by each.
       expect(counts(storage)).toMatchObject({ doc_version: 3, doc_seq: 3 * 133 });
-      expect(comparing.length * (listed(JSON.stringify([base.id, first.id])) + 133)).toBe(2 * 3 * 133);
+      expect(comparing.length * (listed(JSON.stringify([base.id, first.id])) + 133)).toBe(
+        2 * 3 * 133,
+      );
     });
 
     // RUNS SHARED BETWEEN TABS: the two tabs share the break, Alpha and Beta.
     it("a fetch that changes one tab leaves the runs its other tab shares", () => {
       let { storage, store } = opened(undefined, undefined, ONE);
-      let tabs = (first: string) => copyOf([
-        tabOf("t1", [para(first), para("Beta"), para("Gamma")]),
-        tabOf("t2", [para("Alpha"), para("Beta"), para("Zeta")]),
-      ], {}, ONE);
+      let tabs = (first: string) =>
+        copyOf(
+          [
+            tabOf("t1", [para(first), para("Beta"), para("Gamma")]),
+            tabOf("t2", [para("Alpha"), para("Beta"), para("Zeta")]),
+          ],
+          {},
+          ONE,
+        );
       let head = store.keep(DOC, tabs("Alpha"), NONE);
       let alpha = listOf(storage, baseOf(store, head, 0))[1];
       let other = baseOf(store, head, 1);
@@ -3359,9 +4203,12 @@ describe("DocStore, runs cut by content", () => {
       store.keep(DOC, { ...tabs("Changed"), revision: "r2" }, NONE);
 
       // The second tab still lists Alpha's run, so the sweep removes no content.
-      expect(counts(storage)).toMatchObject({ doc_md: before.doc_md + 1, doc_run: before.doc_run + 1 });
+      expect(counts(storage)).toMatchObject({
+        doc_md: before.doc_md + 1,
+        doc_run: before.doc_run + 1,
+      });
       expect(renderingOf(storage, alpha)).toBeDefined();
-      expect(rowsOf(storage, "doc_run").some(row => row.id === alpha.run)).toBe(true);
+      expect(rowsOf(storage, "doc_run").some((row) => row.id === alpha.run)).toBe(true);
       let read = spent(() => expect(store.markdown(other)).toBe("Alpha\n\nBeta\n\nZeta\n"));
       expect(read).toMatchObject({ runsDecoded: 0, runsRendered: 0, rowsWritten: 0 });
     });
@@ -3371,13 +4218,18 @@ describe("DocStore, runs cut by content", () => {
     let { storage, store } = opened();
     // The reference that stands first says 2, and the second 1.
     let tab = tabOf("t1", [
-      { runs: ["First", footnote(2), ".\n"] }, { runs: ["Second", footnote(1), ".\n"] },
+      { runs: ["First", footnote(2), ".\n"] },
+      { runs: ["Second", footnote(1), ".\n"] },
     ]);
     let placed = tabOf("t1", [
-      { runs: ["First", footnote(1), ".\n"] }, { runs: ["Second", footnote(2), ".\n"] },
+      { runs: ["First", footnote(1), ".\n"] },
+      { runs: ["Second", footnote(2), ".\n"] },
     ]);
-    expect([hasModelIndexes(tab), hasModelFootnotes(tab), hasModelFootnotes(placed)])
-      .toEqual([true, false, true]);
+    expect([hasModelIndexes(tab), hasModelFootnotes(tab), hasModelFootnotes(placed)]).toEqual([
+      true,
+      false,
+      true,
+    ]);
 
     let version = store.putTab(DOC, tab, []);
 
@@ -3402,11 +4254,18 @@ describe("DocStore, runs cut by content", () => {
   it("a tab of many tables is a run a table and a run between them", () => {
     let { storage, store } = opened();
     let tables = 300;
-    let wide = grid(...Array.from({ length: 40 }, (_, row) =>
-      Array.from({ length: 10 }, (__, column) => `cell ${row}.${column} ${"x".repeat(40)}`)));
+    let wide = grid(
+      ...Array.from({ length: 40 }, (_, row) =>
+        Array.from({ length: 10 }, (__, column) => `cell ${row}.${column} ${"x".repeat(40)}`),
+      ),
+    );
     let tab = tabOf("t1", [
-      ...Array.from({ length: tables }, (_, at) => [grid([`a${at}`, `b${at}`]), para(`Between ${at}`)]).flat(),
-      wide, para("End"),
+      ...Array.from({ length: tables }, (_, at) => [
+        grid([`a${at}`, `b${at}`]),
+        para(`Between ${at}`),
+      ]).flat(),
+      wide,
+      para("End"),
     ]);
     let whole = docTabToMarkdown(tab);
 
@@ -3417,8 +4276,10 @@ describe("DocStore, runs cut by content", () => {
     expect(list).toHaveLength(1 + 2 * tables + 2);
     expect(list.length).toBeGreaterThanOrEqual(2 * tables);
     let runs = [...cutRuns(tab.body.content, RUN_SIZES)];
-    expect(runs.filter(run => run.holds === "table")).toHaveLength(tables + 1);
-    expect(runs.filter(run => run.holds === "table").every(run => run.elements.length === 1)).toBe(true);
+    expect(runs.filter((run) => run.holds === "table")).toHaveLength(tables + 1);
+    expect(
+      runs.filter((run) => run.holds === "table").every((run) => run.elements.length === 1),
+    ).toBe(true);
     // A table larger than a run of paragraphs may be is one run all the same.
     expect(runs.at(-2)!.json.length).toBeGreaterThan(RUN_SIZES.most);
     expect(store.tab(version)).toEqual(tab);
@@ -3443,19 +4304,30 @@ describe("DocStore, runs cut by content", () => {
   // A batch bounds one bound value: a list's entries go as JSON, and a tab can be 10,000s of runs.
   it("a list longer than a batch is written whole and in order", () => {
     let { storage, store } = opened(undefined, "a", ONE);
-    let tab = tabOf("t1", Array.from({ length: 1_200 }, (_, at) => para(`Line ${at}.`)));
+    let tab = tabOf(
+      "t1",
+      Array.from({ length: 1_200 }, (_, at) => para(`Line ${at}.`)),
+    );
     let runs = runIds(tab, ONE);
     expect(runs).toHaveLength(1_201);
 
     let version!: DocVersion;
-    let lists = asked(storage, () => version = store.putTab(DOC, tab, [])).filter(writesList);
+    let lists = asked(storage, () => (version = store.putTab(DOC, tab, []))).filter(writesList);
 
     // Two batches of 500 runs and one of 201, each from the place the one before ended at.
-    expect(lists.map(([, [, entries, from]]) => [(JSON.parse(String(entries)) as unknown[]).length, from]))
-      .toEqual([[500, 0], [500, 500], [201, 1_000]]);
+    expect(
+      lists.map(([, [, entries, from]]) => [
+        (JSON.parse(String(entries)) as unknown[]).length,
+        from,
+      ]),
+    ).toEqual([
+      [500, 0],
+      [500, 500],
+      [201, 1_000],
+    ]);
     let list = listOf(storage, version);
-    expect(list.map(row => row.seq)).toEqual(runs.map((_, at) => at));
-    expect(list.map(row => row.run)).toEqual(runs);
+    expect(list.map((row) => row.seq)).toEqual(runs.map((_, at) => at));
+    expect(list.map((row) => row.run)).toEqual(runs);
     expect(store.markdown(version)).toBe(docTabToMarkdown(tab).markdown);
 
     // Stored again under another digest, the list is written over in place by the same batches.
@@ -3470,16 +4342,25 @@ describe("DocStore, runs cut by content", () => {
   it("removes another digest's rendering under a key the list held past its first batch", () => {
     let storage = fakeDocStorage();
     let a = new DocStore(storage, undefined, "a", ONE);
-    let tab = tabOf("t1", Array.from({ length: 700 }, (_, at) => para(`Line ${at}.`)));
+    let tab = tabOf(
+      "t1",
+      Array.from({ length: 700 }, (_, at) => para(`Line ${at}.`)),
+    );
     let version = a.putTab(DOC, tab, []);
     let list = listOf(storage, version);
     // By hand, in the second batch of 500: the list and the rendering alike under another key.
     let at = 600;
     let held = { ...list[at], carry: JSON.stringify({ other: 1 }) };
     listCarry(storage, version, at, held.carry);
-    storage.sql.exec(
-      "UPDATE doc_md SET carry = ?4 WHERE run = ?1 AND context = ?2 AND carry = ?3",
-      held.run, held.context, list[at].carry, held.carry).toArray();
+    storage.sql
+      .exec(
+        "UPDATE doc_md SET carry = ?4 WHERE run = ?1 AND context = ?2 AND carry = ?3",
+        held.run,
+        held.context,
+        list[at].carry,
+        held.carry,
+      )
+      .toArray();
     expect(renderingOf(storage, held)).toBeDefined();
 
     let b = new DocStore(storage, undefined, "b", ONE);
@@ -3500,7 +4381,7 @@ describe("DocStore, runs cut by content", () => {
 
     // One run of no element, so the version is not one that was swept.
     expect(listOf(storage, version)).toMatchObject([{ run: runId("[]"), size: 0 }]);
-    expect(rowsOf(storage, "doc_run").find(row => row.id === runId("[]"))?.json).toBe("[]");
+    expect(rowsOf(storage, "doc_run").find((row) => row.id === runId("[]"))?.json).toBe("[]");
     expect(version.bodyEndIndex).toBe(0);
     let reads = () => {
       expect(store.tab(version)).toEqual(tab);
@@ -3511,17 +4392,20 @@ describe("DocStore, runs cut by content", () => {
     expect(store.summary(version).blank).toBe(true);
     // The second reads decode the one run for the tab, render nothing and write nothing.
     expect(spent(reads)).toMatchObject({ runsDecoded: 1, runsRendered: 0, rowsWritten: 0 });
-    expect(spent(() => {
-      store.markdown(version);
-      store.summary(version);
-    })).toMatchObject({ runsDecoded: 0, runsRendered: 0, rowsWritten: 0 });
+    expect(
+      spent(() => {
+        store.markdown(version);
+        store.summary(version);
+      }),
+    ).toMatchObject({ runsDecoded: 0, runsRendered: 0, rowsWritten: 0 });
     // Nothing was dropped, so no fetch follows.
     expect(store.head(DOC)).toEqual(head);
     expect(store.has(version)).toBe(true);
   });
 
   it.each([
-    ["a paragraph in the middle", 2], ["the last element", 3],
+    ["a paragraph in the middle", 2],
+    ["the last element", 3],
   ])("keeps a tab whose element holds no end: %s", (_name, at) => {
     let { storage, store } = opened(undefined, undefined, ONE);
     // A tab as Google could send it, with one end index left out.
@@ -3530,9 +4414,13 @@ describe("DocStore, runs cut by content", () => {
 
     let version = baseOf(store, store.keep(DOC, copyOf([tab], {}, ONE), NONE));
 
-    let sizes = storage.sql.exec<{ size: number; type: string }>(
-      "SELECT size, typeof(size) AS type FROM doc_seq WHERE version = ? ORDER BY seq", version.id).toArray();
-    expect(sizes.map(row => row.type)).toEqual(["integer", "integer", "integer", "integer"]);
+    let sizes = storage.sql
+      .exec<{ size: number; type: string }>(
+        "SELECT size, typeof(size) AS type FROM doc_seq WHERE version = ? ORDER BY seq",
+        version.id,
+      )
+      .toArray();
+    expect(sizes.map((row) => row.type)).toEqual(["integer", "integer", "integer", "integer"]);
     // The element with no end ends where the one before it does.
     expect(sizes[at].size).toBe(0);
     expect(Number.isInteger(version.bodyEndIndex)).toBe(true);
@@ -3555,9 +4443,17 @@ describe("DocStore, runs cut by content", () => {
     // By hand: another carry for the run, with what that carry would have stored under the digest.
     let planted = JSON.stringify({ s: true });
     listCarry(storage, version, SECOND, planted);
-    storage.sql.exec(
-      "INSERT INTO doc_md (doc, run, context, carry, made, summary, md) VALUES (?, ?, ?, ?, 'b', ?, ?)",
-      DOC, second.run, second.context, planted, renderingOf(storage, second)!.summary, "\n1. second\n").toArray();
+    storage.sql
+      .exec(
+        "INSERT INTO doc_md (doc, run, context, carry, made, summary, md) VALUES (?, ?, ?, ?, 'b', ?, ?)",
+        DOC,
+        second.run,
+        second.context,
+        planted,
+        renderingOf(storage, second)!.summary,
+        "\n1. second\n",
+      )
+      .toArray();
 
     let b = new DocStore(storage, undefined, "b", ONE);
     let first = spent(() => expect(b.markdown(version)).toBe(whole.markdown));
@@ -3568,8 +4464,11 @@ describe("DocStore, runs cut by content", () => {
     expect(whole.markdown).toContain("\n2. second\n");
     expect(renderingOf(storage, second)).toMatchObject({ made: "b", md: "\n2. second\n" });
     expect(fetchedRows(storage, DOC)).toEqual(fetched);
-    expect(spent(() => expect(b.markdown(version)).toBe(whole.markdown)))
-      .toMatchObject({ runsDecoded: 0, runsRendered: 0, rowsWritten: 0 });
+    expect(spent(() => expect(b.markdown(version)).toBe(whole.markdown))).toMatchObject({
+      runsDecoded: 0,
+      runsRendered: 0,
+      rowsWritten: 0,
+    });
     expect(b.summary(version)).toEqual(summaryOf(whole));
   });
 
@@ -3591,8 +4490,11 @@ describe("DocStore, runs cut by content", () => {
     expect(listOf(storage, version)).toEqual(list);
     expect(renderingOf(storage, planted)).toBeUndefined();
     expect(counts(storage).doc_md).toBe(5);
-    expect(spent(() => expect(store.markdown(version)).toBe(whole.markdown)))
-      .toMatchObject({ runsDecoded: 0, runsRendered: 0, rowsWritten: 0 });
+    expect(spent(() => expect(store.markdown(version)).toBe(whole.markdown))).toMatchObject({
+      runsDecoded: 0,
+      runsRendered: 0,
+      rowsWritten: 0,
+    });
     expect(store.summary(version)).toEqual(summaryOf(whole));
   });
 
@@ -3602,10 +4504,13 @@ describe("DocStore, runs cut by content", () => {
     let tab = tabOf("t1", [para("Intro"), para("Mine")]);
     let whole = docTabToMarkdown(tab);
     let version = baseOf(a, a.keep(DOC, copyOf([tab], {}, ONE), NONE));
-    let made = () => listOf(storage, version).map(row => renderingOf(storage, row)!.made);
+    let made = () => listOf(storage, version).map((row) => renderingOf(storage, row)!.made);
     // Digest "b" stores another version sharing two runs, writing over their renderings.
-    new DocStore(storage, undefined, "b", ONE)
-      .putTab(DOC, tabOf("t1", [para("Intro"), para("Theirs")]), []);
+    new DocStore(storage, undefined, "b", ONE).putTab(
+      DOC,
+      tabOf("t1", [para("Intro"), para("Theirs")]),
+      [],
+    );
     expect(made()).toEqual(["b", "b", "a"]);
 
     // Digest "a" again, as after a change is taken back: two of its renderings are not its own.
@@ -3615,8 +4520,11 @@ describe("DocStore, runs cut by content", () => {
     expect(first).toMatchObject({ runsDecoded: 2, runsRendered: 2 });
     expect(made()).toEqual(["a", "a", "a"]);
     expect(again.summary(version)).toEqual(summaryOf(whole));
-    expect(spent(() => expect(again.markdown(version)).toBe(whole.markdown)))
-      .toMatchObject({ runsDecoded: 0, runsRendered: 0, rowsWritten: 0 });
+    expect(spent(() => expect(again.markdown(version)).toBe(whole.markdown))).toMatchObject({
+      runsDecoded: 0,
+      runsRendered: 0,
+      rowsWritten: 0,
+    });
   });
 
   it("renders a run re-keyed onto a key under which another digest's rendering stands", () => {
@@ -3626,19 +4534,33 @@ describe("DocStore, runs cut by content", () => {
     // Under digest "a", a pending root puts the second item after the paragraph, under its key
     // there.
     let a = new DocStore(storage, undefined, "a", ONE);
-    let root = a.putTab(DOC, tabOf("t1", [
-      para("Intro"), item("first", "N1"), para("Between"), item("second", "N1"), para("Last"),
-    ], NUMBERED_LIST), []);
+    let root = a.putTab(
+      DOC,
+      tabOf(
+        "t1",
+        [para("Intro"), item("first", "N1"), para("Between"), item("second", "N1"), para("Last")],
+        NUMBERED_LIST,
+      ),
+      [],
+    );
     let pending: DocPending = { edits: [], roots: [root.id] };
     let theirs = listOf(storage, root).slice(0, 5);
     // The base's list is not interrupted: its second item is keyed otherwise.
     let b = new DocStore(storage, undefined, "b", ONE);
-    b.keep(DOC, copyOf([tabOf("t1", [para("Intro"), item("first", "N1"), item("second", "N1")], NUMBERED_LIST)], {}, ONE), pending);
-    expect(theirs.map(row => renderingOf(storage, row)!.made)).toEqual(["b", "b", "b", "a", "a"]);
+    b.keep(
+      DOC,
+      copyOf(
+        [tabOf("t1", [para("Intro"), item("first", "N1"), item("second", "N1")], NUMBERED_LIST)],
+        {},
+        ONE,
+      ),
+      pending,
+    );
+    expect(theirs.map((row) => renderingOf(storage, row)!.made)).toEqual(["b", "b", "b", "a", "a"]);
 
     // The fetch puts the paragraph in: the second item is re-keyed onto the other version's key.
     let head!: DocCopyHead;
-    let cost = spent(() => head = b.keep(DOC, copyOf([tab], { revision: "r2" }, ONE), pending));
+    let cost = spent(() => (head = b.keep(DOC, copyOf([tab], { revision: "r2" }, ONE), pending)));
 
     // Rendered: the paragraph, and the second item, whose row is another digest's; keyed: that
     // item.
@@ -3646,15 +4568,18 @@ describe("DocStore, runs cut by content", () => {
     let version = baseOf(b, head);
     let list = listOf(storage, version);
     expect(list.map(keyOf)).toEqual(theirs.map(keyOf));
-    expect(list.map(row => renderingOf(storage, row)!.made)).toEqual(["b", "b", "b", "b", "b"]);
-    expect(spent(() => expect(b.markdown(version)).toBe(whole.markdown)))
-      .toMatchObject({ runsDecoded: 0, runsRendered: 0, rowsWritten: 0 });
+    expect(list.map((row) => renderingOf(storage, row)!.made)).toEqual(["b", "b", "b", "b", "b"]);
+    expect(spent(() => expect(b.markdown(version)).toBe(whole.markdown))).toMatchObject({
+      runsDecoded: 0,
+      runsRendered: 0,
+      rowsWritten: 0,
+    });
     expect(b.summary(version)).toEqual(summaryOf(whole));
   });
 
   it.each(["read", "keep", "putTab"] as const)(
     "removes another digest's rendering under a key the list held and does not hold, at a %s",
-    how => {
+    (how) => {
       let storage = fakeDocStorage();
       let a = new DocStore(storage, undefined, "a", ONE);
       let tab = INTERRUPTED();
@@ -3664,15 +4589,24 @@ describe("DocStore, runs cut by content", () => {
       // By hand: the list and the rendering alike under a key code with another carry would leave.
       let held = { ...list[SECOND], carry: JSON.stringify({ other: 1 }) };
       listCarry(storage, version, SECOND, held.carry);
-      storage.sql.exec(
-        "UPDATE doc_md SET carry = ?4 WHERE run = ?1 AND context = ?2 AND carry = ?3",
-        held.run, held.context, list[SECOND].carry, held.carry).toArray();
+      storage.sql
+        .exec(
+          "UPDATE doc_md SET carry = ?4 WHERE run = ?1 AND context = ?2 AND carry = ?3",
+          held.run,
+          held.context,
+          list[SECOND].carry,
+          held.carry,
+        )
+        .toArray();
       expect(renderingOf(storage, held)).toBeDefined();
 
       let b = new DocStore(storage, undefined, "b", ONE);
-      let read = how === "read" ? version
-        : how === "keep" ? baseOf(b, b.keep(DOC, copyOf([tab], {}, ONE), NONE))
-        : b.putTab(DOC, tab, []);
+      let read =
+        how === "read"
+          ? version
+          : how === "keep"
+            ? baseOf(b, b.keep(DOC, copyOf([tab], {}, ONE), NONE))
+            : b.putTab(DOC, tab, []);
       expect(read.id).toBe(version.id);
       expect(b.markdown(read)).toBe(whole.markdown);
 
@@ -3722,39 +4656,69 @@ describe("DocStore, runs cut by content", () => {
     // Keyed, then fetched at a later revision: said as elements pass, nothing decoded or rendered.
     let fetchedAgain = other();
     expect(cost(() => fetchedAgain.store.markdown(fetchedAgain.version))).toEqual([5, 5]);
-    expect(cost(() => fetchedAgain.store.keep(
-      DOC, copyOf([fetchedAgain.tab], { revision: "r2" }, ONE), NONE))).toEqual([0, 0]);
+    expect(
+      cost(() =>
+        fetchedAgain.store.keep(DOC, copyOf([fetchedAgain.tab], { revision: "r2" }, ONE), NONE),
+      ),
+    ).toEqual([0, 0]);
     expect(cost(() => fetchedAgain.store.unindexed(fetchedAgain.version))).toEqual([0, 0]);
     expect(cost(() => fetchedAgain.store.markdown(fetchedAgain.version))).toEqual([0, 0]);
   });
 
   it("loads the lists a page of runs names by one statement, not the tab's", () => {
     let storage = fakeDocStorage();
-    let lists: Lists = Object.fromEntries(Array.from({ length: 500 }, (_, at) =>
-      [`L${at}`, { listProperties: { nestingLevels: [{ glyphType: "DECIMAL" }] } }]));
-    let tab = tabOf("t1", [
-      para("Intro"), item("one", "L3"), item("two", "L7"), para("Between"), item("three", "L3"),
-      { table: [[{ paragraphs: [item("in a cell", "L499"), item("and another", "L3")] }]] },
-    ], lists);
+    let lists: Lists = Object.fromEntries(
+      Array.from({ length: 500 }, (_, at) => [
+        `L${at}`,
+        { listProperties: { nestingLevels: [{ glyphType: "DECIMAL" }] } },
+      ]),
+    );
+    let tab = tabOf(
+      "t1",
+      [
+        para("Intro"),
+        item("one", "L3"),
+        item("two", "L7"),
+        para("Between"),
+        item("three", "L3"),
+        { table: [[{ paragraphs: [item("in a cell", "L499"), item("and another", "L3")] }]] },
+      ],
+      lists,
+    );
     let a = new DocStore(storage, undefined, "a", ONE);
     let version = baseOf(a, a.keep(DOC, copyOf([tab], {}, ONE), NONE));
     let context = rowsOf(storage, "doc_version")[0].context;
 
     let b = new DocStore(storage, undefined, "b", ONE);
-    let statements = asked(storage, () => expect(b.markdown(version)).toBe(docTabToMarkdown(tab).markdown));
+    let statements = asked(storage, () =>
+      expect(b.markdown(version)).toBe(docTabToMarkdown(tab).markdown),
+    );
 
     // Keying again asks the lists once a page, by that page's places, and the named styles once.
-    let named = statements.filter(([statement]) => statement.includes("json_each(doc_run.json, '$.lists')"));
+    let named = statements.filter(([statement]) =>
+      statement.includes("json_each(doc_run.json, '$.lists')"),
+    );
     expect(named.map(([, bindings]) => bindings)).toEqual([[context, version.id, 0, 500, DOC]]);
     // And that statement answers the definitions those runs name, and no other of the 500.
-    expect(named.map(([statement, bindings]) =>
-      storage.sql.exec<{ id: string }>(statement, ...bindings).toArray().map(row => row.id).toSorted()))
-      .toEqual([["L3", "L499", "L7"]]);
-    expect(statements.filter(([statement]) => statement.includes("'$.namedStyles'"))).toHaveLength(1);
+    expect(
+      named.map(([statement, bindings]) =>
+        storage.sql
+          .exec<{ id: string }>(statement, ...bindings)
+          .toArray()
+          .map((row) => row.id)
+          .toSorted(),
+      ),
+    ).toEqual([["L3", "L499", "L7"]]);
+    expect(statements.filter(([statement]) => statement.includes("'$.namedStyles'"))).toHaveLength(
+      1,
+    );
     // The context's JSON, 500 definitions, is never read whole.
-    expect(statements.filter(([statement, [id]]) => statement.startsWith("SELECT json FROM doc_run") && id === context))
-      .toEqual([]);
-    expect(storage.arrays().filter(statement => /^SELECT json\b/.test(statement))).toEqual([]);
+    expect(
+      statements.filter(
+        ([statement, [id]]) => statement.startsWith("SELECT json FROM doc_run") && id === context,
+      ),
+    ).toEqual([]);
+    expect(storage.arrays().filter((statement) => /^SELECT json\b/.test(statement))).toEqual([]);
   });
 });
 
@@ -3782,7 +4746,8 @@ describe("DocStore, a document's own rows", () => {
 
   describe("sweep", () => {
     it.each(SWEEP_COST_PAIRS)(
-      "costs the same beside two hundred other documents as with none: %d pairs", pairs => {
+      "costs the same beside two hundred other documents as with none: %d pairs",
+      (pairs) => {
         let beside = sweepCostScenario(fakeDocStorage(), { others: 200, pairs });
         let alone = sweepCostScenario(fakeDocStorage(), { others: 0, pairs });
 
@@ -3792,10 +4757,13 @@ describe("DocStore, a document's own rows", () => {
         for (let removal of Object.keys(SWEEP_COST) as SweepCase[]) {
           expect(alone[removal], removal).toMatchObject(SWEEP_COST[removal]);
         }
-      });
+      },
+    );
 
     it("names no row of another document", () => {
-      let [beside, alone] = [3, 0].map(others => sweepCostScenario(fakeDocStorage(), { others, pairs: 20 }));
+      let [beside, alone] = [3, 0].map((others) =>
+        sweepCostScenario(fakeDocStorage(), { others, pairs: 20 }),
+      );
       expect(beside).toEqual(alone);
 
       // Two documents that hold the same tabs and take the same edit.
@@ -3804,10 +4772,13 @@ describe("DocStore, a document's own rows", () => {
       let two = baseOf(store, store.keep("two", copyOf([PROSE(), NOTES()]), NONE), 0, "two");
       edited(store, one, "e1");
       edited(store, two, "e1");
-      let versions = (doc: string) => rowsOf(storage, "doc_version").filter(row => row.doc === doc).map(row => String(row.id));
+      let versions = (doc: string) =>
+        rowsOf(storage, "doc_version")
+          .filter((row) => row.doc === doc)
+          .map((row) => String(row.id));
       let [mine, theirs] = [versions("one"), versions("two")];
       expect([mine.length, theirs.length]).toEqual([3, 3]);
-      expect(mine.filter(id => theirs.includes(id))).toEqual([]);
+      expect(mine.filter((id) => theirs.includes(id))).toEqual([]);
 
       let statements = given(storage, () => {
         store.sweep("one", NONE);
@@ -3815,37 +4786,62 @@ describe("DocStore, a document's own rows", () => {
       });
 
       // Every statement is bound to this document or its versions, so none passes over a table.
-      let named = statements.flatMap(([, bindings]) => bindings.flatMap(bound =>
-        typeof bound === "string" && bound.startsWith("[") ? JSON.parse(bound) as unknown[] : [bound]));
+      let named = statements.flatMap(([, bindings]) =>
+        bindings.flatMap((bound) =>
+          typeof bound === "string" && bound.startsWith("[")
+            ? (JSON.parse(bound) as unknown[])
+            : [bound],
+        ),
+      );
       expect(statements.length).toBeGreaterThan(12);
       expect(statements.filter(([, bindings]) => bindings.length === 0)).toEqual([]);
       expect(named).toContain("one");
-      expect(named.filter(bound => bound === "two" || theirs.includes(String(bound)))).toEqual([]);
+      expect(named.filter((bound) => bound === "two" || theirs.includes(String(bound)))).toEqual(
+        [],
+      );
       // A name that is not a version of the document is the digest of the store's code.
-      expect(new Set(named.filter(bound => typeof bound === "string" && /^[0-9a-f]{64}$/.test(bound) && !mine.includes(bound))))
-        .toEqual(new Set([store.head("two")!.made]));
+      expect(
+        new Set(
+          named.filter(
+            (bound) =>
+              typeof bound === "string" && /^[0-9a-f]{64}$/.test(bound) && !mine.includes(bound),
+          ),
+        ),
+      ).toEqual(new Set([store.head("two")!.made]));
     });
 
     // The second item is one run in both versions, keyed after the first item and after a
     // paragraph.
     it("removes a run only a dead version listed and keeps one a live version lists under another key, with its other rendering", () => {
       let { storage, store } = opened(undefined, undefined, ONE);
-      let items = (between: boolean) => blocksOf([
-        para("Intro"), item("one", "N1"), ...(between ? [para("Between")] : []), item("two", "N1"),
-        para("After"),
-      ], NUMBERED_LIST);
-      let live = listOf(storage, baseOf(store, store.keep(DOC, copyOf([items(false)], {}, ONE), NONE)));
+      let items = (between: boolean) =>
+        blocksOf(
+          [
+            para("Intro"),
+            item("one", "N1"),
+            ...(between ? [para("Between")] : []),
+            item("two", "N1"),
+            para("After"),
+          ],
+          NUMBERED_LIST,
+        );
+      let live = listOf(
+        storage,
+        baseOf(store, store.keep(DOC, copyOf([items(false)], {}, ONE), NONE)),
+      );
       let before = storage.rows();
       let dead = listOf(storage, store.putTab(DOC, items(true), []));
       let [two, theirs, between] = [live.at(-2)!, dead.at(-2)!, dead.at(-3)!];
       expect(theirs.run).toBe(two.run);
       expect(theirs.carry).not.toBe(two.carry);
-      expect(live.some(row => row.run === between.run)).toBe(false);
-      expect([renderingOf(storage, theirs), renderingOf(storage, between)].every(Boolean)).toBe(true);
+      expect(live.some((row) => row.run === between.run)).toBe(false);
+      expect([renderingOf(storage, theirs), renderingOf(storage, between)].every(Boolean)).toBe(
+        true,
+      );
 
       store.sweep(DOC, NONE);
 
-      let runs = rowsOf(storage, "doc_run").map(row => row.id);
+      let runs = rowsOf(storage, "doc_run").map((row) => row.id);
       expect(runs).toContain(two.run);
       expect(runs).not.toContain(between.run);
       expect(renderingOf(storage, two)).toBeDefined();
@@ -3859,9 +4855,9 @@ describe("DocStore, a document's own rows", () => {
       let before = storage.rows();
       let dead = listOf(storage, store.putTab(DOC, blocksOf([para("Same"), para("Same")]), []));
       // The opening break is the base's run; the two paragraphs are one run, listed twice.
-      expect(dead.map(row => row.run)).toEqual([dead[0].run, dead[1].run, dead[1].run]);
-      expect(rowsOf(storage, "doc_run").filter(row => row.id === dead[1].run)).toHaveLength(1);
-      let renderings = rowsOf(storage, "doc_md").filter(row => row.run === dead[1].run).length;
+      expect(dead.map((row) => row.run)).toEqual([dead[0].run, dead[1].run, dead[1].run]);
+      expect(rowsOf(storage, "doc_run").filter((row) => row.id === dead[1].run)).toHaveLength(1);
+      let renderings = rowsOf(storage, "doc_md").filter((row) => row.run === dead[1].run).length;
       expect(renderings).toBe(dead[1].carry === dead[2].carry ? 1 : 2);
 
       // Its list (3), its record, the run, once, and the run's renderings.
@@ -3878,8 +4874,11 @@ describe("DocStore, a document's own rows", () => {
       store.keep("other", copyOf([bulleted]), NONE);
       let before = storage.rows();
       let dead = store.putTab(DOC, bulleted, []);
-      let context = rowsOf(storage, "doc_version").find(row => row.id === dead.id)!.context;
-      let holders = () => rowsOf(storage, "doc_run").filter(row => row.id === context).map(row => row.doc);
+      let context = rowsOf(storage, "doc_version").find((row) => row.id === dead.id)!.context;
+      let holders = () =>
+        rowsOf(storage, "doc_run")
+          .filter((row) => row.id === context)
+          .map((row) => row.doc);
       expect(holders()).toEqual([DOC, "other"]);
 
       store.sweep(DOC, NONE);
@@ -3894,16 +4893,34 @@ describe("DocStore, a document's own rows", () => {
       let lived = (first: boolean) => {
         let { storage, store } = opened();
         if (first) {
-          let one = baseOf(store, store.keep("one", copyOf([PROSE(), NOTES()]), NONE, { folder: "f1", at: 1 }), 0, "one");
+          let one = baseOf(
+            store,
+            store.keep("one", copyOf([PROSE(), NOTES()]), NONE, { folder: "f1", at: 1 }),
+            0,
+            "one",
+          );
           store.markdown(edited(store, one, "e1"));
           store.putResult(one, "refused", { refusal: { reason: "No." } });
         }
         let two = baseOf(store, store.keep("two", copyOf([PROSE(), NOTES()]), NONE), 0, "two");
         store.markdown(edited(store, two, "e1"));
         if (first) {
-          expect(counts(storage)).toEqual({ doc_copy: 2, doc_md: 10, doc_result: 3, doc_run: 12, doc_seq: 10, doc_version: 6 });
-          expect(deleted(given(storage, () => store.drop("one"))))
-            .toEqual(["doc_result", "doc_seq", "doc_version", "doc_md", "doc_run", "doc_copy"]);
+          expect(counts(storage)).toEqual({
+            doc_copy: 2,
+            doc_md: 10,
+            doc_result: 3,
+            doc_run: 12,
+            doc_seq: 10,
+            doc_version: 6,
+          });
+          expect(deleted(given(storage, () => store.drop("one")))).toEqual([
+            "doc_result",
+            "doc_seq",
+            "doc_version",
+            "doc_md",
+            "doc_run",
+            "doc_copy",
+          ]);
         }
         return storage;
       };
@@ -3922,15 +4939,28 @@ describe("DocStore, a document's own rows", () => {
         if (inside.doc_seq) swept.push([statement, [...bindings]]);
         return false;
       });
-      store.trial(DOC, copyOf([PROSE(), NOTES()]), () => NONE, () => {
-        inside = counts(storage);
-      });
+      store.trial(
+        DOC,
+        copyOf([PROSE(), NOTES()]),
+        () => NONE,
+        () => {
+          inside = counts(storage);
+        },
+      );
       storage.refuse(undefined);
 
-      expect(inside).toMatchObject({ doc_seq: 3 + 4, doc_version: 1 + 2, doc_run: 4 + 5, doc_md: 3 + 4 });
+      expect(inside).toMatchObject({
+        doc_seq: 3 + 4,
+        doc_version: 1 + 2,
+        doc_run: 4 + 5,
+        doc_md: 3 + 4,
+      });
       // The one statement that names the lists is the one that removes them.
-      expect(swept.map(([statement]) => statement).filter(statement => /doc_seq/.test(statement)))
-        .toEqual(["DELETE FROM doc_seq WHERE version IN (SELECT id FROM doc_version WHERE doc = ?)"]);
+      expect(
+        swept.map(([statement]) => statement).filter((statement) => /doc_seq/.test(statement)),
+      ).toEqual([
+        "DELETE FROM doc_seq WHERE version IN (SELECT id FROM doc_version WHERE doc = ?)",
+      ]);
       expect(deleted(swept)).toEqual(["doc_result", "doc_seq", "doc_version", "doc_md", "doc_run"]);
       expect(storage.rows()).toEqual(before);
     });
@@ -3939,20 +4969,36 @@ describe("DocStore, a document's own rows", () => {
   describe("a copy's bytes", () => {
     /** What `head` should count: the UTF-8 bytes of each listed run, at each place, and contexts. */
     function bytesStored(storage: FakeDocStorage, doc: string, head: DocCopyHead): number {
-      let json = new Map(rowsOf(storage, "doc_run").filter(row => row.doc === doc)
-        .map(row => [String(row.id), Buffer.byteLength(String(row.json), "utf8")]));
-      let contexts = new Map(rowsOf(storage, "doc_version").filter(row => row.doc === doc)
-        .map(row => [String(row.id), String(row.context)]));
+      let json = new Map(
+        rowsOf(storage, "doc_run")
+          .filter((row) => row.doc === doc)
+          .map((row) => [String(row.id), Buffer.byteLength(String(row.json), "utf8")]),
+      );
+      let contexts = new Map(
+        rowsOf(storage, "doc_version")
+          .filter((row) => row.doc === doc)
+          .map((row) => [String(row.id), String(row.context)]),
+      );
       let lists = rowsOf(storage, "doc_seq");
-      return head.versions.reduce((sum, id) => sum + json.get(contexts.get(id)!)! +
-        lists.filter(row => row.version === id).reduce((runs, row) => runs + json.get(String(row.run))!, 0), 0);
+      return head.versions.reduce(
+        (sum, id) =>
+          sum +
+          json.get(contexts.get(id)!)! +
+          lists
+            .filter((row) => row.version === id)
+            .reduce((runs, row) => runs + json.get(String(row.run))!, 0),
+        0,
+      );
     }
 
     it.each([
       { shape: "prose", tabs: () => [proseTab("t1", 400)] },
       // 601 runs, of which every stretch between two tables is the same run: counted at each place.
       { shape: "many runs", tabs: () => [tinyTablesTab("t1", 300)] },
-      { shape: "text outside Latin-1", tabs: () => [tabOf("t1", [para("café 文書 \u{1F600}"), para("שלום")])] },
+      {
+        shape: "text outside Latin-1",
+        tabs: () => [tabOf("t1", [para("café 文書 \u{1F600}"), para("שלום")])],
+      },
       { shape: "two tabs", tabs: () => [PROSE(), NOTES()] },
     ])("counts a copy's bytes as it is stored: $shape", ({ tabs }) => {
       let { storage, store } = opened();
@@ -3962,10 +5008,15 @@ describe("DocStore, a document's own rows", () => {
       expect(head.bytes).toBeGreaterThan(0);
       expect(head.bytes).toBe(bytesStored(storage, DOC, head));
       expect(store.head(DOC)!.bytes).toBe(head.bytes);
-      let { bytes } = storage.sql.exec<{ bytes: number }>("SELECT bytes FROM doc_copy WHERE doc = ?", DOC).one();
+      let { bytes } = storage.sql
+        .exec<{ bytes: number }>("SELECT bytes FROM doc_copy WHERE doc = ?", DOC)
+        .one();
       expect(bytes).toBe(head.bytes);
       // Counted at each place a run is listed: the document as fetched, not the rows that hold it.
-      let rows = rowsOf(storage, "doc_run").reduce((sum, row) => sum + Buffer.byteLength(String(row.json), "utf8"), 0);
+      let rows = rowsOf(storage, "doc_run").reduce(
+        (sum, row) => sum + Buffer.byteLength(String(row.json), "utf8"),
+        0,
+      );
       expect(head.bytes).toBeGreaterThanOrEqual(rows);
     });
 
@@ -3975,8 +5026,16 @@ describe("DocStore, a document's own rows", () => {
       let again!: DocCopyHead;
 
       // The copy's record is the one row written.
-      expect(spent(() => again = store.keep(DOC, copyOf([tinyTablesTab("t1", 50), NOTES()], { fetchedAt: 2_000 }), NONE)).rowsWritten)
-        .toBe(1);
+      expect(
+        spent(
+          () =>
+            (again = store.keep(
+              DOC,
+              copyOf([tinyTablesTab("t1", 50), NOTES()], { fetchedAt: 2_000 }),
+              NONE,
+            )),
+        ).rowsWritten,
+      ).toBe(1);
 
       expect(again.bytes).toBe(first.bytes);
       expect(store.head(DOC)!.bytes).toBe(bytesStored(storage, DOC, again));
@@ -3998,7 +5057,12 @@ describe("DocStore, a document's own rows", () => {
       let kept = store.keep("kept", copyOf([PROSE(), NOTES()]), NONE);
       let before = storage.rows();
 
-      let tried = store.trial(DOC, copyOf([PROSE(), NOTES()]), () => NONE, head => head.bytes);
+      let tried = store.trial(
+        DOC,
+        copyOf([PROSE(), NOTES()]),
+        () => NONE,
+        (head) => head.bytes,
+      );
 
       expect(tried).toBe(kept.bytes);
       expect(store.head(DOC)).toBeUndefined();
@@ -4010,7 +5074,10 @@ describe("DocStore, a document's own rows", () => {
     it("lists the copies' small records by one statement that reads a row a copy", () => {
       let storage = fakeDocStorage();
       let kept = new DocStore(storage);
-      let guarded = kept.keep("guarded", copyOf([PROSE(), NOTES()]), NONE, { folder: "f1", at: 5 * DOC_COPY_APPROVAL_GRAIN_MS + 9 });
+      let guarded = kept.keep("guarded", copyOf([PROSE(), NOTES()]), NONE, {
+        folder: "f1",
+        at: 5 * DOC_COPY_APPROVAL_GRAIN_MS + 9,
+      });
       let bound = kept.keep("bound", copyOf([NOTES()]), NONE);
       edited(kept, baseOf(kept, guarded, 0, "guarded"), "e1");
       let counted = countedStorage(storage);
@@ -4020,17 +5087,21 @@ describe("DocStore, a document's own rows", () => {
       let copies = store.copies();
 
       // A record a copy: its key, its last approved read's hour where scoped, its fetch and bytes.
-      expect(copies.toSorted((a, b) => a.doc < b.doc ? -1 : 1)).toEqual([
+      expect(copies.toSorted((a, b) => (a.doc < b.doc ? -1 : 1))).toEqual([
         { doc: "bound", fetchedAt: bound.fetchedAt, bytes: bound.bytes },
         {
-          doc: "guarded", approvedAt: 5 * DOC_COPY_APPROVAL_GRAIN_MS, fetchedAt: guarded.fetchedAt,
+          doc: "guarded",
+          approvedAt: 5 * DOC_COPY_APPROVAL_GRAIN_MS,
+          fetchedAt: guarded.fetchedAt,
           bytes: guarded.bytes,
         },
       ]);
       // One statement, which answers a row a copy and nothing else.
       expect(counted.counts().all - before.statements).toBe(1);
       expect(counted.answered() - before.answered).toBe(copies.length);
-      let [statement] = counted.ran().filter(ran => ran.includes("FROM doc_copy") && !ran.includes("WHERE"));
+      let [statement] = counted
+        .ran()
+        .filter((ran) => ran.includes("FROM doc_copy") && !ran.includes("WHERE"));
       expect(statement).toBe("SELECT doc, approved, fetched_at, bytes FROM doc_copy");
       // It scans the copies' records, its purpose, and names no large column and no other table.
       expect(tableScans(storage, [statement])).toEqual({ [statement]: ["SCAN doc_copy"] });
@@ -4040,7 +5111,8 @@ describe("DocStore, a document's own rows", () => {
 
     it.each(CAP_COST_PAIRS)(
       "a keep at the cap adds one statement that answers a row a copy, and six for each copy " +
-      "it evicts: %d pairs", pairs => {
+        "it evicts: %d pairs",
+      (pairs) => {
         let cost = capCostScenario(fakeDocStorage(), { pairs });
 
         expect([cost.runs, cost.proseRuns]).toEqual([2 * pairs + 1, 300]);
@@ -4052,17 +5124,23 @@ describe("DocStore, a document's own rows", () => {
         expect(cost.nothing.rowsWritten).toBe(cost.plain.rowsWritten);
         expect(cost.fifty.rowsWritten - cost.plain.rowsWritten).toBe(50 * cost.plain.rowsWritten);
         expect(cost.manyRuns.rowsWritten).toBeGreaterThan(cost.runs);
-      });
+      },
+    );
 
     it("lists no copy of a store that holds none, and none of a document dropped", () => {
       let { store } = opened();
       expect(store.copies()).toEqual([]);
 
       store.keep(DOC, copyOf([PROSE()]), NONE);
-      store.trial("tried", copyOf([NOTES()]), () => NONE, () => {
-        // A trial's document is no copy.
-        expect(store.copies().map(({ doc }) => doc)).toEqual([DOC]);
-      });
+      store.trial(
+        "tried",
+        copyOf([NOTES()]),
+        () => NONE,
+        () => {
+          // A trial's document is no copy.
+          expect(store.copies().map(({ doc }) => doc)).toEqual([DOC]);
+        },
+      );
       store.drop(DOC);
 
       expect(store.copies()).toEqual([]);
@@ -4074,10 +5152,11 @@ describe("the fake storage", () => {
   function numbered(): FakeDocStorage {
     let storage = fakeDocStorage();
     storage.sql.exec("CREATE TABLE doc_n (id INTEGER PRIMARY KEY, text TEXT NOT NULL) STRICT");
-    for (let id of [1, 2, 3]) storage.sql.exec("INSERT INTO doc_n (id, text) VALUES (?, ?)", id, `row ${id}`);
+    for (let id of [1, 2, 3])
+      storage.sql.exec("INSERT INTO doc_n (id, text) VALUES (?, ?)", id, `row ${id}`);
     return storage;
   }
-  const ids = (storage: FakeDocStorage) => (storage.rows().doc_n as Row[]).map(row => row.id);
+  const ids = (storage: FakeDocStorage) => (storage.rows().doc_n as Row[]).map((row) => row.id);
 
   it("steps a cursor one row ahead", () => {
     let storage = numbered();
@@ -4093,9 +5172,13 @@ describe("the fake storage", () => {
     expect(storage.openCursors()).toBe(0);
     expect(cursor.next()).toEqual({ done: true });
 
-    expect(storage.sql.exec("INSERT INTO doc_n (id, text) VALUES (7, 'seven')").rowsWritten).toBe(1);
+    expect(storage.sql.exec("INSERT INTO doc_n (id, text) VALUES (7, 'seven')").rowsWritten).toBe(
+      1,
+    );
     expect(storage.sql.exec("SELECT id FROM doc_n").rowsWritten).toBe(0);
-    expect(() => storage.sql.exec("SELECT id FROM doc_n").one()).toThrow("Expected exactly one result");
+    expect(() => storage.sql.exec("SELECT id FROM doc_n").one()).toThrow(
+      "Expected exactly one result",
+    );
     expect(storage.sql.exec("SELECT id FROM doc_n WHERE id = 7").one()).toEqual({ id: 7 });
     expect(storage.arrays()).toEqual(["SELECT id FROM doc_n ORDER BY id"]);
   });
@@ -4116,7 +5199,9 @@ describe("the fake storage", () => {
   it("runs a query again after it failed", () => {
     let storage = numbered();
     const read = "SELECT json_extract(?, '$.id') AS id";
-    expect(() => storage.transactionSync(() => storage.sql.exec(read, "{").toArray())).toThrow("malformed JSON");
+    expect(() => storage.transactionSync(() => storage.sql.exec(read, "{").toArray())).toThrow(
+      "malformed JSON",
+    );
     expect(storage.sql.exec(read, '{"id": 4}').toArray()).toEqual([{ id: 4 }]);
     const write = "INSERT INTO doc_n (id, text) VALUES (?, 'again')";
     expect(() => storage.sql.exec(write, 1)).toThrow("UNIQUE constraint failed");
@@ -4130,12 +5215,14 @@ describe("the fake storage", () => {
     storage.transactionSync(() => {
       storage.sql.exec("DELETE FROM doc_n WHERE id = 1");
       storage.kv.put("outer", 1);
-      expect(() => storage.transactionSync(() => {
-        storage.sql.exec("DELETE FROM doc_n WHERE id = 2");
-        storage.kv.put("kept", "inner");
-        storage.kv.delete("outer");
-        throw new Error("The inner transaction failed.");
-      })).toThrow("The inner transaction failed.");
+      expect(() =>
+        storage.transactionSync(() => {
+          storage.sql.exec("DELETE FROM doc_n WHERE id = 2");
+          storage.kv.put("kept", "inner");
+          storage.kv.delete("outer");
+          throw new Error("The inner transaction failed.");
+        }),
+      ).toThrow("The inner transaction failed.");
       // The inner transaction's writes are undone, the outer's stand.
       expect(ids(storage)).toEqual([2, 3]);
       expect(storage.kv.get("kept")).toBe("before");
@@ -4144,11 +5231,13 @@ describe("the fake storage", () => {
 
     expect(ids(storage)).toEqual([2, 3]);
     expect(storage.kv.keys()).toEqual(["kept", "outer"]);
-    expect(() => storage.transactionSync(() => {
-      storage.sql.exec("DELETE FROM doc_n");
-      storage.kv.delete("kept");
-      throw new Error("The outer transaction failed.");
-    })).toThrow("The outer transaction failed.");
+    expect(() =>
+      storage.transactionSync(() => {
+        storage.sql.exec("DELETE FROM doc_n");
+        storage.kv.delete("kept");
+        throw new Error("The outer transaction failed.");
+      }),
+    ).toThrow("The outer transaction failed.");
     expect(ids(storage)).toEqual([2, 3]);
     expect(storage.kv.keys()).toEqual(["kept", "outer"]);
   });
@@ -4158,9 +5247,11 @@ describe("the fake storage", () => {
     let cursor = storage.sql.exec<{ id: number }>("SELECT id FROM doc_n ORDER BY id");
     expect(cursor.next()).toEqual({ done: false, value: { id: 1 } });
 
-    expect(() => storage.transactionSync(() => {
-      throw new Error("The transaction failed.");
-    })).toThrow("The transaction failed.");
+    expect(() =>
+      storage.transactionSync(() => {
+        throw new Error("The transaction failed.");
+      }),
+    ).toThrow("The transaction failed.");
 
     expect(() => cursor.next()).toThrow("The cursor was closed by a rollback.");
     expect(() => cursor.toArray()).toThrow("The cursor was closed by a rollback.");
@@ -4168,14 +5259,16 @@ describe("the fake storage", () => {
     // A cursor a committed transaction leaves open goes on.
     let kept = storage.sql.exec<{ id: number }>("SELECT id FROM doc_n ORDER BY id");
     storage.transactionSync(() => storage.sql.exec("UPDATE doc_n SET text = 'x' WHERE id = 3"));
-    expect(kept.toArray().map(row => row.id)).toEqual([1, 2, 3]);
+    expect(kept.toArray().map((row) => row.id)).toEqual([1, 2, 3]);
   });
 
   it("refuses the statements it is told to, before they run, and explains a statement's plan", () => {
     let storage = numbered();
     storage.refuse((statement, bindings) => statement.startsWith("DELETE") && bindings[0] === 2);
 
-    expect(() => storage.sql.exec("DELETE FROM doc_n WHERE id = ?", 2)).toThrow("storage refused the write");
+    expect(() => storage.sql.exec("DELETE FROM doc_n WHERE id = ?", 2)).toThrow(
+      "storage refused the write",
+    );
     storage.sql.exec("DELETE FROM doc_n WHERE id = ?", 1);
     storage.refuse(undefined);
     storage.sql.exec("DELETE FROM doc_n WHERE id = ?", 2);
@@ -4198,7 +5291,11 @@ describe("DocStore.piece, the lists its runs name", () => {
   const ONE_ELEMENT: RunSizes = { ...RUNS_OF_THREE, elements: 1 };
   /** A tab of a section break and `count` items of one bulleted list, as Google sends one. */
   const itemsTab = (count: number) =>
-    tabOf("t1", Array.from({ length: count }, (_, at) => item(`Item ${at}`, "B1")), BULLET_LIST);
+    tabOf(
+      "t1",
+      Array.from({ length: count }, (_, at) => item(`Item ${at}`, "B1")),
+      BULLET_LIST,
+    );
   /** `tab` kept by a store of the digest `made` over `storage`, cut to `sizes`: its base version. */
   function keptIn(storage: FakeDocStorage, tab: GoogleDocsTab, sizes?: RunSizes, made?: string) {
     let store = new DocStore(storage, undefined, made, sizes);
@@ -4209,7 +5306,7 @@ describe("DocStore.piece, the lists its runs name", () => {
     let counted = countedStorage(storage);
     let store = new DocStore(counted.storage, undefined, undefined, sizes);
     let piece!: DocTabSnapshot;
-    let cost = statementsSpent(counted, () => piece = pieceAtEnd(store, version));
+    let cost = statementsSpent(counted, () => (piece = pieceAtEnd(store, version)));
     return { piece, cost };
   }
   /** Holds a piece at a tab's end to the end of the tab rendered whole. */
@@ -4238,22 +5335,34 @@ describe("DocStore.piece, the lists its runs name", () => {
     expect(listOf(storage, base)).toHaveLength(1_301);
     let listed = pieceIn(storage, base, ONE_ELEMENT);
     expect(listed.cost).toMatchObject({
-      styles: 4, lists: 4, runsDecoded: 1 + 2 + 3 + 3, runsRendered: 1 + 2 + 3 + 3, rowsWritten: 0,
+      styles: 4,
+      lists: 4,
+      runsDecoded: 1 + 2 + 3 + 3,
+      runsRendered: 1 + 2 + 3 + 3,
+      rowsWritten: 0,
     });
     expectEndOf(listed.piece, items);
 
     // Runs that name no list: the same statements, which answer no row.
-    let plain = tabOf("t1", Array.from({ length: 1_300 }, (_, at) => para(`Line ${at}.`)));
+    let plain = tabOf(
+      "t1",
+      Array.from({ length: 1_300 }, (_, at) => para(`Line ${at}.`)),
+    );
     storage = fakeDocStorage();
     base = keptIn(storage, plain, ONE_ELEMENT);
     let counted = countedStorage(storage);
-    let plainPiece = statementsSpent(
-      counted, () => pieceAtEnd(new DocStore(counted.storage, undefined, undefined, ONE_ELEMENT), base));
+    let plainPiece = statementsSpent(counted, () =>
+      pieceAtEnd(new DocStore(counted.storage, undefined, undefined, ONE_ELEMENT), base),
+    );
     expect(plainPiece).toMatchObject({ styles: 4, lists: 4 });
     expect(counted.definitions()).toBe(0);
 
     // A run that names a list the tab does not define renders as the whole tab does.
-    let undefinedList = tabOf("t1", [para("Before"), item("Stray", "B1"), para("After")], BULLET_LIST);
+    let undefinedList = tabOf(
+      "t1",
+      [para("Before"), item("Stray", "B1"), para("After")],
+      BULLET_LIST,
+    );
     undefinedList.lists = {};
     storage = fakeDocStorage();
     base = keptIn(storage, undefinedList, ONE_ELEMENT);
@@ -4266,16 +5375,27 @@ describe("DocStore.lists", () => {
   it("answers the definitions of the lists asked for alone, with no run read", () => {
     let storage = fakeDocStorage();
     let store = new DocStore(storage);
-    let tab = tabOf("t1", [item("One", "N1"), item("Dot", "L1"), para("Plain")], { ...NUMBERED_LIST, ...BULLET_LIST });
+    let tab = tabOf("t1", [item("One", "N1"), item("Dot", "L1"), para("Plain")], {
+      ...NUMBERED_LIST,
+      ...BULLET_LIST,
+    });
     let base = baseOf(store, store.keep(DOC, copyOf([tab]), NONE));
     let counted = countedStorage(storage);
     let reader = new DocStore(counted.storage);
-    let decoded = docStoreCost.runsDecoded, opening = counted.counts().all;
+    let decoded = docStoreCost.runsDecoded,
+      opening = counted.counts().all;
 
     expect(reader.lists(base, ["N1", "nope"])).toEqual({ N1: tab.lists.N1 });
     expect(reader.lists(base, ["L1", "N1"])).toEqual(tab.lists);
     // A call reads the version's row and its context's twice: no page of the list and no run.
-    expect(counted.counts()).toEqual({ all: opening + 6, styles: 2, lists: 2, pages: 0, joined: 0, content: 0 });
+    expect(counted.counts()).toEqual({
+      all: opening + 6,
+      styles: 2,
+      lists: 2,
+      pages: 0,
+      joined: 0,
+      content: 0,
+    });
     expect(docStoreCost.runsDecoded).toBe(decoded);
     // No id asks nothing.
     expect(reader.lists(base, [])).toEqual({});
@@ -4289,8 +5409,9 @@ describe("DocStore.lists", () => {
     let { after } = docEditResult(store, base, { type: "appendText", markdown: "1. New" });
 
     let { listId } = store.tab(after).body.content.at(-1)!.paragraph!.bullet!;
-    expect(store.lists(after, [listId])[listId].listProperties?.nestingLevels?.[0])
-      .toMatchObject({ glyphType: "DECIMAL" });
+    expect(store.lists(after, [listId])[listId].listProperties?.nestingLevels?.[0]).toMatchObject({
+      glyphType: "DECIMAL",
+    });
     expect(store.lists(base, [listId])).toEqual({});
   });
 });
@@ -4298,17 +5419,34 @@ describe("DocStore.lists", () => {
 describe("DocStore.reader", () => {
   const ONE_ELEMENT: RunSizes = { least: Infinity, target: Infinity, most: Infinity, elements: 1 };
   /** 1,200 one-run paragraphs: lines repeating every 400, and a list continued near the end. */
-  const LINES = () => tabOf("t1", [
-    para("Intro"), item("one", "N1"), item("two", "N1"),
-    ...Array.from({ length: 1_195 }, (_, at) => para(`Line ${at % 400}`)),
-    item("three", "N1"), para("End"),
-  ], { N1: { listProperties: { nestingLevels: [{ glyphType: "DECIMAL", startNumber: 1 }] } } });
+  const LINES = () =>
+    tabOf(
+      "t1",
+      [
+        para("Intro"),
+        item("one", "N1"),
+        item("two", "N1"),
+        ...Array.from({ length: 1_195 }, (_, at) => para(`Line ${at % 400}`)),
+        item("three", "N1"),
+        para("End"),
+      ],
+      { N1: { listProperties: { nestingLevels: [{ glyphType: "DECIMAL", startNumber: 1 }] } } },
+    );
   /** `LINES` kept in a store over `storage` under the digest `made`: the store and the base. */
   function linesKept(storage: FakeDocStorage, made?: string) {
     let store = new DocStore(storage, undefined, made, ONE_ELEMENT);
-    return { store, base: baseOf(store, store.keep(DOC, copyOf([LINES()], {}, ONE_ELEMENT), NONE)) };
+    return {
+      store,
+      base: baseOf(store, store.keep(DOC, copyOf([LINES()], {}, ONE_ELEMENT), NONE)),
+    };
   }
-  type Handed = { place: number; size: number; summary: DocRunSummary; markdown: string; entry: string };
+  type Handed = {
+    place: number;
+    size: number;
+    summary: DocRunSummary;
+    markdown: string;
+    entry: string;
+  };
   /** Every run a walk of `version` hands, with its Markdown. */
   function walked(store: DocStore, version: DocVersion): Handed[] {
     let runs: Handed[] = [];
@@ -4320,7 +5458,13 @@ describe("DocStore.reader", () => {
     return runs;
   }
   /** The runs a reader of `version` from `place` hands, with their Markdown: all, or the first `most`. */
-  function read(store: DocStore, version: DocVersion, place: number, back: boolean, most = Infinity) {
+  function read(
+    store: DocStore,
+    version: DocVersion,
+    place: number,
+    back: boolean,
+    most = Infinity,
+  ) {
     let next = store.reader(version, place, back);
     let runs: Handed[] = [];
     for (let run = next(); run; run = runs.length < most ? next() : undefined) {
@@ -4341,7 +5485,9 @@ describe("DocStore.reader", () => {
       storage.sql.exec(
         "DELETE FROM doc_md WHERE (run, context, carry) IN " +
           "(SELECT run, context, carry FROM doc_seq WHERE version = ? AND seq = ?)",
-        version.id, place);
+        version.id,
+        place,
+      );
     }
   }
 
@@ -4349,16 +5495,20 @@ describe("DocStore.reader", () => {
     let { store, base } = linesKept(fakeDocStorage());
     let all = walked(store, base);
     expect(all).toHaveLength(1_201);
-    expect(all.map(run => run.place)).toEqual(all.map((_, at) => at));
+    expect(all.map((run) => run.place)).toEqual(all.map((_, at) => at));
     // The runs with their summaries and their Markdown, from the places around a page's edge.
     for (let place of [0, 1, 499, 500, 501, 999, 1_000, 1_001, 1_200, 1_201]) {
       expect(read(store, base, place, false), `forwards from ${place}`).toEqual(all.slice(place));
-      expect(read(store, base, place, true), `backwards from ${place}`).toEqual(all.slice(0, place).toReversed());
+      expect(read(store, base, place, true), `backwards from ${place}`).toEqual(
+        all.slice(0, place).toReversed(),
+      );
     }
     // From every place: the first three runs handed.
     for (let place = 0; place <= all.length; place++) {
       expect(read(store, base, place, false, 3)).toEqual(all.slice(place, place + 3));
-      expect(read(store, base, place, true, 3)).toEqual(all.slice(Math.max(0, place - 3), place).toReversed());
+      expect(read(store, base, place, true, 3)).toEqual(
+        all.slice(Math.max(0, place - 3), place).toReversed(),
+      );
     }
     // A place past the list: nothing forwards, and the whole list backwards.
     expect(read(store, base, 5_000, false)).toEqual([]);
@@ -4368,7 +5518,7 @@ describe("DocStore.reader", () => {
   it("names a run's stored rendering: one entry for one row, two for two that read otherwise", () => {
     let { store, base } = linesKept(fakeDocStorage());
     let all = walked(store, base);
-    let line = all.findIndex(run => run.markdown.includes("Line 7\n"));
+    let line = all.findIndex((run) => run.markdown.includes("Line 7\n"));
     // The same line 400 paragraphs on is the same run under the same keys: one row.
     expect(all[line + 400].markdown).toBe(all[line].markdown);
     expect(all[line + 400].entry).toBe(all[line].entry);
@@ -4378,7 +5528,7 @@ describe("DocStore.reader", () => {
     expect(read(store, base, line + 1, true, 1)[0].entry).toBe(all[line].entry);
     // A walk that asks no entry makes none: it is made where it is read.
     let handed: unknown;
-    store.walk(base, run => {
+    store.walk(base, (run) => {
       handed = Object.getOwnPropertyDescriptor(run, "entry");
       return false;
     });
@@ -4387,10 +5537,16 @@ describe("DocStore.reader", () => {
 
   it("names a run's content, and decodes the run where asked at the place it is told", () => {
     let store = new DocStore(fakeDocStorage(), undefined, undefined, ONE_ELEMENT);
-    let tab = tabOf("t1", [
-      { runs: ["First", footnote(1), "\n"] }, item("same", "N1"), item("same", "N1"),
-      { runs: ["Last", footnote(2), "\n"] },
-    ], NUMBERED_LIST);
+    let tab = tabOf(
+      "t1",
+      [
+        { runs: ["First", footnote(1), "\n"] },
+        item("same", "N1"),
+        item("same", "N1"),
+        { runs: ["Last", footnote(2), "\n"] },
+      ],
+      NUMBERED_LIST,
+    );
     let base = baseOf(store, store.keep(DOC, copyOf([tab], {}, ONE_ELEMENT), NONE));
     let next = store.reader(base, 0);
     let runs: StoredRun[] = [];
@@ -4404,30 +5560,32 @@ describe("DocStore.reader", () => {
     // A run handed is not decoded. Asked once the reader has passed the list, each decodes
     // alone, and told where it starts and the footnotes before it, as the tab does.
     expect(docStoreCost.runsDecoded - cost.runsDecoded).toBe(0);
-    let at = base.bodyEndIndex - runs.reduce((sum, run) => sum + run.size, 0), footnotes = 0;
-    let content = runs.flatMap(run => {
+    let at = base.bodyEndIndex - runs.reduce((sum, run) => sum + run.size, 0),
+      footnotes = 0;
+    let content = runs.flatMap((run) => {
       let elements = run.elements(at, footnotes);
       at += run.size;
-      footnotes += JSON.stringify(elements).split("\"footnoteReference\"").length - 1;
+      footnotes += JSON.stringify(elements).split('"footnoteReference"').length - 1;
       return elements;
     });
     expect(docStoreCost.runsDecoded - cost.runsDecoded).toBe(runs.length);
     expect(content).toEqual(store.tab(base).body.content);
     // Told of no footnote before it, a run counts its own from one.
-    expect(JSON.stringify(last.elements(0))).toContain("\"footnoteNumber\":\"1\"");
+    expect(JSON.stringify(last.elements(0))).toContain('"footnoteNumber":"1"');
   });
 
   it("counts the Markdown asked of it in hand, a run at a time, and none of a run it only hands", () => {
     let { store, base } = linesKept(fakeDocStorage());
     let all = walked(store, base);
-    let longest = Math.max(...all.map(run => run.markdown.length));
+    let longest = Math.max(...all.map((run) => run.markdown.length));
     for (let back of [false, true]) {
       for (let place of [1, 500, all.length - 3, all.length]) {
         docStoreCost.peakMarkdownCharsInHand = 0;
         let runs = read(store, base, place, back, 3);
         // The longest of the runs read, and nothing added up over them.
-        expect(docStoreCost.peakMarkdownCharsInHand, `${place}, ${back}`)
-          .toBe(Math.max(0, ...runs.map(run => run.markdown.length)));
+        expect(docStoreCost.peakMarkdownCharsInHand, `${place}, ${back}`).toBe(
+          Math.max(0, ...runs.map((run) => run.markdown.length)),
+        );
       }
     }
     // The tab's last run alone, which is shorter than the longest: the peak is its own.
@@ -4440,7 +5598,8 @@ describe("DocStore.reader", () => {
     // A run handed whose Markdown is not asked for is not read, and counts nothing.
     docStoreCost.peakMarkdownCharsInHand = 0;
     let next = store.reader(base, 0);
-    for (let run = next(); run; run = next()) expect(run.summary.markdownLength).toBe(all[run.place].markdown.length);
+    for (let run = next(); run; run = next())
+      expect(run.summary.markdownLength).toBe(all[run.place].markdown.length);
     expect(docStoreCost.peakMarkdownCharsInHand).toBe(0);
   });
 
@@ -4451,7 +5610,7 @@ describe("DocStore.reader", () => {
       let all = walked(store, base);
       // The list's third item, numbered by the carry; forwards, a line before it at 300, 700,
       // 1,100.
-      let third = all.findIndex(run => run.markdown.includes("3. three"));
+      let third = all.findIndex((run) => run.markdown.includes("3. three"));
       expect(third).toBeGreaterThan(1_100);
       let missing = back ? [third] : [third, 700];
       gone(storage, base, missing);
@@ -4480,14 +5639,23 @@ describe("DocStore.reader", () => {
   function continuedKept() {
     let storage = fakeDocStorage();
     let store = new DocStore(storage, undefined, undefined, ONE_ELEMENT);
-    let tab = tabOf("t1", [
-      para("Intro"), item("one", "N1"), item("two", "N1"),
-      ...Array.from({ length: 30 }, (_, at) => para(`Line ${at}`)),
-      item("three", "N1"), para("End"),
-    ], { N1: { listProperties: { nestingLevels: [{ glyphType: "DECIMAL", startNumber: 1 }] } } });
+    let tab = tabOf(
+      "t1",
+      [
+        para("Intro"),
+        item("one", "N1"),
+        item("two", "N1"),
+        ...Array.from({ length: 30 }, (_, at) => para(`Line ${at}`)),
+        item("three", "N1"),
+        para("End"),
+      ],
+      { N1: { listProperties: { nestingLevels: [{ glyphType: "DECIMAL", startNumber: 1 }] } } },
+    );
     let base = baseOf(store, store.keep(DOC, copyOf([tab], {}, ONE_ELEMENT), NONE));
     let all = walked(store, base);
-    let [second, third] = [". two\n", "3. three\n"].map(text => all.findIndex(run => run.markdown.endsWith(text)));
+    let [second, third] = [". two\n", "3. three\n"].map((text) =>
+      all.findIndex((run) => run.markdown.endsWith(text)),
+    );
     expect([second, third]).toEqual([3, 34]);
     return { storage, store, base, all, second, third };
   }
@@ -4496,7 +5664,9 @@ describe("DocStore.reader", () => {
     storage.sql.exec(
       "UPDATE doc_md SET md = char(1) || '{bad' WHERE (run, context, carry) IN " +
         "(SELECT run, context, carry FROM doc_seq WHERE version = ? AND seq = ?)",
-      version.id, place);
+      version.id,
+      place,
+    );
   }
 
   it("backwards, renders each run with the state of its own place", () => {
@@ -4541,21 +5711,33 @@ describe("DocStore.reader", () => {
     let handed = next()!;
     expect(docStoreCost.runsRendered - cost.runsRendered).toBe(all.length);
     let { place, size, summary, markdown } = all[599];
-    expect({ place: handed.place, size: handed.size, summary: handed.summary, markdown: handed.markdown() })
-      .toEqual({ place, size, summary, markdown });
+    expect({
+      place: handed.place,
+      size: handed.size,
+      summary: handed.summary,
+      markdown: handed.markdown(),
+    }).toEqual({ place, size, summary, markdown });
   });
 });
 
 describe("DocStore.runs", () => {
   /** Six paragraphs that each name a footnote: under `RUNS_OF_THREE`, a run each. */
-  const NOTED = () => tabOf("t1", Array.from({ length: 6 }, (_, at) =>
-    ({ runs: [`Paragraph ${at}`, footnote(at + 1), ".\n"] })));
+  const NOTED = () =>
+    tabOf(
+      "t1",
+      Array.from({ length: 6 }, (_, at) => ({
+        runs: [`Paragraph ${at}`, footnote(at + 1), ".\n"],
+      })),
+    );
   const SHAPES: [string, () => GoogleDocsTab][] = [
     ["prose", () => proseTab("t1", 400)],
     ["many runs", () => tinyTablesTab("t1", 300)],
     ["footnotes", NOTED],
   ];
-  const SIZES: [string, RunSizes | undefined][] = [["the store's sizes", undefined], ["runs of three", RUNS_OF_THREE]];
+  const SIZES: [string, RunSizes | undefined][] = [
+    ["the store's sizes", undefined],
+    ["runs of three", RUNS_OF_THREE],
+  ];
 
   /** `tab` kept alone under `sizes`: the storage, a store over it and the tab's base version. */
   function keptAlone(tab: GoogleDocsTab, sizes?: RunSizes) {
@@ -4563,7 +5745,11 @@ describe("DocStore.runs", () => {
     return { storage, store, base: baseOf(store, store.keep(DOC, copyOf([tab], {}, sizes), NONE)) };
   }
 
-  it.each(SHAPES.flatMap(([shape, tab]) => SIZES.map(([cut, sizes]) => [shape, cut, tab, sizes] as const)))(
+  it.each(
+    SHAPES.flatMap(([shape, tab]) =>
+      SIZES.map(([cut, sizes]) => [shape, cut, tab, sizes] as const),
+    ),
+  )(
     "hands a version's runs decoded one at a time, with the indexes they have in the tab: %s under %s",
     (_shape, _cut, tab, sizes) => {
       let { storage, store, base } = keptAlone(tab(), sizes);
@@ -4575,17 +5761,28 @@ describe("DocStore.runs", () => {
       });
 
       expect(runs).toHaveLength(listed);
-      expect(cost).toMatchObject({ runsDecoded: listed, runsRendered: 0, runsKeyed: 0, rowsWritten: 0 });
+      expect(cost).toMatchObject({
+        runsDecoded: listed,
+        runsRendered: 0,
+        runsKeyed: 0,
+        rowsWritten: 0,
+      });
       // The tab whole decodes each run at its place too: elements, indexes and footnote numbers.
       expect(runs.flat()).toEqual(store.tab(base).body.content);
       expect(JSON.stringify(runs.flat())).toBe(JSON.stringify(store.tab(base).body.content));
-    });
+    },
+  );
 
   it("hands the footnotes the numbers they have in the tab, whichever run names them", () => {
     let { store, base } = keptAlone(NOTED(), RUNS_OF_THREE);
 
-    let numbers = [...store.runs(base)].map(elements => elements.flatMap(element =>
-      (element.paragraph?.elements ?? []).flatMap(part => part.footnoteReference?.footnoteNumber ?? [])));
+    let numbers = [...store.runs(base)].map((elements) =>
+      elements.flatMap((element) =>
+        (element.paragraph?.elements ?? []).flatMap(
+          (part) => part.footnoteReference?.footnoteNumber ?? [],
+        ),
+      ),
+    );
 
     // A stored number counts from its run's start: each of these is stored as "1".
     expect(numbers).toEqual([["1"], ["2"], ["3"], ["4"], ["5"], ["6"]]);
@@ -4615,17 +5812,25 @@ describe("DocStore.runs", () => {
     let cost = statementsSpent(counted, () => {
       for (let elements of reader.runs(base)) handed += elements.length;
     });
-    let ran = counted.ran().filter(statement => !before.has(statement));
+    let ran = counted.ran().filter((statement) => !before.has(statement));
 
     expect(handed).toBe(1_203);
     // The totals, three pages with no join, and for each run that it is stored and its JSON.
     expect(cost).toMatchObject({
-      runsDecoded: 1_203, runsRendered: 0, runsKeyed: 0, rowsWritten: 0,
-      pages: 3, joined: 0, content: 1_203, all: 1 + 3 + 2 * 1_203, styles: 0, lists: 0,
+      runsDecoded: 1_203,
+      runsRendered: 0,
+      runsKeyed: 0,
+      rowsWritten: 0,
+      pages: 3,
+      joined: 0,
+      content: 1_203,
+      all: 1 + 3 + 2 * 1_203,
+      styles: 0,
+      lists: 0,
     });
     expect(ran).toHaveLength(4);
-    expect(ran.filter(statement => statement.includes("doc_md"))).toEqual([]);
-    expect(ran.filter(statement => !statement.startsWith("SELECT"))).toEqual([]);
+    expect(ran.filter((statement) => statement.includes("doc_md"))).toEqual([]);
+    expect(ran.filter((statement) => !statement.startsWith("SELECT"))).toEqual([]);
   });
 
   it("asks storage for a run when that run is asked for, and for nothing after the last", () => {
@@ -4674,8 +5879,12 @@ describe("DocStore.runs", () => {
     expect(swept.store.head(DOC)).toBeUndefined();
 
     let { storage, store, base } = keptAlone(NOTED(), RUNS_OF_THREE);
-    storage.sql.exec("INSERT INTO doc_run (doc, id, json) VALUES (?, ?, '[]')", DOC, runId("[]")).toArray();
-    storage.sql.exec("UPDATE doc_seq SET run = ? WHERE version = ? AND seq = 1", runId("[]"), base.id).toArray();
+    storage.sql
+      .exec("INSERT INTO doc_run (doc, id, json) VALUES (?, ?, '[]')", DOC, runId("[]"))
+      .toArray();
+    storage.sql
+      .exec("UPDATE doc_seq SET run = ? WHERE version = ? AND seq = 1", runId("[]"), base.id)
+      .toArray();
     expect(() => [...store.runs(base)]).toThrow(new Error(DOC_COPY_UNREADABLE));
     expect(store.head(DOC)).toBeUndefined();
   });

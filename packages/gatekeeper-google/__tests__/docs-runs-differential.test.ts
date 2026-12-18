@@ -1,11 +1,15 @@
 // Every recorded step and drawn edit chains give the same pending reads, cards and results in
 // hand, in a store under its own sizes and in one that cuts a run an element.
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import { googleDocDisplayLimit } from "../src/doc-actions";
 import type { GoogleDocsTab } from "../src/docs-api";
 import {
-  DocEditRefusedError, docEditResult, makeDocEdit, renderTab, type DocEdit,
+  DocEditRefusedError,
+  docEditResult,
+  makeDocEdit,
+  renderTab,
+  type DocEdit,
 } from "../src/docs-replay";
 import { pruneTab } from "../src/docs-replica";
 import type { RunSizes } from "../src/docs-runs";
@@ -21,7 +25,7 @@ import { largeTabs, summaryOf, throughJson } from "./render-run-tabs";
 
 const DOC = "doc";
 const NONE: DocPending = { edits: [], roots: [] };
-const LABEL = "\"Main\" (tab-1)";
+const LABEL = '"Main" (tab-1)';
 /** Sizes that cut a tab into a run an element. */
 const FORCED: RunSizes = { least: 0, target: 400, most: Infinity, elements: 1 };
 
@@ -30,7 +34,7 @@ type Path = { storage: FakeDocStorage; store: DocStore; sizes?: RunSizes; versio
 
 /** The two stores a tab is held in beside the tab in hand: whole runs, and forced ones. */
 function storedPaths(): Path[] {
-  return [undefined, FORCED].map(sizes => {
+  return [undefined, FORCED].map((sizes) => {
     let storage = fakeDocStorage();
     return { storage, store: new DocStore(storage, undefined, undefined, sizes), sizes };
   });
@@ -40,15 +44,25 @@ function storedPaths(): Path[] {
 function keepIn(paths: Path[], tab: GoogleDocsTab, revision: string): void {
   for (let path of paths) {
     let head: DocCopyHead = path.store.keep(
-      DOC, wholeTabsFetched({ revision, fetchedAt: 1_000, tabs: [{ tab, writeMarkers: [] }] }, path.sizes), NONE);
-    path.version = path.store.version(
-      DOC, head.versions[0], { ...head.outline[0], writeMarkers: head.writeMarkers[0] });
+      DOC,
+      wholeTabsFetched(
+        { revision, fetchedAt: 1_000, tabs: [{ tab, writeMarkers: [] }] },
+        path.sizes,
+      ),
+      NONE,
+    );
+    path.version = path.store.version(DOC, head.versions[0], {
+      ...head.outline[0],
+      writeMarkers: head.writeMarkers[0],
+    });
   }
 }
 
 /** How many runs the version a path stands at is stored as. */
-const runsOf = ({ storage, version }: Path) => storage.sql.exec<{ runs: number }>(
-  "SELECT count(*) AS runs FROM doc_seq WHERE version = ?", version!.id).one().runs;
+const runsOf = ({ storage, version }: Path) =>
+  storage.sql
+    .exec<{ runs: number }>("SELECT count(*) AS runs FROM doc_seq WHERE version = ?", version!.id)
+    .one().runs;
 
 /** What `run` answers, or the reason it refuses with. Anything but a refusal is a defect. */
 function outcome<T>(run: () => T): { value: T } | { refused: string } {
@@ -77,18 +91,32 @@ function expectReads(paths: Path[], tab: GoogleDocsTab, where: string): void {
  * tab it gives and moves each path on, or `undefined` where all three refuse.
  */
 function expectSameStep(
-  paths: Path[], tab: GoogleDocsTab, edit: DocEdit, where: string,
+  paths: Path[],
+  tab: GoogleDocsTab,
+  edit: DocEdit,
+  where: string,
 ): GoogleDocsTab | undefined {
   if (edit.type === "appendText" || edit.type === "replaceText") {
-    let cards = paths.map(({ store, version }) => outcome(() => edit.type === "appendText"
-      ? prepareAppend(store, version!, edit.markdown)
-      : prepareTextReplacement(
-          store, version!, edit.oldMarkdown, edit.newMarkdown, LABEL,
-          googleDocDisplayLimit("replaceText"))));
+    let cards = paths.map(({ store, version }) =>
+      outcome(() =>
+        edit.type === "appendText"
+          ? prepareAppend(store, version!, edit.markdown)
+          : prepareTextReplacement(
+              store,
+              version!,
+              edit.oldMarkdown,
+              edit.newMarkdown,
+              LABEL,
+              googleDocDisplayLimit("replaceText"),
+            ),
+      ),
+    );
     expect(cards[1], where).toEqual(cards[0]);
   }
   let inHand = outcome(() => makeDocEdit(tab, edit, renderTab(tab)));
-  let stored = paths.map(({ store, version }) => outcome(() => docEditResult(store, version!, edit)));
+  let stored = paths.map(({ store, version }) =>
+    outcome(() => docEditResult(store, version!, edit)),
+  );
   if ("refused" in inHand) {
     for (let made of stored) expect(made, where).toEqual(inHand);
     return undefined;
@@ -106,10 +134,11 @@ function expectSameStep(
 const corpus = { tabs: 0, runs: 0, steps: 0, applied: 0 };
 
 describe("the path through runs against the path with a tab whole", () => {
-  it.each(readFixtures().map(fixture => [fixture.name, fixture] as const))(
-    "the recording %s", (name, { before, steps }) => {
-      let scenario = SCENARIOS.find(candidate => candidate.name === name)!;
-      expect(scenario.steps.map(step => step.name)).toEqual(steps.map(step => step.name));
+  it.each(readFixtures().map((fixture) => [fixture.name, fixture] as const))(
+    "the recording %s",
+    (name, { before, steps }) => {
+      let scenario = SCENARIOS.find((candidate) => candidate.name === name)!;
+      expect(scenario.steps.map((step) => step.name)).toEqual(steps.map((step) => step.name));
       let paths = storedPaths();
       for (let [at, step] of scenario.steps.entries()) {
         let where = `${name}, step ${at + 1} (${step.name})`;
@@ -125,7 +154,8 @@ describe("the path through runs against the path with a tab whole", () => {
         if ("refused" in edit) continue;
         if (expectSameStep(paths, tab, edit.value, where)) corpus.applied++;
       }
-    });
+    },
+  );
 
   // Ten edits each, every one made in the tab the one before gave.
   it.each([
@@ -134,7 +164,7 @@ describe("the path through runs against the path with a tab whole", () => {
     ["tables between lists", 20261119, 7],
   ] as const)("a chain of ten edits in %s", (name, seed, applies) => {
     let { below, pick } = diceOf(seed);
-    let tab = pruneTab(throughJson(largeTabs(20).find(large => large.name === name)!.tab));
+    let tab = pruneTab(throughJson(largeTabs(20).find((large) => large.name === name)!.tab));
     // Google sends no start index on the section break that opens a body.
     delete (tab.body.content[0] as { startIndex?: number }).startIndex;
     let paths = storedPaths();
@@ -146,9 +176,14 @@ describe("the path through runs against the path with a tab whole", () => {
       let view = docTabToMarkdown(tab);
       // An append, or a replacement of one of the labels the tab's blocks hold.
       let labels = view.markdown.match(/[A-Z][a-z]+ (?:[A-Z][a-z]+ )?\d{5}\./g) ?? [];
-      let edit = outcome(() => stepEdit(below(4) === 0 || labels.length === 0
-        ? { name: "append", append: `Appended ${turn}.` }
-        : { name: "replace", replace: [pick(labels), `Changed ${turn}.`] }, view));
+      let edit = outcome(() =>
+        stepEdit(
+          below(4) === 0 || labels.length === 0
+            ? { name: "append", append: `Appended ${turn}.` }
+            : { name: "replace", replace: [pick(labels), `Changed ${turn}.`] },
+          view,
+        ),
+      );
       if ("refused" in edit) continue;
       let after = expectSameStep(paths, tab, edit.value, `${name}, edit ${turn + 1}`);
       if (after) {

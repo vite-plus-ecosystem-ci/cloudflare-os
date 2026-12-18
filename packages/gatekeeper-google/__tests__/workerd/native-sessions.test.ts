@@ -3,10 +3,15 @@ import { RpcStub, RpcTarget } from "cloudflare:workers";
 import type { JournalEntry } from "@gadgets/gatekeeper-kit/actions";
 import type { PdfRendering } from "@gadgets/pdf-renderer/api";
 import type {
-  ActionDescription, ApprovalQueue, BranchView, GitCache, HookController, HookDescription,
+  ActionDescription,
+  ApprovalQueue,
+  BranchView,
+  GitCache,
+  HookController,
+  HookDescription,
   ObservationDescription,
 } from "@gadgets/workshop-shared/gatekeeper";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { GoogleDocsApi } from "../../src/docs-api";
 import { DriveApi } from "../../src/drive-api";
 import type { DriveAction, DriveQueue } from "../../src/drive-actions";
@@ -14,15 +19,22 @@ import type { DriveDocEdits, DriveEdit } from "../../src/drive-editors";
 import { FILE_READ_IDLE_MS } from "../../src/drive-file-read";
 import type { DriveBindingScope } from "../../src/drive-session";
 import {
-  pdfToText, TranscriptionRefusal, type PdfConverter, type PdfRangeReader,
+  pdfToText,
+  TranscriptionRefusal,
+  type PdfConverter,
+  type PdfRangeReader,
 } from "../../src/drive-pdf";
 import { GoogleDriveSessionImpl } from "../../src/google";
 import type {
-  DriveComment, DrivePdfText, DriveSessionSearchQuery,
+  DriveComment,
+  DrivePdfText,
+  DriveSessionSearchQuery,
   GoogleDriveFolderSession,
 } from "../../src/drive-types";
 import {
-  DRIVE_WRITES_GRANT, GOOGLE_DRIVE_RESOURCE, type DriveAccessLevel,
+  DRIVE_WRITES_GRANT,
+  GOOGLE_DRIVE_RESOURCE,
+  type DriveAccessLevel,
 } from "../../src/resources";
 import type { PngLayout } from "../../src/pdf-images";
 import { pngFromDeflated, pngFromSamples } from "../../src/pdf-png";
@@ -37,7 +49,12 @@ import { faxMarks, imagePdf } from "../pdf-fixture";
 import { formatSheet } from "../sheets-fixture";
 import { presentation, shape, SIMPLE_LIGHT, slide, text } from "../slides-fixture";
 import {
-  eventResponse, fakeAi, markdownJson, sentImage, streamedResponse, tokenEvents,
+  eventResponse,
+  fakeAi,
+  markdownJson,
+  sentImage,
+  streamedResponse,
+  tokenEvents,
 } from "../workers-ai-fixture";
 
 const DOC_MIME = "application/vnd.google-apps.document";
@@ -56,11 +73,13 @@ const NOT_AUTHORIZED_TO_FILE = {
   error: {
     code: 403,
     message: "The user has not granted the app 123456789 read access to the file pdf-1.",
-    errors: [{
-      message: "The user has not granted the app 123456789 read access to the file pdf-1.",
-      reason: "appNotAuthorizedToFile",
-      location: "Authorization",
-    }],
+    errors: [
+      {
+        message: "The user has not granted the app 123456789 read access to the file pdf-1.",
+        reason: "appNotAuthorizedToFile",
+        location: "Authorization",
+      },
+    ],
   },
 };
 
@@ -71,16 +90,21 @@ const NOT_AUTHORIZED_TO_FILE = {
 function fakeConverter(onConvert?: () => void) {
   const converted: Uint8Array[] = [];
   const state = { cancelled: 0 };
-  const convert: PdfConverter = async pdf => {
+  const convert: PdfConverter = async (pdf) => {
     converted.push(new Uint8Array(await new Response(pdf).arrayBuffer()));
     onConvert?.();
-    const stream = new ReadableStream<Uint8Array>({
-      pull(controller) {
-        controller.enqueue(new TextEncoder().encode(PDF_MARKDOWN));
-        controller.close();
+    const stream = new ReadableStream<Uint8Array>(
+      {
+        pull(controller) {
+          controller.enqueue(new TextEncoder().encode(PDF_MARKDOWN));
+          controller.close();
+        },
+        cancel() {
+          state.cancelled++;
+        },
       },
-      cancel() { state.cancelled++; },
-    }, { highWaterMark: 0 });
+      { highWaterMark: 0 },
+    );
     return { text: stream, hasText: true, transcribed: false, rereads: false };
   };
   return { converted, convert, state };
@@ -97,24 +121,33 @@ function scanConverter(beforePage?: (page: number) => void) {
     const fileSize = (await new Response(pdf).arrayBuffer()).byteLength;
     given.push(readRange);
     let page = 0;
-    const pages = new ReadableStream<Uint8Array>({
-      async pull(controller) {
-        if (!readRange || page === 2) return controller.close();
-        page++;
-        beforePage?.(page);
-        const image = await readRange({ page, offset: page * 4, length: 3, fileSize });
-        controller.enqueue(new Uint8Array(await new Response(image).arrayBuffer()));
+    const pages = new ReadableStream<Uint8Array>(
+      {
+        async pull(controller) {
+          if (!readRange || page === 2) return controller.close();
+          page++;
+          beforePage?.(page);
+          const image = await readRange({ page, offset: page * 4, length: 3, fileSize });
+          controller.enqueue(new Uint8Array(await new Response(image).arrayBuffer()));
+        },
       },
-    }, { highWaterMark: 0 });
-    return { text: pages, hasText: false, transcribed: readRange !== undefined, rereads: readRange !== undefined };
+      { highWaterMark: 0 },
+    );
+    return {
+      text: pages,
+      hasText: false,
+      transcribed: readRange !== undefined,
+      rereads: readRange !== undefined,
+    };
   };
   return { convert, given };
 }
 
-const UNTRANSCRIBABLE = "The PDF has no text of its own, and it is encrypted, so it cannot be transcribed.";
+const UNTRANSCRIBABLE =
+  "The PDF has no text of its own, and it is encrypted, so it cannot be transcribed.";
 
 /** A converter standing for a scanned PDF that cannot be transcribed: it reads the file, then says so. */
-const refusingConverter: PdfConverter = async pdf => {
+const refusingConverter: PdfConverter = async (pdf) => {
   await new Response(pdf).arrayBuffer();
   throw new TranscriptionRefusal(UNTRANSCRIBABLE);
 };
@@ -124,21 +157,26 @@ const refusingConverter: PdfConverter = async pdf => {
  * bytes long, or the whole file to none.
  */
 function rangedDownload(
-  range: string | null, total = PDF_BYTES.byteLength, bytes: Uint8Array = PDF_BYTES,
+  range: string | null,
+  total = PDF_BYTES.byteLength,
+  bytes: Uint8Array = PDF_BYTES,
 ): Response {
   const [, start, end] = /^bytes=(\d+)-(\d+)$/.exec(range ?? "")?.map(Number) ?? [];
   if (start === undefined) return new Response(bytes, { headers: { "Content-Type": PDF_MIME } });
   return new Response(bytes.slice(start, end! + 1), {
-    status: 206, headers: { "Content-Range": `bytes ${start}-${end}/${total}` },
+    status: 206,
+    headers: { "Content-Range": `bytes ${start}-${end}/${total}` },
   });
 }
 
 /** What Workers AI's conversion answers for a PDF with no text of its own. */
 const SCANNED_MARKDOWN = "# file.pdf\n## Contents\n### Page 1\n\n\n";
 /** What it answers for a PDF whose first page has no text and whose second has some. */
-const MIXED_MARKDOWN = "# file.pdf\n## Contents\n### Page 1\n\n\n\n\n### Page 2\nAppendix of the ledger\n\n";
+const MIXED_MARKDOWN =
+  "# file.pdf\n## Contents\n### Page 1\n\n\n\n\n### Page 2\nAppendix of the ledger\n\n";
 /** What it answers for a PDF whose pages all have text. */
-const TEXT_MARKDOWN = "# file.pdf\n## Contents\n### Page 1\nCover of the ledger\n\n\n\n### Page 2\nAppendix of the ledger\n\n";
+const TEXT_MARKDOWN =
+  "# file.pdf\n## Contents\n### Page 1\nCover of the ledger\n\n\n\n### Page 2\nAppendix of the ledger\n\n";
 /** What the fake model reads on every image it is sent. */
 const MODEL_TEXT = "Harbour Ledger";
 /** A one-page scan stored as fax, which is rendered to be read. */
@@ -153,17 +191,22 @@ const WHOLE_READ = "Read Drive file pdf-1 whole, to render its pages and transcr
  * and reads {@link MODEL_TEXT} on every image. `onRequest` is told of each request the model was
  * sent, once it has been read whole.
  */
-function renderingConverter(onRequest?: (kind: "conversion" | "model") => void, markdown = SCANNED_MARKDOWN) {
-  const { ai, sent } = fakeAi(request => {
+function renderingConverter(
+  onRequest?: (kind: "conversion" | "model") => void,
+  markdown = SCANNED_MARKDOWN,
+) {
+  const { ai, sent } = fakeAi((request) => {
     const conversion = request.url.includes("markdown");
     onRequest?.(conversion ? "conversion" : "model");
     return conversion
-      ? streamedResponse(markdownJson(markdown), 64) : eventResponse(tokenEvents([MODEL_TEXT]));
+      ? streamedResponse(markdownJson(markdown), 64)
+      : eventResponse(tokenEvents([MODEL_TEXT]));
   });
   const renderer = env.PDF_RENDERER as unknown as PdfRendering;
-  const convert: PdfConverter = (pdf, readRange) => pdfToText(ai, undefined, pdf, readRange, renderer);
+  const convert: PdfConverter = (pdf, readRange) =>
+    pdfToText(ai, undefined, pdf, readRange, renderer);
   /** The images the model was sent. */
-  const images = () => sent.filter(request => !request.url.includes("markdown")).map(sentImage);
+  const images = () => sent.filter((request) => !request.url.includes("markdown")).map(sentImage);
   return { convert, images };
 }
 
@@ -190,7 +233,7 @@ const DECK = presentation([
 function slidesResponse(url: URL): Response {
   const pageId = url.pathname.match(/\/pages\/([^/]+)$/)?.[1];
   if (pageId === undefined) return Response.json(DECK);
-  const page = DECK.slides!.find(s => s.objectId === pageId);
+  const page = DECK.slides!.find((s) => s.objectId === pageId);
   return page ? Response.json(page) : new Response(null, { status: 404 });
 }
 
@@ -241,7 +284,8 @@ class TestApprovalQueue extends RpcTarget implements ApprovalQueue {
   }
 
   async bindHook<Hook extends RpcTarget>(
-    _controller: Fetcher<HookController<Hook>>, _callback: RpcStub<Hook>,
+    _controller: Fetcher<HookController<Hook>>,
+    _callback: RpcStub<Hook>,
     _description: HookDescription,
   ): Promise<void> {
     throw new Error("Unexpected hook binding");
@@ -290,18 +334,24 @@ function docTab(tabId: string, title: string, text: string, childTabs: unknown[]
       body: {
         content: [
           { startIndex: 0, endIndex: 1, sectionBreak: {} },
-          ...text ? [{
-            startIndex: 1,
-            endIndex: paragraph.length + 1,
-            paragraph: {
-              elements: [{
-                startIndex: 1,
-                endIndex: paragraph.length + 1,
-                textRun: { content: paragraph, textStyle: {} },
-              }],
-              paragraphStyle: { namedStyleType: "NORMAL_TEXT" },
-            },
-          }] : [],
+          ...(text
+            ? [
+                {
+                  startIndex: 1,
+                  endIndex: paragraph.length + 1,
+                  paragraph: {
+                    elements: [
+                      {
+                        startIndex: 1,
+                        endIndex: paragraph.length + 1,
+                        textRun: { content: paragraph, textStyle: {} },
+                      },
+                    ],
+                    paragraphStyle: { namedStyleType: "NORMAL_TEXT" },
+                  },
+                },
+              ]
+            : []),
         ],
       },
       lists: {},
@@ -314,7 +364,12 @@ function docTab(tabId: string, title: string, text: string, childTabs: unknown[]
 function tableDocTab() {
   let tab = buildTab([
     { runs: ["Before\n"] },
-    { table: [["Owner\n", "Status\n"], ["Alice\n", "Ready\n"]] },
+    {
+      table: [
+        ["Owner\n", "Status\n"],
+        ["Alice\n", "Ready\n"],
+      ],
+    },
     { runs: ["After\n"] },
   ]);
   return {
@@ -327,9 +382,7 @@ function tableDocTab() {
 /** Two roots, a child and a grandchild — the shape `listTabs()` must flatten in preorder. */
 const NESTED_TABS = [
   docTab("overview", "Overview", "Overview body", [
-    docTab("details", "Details", "Details body", [
-      docTab("metrics", "Metrics", "Metrics body"),
-    ]),
+    docTab("details", "Details", "Details body", [docTab("metrics", "Metrics", "Metrics body")]),
   ]),
   docTab("appendix", "Appendix", "Appendix body"),
 ];
@@ -338,44 +391,54 @@ function installProvider(tabs: unknown[] = [docTab("solo", "Solo", "")]) {
   const urls: string[] = [];
   providerTabs = tabs;
   providerRevision = "revision-1";
-  providerDownload = () => new Response(PDF_BYTES, {
-    headers: { "Content-Type": PDF_MIME, "Content-Length": String(PDF_BYTES.byteLength) },
-  });
+  providerDownload = () =>
+    new Response(PDF_BYTES, {
+      headers: { "Content-Type": PDF_MIME, "Content-Length": String(PDF_BYTES.byteLength) },
+    });
   providerRanges = [];
-  vi.stubGlobal("fetch", vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
-    const url = new URL(input instanceof Request ? input.url : input.toString());
-    urls.push(url.toString());
-    if (url.hostname === "www.googleapis.com" && url.pathname.endsWith("/drive/v3/files")) {
-      return Response.json({ files: [providerFile("doc-1", DOC_MIME)] });
-    }
-    if (url.hostname === "www.googleapis.com" && isDownload(url.toString())) {
-      const range = new Headers(init?.headers).get("Range");
-      providerRanges.push(range);
-      return providerDownload(range);
-    }
-    if (url.hostname === "www.googleapis.com" && url.pathname.includes("/drive/v3/files/")) {
-      const id = decodeURIComponent(url.pathname.split("/").at(-1)!);
-      const mimeType = id === "doc-1" ? DOC_MIME : id === "deck-1" ? SLIDES_MIME
-        : id === "pdf-1" ? PDF_MIME : SHEET_MIME;
-      return Response.json(providerFile(id, mimeType));
-    }
-    if (url.hostname === "docs.googleapis.com") {
-      return docsGetResponse(url, new Headers(init?.headers), {
-        documentId: "doc-1",
-        title: "Quarterly plan",
-        ...providerRevision === undefined ? {} : { revisionId: providerRevision },
-        tabs: providerTabs,
-      });
-    }
-    if (url.hostname === "slides.googleapis.com") return slidesResponse(url);
-    throw new Error(`Unexpected provider request: ${url.origin}${url.pathname}`);
-  }));
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+      const url = new URL(input instanceof Request ? input.url : input.toString());
+      urls.push(url.toString());
+      if (url.hostname === "www.googleapis.com" && url.pathname.endsWith("/drive/v3/files")) {
+        return Response.json({ files: [providerFile("doc-1", DOC_MIME)] });
+      }
+      if (url.hostname === "www.googleapis.com" && isDownload(url.toString())) {
+        const range = new Headers(init?.headers).get("Range");
+        providerRanges.push(range);
+        return providerDownload(range);
+      }
+      if (url.hostname === "www.googleapis.com" && url.pathname.includes("/drive/v3/files/")) {
+        const id = decodeURIComponent(url.pathname.split("/").at(-1)!);
+        const mimeType =
+          id === "doc-1"
+            ? DOC_MIME
+            : id === "deck-1"
+              ? SLIDES_MIME
+              : id === "pdf-1"
+                ? PDF_MIME
+                : SHEET_MIME;
+        return Response.json(providerFile(id, mimeType));
+      }
+      if (url.hostname === "docs.googleapis.com") {
+        return docsGetResponse(url, new Headers(init?.headers), {
+          documentId: "doc-1",
+          title: "Quarterly plan",
+          ...(providerRevision === undefined ? {} : { revisionId: providerRevision }),
+          tabs: providerTabs,
+        });
+      }
+      if (url.hostname === "slides.googleapis.com") return slidesResponse(url);
+      throw new Error(`Unexpected provider request: ${url.origin}${url.pathname}`);
+    }),
+  );
   return urls;
 }
 
 /** Full `documents.get` calls, excluding the lightweight revision check. */
 function docFetches(): number {
-  return providerUrls.filter(url => {
+  return providerUrls.filter((url) => {
     const { hostname, searchParams } = new URL(url);
     return hostname === "docs.googleapis.com" && !searchParams.has("fields");
   }).length;
@@ -385,18 +448,30 @@ function docFetches(): number {
 const NO_COMMENTS: DriveQueue = {
   access: "read",
   writeRefusal: async () => "Unexpected comment write",
-  actor: async () => { throw new Error("Unexpected identity read"); },
-  useStoredToken: async () => { throw new Error("Unexpected token reload"); },
-  submit: async () => { throw new Error("Unexpected comment submission"); },
-  undecided: read => read([]),
-  waiting: read => read([]),
+  actor: async () => {
+    throw new Error("Unexpected identity read");
+  },
+  useStoredToken: async () => {
+    throw new Error("Unexpected token reload");
+  },
+  submit: async () => {
+    throw new Error("Unexpected comment submission");
+  },
+  undecided: (read) => read([]),
+  waiting: (read) => read([]),
   queued: () => [],
   madeFile: () => undefined,
   attempted: () => false,
   uploads: {
-    capture: async () => { throw new Error("Unexpected upload"); },
-    captureStream: async () => { throw new Error("Unexpected upload"); },
-    readStream: async () => { throw new Error("Unexpected upload"); },
+    capture: async () => {
+      throw new Error("Unexpected upload");
+    },
+    captureStream: async () => {
+      throw new Error("Unexpected upload");
+    },
+    readStream: async () => {
+      throw new Error("Unexpected upload");
+    },
     delete: () => {},
     release: () => {},
   },
@@ -432,28 +507,32 @@ const RECONNECT =
 const STILL_PENDING = "That comment is waiting for approval; reply to it once it is posted.";
 
 /** The refusal for a reply to, or a resolve of, a `pending:` ID that names no waiting comment. */
-const PENDING_DECIDED = "That pending ID names no comment waiting for approval. If its comment " +
+const PENDING_DECIDED =
+  "That pending ID names no comment waiting for approval. If its comment " +
   "was posted, list the file's comments again and use the comment's Drive ID.";
 
 function newSession(
-  convertPdf?: PdfConverter, scope: DriveBindingScope = { kind: "account" },
+  convertPdf?: PdfConverter,
+  scope: DriveBindingScope = { kind: "account" },
   writes: DriveQueue = NO_COMMENTS,
 ) {
   const queue = new TestApprovalQueue();
   const queueStub: RpcStub<ApprovalQueue> = new RpcStub(queue);
   return {
     queue,
-    session: new RpcStub(new GoogleDriveSessionImpl(
-      new DriveApi(getAccessToken),
-      new GoogleDocsApi(getAccessToken),
-      new GoogleSheetsApi(getAccessToken),
-      new GoogleSlidesApi(getAccessToken),
-      convertPdf,
-      scope,
-      queueStub,
-      writes,
-      undefined,
-    )),
+    session: new RpcStub(
+      new GoogleDriveSessionImpl(
+        new DriveApi(getAccessToken),
+        new GoogleDocsApi(getAccessToken),
+        new GoogleSheetsApi(getAccessToken),
+        new GoogleSlidesApi(getAccessToken),
+        convertPdf,
+        scope,
+        queueStub,
+        writes,
+        undefined,
+      ),
+    ),
   };
 }
 
@@ -518,14 +597,18 @@ describe("Drive nested native sessions", () => {
     using session = newSession().session;
     using sheet = await session.openGoogleSheet("sheet-1");
 
-    await expect(Promise.resolve(sheet.readRange("A:A")))
-      .rejects.toThrow(/Invalid or unbounded A1 range/);
-    await expect(Promise.resolve(sheet.readFormats("A:A")))
-      .rejects.toThrow(/Invalid or unbounded A1 range/);
-    await expect(Promise.resolve(sheet.readFormats("A1:CV101")))
-      .rejects.toThrow("readFormats may request at most 10,000 cells.");
-    expect(providerUrls.some(url => new URL(url).hostname === "sheets.googleapis.com"))
-      .toBe(false);
+    await expect(Promise.resolve(sheet.readRange("A:A"))).rejects.toThrow(
+      /Invalid or unbounded A1 range/,
+    );
+    await expect(Promise.resolve(sheet.readFormats("A:A"))).rejects.toThrow(
+      /Invalid or unbounded A1 range/,
+    );
+    await expect(Promise.resolve(sheet.readFormats("A1:CV101"))).rejects.toThrow(
+      "readFormats may request at most 10,000 cells.",
+    );
+    expect(providerUrls.some((url) => new URL(url).hostname === "sheets.googleapis.com")).toBe(
+      false,
+    );
   });
 
   it("opens a native presentation with reads only", async () => {
@@ -534,7 +617,7 @@ describe("Drive nested native sessions", () => {
     using deck = await owned.openGoogleSlides("deck-1");
 
     const info = await deck.getPresentation();
-    expect(info.slides.map(s => s.id)).toEqual(["s1", "s2"]);
+    expect(info.slides.map((s) => s.id)).toEqual(["s1", "s2"]);
     expect(info.masters).toEqual([
       { id: "master-1", name: "Simple Light", background: "LIGHT1", themeColors: SIMPLE_LIGHT },
     ]);
@@ -543,7 +626,7 @@ describe("Drive nested native sessions", () => {
       { id: "layout-title-body", name: "Title and body", master: "master-1" },
     ]);
     expect((await deck.getSlides(["s2"]))[0].speakerNotes).toBe("Say hello");
-    expect(queue.observations.map(o => [o.title, o.subresources])).toEqual([
+    expect(queue.observations.map((o) => [o.title, o.subresources])).toEqual([
       ["Open Google Slides presentation from Google Drive", ["drive/file/deck-1"]],
       ["Read Google Slides presentation outline", ["slides/presentation/deck-1"]],
       ["Read one Google Slides slide", ["slides/presentation/deck-1"]],
@@ -551,21 +634,28 @@ describe("Drive nested native sessions", () => {
 
     // The capability itself has no write method, whatever a caller sends it.
     const writable = deck as unknown as GooglePresentationSession;
-    await expect(Promise.resolve(writable.deleteSlide("s1")))
-      .rejects.toThrow('The RPC receiver does not implement the method "deleteSlide".');
-    await expect(Promise.resolve(writable.updateSlides([
-      { op: "editText", slideId: "s1", elementId: "t1", replace: "Changed" },
-    ]))).rejects.toThrow('The RPC receiver does not implement the method "updateSlides".');
+    await expect(Promise.resolve(writable.deleteSlide("s1"))).rejects.toThrow(
+      'The RPC receiver does not implement the method "deleteSlide".',
+    );
+    await expect(
+      Promise.resolve(
+        writable.updateSlides([
+          { op: "editText", slideId: "s1", elementId: "t1", replace: "Changed" },
+        ]),
+      ),
+    ).rejects.toThrow('The RPC receiver does not implement the method "updateSlides".');
     expect(queue.observations).toHaveLength(3);
   });
 
   it("refuses to open a file that is not a presentation as one", async () => {
     using session = newSession().session;
 
-    await expect(Promise.resolve(session.openGoogleSlides("sheet-1")))
-      .rejects.toThrow("The requested Drive file is not a Google Slides presentation.");
-    expect(providerUrls.some(url => new URL(url).hostname === "slides.googleapis.com"))
-      .toBe(false);
+    await expect(Promise.resolve(session.openGoogleSlides("sheet-1"))).rejects.toThrow(
+      "The requested Drive file is not a Google Slides presentation.",
+    );
+    expect(providerUrls.some((url) => new URL(url).hostname === "slides.googleapis.com")).toBe(
+      false,
+    );
   });
 
   it("gives each child an independently disposable approval-queue stub", async () => {
@@ -574,9 +664,12 @@ describe("Drive nested native sessions", () => {
     using doc = await session.openGoogleDoc("doc-1");
 
     session[Symbol.dispose]();
-    await expect(doc.getMetadata()).resolves.toEqual(expect.objectContaining({
-      id: "doc-1", title: "Quarterly plan",
-    }));
+    await expect(doc.getMetadata()).resolves.toEqual(
+      expect.objectContaining({
+        id: "doc-1",
+        title: "Quarterly plan",
+      }),
+    );
     expect(resources.queue.observations).toHaveLength(2);
 
     doc[Symbol.dispose]();
@@ -598,7 +691,7 @@ describe("Drive PDF reads", () => {
   it("returns the converted text after authorizing its read", async () => {
     let authorizedAtConversion: string[] = [];
     const converter = fakeConverter(() => {
-      authorizedAtConversion = queue.observations.map(o => o.title);
+      authorizedAtConversion = queue.observations.map((o) => o.title);
     });
     const { queue, session } = newSession(converter.convert);
     using owned = session;
@@ -613,8 +706,13 @@ describe("Drive PDF reads", () => {
     expect(download.pathname).toBe("/drive/v3/files/pdf-1");
     expect(download.searchParams.get("supportsAllDrives")).toBe("true");
     // The text is converted before its read is authorized, and authorized before it is returned.
-    expect(queue.observations.map(({ title, description, subresources }) =>
-      ({ title, description, subresources }))).toEqual([
+    expect(
+      queue.observations.map(({ title, description, subresources }) => ({
+        title,
+        description,
+        subresources,
+      })),
+    ).toEqual([
       {
         title: "Open PDF from Google Drive",
         description: "Check current metadata for Drive file pdf-1 and open it as a PDF.",
@@ -645,9 +743,10 @@ describe("Drive PDF reads", () => {
     const { queue, session } = newSession(converter.convert);
     using owned = session;
 
-    await expect(Promise.resolve(owned.readPdf("doc-1")))
-      .rejects.toThrow("The requested Drive file is not a PDF.");
-    expect(queue.observations.map(o => o.title)).toEqual(["Open PDF from Google Drive"]);
+    await expect(Promise.resolve(owned.readPdf("doc-1"))).rejects.toThrow(
+      "The requested Drive file is not a PDF.",
+    );
+    expect(queue.observations.map((o) => o.title)).toEqual(["Open PDF from Google Drive"]);
     expect(providerUrls.some(isDownload)).toBe(false);
     expect(converter.converted).toEqual([]);
   });
@@ -657,8 +756,9 @@ describe("Drive PDF reads", () => {
     const { queue, session } = newSession(converter.convert, { kind: "file", fileId: "pdf-1" });
     using owned = session;
 
-    await expect(Promise.resolve(owned.readPdf("pdf-2")))
-      .rejects.toThrow("The requested file is outside this Drive binding.");
+    await expect(Promise.resolve(owned.readPdf("pdf-2"))).rejects.toThrow(
+      "The requested file is outside this Drive binding.",
+    );
     expect(providerUrls).toEqual([]);
     expect(queue.observations).toEqual([]);
   });
@@ -671,63 +771,89 @@ describe("Drive PDF reads", () => {
 
     await expect(Promise.resolve(owned.readPdf("pdf-1"))).rejects.toThrow(PDF_ACCESS_MISSING);
     expect(converter.converted).toEqual([]);
-    expect(queue.observations.map(o => o.title)).toEqual(["Open PDF from Google Drive"]);
+    expect(queue.observations.map((o) => o.title)).toEqual(["Open PDF from Google Drive"]);
   });
 
   it("passes other download failures through", async () => {
-    providerDownload = () => Response.json(
-      { error: { code: 403, errors: [{ reason: "cannotDownloadFile" }] } }, { status: 403 });
+    providerDownload = () =>
+      Response.json(
+        { error: { code: 403, errors: [{ reason: "cannotDownloadFile" }] } },
+        { status: 403 },
+      );
     using session = newSession(fakeConverter().convert).session;
 
-    await expect(Promise.resolve(session.readPdf("pdf-1")))
-      .rejects.toThrow("Google Drive API request failed: 403 (the connected account is not " +
-        "allowed to download this file; its owner or administrator has restricted downloading it)");
+    await expect(Promise.resolve(session.readPdf("pdf-1"))).rejects.toThrow(
+      "Google Drive API request failed: 403 (the connected account is not " +
+        "allowed to download this file; its owner or administrator has restricted downloading it)",
+    );
   });
 
   it("says PDF reading is unavailable without a converter, without downloading", async () => {
     const { queue, session } = newSession();
     using owned = session;
 
-    await expect(Promise.resolve(owned.readPdf("pdf-1")))
-      .rejects.toThrow("PDF reading is not available on this deployment.");
+    await expect(Promise.resolve(owned.readPdf("pdf-1"))).rejects.toThrow(
+      "PDF reading is not available on this deployment.",
+    );
     expect(providerUrls.some(isDownload)).toBe(false);
-    expect(queue.observations.map(o => o.title)).toEqual(["Open PDF from Google Drive"]);
+    expect(queue.observations.map((o) => o.title)).toEqual(["Open PDF from Google Drive"]);
   });
 
   it("refuses text converted before the download ended, releasing both", async () => {
     const download = { cancelled: false };
-    providerDownload = () => new Response(new ReadableStream({
-      start(controller) { controller.enqueue(PDF_BYTES); },
-      cancel() { download.cancelled = true; },
-    }));
+    providerDownload = () =>
+      new Response(
+        new ReadableStream({
+          start(controller) {
+            controller.enqueue(PDF_BYTES);
+          },
+          cancel() {
+            download.cancelled = true;
+          },
+        }),
+      );
     const converted = { cancelled: false };
     const convert: PdfConverter = async () => ({
-      text: new ReadableStream({ cancel() { converted.cancelled = true; } }), hasText: true,
-      transcribed: false, rereads: false,
+      text: new ReadableStream({
+        cancel() {
+          converted.cancelled = true;
+        },
+      }),
+      hasText: true,
+      transcribed: false,
+      rereads: false,
     });
     const { queue, session } = newSession(convert);
     using owned = session;
 
-    await expect(Promise.resolve(owned.readPdf("pdf-1")))
-      .rejects.toThrow("Google Drive's file could not be converted from PDF.");
-    expect(queue.observations.map(o => o.title)).toEqual(["Open PDF from Google Drive"]);
+    await expect(Promise.resolve(owned.readPdf("pdf-1"))).rejects.toThrow(
+      "Google Drive's file could not be converted from PDF.",
+    );
+    expect(queue.observations.map((o) => o.title)).toEqual(["Open PDF from Google Drive"]);
     expect(converted.cancelled).toBe(true);
     expect(download.cancelled).toBe(true);
   });
 
   it("refuses text converted from a download that was let go while more of it was waited for", async () => {
     const download = { cancelled: false };
-    providerDownload = () => new Response(new ReadableStream({
-      start(controller) { controller.enqueue(PDF_BYTES); },
-      cancel() { download.cancelled = true; },
-    }));
+    providerDownload = () =>
+      new Response(
+        new ReadableStream({
+          start(controller) {
+            controller.enqueue(PDF_BYTES);
+          },
+          cancel() {
+            download.cancelled = true;
+          },
+        }),
+      );
     // A conversion that answers on the file's first bytes, and lets the rest go while a read of
     // it is waiting: that read then ends as one of a download that had ended does.
-    const convert: PdfConverter = async pdf => {
+    const convert: PdfConverter = async (pdf) => {
       const reader = pdf.getReader();
       await reader.read();
       const waiting = reader.read();
-      await new Promise(resolve => setTimeout(resolve, 10));
+      await new Promise((resolve) => setTimeout(resolve, 10));
       await reader.cancel();
       expect(await waiting).toEqual({ done: true, value: undefined });
       return { text: new ReadableStream(), hasText: true, transcribed: false, rereads: false };
@@ -735,9 +861,10 @@ describe("Drive PDF reads", () => {
     const { queue, session } = newSession(convert);
     using owned = session;
 
-    await expect(Promise.resolve(owned.readPdf("pdf-1")))
-      .rejects.toThrow("Google Drive's file could not be converted from PDF.");
-    expect(queue.observations.map(o => o.title)).toEqual(["Open PDF from Google Drive"]);
+    await expect(Promise.resolve(owned.readPdf("pdf-1"))).rejects.toThrow(
+      "Google Drive's file could not be converted from PDF.",
+    );
+    expect(queue.observations.map((o) => o.title)).toEqual(["Open PDF from Google Drive"]);
     expect(download.cancelled).toBe(true);
   });
 
@@ -752,8 +879,13 @@ describe("Drive PDF reads", () => {
     await result.text.cancel();
 
     // Nothing but the file's ID is taken: a second argument is refused at the RPC boundary.
-    const withOption = session.readPdf as unknown as (fileId: string, options: object) => Promise<DrivePdfText>;
-    await expect(Promise.resolve(withOption.call(session, "pdf-1", { ocr: false }))).rejects.toThrow();
+    const withOption = session.readPdf as unknown as (
+      fileId: string,
+      options: object,
+    ) => Promise<DrivePdfText>;
+    await expect(
+      Promise.resolve(withOption.call(session, "pdf-1", { ocr: false })),
+    ).rejects.toThrow();
     expect(converter.given).toHaveLength(1);
   });
 
@@ -761,7 +893,7 @@ describe("Drive PDF reads", () => {
     // What pdfConverter() gives where the deployment sets PDF_OCR=false: the means to read the
     // file again are dropped before the conversion.
     const converter = scanConverter();
-    const convert: PdfConverter = pdf => converter.convert(pdf);
+    const convert: PdfConverter = (pdf) => converter.convert(pdf);
     const { queue, session } = newSession(convert);
 
     const result = await session.readPdf("pdf-1");
@@ -784,12 +916,15 @@ describe("Drive PDF reads", () => {
     expect(result).toMatchObject({ hasText: false, transcribed: true });
     // RPC reads one piece ahead, so the first page is asked for; the second is not until the
     // text is read, however long that takes.
-    await new Promise(resolve => setTimeout(resolve, 100));
+    await new Promise((resolve) => setTimeout(resolve, 100));
     expect(providerRanges).toEqual([null, "bytes=4-6"]);
     expect(await new Response(result.text).text()).toBe("-1.\n1 ");
     expect(providerRanges).toEqual([null, "bytes=4-6", "bytes=8-10"]);
-    expect(queue.observations.map(({ title, description, subresources }) =>
-      ({ title, description, subresources })).slice(1)).toEqual([
+    expect(
+      queue.observations
+        .map(({ title, description, subresources }) => ({ title, description, subresources }))
+        .slice(1),
+    ).toEqual([
       {
         title: "Read PDF from Google Drive",
         description: "Read the text of Drive file pdf-1.",
@@ -812,7 +947,7 @@ describe("Drive PDF reads", () => {
     const allowed = newSession(refusingConverter);
     using owned = allowed.session;
     await expect(Promise.resolve(owned.readPdf("pdf-1"))).rejects.toThrow(UNTRANSCRIBABLE);
-    expect(allowed.queue.observations.map(o => [o.description, o.subresources])).toEqual([
+    expect(allowed.queue.observations.map((o) => [o.description, o.subresources])).toEqual([
       ["Check current metadata for Drive file pdf-1 and open it as a PDF.", ["drive/file/pdf-1"]],
       ["Read the text of Drive file pdf-1.", ["drive/content/pdf-1"]],
     ]);
@@ -833,7 +968,7 @@ describe("Drive PDF reads", () => {
     session[Symbol.dispose]();
 
     expect(await new Response(result.text).text()).toBe("-1.\n1 ");
-    expect(queue.observations.map(o => o.description).slice(-2)).toEqual([
+    expect(queue.observations.map((o) => o.description).slice(-2)).toEqual([
       "Read page image 1 of Drive file pdf-1, to transcribe it.",
       "Read page image 2 of Drive file pdf-1, to transcribe it.",
     ]);
@@ -842,17 +977,21 @@ describe("Drive PDF reads", () => {
 
   it.each([
     ["cancelled", async (text: ReadableStream<Uint8Array>) => text.cancel()],
-    ["refused a page", async (text: ReadableStream<Uint8Array>) => {
-      await expect(new Response(text).text()).rejects.toThrow();
-    }],
+    [
+      "refused a page",
+      async (text: ReadableStream<Uint8Array>) => {
+        await expect(new Response(text).text()).rejects.toThrow();
+      },
+    ],
   ])("lets go of a transcription's queue when it is %s", async (label, end) => {
     providerDownload = rangedDownload;
     const { queue, session } = newSession(scanConverter().convert);
-    if (label !== "cancelled") queue.refuse.add("Read page image 2 of Drive file pdf-1, to transcribe it.");
+    if (label !== "cancelled")
+      queue.refuse.add("Read page image 2 of Drive file pdf-1, to transcribe it.");
     const result = await session.readPdf("pdf-1");
     session[Symbol.dispose]();
     // The session's own stub is gone by now; the text's keeps the queue.
-    await new Promise(resolve => setTimeout(resolve, 0));
+    await new Promise((resolve) => setTimeout(resolve, 0));
     expect(queue.released).toBe(false);
 
     await end(result.text);
@@ -877,9 +1016,17 @@ describe("Drive PDF reads", () => {
 
   it("fails the text when a page image's read is not authorized, releasing its download", async () => {
     const download = { cancelled: 0 };
-    providerDownload = range => range !== "bytes=8-10" ? rangedDownload(range) : new Response(
-      new ReadableStream({ cancel() { download.cancelled++; } }),
-      { status: 206, headers: { "Content-Range": `bytes 8-10/${PDF_BYTES.byteLength}` } });
+    providerDownload = (range) =>
+      range !== "bytes=8-10"
+        ? rangedDownload(range)
+        : new Response(
+            new ReadableStream({
+              cancel() {
+                download.cancelled++;
+              },
+            }),
+            { status: 206, headers: { "Content-Range": `bytes 8-10/${PDF_BYTES.byteLength}` } },
+          );
     const converter = scanConverter();
     const { queue, session } = newSession(converter.convert);
     using owned = session;
@@ -890,20 +1037,22 @@ describe("Drive PDF reads", () => {
     expect(new TextDecoder().decode((await reader.read()).value)).toBe("-1.");
     await expect(reader.read()).rejects.toThrow();
     expect(download.cancelled).toBe(1);
-    expect(queue.observations.map(o => o.description)).not.toContain(
-      "Read page image 2 of Drive file pdf-1, to transcribe it.");
+    expect(queue.observations.map((o) => o.description)).not.toContain(
+      "Read page image 2 of Drive file pdf-1, to transcribe it.",
+    );
   });
 
   it("fails the text when the file is no longer the size it was converted at", async () => {
-    providerDownload = range => rangedDownload(range, PDF_BYTES.byteLength + 1);
+    providerDownload = (range) => rangedDownload(range, PDF_BYTES.byteLength + 1);
     const converter = scanConverter();
     const { queue, session } = newSession(converter.convert);
     using owned = session;
 
     const result = await owned.readPdf("pdf-1");
     await expect(new Response(result.text).text()).rejects.toThrow();
-    expect(queue.observations.map(o => o.description)).not.toContain(
-      "Read page image 1 of Drive file pdf-1, to transcribe it.");
+    expect(queue.observations.map((o) => o.description)).not.toContain(
+      "Read page image 1 of Drive file pdf-1, to transcribe it.",
+    );
   });
 
   it("returns the three fields a PDF read has, and keeps a queue for any text whose reading reads the file again", async () => {
@@ -912,13 +1061,16 @@ describe("Drive PDF reads", () => {
     const reread = { asked: 0 };
     const convert: PdfConverter = async (pdf, readRange) => {
       const fileSize = (await new Response(pdf).arrayBuffer()).byteLength;
-      const own = new ReadableStream<Uint8Array>({
-        async pull(controller) {
-          if (!readRange || reread.asked++ > 0) return controller.close();
-          const part = await readRange({ offset: 0, length: fileSize, fileSize });
-          controller.enqueue(new Uint8Array(await new Response(part).arrayBuffer()));
+      const own = new ReadableStream<Uint8Array>(
+        {
+          async pull(controller) {
+            if (!readRange || reread.asked++ > 0) return controller.close();
+            const part = await readRange({ offset: 0, length: fileSize, fileSize });
+            controller.enqueue(new Uint8Array(await new Response(part).arrayBuffer()));
+          },
         },
-      }, { highWaterMark: 0 });
+        { highWaterMark: 0 },
+      );
       return { text: own, hasText: true, transcribed: false, rereads: readRange !== undefined };
     };
     const { queue, session } = directSession(convert);
@@ -928,22 +1080,23 @@ describe("Drive PDF reads", () => {
     expect(result).toMatchObject({ hasText: true, transcribed: false });
     session[Symbol.dispose]();
     // The session's own stub is gone by now; the text's keeps the queue.
-    await new Promise(resolve => setTimeout(resolve, 0));
+    await new Promise((resolve) => setTimeout(resolve, 0));
     expect(queue.released).toBe(false);
 
     expect(await new Response(result.text).text()).toBe(new TextDecoder().decode(PDF_BYTES));
-    expect(queue.observations.map(o => o.description).at(-1)).toBe(
-      "Read Drive file pdf-1 whole, to render its pages and transcribe them.");
+    expect(queue.observations.map((o) => o.description).at(-1)).toBe(
+      "Read Drive file pdf-1 whole, to render its pages and transcribe them.",
+    );
     await vi.waitFor(() => expect(queue.released).toBe(true));
   });
 
   it("renders a scanned PDF in the renderer Worker, reading it whole as a content read of its own once the text is read", async () => {
     const events: string[] = [];
-    providerDownload = range => {
+    providerDownload = (range) => {
       events.push(`download ${range ?? "whole"}`);
       return rangedDownload(range, FAX_SCAN.byteLength, FAX_SCAN);
     };
-    const converter = renderingConverter(kind => events.push(kind));
+    const converter = renderingConverter((kind) => events.push(kind));
     const { queue, session } = directSession(converter.convert);
     queue.onAuthorized = ({ description }) => events.push(description);
 
@@ -951,9 +1104,11 @@ describe("Drive PDF reads", () => {
     session[Symbol.dispose]();
     expect(result).toMatchObject({ hasText: false, transcribed: true });
     // Nothing more is read, authorized or sent until the text is read.
-    await new Promise(resolve => setTimeout(resolve, 100));
+    await new Promise((resolve) => setTimeout(resolve, 100));
     const converted = [
-      "Check current metadata for Drive file pdf-1 and open it as a PDF.", "download whole", "conversion",
+      "Check current metadata for Drive file pdf-1 and open it as a PDF.",
+      "download whole",
+      "conversion",
       "Read the text of Drive file pdf-1.",
     ];
     expect(events).toEqual(converted);
@@ -963,13 +1118,22 @@ describe("Drive PDF reads", () => {
     const transcript = await new Response(result.text).text();
     const bands = converter.images().length;
     expect(bands).toBeGreaterThan(1);
-    expect(transcript).toBe(`### Page 1\n${Array.from({ length: bands }, () => MODEL_TEXT).join("\n")}`);
+    expect(transcript).toBe(
+      `### Page 1\n${Array.from({ length: bands }, () => MODEL_TEXT).join("\n")}`,
+    );
     expect(events.slice(converted.length)).toEqual([
-      `download ${FAX_RANGE}`, WHOLE_READ, ...Array.from({ length: bands }, () => "model"),
+      `download ${FAX_RANGE}`,
+      WHOLE_READ,
+      ...Array.from({ length: bands }, () => "model"),
     ]);
-    expect(queue.observations.map(({ title, description, subresources }) =>
-      ({ title, description, subresources })).at(-1)).toEqual({
-      title: "Read PDF from Google Drive", description: WHOLE_READ, subresources: ["drive/content/pdf-1"],
+    expect(
+      queue.observations
+        .map(({ title, description, subresources }) => ({ title, description, subresources }))
+        .at(-1),
+    ).toEqual({
+      title: "Read PDF from Google Drive",
+      description: WHOLE_READ,
+      subresources: ["drive/content/pdf-1"],
     });
     for (const { mimeType, bytes } of converter.images()) {
       expect(mimeType).toBe("image/png");
@@ -980,7 +1144,7 @@ describe("Drive PDF reads", () => {
   });
 
   it("renders a scanned PDF read over RPC, and lets its queue go at the text's end", async () => {
-    providerDownload = range => rangedDownload(range, FAX_SCAN.byteLength, FAX_SCAN);
+    providerDownload = (range) => rangedDownload(range, FAX_SCAN.byteLength, FAX_SCAN);
     const converter = renderingConverter();
     const { queue, session } = newSession(converter.convert);
 
@@ -988,18 +1152,20 @@ describe("Drive PDF reads", () => {
     session[Symbol.dispose]();
     expect(Object.keys(result).toSorted()).toEqual(["hasText", "text", "transcribed"]);
     const transcript = await new Response(result.text).text();
-    expect(transcript).toBe(`### Page 1\n${Array.from({ length: converter.images().length }, () => MODEL_TEXT).join("\n")}`);
+    expect(transcript).toBe(
+      `### Page 1\n${Array.from({ length: converter.images().length }, () => MODEL_TEXT).join("\n")}`,
+    );
     expect(providerRanges).toEqual([null, FAX_RANGE]);
     await vi.waitFor(() => expect(queue.released).toBe(true));
   });
 
   it("lets go of a rendered text's queue when it is cancelled, unread or partway", async () => {
-    providerDownload = range => rangedDownload(range, FAX_SCAN.byteLength, FAX_SCAN);
+    providerDownload = (range) => rangedDownload(range, FAX_SCAN.byteLength, FAX_SCAN);
     const converter = renderingConverter();
     const unread = directSession(converter.convert);
     const first = await unread.session.readPdf("pdf-1");
     unread.session[Symbol.dispose]();
-    await new Promise(resolve => setTimeout(resolve, 0));
+    await new Promise((resolve) => setTimeout(resolve, 0));
     expect(unread.queue.released).toBe(false);
     await first.text.cancel();
     await vi.waitFor(() => expect(unread.queue.released).toBe(true));
@@ -1008,18 +1174,33 @@ describe("Drive PDF reads", () => {
 
     // Cancelled while the file is being read into the renderer: the read that never ends is let go.
     const download = { cancelled: 0, reached: () => {} };
-    const reached = new Promise<void>(resolve => { download.reached = resolve; });
-    providerDownload = range => range !== FAX_RANGE ? rangedDownload(range, FAX_SCAN.byteLength, FAX_SCAN)
-      : new Response(new ReadableStream<Uint8Array>({
-        pull(controller) {
-          download.reached();
-          controller.enqueue(FAX_SCAN.slice(0, 100));
-          return new Promise<void>(() => {});
-        },
-        cancel() { download.cancelled++; },
-      }, { highWaterMark: 0 }), {
-        status: 206, headers: { "Content-Range": `bytes 0-${FAX_SCAN.byteLength - 1}/${FAX_SCAN.byteLength}` },
-      });
+    const reached = new Promise<void>((resolve) => {
+      download.reached = resolve;
+    });
+    providerDownload = (range) =>
+      range !== FAX_RANGE
+        ? rangedDownload(range, FAX_SCAN.byteLength, FAX_SCAN)
+        : new Response(
+            new ReadableStream<Uint8Array>(
+              {
+                pull(controller) {
+                  download.reached();
+                  controller.enqueue(FAX_SCAN.slice(0, 100));
+                  return new Promise<void>(() => {});
+                },
+                cancel() {
+                  download.cancelled++;
+                },
+              },
+              { highWaterMark: 0 },
+            ),
+            {
+              status: 206,
+              headers: {
+                "Content-Range": `bytes 0-${FAX_SCAN.byteLength - 1}/${FAX_SCAN.byteLength}`,
+              },
+            },
+          );
     const partway = directSession(converter.convert);
     const second = await partway.session.readPdf("pdf-1");
     partway.session[Symbol.dispose]();
@@ -1034,21 +1215,23 @@ describe("Drive PDF reads", () => {
 
   it("fails a rendered text when the file is no longer the size it was converted at, letting its queue go", async () => {
     // The file has grown by the time it is read again.
-    providerDownload = range => rangedDownload(range, FAX_SCAN.byteLength + (range ? 1 : 0), FAX_SCAN);
+    providerDownload = (range) =>
+      rangedDownload(range, FAX_SCAN.byteLength + (range ? 1 : 0), FAX_SCAN);
     const converter = renderingConverter();
     const { queue, session } = directSession(converter.convert);
 
     const result = await session.readPdf("pdf-1");
     session[Symbol.dispose]();
-    await expect(new Response(result.text).text())
-      .rejects.toThrow("The Drive file changed while it was being read; read it again.");
-    expect(queue.observations.map(o => o.description)).not.toContain(WHOLE_READ);
+    await expect(new Response(result.text).text()).rejects.toThrow(
+      "The Drive file changed while it was being read; read it again.",
+    );
+    expect(queue.observations.map((o) => o.description)).not.toContain(WHOLE_READ);
     expect(converter.images()).toEqual([]);
     await vi.waitFor(() => expect(queue.released).toBe(true));
   });
 
   it("reads a page without text into a PDF's own text from its image, once the text is read, holding a queue until it ends", async () => {
-    providerDownload = range => rangedDownload(range, FAX_SCAN.byteLength, FAX_SCAN);
+    providerDownload = (range) => rangedDownload(range, FAX_SCAN.byteLength, FAX_SCAN);
     const converter = renderingConverter(undefined, MIXED_MARKDOWN);
     const { queue, session } = directSession(converter.convert);
 
@@ -1057,7 +1240,7 @@ describe("Drive PDF reads", () => {
     expect(Object.keys(result).toSorted()).toEqual(["hasText", "text", "transcribed"]);
     expect(result).toMatchObject({ hasText: true, transcribed: false });
     // The file is not read again, and the queue is kept, until the text is read.
-    await new Promise(resolve => setTimeout(resolve, 100));
+    await new Promise((resolve) => setTimeout(resolve, 100));
     expect(providerRanges).toEqual([null]);
     expect(queue.released).toBe(false);
 
@@ -1066,15 +1249,16 @@ describe("Drive PDF reads", () => {
     expect(bands).toBeGreaterThan(1);
     expect(transcript).toBe(
       "### Page 1\n" +
-      "[This page has no text of its own: what follows was read from its image by a vision model, which can misread.]" +
-      `\n\n${Array.from({ length: bands }, () => MODEL_TEXT).join("\n")}\n\n### Page 2\nAppendix of the ledger\n\n`);
+        "[This page has no text of its own: what follows was read from its image by a vision model, which can misread.]" +
+        `\n\n${Array.from({ length: bands }, () => MODEL_TEXT).join("\n")}\n\n### Page 2\nAppendix of the ledger\n\n`,
+    );
     expect(providerRanges).toEqual([null, FAX_RANGE]);
-    expect(queue.observations.map(o => o.description).at(-1)).toBe(WHOLE_READ);
+    expect(queue.observations.map((o) => o.description).at(-1)).toBe(WHOLE_READ);
     await vi.waitFor(() => expect(queue.released).toBe(true));
   });
 
   it("keeps a queue for a PDF whose pages all have text until its text ends, and reads nothing of it again", async () => {
-    providerDownload = range => rangedDownload(range, FAX_SCAN.byteLength, FAX_SCAN);
+    providerDownload = (range) => rangedDownload(range, FAX_SCAN.byteLength, FAX_SCAN);
     const converter = renderingConverter(undefined, TEXT_MARKDOWN);
     const { queue, session } = directSession(converter.convert);
 
@@ -1082,9 +1266,11 @@ describe("Drive PDF reads", () => {
     expect(result).toMatchObject({ hasText: true, transcribed: false });
     session[Symbol.dispose]();
     // A page without text may yet come, so the text keeps the queue such a page is read under.
-    await new Promise(resolve => setTimeout(resolve, 0));
+    await new Promise((resolve) => setTimeout(resolve, 0));
     expect(queue.released).toBe(false);
-    expect(await new Response(result.text).text()).toBe(TEXT_MARKDOWN.slice("# file.pdf\n## Contents\n".length));
+    expect(await new Response(result.text).text()).toBe(
+      TEXT_MARKDOWN.slice("# file.pdf\n## Contents\n".length),
+    );
     await vi.waitFor(() => expect(queue.released).toBe(true));
     expect(providerRanges).toEqual([null]);
     expect(converter.images()).toEqual([]);
@@ -1098,7 +1284,10 @@ describe("a deflated page image wrapped as a PNG on workerd", () => {
   const SIZE = { width: 1024, height: 4096 };
   const PLAIN: PngLayout = { colorType: 0, bitDepth: 8, rowBytes: 1024, filtered: false };
   /** Rows that are inflated to be given filter bytes, and rows that are passed on as they are. */
-  const LAYOUTS: [string, PngLayout][] = [["plain rows", PLAIN], ["rows with filter bytes", { ...PLAIN, filtered: true }]];
+  const LAYOUTS: [string, PngLayout][] = [
+    ["plain rows", PLAIN],
+    ["rows with filter bytes", { ...PLAIN, filtered: true }],
+  ];
 
   /** `SIZE`'s rows of samples that do not deflate, deflated. */
   async function deflatedRows(): Promise<Uint8Array> {
@@ -1116,18 +1305,23 @@ describe("a deflated page image wrapped as a PNG on workerd", () => {
   /** `bytes` handed out 4 KiB at a time up to `stopAt`, then nothing more, counting what was taken. */
   function counted(bytes: Uint8Array, stopAt = Infinity) {
     const state = { taken: 0, ended: false, cancelled: false };
-    const stream = new ReadableStream<Uint8Array>({
-      pull(controller) {
-        if (state.taken >= stopAt) return new Promise<void>(() => {});
-        if (state.taken >= bytes.byteLength) {
-          state.ended = true;
-          return controller.close();
-        }
-        controller.enqueue(bytes.slice(state.taken, state.taken + 4096));
-        state.taken += 4096;
+    const stream = new ReadableStream<Uint8Array>(
+      {
+        pull(controller) {
+          if (state.taken >= stopAt) return new Promise<void>(() => {});
+          if (state.taken >= bytes.byteLength) {
+            state.ended = true;
+            return controller.close();
+          }
+          controller.enqueue(bytes.slice(state.taken, state.taken + 4096));
+          state.taken += 4096;
+        },
+        cancel() {
+          state.cancelled = true;
+        },
       },
-      cancel() { state.cancelled = true; },
-    }, { highWaterMark: 0 });
+      { highWaterMark: 0 },
+    );
     return { state, stream };
   }
 
@@ -1137,31 +1331,35 @@ describe("a deflated page image wrapped as a PNG on workerd", () => {
     const reader = pngFromDeflated(data.stream, SIZE, layout, 64 << 20).getReader();
     // The signature, the header and the first of the image data, then a pause as a slow upload makes.
     for (let i = 0; i < 3; i++) await reader.read();
-    await new Promise(resolve => setTimeout(resolve, 200));
+    await new Promise((resolve) => setTimeout(resolve, 200));
     expect(data.state.ended).toBe(false);
     expect(data.state.taken).toBeLessThan(deflated.byteLength / 4);
 
     // Read to its end, it is the whole image.
     let rest = 0;
-    for (let piece = await reader.read(); !piece.done; piece = await reader.read()) rest += piece.value.byteLength;
+    for (let piece = await reader.read(); !piece.done; piece = await reader.read())
+      rest += piece.value.byteLength;
     expect(data.state.ended).toBe(true);
     expect(rest).toBeGreaterThan(deflated.byteLength * 0.9);
   });
 
-  it.each(LAYOUTS)("cancels its data at once, even while that is waited for, for %s", async (_label, layout) => {
-    const data = counted(await deflatedRows(), 8192);
-    const reader = pngFromDeflated(data.stream, SIZE, layout, 64 << 20).getReader();
-    // Reads what the first of the data makes, up to a read that waits on the rest.
-    let waiting: Promise<ReadableStreamReadResult<Uint8Array>>;
-    for (;;) {
-      waiting = reader.read();
-      const pause = new Promise<"waited">(resolve => setTimeout(resolve, 50, "waited"));
-      if (await Promise.race([waiting, pause]) === "waited") break;
-    }
-    await reader.cancel(new Error("no longer wanted"));
-    expect(data.state.cancelled).toBe(true);
-    expect((await waiting).done).toBe(true);
-  });
+  it.each(LAYOUTS)(
+    "cancels its data at once, even while that is waited for, for %s",
+    async (_label, layout) => {
+      const data = counted(await deflatedRows(), 8192);
+      const reader = pngFromDeflated(data.stream, SIZE, layout, 64 << 20).getReader();
+      // Reads what the first of the data makes, up to a read that waits on the rest.
+      let waiting: Promise<ReadableStreamReadResult<Uint8Array>>;
+      for (;;) {
+        waiting = reader.read();
+        const pause = new Promise<"waited">((resolve) => setTimeout(resolve, 50, "waited"));
+        if ((await Promise.race([waiting, pause])) === "waited") break;
+      }
+      await reader.cancel(new Error("no longer wanted"));
+      expect(data.state.cancelled).toBe(true);
+      expect((await waiting).done).toBe(true);
+    },
+  );
 
   // workerd's decompression fails on a byte past the data's end, or on an end that comes early,
   // and gives nothing of what it was fed alongside.
@@ -1189,19 +1387,25 @@ describe("a deflated page image wrapped as a PNG on workerd", () => {
     // Samples that deflate, and ones that do not and so end right before the data's checksum.
     const noise = (await deflatedRows()).subarray(1000, 41_000);
     for (const samples of [Uint8Array.from({ length: 40_000 }, (_, i) => (i * i) % 251), noise]) {
-      const deflated = new Uint8Array(await new Response(
-        new Blob([samples]).stream().pipeThrough(new CompressionStream("deflate"))).arrayBuffer());
+      const deflated = new Uint8Array(
+        await new Response(
+          new Blob([samples]).stream().pipeThrough(new CompressionStream("deflate")),
+        ).arrayBuffer(),
+      );
       for (const data of [
         // A length that counts the line end before "endstream" into the data.
-        followedBy(deflated, 10), followedBy(deflated, 13, 10),
+        followedBy(deflated, 10),
+        followedBy(deflated, 13, 10),
         // A length found by searching, where the data's own last bytes read as a line end.
-        deflated.subarray(0, -1), deflated.subarray(0, -2),
+        deflated.subarray(0, -1),
+        deflated.subarray(0, -2),
       ]) {
         const rows = await pngRows(pngFromDeflated(counted(data).stream, size, layout, 64 << 20));
         expect(rows.byteLength).toBe(400 * 101);
         for (let row = 0; row < 400; row += 17) {
-          expect(rows.subarray(row * 101, row * 101 + 101))
-            .toEqual(Uint8Array.of(0, ...samples.subarray(row * 100, row * 100 + 100)));
+          expect(rows.subarray(row * 101, row * 101 + 101)).toEqual(
+            Uint8Array.of(0, ...samples.subarray(row * 100, row * 100 + 100)),
+          );
         }
       }
     }
@@ -1214,13 +1418,14 @@ describe("rows of samples wrapped as a PNG on workerd", () => {
   const SIZE = { width: 1024, height: 2048 };
   const GREY: PngLayout = { colorType: 0, bitDepth: 8, rowBytes: 1024, filtered: false };
   /** Bytes of rows deflated in one step, and bytes of samples handed over at a time. */
-  const STEP = 256 * 1024, PIECE = 10_000;
+  const STEP = 256 * 1024,
+    PIECE = 10_000;
 
   /** Waits until `state` has stood still for a while: what was being fed in has all been. */
   async function settled(state: { taken: number }) {
     for (let before = -1; before !== state.taken;) {
       before = state.taken;
-      await new Promise(resolve => setTimeout(resolve, 30));
+      await new Promise((resolve) => setTimeout(resolve, 30));
     }
   }
 
@@ -1234,13 +1439,16 @@ describe("rows of samples wrapped as a PNG on workerd", () => {
       samples[i] = x;
     }
     const state = { taken: 0 };
-    const source = new ReadableStream<Uint8Array>({
-      pull(controller) {
-        if (state.taken >= samples.byteLength) return controller.close();
-        controller.enqueue(samples.slice(state.taken, state.taken + PIECE));
-        state.taken = Math.min(samples.byteLength, state.taken + PIECE);
+    const source = new ReadableStream<Uint8Array>(
+      {
+        pull(controller) {
+          if (state.taken >= samples.byteLength) return controller.close();
+          controller.enqueue(samples.slice(state.taken, state.taken + PIECE));
+          state.taken = Math.min(samples.byteLength, state.taken + PIECE);
+        },
       },
-    }, { highWaterMark: 0 });
+      { highWaterMark: 0 },
+    );
     const reader = pngFromSamples(source, SIZE, GREY, 64 << 20).getReader();
     // Nothing is read for a PNG nobody reads, nor for its signature and header.
     await settled(state);
@@ -1275,12 +1483,16 @@ describe("rows of samples wrapped as a PNG on workerd", () => {
         data.push(bytes.subarray(at + 8, at + 8 + view.getUint32(at)));
       }
     }
-    const rows = new Uint8Array(await new Response(
-      new Blob(data).stream().pipeThrough(new DecompressionStream("deflate"))).arrayBuffer());
+    const rows = new Uint8Array(
+      await new Response(
+        new Blob(data).stream().pipeThrough(new DecompressionStream("deflate")),
+      ).arrayBuffer(),
+    );
     expect(rows.byteLength).toBe(SIZE.height * 1025);
     for (let row = 0; row < SIZE.height; row += 97) {
-      expect(rows.subarray(row * 1025, row * 1025 + 1025))
-        .toEqual(Uint8Array.of(0, ...samples.subarray(row * 1024, row * 1024 + 1024)));
+      expect(rows.subarray(row * 1025, row * 1025 + 1025)).toEqual(
+        Uint8Array.of(0, ...samples.subarray(row * 1024, row * 1024 + 1024)),
+      );
     }
   });
 });
@@ -1294,14 +1506,18 @@ describe("Drive file reads", () => {
   const FILE_ACCESS_MISSING =
     "This Google account was connected before Drive bindings could read file content. Reconnect " +
     "it in Workshop to read Drive files.";
-  const UNSTATED_DOWNLOAD = "Google Drive did not say whether the connected account may download " +
+  const UNSTATED_DOWNLOAD =
+    "Google Drive did not say whether the connected account may download " +
     "this file, so its content is not read.";
 
   /** The size of a file too large to be worth holding, served only as a stream a test supplies. */
   const BIG = 64 * 1024 * 1024;
   /** A file Drive answers for; `canDownload: null` is one whose answer omits the capability. */
   type ProviderFile = {
-    mimeType: string; content?: Uint8Array; size?: number; canDownload?: boolean | null;
+    mimeType: string;
+    content?: Uint8Array;
+    size?: number;
+    canDownload?: boolean | null;
   };
   const FILES: Record<string, ProviderFile> = {
     "csv-1": { mimeType: "text/csv", content: CSV_BYTES },
@@ -1337,44 +1553,53 @@ describe("Drive file reads", () => {
     answerDownload = undefined;
     exports = [];
     answerExport = undefined;
-    vi.stubGlobal("fetch", vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
-      const url = new URL(input instanceof Request ? input.url : input.toString());
-      urls.push(url.toString());
-      if (url.hostname !== "www.googleapis.com" || !url.pathname.startsWith("/drive/v3/files/")) {
-        throw new Error(`Unexpected provider request: ${url.origin}${url.pathname}`);
-      }
-      const segments = url.pathname.split("/");
-      const exported = segments.at(-1) === "export";
-      const id = decodeURIComponent(segments.at(exported ? -2 : -1)!);
-      const file = FILES[id];
-      if (!file) return Response.json({ error: { code: 404, errors: [{ reason: "notFound" }] } }, { status: 404 });
-      if (exported) {
-        const mimeType = url.searchParams.get("mimeType");
-        exports.push({ fileId: id, mimeType });
-        return answerExport?.() ?? new Response(`${id} as ${mimeType}`);
-      }
-      if (isDownload(url.toString())) {
-        const range = new Headers(init?.headers).get("Range");
-        downloads.push(range);
-        if (answerDownload) return answerDownload();
-        const [, start, end] = range!.match(/^bytes=(\d+)-(\d+)$/)!.map(Number);
-        const content = file.content!;
-        const last = Math.min(end, content.byteLength - 1);
-        return new Response(content.slice(start, last + 1), {
-          status: 206,
-          headers: { "Content-Range": `bytes ${start}-${last}/${content.byteLength}` },
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+        const url = new URL(input instanceof Request ? input.url : input.toString());
+        urls.push(url.toString());
+        if (url.hostname !== "www.googleapis.com" || !url.pathname.startsWith("/drive/v3/files/")) {
+          throw new Error(`Unexpected provider request: ${url.origin}${url.pathname}`);
+        }
+        const segments = url.pathname.split("/");
+        const exported = segments.at(-1) === "export";
+        const id = decodeURIComponent(segments.at(exported ? -2 : -1)!);
+        const file = FILES[id];
+        if (!file)
+          return Response.json(
+            { error: { code: 404, errors: [{ reason: "notFound" }] } },
+            { status: 404 },
+          );
+        if (exported) {
+          const mimeType = url.searchParams.get("mimeType");
+          exports.push({ fileId: id, mimeType });
+          return answerExport?.() ?? new Response(`${id} as ${mimeType}`);
+        }
+        if (isDownload(url.toString())) {
+          const range = new Headers(init?.headers).get("Range");
+          downloads.push(range);
+          if (answerDownload) return answerDownload();
+          const [, start, end] = range!.match(/^bytes=(\d+)-(\d+)$/)!.map(Number);
+          const content = file.content!;
+          const last = Math.min(end, content.byteLength - 1);
+          return new Response(content.slice(start, last + 1), {
+            status: 206,
+            headers: { "Content-Range": `bytes ${start}-${last}/${content.byteLength}` },
+          });
+        }
+        return Response.json({
+          id,
+          name: id,
+          mimeType: file.mimeType,
+          modifiedTime: "2026-08-20T12:00:00Z",
+          ...(file.content ? { size: String(file.content.byteLength) } : {}),
+          ...(file.size === undefined ? {} : { size: String(file.size) }),
+          ...(file.canDownload === null
+            ? {}
+            : { capabilities: { canDownload: file.canDownload ?? true } }),
         });
-      }
-      return Response.json({
-        id,
-        name: id,
-        mimeType: file.mimeType,
-        modifiedTime: "2026-08-20T12:00:00Z",
-        ...file.content ? { size: String(file.content.byteLength) } : {},
-        ...file.size === undefined ? {} : { size: String(file.size) },
-        ...file.canDownload === null ? {} : { capabilities: { canDownload: file.canDownload ?? true } },
-      });
-    }));
+      }),
+    );
     return urls;
   }
 
@@ -1398,8 +1623,13 @@ describe("Drive file reads", () => {
     });
     expect(await new Response(read.content).text()).toBe("region,amount\nEMEA,120\nAPAC,95\n");
     expect(downloads).toEqual([`bytes=0-${CSV_BYTES.byteLength - 1}`]);
-    expect(queue.observations.map(({ title, description, subresources }) =>
-      ({ title, description, subresources }))).toEqual([
+    expect(
+      queue.observations.map(({ title, description, subresources }) => ({
+        title,
+        description,
+        subresources,
+      })),
+    ).toEqual([
       {
         title: "Open file from Google Drive",
         description: "Check current metadata for Drive file csv-1 and open it as a file.",
@@ -1444,9 +1674,12 @@ describe("Drive file reads", () => {
   it("refuses an offset past the end of the file without downloading", async () => {
     using session = newSession().session;
 
-    await expect(Promise.resolve(session.readFile("csv-1", { offset: CSV_BYTES.byteLength + 1 })))
-      .rejects.toThrow(`offset ${CSV_BYTES.byteLength + 1} is past the end of the Drive file, ` +
-        `which is ${CSV_BYTES.byteLength} bytes long.`);
+    await expect(
+      Promise.resolve(session.readFile("csv-1", { offset: CSV_BYTES.byteLength + 1 })),
+    ).rejects.toThrow(
+      `offset ${CSV_BYTES.byteLength + 1} is past the end of the Drive file, ` +
+        `which is ${CSV_BYTES.byteLength} bytes long.`,
+    );
     expect(downloads).toEqual([]);
   });
 
@@ -1478,17 +1711,25 @@ describe("Drive file reads", () => {
   function chunkedAnswer(chunks: number) {
     const state = { pulls: 0, cancelled: false };
     const chunk = new Uint8Array(65_536);
-    const answer = () => new Response(new ReadableStream<Uint8Array>({
-      pull(controller) {
-        if (state.pulls++ < chunks) controller.enqueue(chunk);
-        else controller.close();
-      },
-      cancel() {
-        state.cancelled = true;
-      },
-    }, { highWaterMark: 0 }), {
-      status: 206, headers: { "Content-Range": `bytes 0-${BIG - 1}/${BIG}` },
-    });
+    const answer = () =>
+      new Response(
+        new ReadableStream<Uint8Array>(
+          {
+            pull(controller) {
+              if (state.pulls++ < chunks) controller.enqueue(chunk);
+              else controller.close();
+            },
+            cancel() {
+              state.cancelled = true;
+            },
+          },
+          { highWaterMark: 0 },
+        ),
+        {
+          status: 206,
+          headers: { "Content-Range": `bytes 0-${BIG - 1}/${BIG}` },
+        },
+      );
     return { state, answer };
   }
 
@@ -1511,22 +1752,37 @@ describe("Drive file reads", () => {
   });
 
   it.each([
-    ["doc-1", "The requested Drive file is a Google Doc; open it with openGoogleDoc(), or export " +
-      "it with exportFile()."],
-    ["sheet-1", "The requested Drive file is a Google Sheet; open it with openGoogleSheet(), or " +
-      "export it with exportFile()."],
-    ["deck-1", "The requested Drive file is a Google Slides presentation; open it with " +
-      "openGoogleSlides(), or export it with exportFile()."],
+    [
+      "doc-1",
+      "The requested Drive file is a Google Doc; open it with openGoogleDoc(), or export " +
+        "it with exportFile().",
+    ],
+    [
+      "sheet-1",
+      "The requested Drive file is a Google Sheet; open it with openGoogleSheet(), or " +
+        "export it with exportFile().",
+    ],
+    [
+      "deck-1",
+      "The requested Drive file is a Google Slides presentation; open it with " +
+        "openGoogleSlides(), or export it with exportFile().",
+    ],
     ["folder-1", "The requested Drive item is a folder, which has no content to read."],
-    ["shortcut-1", "The requested Drive item is a shortcut, which is not followed; read its target instead."],
-    ["form-1", "The requested Drive file is a Google-native file (application/vnd.google-apps.form) " +
-      "with no content to download."],
+    [
+      "shortcut-1",
+      "The requested Drive item is a shortcut, which is not followed; read its target instead.",
+    ],
+    [
+      "form-1",
+      "The requested Drive file is a Google-native file (application/vnd.google-apps.form) " +
+        "with no content to download.",
+    ],
   ])("refuses %s after observing it, without downloading", async (fileId, message) => {
     const { queue, session } = newSession();
     using owned = session;
 
     await expect(Promise.resolve(owned.readFile(fileId))).rejects.toThrow(message);
-    expect(queue.observations.map(o => o.title)).toEqual(["Open file from Google Drive"]);
+    expect(queue.observations.map((o) => o.title)).toEqual(["Open file from Google Drive"]);
     expect(downloads).toEqual([]);
   });
 
@@ -1535,7 +1791,8 @@ describe("Drive file reads", () => {
 
     await expect(Promise.resolve(session.readFile("locked-1"))).rejects.toThrow(
       "Google Drive does not let the connected account download this file; its owner or " +
-      "administrator has restricted downloading it.");
+        "administrator has restricted downloading it.",
+    );
     expect(downloads).toEqual([]);
   });
 
@@ -1543,17 +1800,23 @@ describe("Drive file reads", () => {
   it("refuses a file whose download leave Drive does not state, without downloading", async () => {
     using session = newSession().session;
 
-    await expect(Promise.resolve(session.readFile("unflagged-1"))).rejects.toThrow(UNSTATED_DOWNLOAD);
+    await expect(Promise.resolve(session.readFile("unflagged-1"))).rejects.toThrow(
+      UNSTATED_DOWNLOAD,
+    );
     expect(downloads).toEqual([]);
   });
 
   it("explains a download Drive refuses as malware", async () => {
-    answerDownload = () => Response.json(
-      { error: { code: 403, errors: [{ reason: "cannotDownloadAbusiveFile" }] } }, { status: 403 });
+    answerDownload = () =>
+      Response.json(
+        { error: { code: 403, errors: [{ reason: "cannotDownloadAbusiveFile" }] } },
+        { status: 403 },
+      );
     using session = newSession().session;
 
     await expect(Promise.resolve(session.readFile("csv-1"))).rejects.toThrow(
-      "Google identified this file as malware or spam, so only its owner can download it");
+      "Google identified this file as malware or spam, so only its owner can download it",
+    );
   });
 
   it("asks an account connected before content access to reconnect", async () => {
@@ -1562,16 +1825,20 @@ describe("Drive file reads", () => {
     using owned = session;
 
     await expect(Promise.resolve(owned.readFile("csv-1"))).rejects.toThrow(FILE_ACCESS_MISSING);
-    expect(queue.observations.map(o => o.title)).toEqual(["Open file from Google Drive"]);
+    expect(queue.observations.map((o) => o.title)).toEqual(["Open file from Google Drive"]);
   });
 
   it("says the file changed when it shrank past the requested range", async () => {
-    answerDownload = () => Response.json(
-      { error: { code: 416, errors: [{ reason: "requestedRangeNotSatisfiable" }] } }, { status: 416 });
+    answerDownload = () =>
+      Response.json(
+        { error: { code: 416, errors: [{ reason: "requestedRangeNotSatisfiable" }] } },
+        { status: 416 },
+      );
     using session = newSession().session;
 
     await expect(Promise.resolve(session.readFile("csv-1", { offset: 4 }))).rejects.toThrow(
-      "The Drive file changed while it was being read; read it again.");
+      "The Drive file changed while it was being read; read it again.",
+    );
   });
 
   // Its old size and time would make the new bytes look like the whole of the old file, so a
@@ -1580,37 +1847,63 @@ describe("Drive file reads", () => {
   const shrunk = CSV_BYTES.slice(0, -1);
   const n = CSV_BYTES.byteLength;
   it.each([
-    ["grew, by a range's total", () => new Response(grown.slice(0, n), {
-      status: 206, headers: { "Content-Range": `bytes 0-${n - 1}/${grown.byteLength}` },
-    })],
-    ["grew, by a whole-file answer's length", () => new Response(grown, {
-      headers: { "Content-Length": String(grown.byteLength) },
-    })],
-    ["shrank, by a whole-file answer's length", () => new Response(shrunk, {
-      headers: { "Content-Length": String(shrunk.byteLength) },
-    })],
-    ["shrank, by a range of unknown total that ends early", () => new Response(shrunk, {
-      status: 206, headers: { "Content-Range": `bytes 0-${n - 2}/*` },
-    })],
-    ["is unchanged, of a range that ends early all the same", () => new Response(shrunk, {
-      status: 206, headers: { "Content-Range": `bytes 0-${n - 2}/${n}` },
-    })],
+    [
+      "grew, by a range's total",
+      () =>
+        new Response(grown.slice(0, n), {
+          status: 206,
+          headers: { "Content-Range": `bytes 0-${n - 1}/${grown.byteLength}` },
+        }),
+    ],
+    [
+      "grew, by a whole-file answer's length",
+      () =>
+        new Response(grown, {
+          headers: { "Content-Length": String(grown.byteLength) },
+        }),
+    ],
+    [
+      "shrank, by a whole-file answer's length",
+      () =>
+        new Response(shrunk, {
+          headers: { "Content-Length": String(shrunk.byteLength) },
+        }),
+    ],
+    [
+      "shrank, by a range of unknown total that ends early",
+      () =>
+        new Response(shrunk, {
+          status: 206,
+          headers: { "Content-Range": `bytes 0-${n - 2}/*` },
+        }),
+    ],
+    [
+      "is unchanged, of a range that ends early all the same",
+      () =>
+        new Response(shrunk, {
+          status: 206,
+          headers: { "Content-Range": `bytes 0-${n - 2}/${n}` },
+        }),
+    ],
   ])("withholds every byte when Drive says the file %s", async (_name, answer) => {
     answerDownload = answer;
     const { queue, session } = newSession();
     using owned = session;
 
     await expect(Promise.resolve(owned.readFile("csv-1"))).rejects.toThrow(
-      "The Drive file changed while it was being read; read it again.");
-    expect(queue.observations.map(o => o.title)).toEqual(["Open file from Google Drive"]);
+      "The Drive file changed while it was being read; read it again.",
+    );
+    expect(queue.observations.map((o) => o.title)).toEqual(["Open file from Google Drive"]);
   });
 
   // Its headers promise the whole range, so only the stream can say otherwise: it fails in place
   // of ending short. Over RPC the failure arrives as a broken stream, without the refusal's words.
   it("fails the stream, after the bytes it had, when the answer ends inside its range", async () => {
-    answerDownload = () => new Response(shrunk, {
-      status: 206, headers: { "Content-Range": `bytes 0-${n - 1}/${n}` },
-    });
+    answerDownload = () =>
+      new Response(shrunk, {
+        status: 206,
+        headers: { "Content-Range": `bytes 0-${n - 1}/${n}` },
+      });
     using session = newSession().session;
 
     const read = await session.readFile("csv-1");
@@ -1636,7 +1929,9 @@ describe("Drive file reads", () => {
     using owned = session;
     queue.refuse.add("Read file from Google Drive");
 
-    await expect(Promise.resolve(owned.readFile("stream-1"))).rejects.toThrow("Observation refused");
+    await expect(Promise.resolve(owned.readFile("stream-1"))).rejects.toThrow(
+      "Observation refused",
+    );
     expect(downloads).toHaveLength(1);
     expect(state.cancelled).toBe(true);
   });
@@ -1682,11 +1977,19 @@ describe("Drive file reads", () => {
   const WAITING_COPY_1: Record<string, { queued: JournalEntry<DriveAction>; holds: Uint8Array }> = {
     copy: {
       queued: {
-        id: 1, action: {
-          kind: "copyFile", payload: {
-            fileId: "csv-1", fileName: "csv-1", name: "Copy of csv-1", mimeType: "text/csv",
-            toFolderId: "folder-1", toName: "folder-1", queuedAt: "2026-08-20T12:00:00.000Z",
-            copyId: "copy-1", size: CSV_BYTES.byteLength,
+        id: 1,
+        action: {
+          kind: "copyFile",
+          payload: {
+            fileId: "csv-1",
+            fileName: "csv-1",
+            name: "Copy of csv-1",
+            mimeType: "text/csv",
+            toFolderId: "folder-1",
+            toName: "folder-1",
+            queuedAt: "2026-08-20T12:00:00.000Z",
+            copyId: "copy-1",
+            size: CSV_BYTES.byteLength,
           },
         },
       },
@@ -1694,10 +1997,16 @@ describe("Drive file reads", () => {
     },
     upload: {
       queued: {
-        id: 1, action: {
-          kind: "uploadFile", payload: {
-            name: "upload.csv", contentType: "text/csv", toFolderId: "folder-1", toName: "folder-1",
-            queuedAt: "2026-08-20T12:00:00.000Z", fileId: "copy-1",
+        id: 1,
+        action: {
+          kind: "uploadFile",
+          payload: {
+            name: "upload.csv",
+            contentType: "text/csv",
+            toFolderId: "folder-1",
+            toName: "folder-1",
+            queuedAt: "2026-08-20T12:00:00.000Z",
+            fileId: "copy-1",
             file: { handle: "h1", size: UPLOAD_BYTES.byteLength, digest: "d1" },
           },
         },
@@ -1710,37 +2019,47 @@ describe("Drive file reads", () => {
   // decision in progress: the stream it hands over, or the file the decision made, must still be
   // readable.
   it.each([
-    ["copy", "made meanwhile", true], ["copy", "still waiting", false],
-    ["upload", "made meanwhile", true], ["upload", "still waiting", false],
-  ])("reads a waiting %s past a decision held longer than the idle limit, %s", async (kind, _, made) => {
-    const { queued, holds } = WAITING_COPY_1[kind];
-    let pending = [queued];
-    const rechecking = Promise.withResolvers<void>();
-    const decided = Promise.withResolvers<void>();
-    let checks = 0;
-    const writes: DriveQueue = {
-      ...NO_COMMENTS, access: "write", queued: () => pending,
-      waiting: async read => {
-        if (++checks === 1) return read(pending);
-        rechecking.resolve();
-        await decided.promise;
-        return read(pending);
-      },
-      uploads: { ...NO_COMMENTS.uploads, readStream: async () => new Blob([UPLOAD_BYTES]).stream() },
-    };
-    using session = newSession(undefined, { kind: "account" }, writes).session;
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    ["copy", "made meanwhile", true],
+    ["copy", "still waiting", false],
+    ["upload", "made meanwhile", true],
+    ["upload", "still waiting", false],
+  ])(
+    "reads a waiting %s past a decision held longer than the idle limit, %s",
+    async (kind, _, made) => {
+      const { queued, holds } = WAITING_COPY_1[kind];
+      let pending = [queued];
+      const rechecking = Promise.withResolvers<void>();
+      const decided = Promise.withResolvers<void>();
+      let checks = 0;
+      const writes: DriveQueue = {
+        ...NO_COMMENTS,
+        access: "write",
+        queued: () => pending,
+        waiting: async (read) => {
+          if (++checks === 1) return read(pending);
+          rechecking.resolve();
+          await decided.promise;
+          return read(pending);
+        },
+        uploads: {
+          ...NO_COMMENTS.uploads,
+          readStream: async () => new Blob([UPLOAD_BYTES]).stream(),
+        },
+      };
+      using session = newSession(undefined, { kind: "account" }, writes).session;
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
 
-    const reading = Promise.resolve(session.readFile("copy-1"));
-    await rechecking.promise;
-    await vi.advanceTimersByTimeAsync(2 * FILE_READ_IDLE_MS);
-    if (made) pending = [];
-    decided.resolve();
-    const read = await reading;
-    vi.useRealTimers();
+      const reading = Promise.resolve(session.readFile("copy-1"));
+      await rechecking.promise;
+      await vi.advanceTimersByTimeAsync(2 * FILE_READ_IDLE_MS);
+      if (made) pending = [];
+      decided.resolve();
+      const read = await reading;
+      vi.useRealTimers();
 
-    expect(await bytesOf(read)).toEqual(made ? COPY_BYTES : holds);
-  });
+      expect(await bytesOf(read)).toEqual(made ? COPY_BYTES : holds);
+    },
+  );
 
   // Nothing limits how many a binding reads at once: an open stream costs it a chunk, not a file.
   it("opens as many reads at once as are asked for", async () => {
@@ -1762,8 +2081,9 @@ describe("Drive file reads", () => {
     const { queue, session } = newSession(undefined, { kind: "file", fileId: "csv-1" });
     using owned = session;
 
-    await expect(Promise.resolve(owned.readFile("locked-1")))
-      .rejects.toThrow("The requested file is outside this Drive binding.");
+    await expect(Promise.resolve(owned.readFile("locked-1"))).rejects.toThrow(
+      "The requested file is outside this Drive binding.",
+    );
     expect(providerUrls).toEqual([]);
     expect(queue.observations).toEqual([]);
   });
@@ -1781,8 +2101,13 @@ describe("Drive file reads", () => {
     });
     expect(await new Response(exported.content).text()).toBe("doc-1 as text/markdown");
     expect(exports).toEqual([{ fileId: "doc-1", mimeType: "text/markdown" }]);
-    expect(queue.observations.map(({ title, description, subresources }) =>
-      ({ title, description, subresources }))).toEqual([
+    expect(
+      queue.observations.map(({ title, description, subresources }) => ({
+        title,
+        description,
+        subresources,
+      })),
+    ).toEqual([
       {
         title: "Open file from Google Drive",
         description: "Check current metadata for Drive file doc-1 and open it as a file.",
@@ -1811,64 +2136,105 @@ describe("Drive file reads", () => {
   });
 
   it.each([
-    ["doc-1", "xlsx", "A Google Doc does not export to xlsx; it exports to docx, odt, rtf, pdf, " +
-      "txt, html, epub, md."],
-    ["sheet-1", "md", "A Google Sheet does not export to md; it exports to xlsx, ods, pdf, csv, tsv."],
-    ["csv-1", "pdf", "Only Google Docs, Sheets and Slides files are exported. The requested Drive " +
-      "item is a file with content of its own; read it with readFile()."],
-    ["folder-1", "pdf", "Only Google Docs, Sheets and Slides files are exported. The requested " +
-      "Drive item is a folder."],
-    ["locked-doc-1", "pdf", "Google Drive does not let the connected account download this file; " +
-      "its owner or administrator has restricted downloading it."],
+    [
+      "doc-1",
+      "xlsx",
+      "A Google Doc does not export to xlsx; it exports to docx, odt, rtf, pdf, " +
+        "txt, html, epub, md.",
+    ],
+    [
+      "sheet-1",
+      "md",
+      "A Google Sheet does not export to md; it exports to xlsx, ods, pdf, csv, tsv.",
+    ],
+    [
+      "csv-1",
+      "pdf",
+      "Only Google Docs, Sheets and Slides files are exported. The requested Drive " +
+        "item is a file with content of its own; read it with readFile().",
+    ],
+    [
+      "folder-1",
+      "pdf",
+      "Only Google Docs, Sheets and Slides files are exported. The requested " +
+        "Drive item is a folder.",
+    ],
+    [
+      "locked-doc-1",
+      "pdf",
+      "Google Drive does not let the connected account download this file; " +
+        "its owner or administrator has restricted downloading it.",
+    ],
     ["unflagged-doc-1", "pdf", UNSTATED_DOWNLOAD],
-  ] as const)("refuses to export %s as %s without asking Drive to", async (fileId, format, message) => {
-    using session = newSession().session;
+  ] as const)(
+    "refuses to export %s as %s without asking Drive to",
+    async (fileId, format, message) => {
+      using session = newSession().session;
 
-    await expect(Promise.resolve(session.exportFile(fileId, format))).rejects.toThrow(message);
-    expect(exports).toEqual([]);
-  });
+      await expect(Promise.resolve(session.exportFile(fileId, format))).rejects.toThrow(message);
+      expect(exports).toEqual([]);
+    },
+  );
 
   it("says what to do when the export is over Google's 10 MB", async () => {
-    answerExport = () => Response.json(
-      { error: { code: 403, errors: [{ reason: "exportSizeLimitExceeded" }] } }, { status: 403 });
+    answerExport = () =>
+      Response.json(
+        { error: { code: 403, errors: [{ reason: "exportSizeLimitExceeded" }] } },
+        { status: 403 },
+      );
     using session = newSession().session;
 
     await expect(Promise.resolve(session.exportFile("doc-1", "pdf"))).rejects.toThrow(
-      "Google Drive exports at most 10 MB, and this file is larger in that format.");
+      "Google Drive exports at most 10 MB, and this file is larger in that format.",
+    );
   });
 
   // Its size in that format is a fact about the file's content, which this read was refused.
   it("withholds Google's size refusal from an export whose read is not authorized", async () => {
-    answerExport = () => Response.json(
-      { error: { code: 403, errors: [{ reason: "exportSizeLimitExceeded" }] } }, { status: 403 });
+    answerExport = () =>
+      Response.json(
+        { error: { code: 403, errors: [{ reason: "exportSizeLimitExceeded" }] } },
+        { status: 403 },
+      );
     const { queue, session } = newSession();
     using owned = session;
     queue.refuse.add("Export file from Google Drive");
 
-    await expect(Promise.resolve(owned.exportFile("doc-1", "pdf")))
-      .rejects.toThrow("Observation refused");
+    await expect(Promise.resolve(owned.exportFile("doc-1", "pdf"))).rejects.toThrow(
+      "Observation refused",
+    );
   });
 
   it("asks an account connected before content access to reconnect to export", async () => {
     answerExport = () => Response.json(NOT_AUTHORIZED_TO_FILE, { status: 403 });
     using session = newSession().session;
 
-    await expect(Promise.resolve(session.exportFile("doc-1", "pdf")))
-      .rejects.toThrow(FILE_ACCESS_MISSING);
+    await expect(Promise.resolve(session.exportFile("doc-1", "pdf"))).rejects.toThrow(
+      FILE_ACCESS_MISSING,
+    );
   });
 
   it("withholds an export whose read is not authorized, ending it", async () => {
     let cancelled = false;
-    answerExport = () => new Response(new ReadableStream<Uint8Array>({
-      pull: controller => controller.enqueue(new Uint8Array(65_536)),
-      cancel: () => { cancelled = true; },
-    }, { highWaterMark: 0 }));
+    answerExport = () =>
+      new Response(
+        new ReadableStream<Uint8Array>(
+          {
+            pull: (controller) => controller.enqueue(new Uint8Array(65_536)),
+            cancel: () => {
+              cancelled = true;
+            },
+          },
+          { highWaterMark: 0 },
+        ),
+      );
     const { queue, session } = newSession();
     using owned = session;
     queue.refuse.add("Export file from Google Drive");
 
-    await expect(Promise.resolve(owned.exportFile("doc-1", "pdf")))
-      .rejects.toThrow("Observation refused");
+    await expect(Promise.resolve(owned.exportFile("doc-1", "pdf"))).rejects.toThrow(
+      "Observation refused",
+    );
     expect(exports).toHaveLength(1);
     expect(cancelled).toBe(true);
   });
@@ -1888,12 +2254,16 @@ describe("Drive file reads", () => {
     using owned = session;
 
     await expect(Promise.resolve(owned.exportFile("doc-1", "pdf"))).rejects.toThrow(
-      "That file has changes waiting for approval, which an export would leave out");
+      "That file has changes waiting for approval, which an export would leave out",
+    );
     expect(await bytesOf(await owned.exportFile("sheet-1", "csv"))).toEqual(
-      new TextEncoder().encode("sheet-1 as text/csv"));
+      new TextEncoder().encode("sheet-1 as text/csv"),
+    );
     expect(exports).toEqual([{ fileId: "sheet-1", mimeType: "text/csv" }]);
-    expect(queue.observations.map(o => o.title)).toEqual([
-      "Open file from Google Drive", "Open file from Google Drive", "Export file from Google Drive",
+    expect(queue.observations.map((o) => o.title)).toEqual([
+      "Open file from Google Drive",
+      "Open file from Google Drive",
+      "Export file from Google Drive",
     ]);
   });
 
@@ -1901,35 +2271,41 @@ describe("Drive file reads", () => {
   // and one of another file, stalled on Google, would otherwise hold the export with it.
   it("exports a file while an approval is running, without waiting for it to end", async () => {
     let endApproval!: () => void;
-    const approval = new Promise<void>(resolve => { endApproval = resolve; });
+    const approval = new Promise<void>((resolve) => {
+      endApproval = resolve;
+    });
     const { session } = newSession(undefined, undefined, {
       ...NO_COMMENTS,
       access: "write",
-      waiting: read => approval.then(() => read([])),
-      undecided: read => approval.then(() => read([])),
+      waiting: (read) => approval.then(() => read([])),
+      undecided: (read) => approval.then(() => read([])),
     });
     using owned = session;
 
     expect(await bytesOf(await owned.exportFile("sheet-1", "csv"))).toEqual(
-      new TextEncoder().encode("sheet-1 as text/csv"));
+      new TextEncoder().encode("sheet-1 as text/csv"),
+    );
     endApproval();
   });
 
   // pending:<n> names the file a native copy made from then on, which needs no queue read.
   it("exports a native copy by its pending ID once made, while another approval is running", async () => {
     let endApproval!: () => void;
-    const approval = new Promise<void>(resolve => { endApproval = resolve; });
+    const approval = new Promise<void>((resolve) => {
+      endApproval = resolve;
+    });
     const { session } = newSession(undefined, undefined, {
       ...NO_COMMENTS,
       access: "write",
-      waiting: read => approval.then(() => read([])),
-      undecided: read => approval.then(() => read([])),
-      madeFile: actionId => actionId === 5 ? "sheet-1" : undefined,
+      waiting: (read) => approval.then(() => read([])),
+      undecided: (read) => approval.then(() => read([])),
+      madeFile: (actionId) => (actionId === 5 ? "sheet-1" : undefined),
     });
     using owned = session;
 
     expect(await bytesOf(await owned.exportFile("pending:5", "csv"))).toEqual(
-      new TextEncoder().encode("sheet-1 as text/csv"));
+      new TextEncoder().encode("sheet-1 as text/csv"),
+    );
     endApproval();
   });
 
@@ -1943,13 +2319,14 @@ describe("Drive file reads", () => {
     };
     const { session } = newSession(undefined, undefined, {
       ...NO_COMMENTS,
-      waiting: read => read([{ id: 7, action: { kind: "appendText", payload: edit } }]),
+      waiting: (read) => read([{ id: 7, action: { kind: "appendText", payload: edit } }]),
       queued: () => [{ id: 7, action: { kind: "appendText", payload: edit } }],
     });
     using owned = session;
 
     expect(await bytesOf(await owned.exportFile("doc-1", "txt"))).toEqual(
-      new TextEncoder().encode("doc-1 as text/plain"));
+      new TextEncoder().encode("doc-1 as text/plain"),
+    );
   });
 
   it("exports only the bound file of an exact-file binding", async () => {
@@ -1957,12 +2334,15 @@ describe("Drive file reads", () => {
     using owned = session;
 
     expect(await bytesOf(await owned.exportFile("doc-1", "txt"))).toEqual(
-      new TextEncoder().encode("doc-1 as text/plain"));
-    await expect(Promise.resolve(owned.exportFile("sheet-1", "csv")))
-      .rejects.toThrow("The requested file is outside this Drive binding.");
+      new TextEncoder().encode("doc-1 as text/plain"),
+    );
+    await expect(Promise.resolve(owned.exportFile("sheet-1", "csv"))).rejects.toThrow(
+      "The requested file is outside this Drive binding.",
+    );
     expect(exports).toEqual([{ fileId: "doc-1", mimeType: "text/plain" }]);
-    expect(queue.observations.map(o => o.title)).toEqual([
-      "Open file from Google Drive", "Export file from Google Drive",
+    expect(queue.observations.map((o) => o.title)).toEqual([
+      "Open file from Google Drive",
+      "Export file from Google Drive",
     ]);
   });
 });
@@ -1995,8 +2375,10 @@ describe("Drive Doc tab selection", () => {
 
     expect(docFetches()).toBe(1);
     expect(queue.observations.map(({ title }) => title)).toEqual([
-      "Open Google Doc from Google Drive", "List Google Doc tabs",
-      "Read Google Doc content", "Read Google Doc content",
+      "Open Google Doc from Google Drive",
+      "List Google Doc tabs",
+      "Read Google Doc content",
+      "Read Google Doc content",
     ]);
     expect(queue.observations.at(-1)?.description).toContain('tab "Appendix" (appendix)');
   });
@@ -2042,8 +2424,9 @@ describe("Drive Doc tab selection", () => {
 
     expect(await doc.getContent("metrics")).toBe("Metrics body\n");
     expect(docFetches()).toBe(1);
-    expect(providerUrls.some(url => new URL(url).searchParams.get("fields") === "revisionId"))
-      .toBe(true);
+    expect(
+      providerUrls.some((url) => new URL(url).searchParams.get("fields") === "revisionId"),
+    ).toBe(true);
   });
 
   // Google omits revisionId unless the caller can edit, which is the normal case for a Doc
@@ -2061,8 +2444,9 @@ describe("Drive Doc tab selection", () => {
     expect(await doc.listTabs()).toHaveLength(5);
     expect(docFetches()).toBe(2);
     // Nothing to compare, so the revision probe is not worth a request.
-    expect(providerUrls.some(url => new URL(url).searchParams.get("fields") === "revisionId"))
-      .toBe(false);
+    expect(
+      providerUrls.some((url) => new URL(url).searchParams.get("fields") === "revisionId"),
+    ).toBe(false);
   });
 
   it("pipelines a tab read before its session stub resolves", async () => {
@@ -2078,10 +2462,16 @@ describe("Drive Doc tab selection", () => {
   });
 
   it.each([
-    [undefined, "getContent: tabId is required for documents with multiple tabs. " +
-      "Call listTabs() to choose a tab."],
-    ["ghost", 'getContent: no tab with ID "ghost" exists in this document. ' +
-      "Call listTabs() to refresh the tab list."],
+    [
+      undefined,
+      "getContent: tabId is required for documents with multiple tabs. " +
+        "Call listTabs() to choose a tab.",
+    ],
+    [
+      "ghost",
+      'getContent: no tab with ID "ghost" exists in this document. ' +
+        "Call listTabs() to refresh the tab list.",
+    ],
   ] as const)("fails closed on selector %s", async (tabId, message) => {
     const { queue, session } = newSession();
     using owned = session;
@@ -2117,8 +2507,16 @@ describe("folder-scoped native sessions", () => {
   /** The subtree the provider answers from. Tests move files by rewriting `parents` here. */
   function subtree(): Map<string, Node> {
     return new Map<string, Node>([
-      [ROOT, { id: ROOT, mimeType: FOLDER_MIME, parents: ["above"], trashed: false,
-        capabilities: { canListChildren: true } }],
+      [
+        ROOT,
+        {
+          id: ROOT,
+          mimeType: FOLDER_MIME,
+          parents: ["above"],
+          trashed: false,
+          capabilities: { canListChildren: true },
+        },
+      ],
       ["doc-1", { id: "doc-1", mimeType: DOC_MIME, parents: [ROOT], trashed: false }],
       ["sheet-1", { id: "sheet-1", mimeType: SHEET_MIME, parents: [ROOT], trashed: false }],
     ]);
@@ -2127,8 +2525,9 @@ describe("folder-scoped native sessions", () => {
   /** One multipart `files.get` batch response, echoing each requested ID by Content-ID position. */
   function batchResponse(body: string, nodes: Map<string, Node>): Response {
     const boundary = "folder_batch";
-    const ids = [...body.matchAll(/GET \/drive\/v3\/files\/([^?]+)\?/g)]
-      .map(match => decodeURIComponent(match[1]));
+    const ids = [...body.matchAll(/GET \/drive\/v3\/files\/([^?]+)\?/g)].map((match) =>
+      decodeURIComponent(match[1]),
+    );
     const parts = ids.map((id, index) => {
       const node = nodes.get(id);
       return [
@@ -2154,106 +2553,137 @@ describe("folder-scoped native sessions", () => {
    * is still being read.
    */
   function installFolderProvider(
-    nodes: Map<string, Node>, onNativeRead?: () => void, onLastChunk?: () => void,
+    nodes: Map<string, Node>,
+    onNativeRead?: () => void,
+    onLastChunk?: () => void,
   ) {
     const nativeCalls: string[] = [];
-    vi.stubGlobal("fetch", vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
-      const url = new URL(input instanceof Request ? input.url : input.toString());
-      if (isDownload(url.toString())) {
-        const range = new Headers(init?.headers).get("Range");
-        nativeCalls.push(range?.startsWith("bytes=0-") === false ? `download ${range}` : "download");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+        const url = new URL(input instanceof Request ? input.url : input.toString());
+        if (isDownload(url.toString())) {
+          const range = new Headers(init?.headers).get("Range");
+          nativeCalls.push(
+            range?.startsWith("bytes=0-") === false ? `download ${range}` : "download",
+          );
+          onNativeRead?.();
+          // A range from past the start is answered as one; any other with the whole file.
+          if (range?.startsWith("bytes=0-") === false) return rangedDownload(range);
+          const half = PDF_BYTES.byteLength >> 1;
+          let sent = 0;
+          return new Response(
+            new ReadableStream<Uint8Array>(
+              {
+                pull(controller) {
+                  if (sent++ === 0) return controller.enqueue(PDF_BYTES.slice(0, half));
+                  onLastChunk?.();
+                  controller.enqueue(PDF_BYTES.slice(half));
+                  controller.close();
+                },
+                cancel() {
+                  nativeCalls.push("download cancelled");
+                },
+              },
+              { highWaterMark: 0 },
+            ),
+            { headers: { "Content-Type": PDF_MIME } },
+          );
+        }
+        if (url.pathname === "/batch/drive/v3") {
+          return batchResponse(String(init?.body ?? ""), nodes);
+        }
+        if (url.pathname === "/drive/v3/files") {
+          const parents = [
+            ...(url.searchParams.get("q") ?? "").matchAll(/'([^']+)' in parents/g),
+          ].map((match) => match[1]);
+          const files = [...nodes.values()].filter(
+            (node) => node.mimeType !== FOLDER_MIME && parents.includes(node.parents?.[0] ?? ""),
+          );
+          return Response.json({
+            files: files.map((node) => ({
+              ...node,
+              name: node.id,
+              modifiedTime: "2026-08-20T12:00:00Z",
+            })),
+          });
+        }
+        if (url.pathname.endsWith("/export")) {
+          nativeCalls.push(`export ${url.searchParams.get("mimeType")}`);
+          onNativeRead?.();
+          return new Response("exported", {
+            headers: { "Content-Type": url.searchParams.get("mimeType")! },
+          });
+        }
+        if (url.pathname.includes("/drive/v3/files/")) {
+          const id = decodeURIComponent(url.pathname.split("/").at(-1)!);
+          const node = nodes.get(id);
+          if (!node) return Response.json({}, { status: 404 });
+          return Response.json({ name: id, modifiedTime: "2026-08-20T12:00:00Z", ...node });
+        }
+        nativeCalls.push(url.hostname);
         onNativeRead?.();
-        // A range from past the start is answered as one; any other with the whole file.
-        if (range?.startsWith("bytes=0-") === false) return rangedDownload(range);
-        const half = PDF_BYTES.byteLength >> 1;
-        let sent = 0;
-        return new Response(new ReadableStream<Uint8Array>({
-          pull(controller) {
-            if (sent++ === 0) return controller.enqueue(PDF_BYTES.slice(0, half));
-            onLastChunk?.();
-            controller.enqueue(PDF_BYTES.slice(half));
-            controller.close();
-          },
-          cancel() {
-            nativeCalls.push("download cancelled");
-          },
-        }, { highWaterMark: 0 }), { headers: { "Content-Type": PDF_MIME } });
-      }
-      if (url.pathname === "/batch/drive/v3") {
-        return batchResponse(String(init?.body ?? ""), nodes);
-      }
-      if (url.pathname === "/drive/v3/files") {
-        const parents = [...(url.searchParams.get("q") ?? "").matchAll(/'([^']+)' in parents/g)]
-          .map(match => match[1]);
-        const files = [...nodes.values()].filter(
-          node => node.mimeType !== FOLDER_MIME && parents.includes(node.parents?.[0] ?? ""));
+        if (url.hostname === "docs.googleapis.com") {
+          return docsGetResponse(url, new Headers(init?.headers), {
+            documentId: decodeURIComponent(url.pathname.split("/").at(-1)!),
+            title: "Quarterly plan",
+            revisionId: "revision-1",
+            tabs: [docTab("solo", "Solo", "")],
+          });
+        }
+        if (url.pathname.endsWith("/values:batchGet")) {
+          return Response.json({
+            valueRanges: url.searchParams
+              .getAll("ranges")
+              .map((range) => ({ range, values: [["x"]] })),
+          });
+        }
+        // A format read: the one bold cell A1.
+        if (url.hostname === "sheets.googleapis.com" && url.searchParams.has("ranges")) {
+          return Response.json({
+            sheets: [
+              formatSheet({ sheetId: 0, title: "Sheet1" }, [
+                {
+                  startRow: 0,
+                  startColumn: 0,
+                  formats: [[{ textFormat: { bold: true } }, undefined]],
+                },
+              ]),
+            ],
+          });
+        }
+        if (url.hostname === "slides.googleapis.com") return slidesResponse(url);
         return Response.json({
-          files: files.map(node => ({ ...node, name: node.id, modifiedTime: "2026-08-20T12:00:00Z" })),
+          spreadsheetId: "sheet-1",
+          properties: { title: "Forecast" },
+          sheets: [{ properties: { sheetId: 0, title: "Sheet1", index: 0 } }],
         });
-      }
-      if (url.pathname.endsWith("/export")) {
-        nativeCalls.push(`export ${url.searchParams.get("mimeType")}`);
-        onNativeRead?.();
-        return new Response("exported", {
-          headers: { "Content-Type": url.searchParams.get("mimeType")! },
-        });
-      }
-      if (url.pathname.includes("/drive/v3/files/")) {
-        const id = decodeURIComponent(url.pathname.split("/").at(-1)!);
-        const node = nodes.get(id);
-        if (!node) return Response.json({}, { status: 404 });
-        return Response.json({ name: id, modifiedTime: "2026-08-20T12:00:00Z", ...node });
-      }
-      nativeCalls.push(url.hostname);
-      onNativeRead?.();
-      if (url.hostname === "docs.googleapis.com") {
-        return docsGetResponse(url, new Headers(init?.headers), {
-          documentId: decodeURIComponent(url.pathname.split("/").at(-1)!),
-          title: "Quarterly plan",
-          revisionId: "revision-1",
-          tabs: [docTab("solo", "Solo", "")],
-        });
-      }
-      if (url.pathname.endsWith("/values:batchGet")) {
-        return Response.json({
-          valueRanges: url.searchParams.getAll("ranges").map(range => ({ range, values: [["x"]] })),
-        });
-      }
-      // A format read: the one bold cell A1.
-      if (url.hostname === "sheets.googleapis.com" && url.searchParams.has("ranges")) {
-        return Response.json({
-          sheets: [formatSheet({ sheetId: 0, title: "Sheet1" }, [
-            { startRow: 0, startColumn: 0, formats: [[{ textFormat: { bold: true } }, undefined]] },
-          ])],
-        });
-      }
-      if (url.hostname === "slides.googleapis.com") return slidesResponse(url);
-      return Response.json({
-        spreadsheetId: "sheet-1",
-        properties: { title: "Forecast" },
-        sheets: [{ properties: { sheetId: 0, title: "Sheet1", index: 0 } }],
-      });
-    }));
+      }),
+    );
     return nativeCalls;
   }
 
   function folderSession(
-    nodes: Map<string, Node>, convertPdf?: PdfConverter, writes: DriveQueue = NO_COMMENTS,
+    nodes: Map<string, Node>,
+    convertPdf?: PdfConverter,
+    writes: DriveQueue = NO_COMMENTS,
   ) {
     const queue = new TestApprovalQueue();
     return {
       queue,
-      session: new RpcStub(new GoogleDriveSessionImpl(
-        new DriveApi(getAccessToken),
-        new GoogleDocsApi(getAccessToken),
-        new GoogleSheetsApi(getAccessToken),
-        new GoogleSlidesApi(getAccessToken),
-        convertPdf,
-        { kind: "folder", folderId: ROOT },
-        new RpcStub(queue),
-        writes,
-        undefined,
-      )),
+      session: new RpcStub(
+        new GoogleDriveSessionImpl(
+          new DriveApi(getAccessToken),
+          new GoogleDocsApi(getAccessToken),
+          new GoogleSheetsApi(getAccessToken),
+          new GoogleSlidesApi(getAccessToken),
+          convertPdf,
+          { kind: "folder", folderId: ROOT },
+          new RpcStub(queue),
+          writes,
+          undefined,
+        ),
+      ),
     };
   }
 
@@ -2268,7 +2698,7 @@ describe("folder-scoped native sessions", () => {
     using doc = await session.openGoogleDoc("doc-1");
     expect((await doc.getMetadata()).title).toBe("doc-1");
     expect(await doc.getContent()).toBe("");
-    expect(queue.observations.slice(-2).map(o => o.subresources)).toEqual([
+    expect(queue.observations.slice(-2).map((o) => o.subresources)).toEqual([
       [`drive/folder/${ROOT}`, "drive/file/doc-1", "docs/document/doc-1"],
       [`drive/folder/${ROOT}`, "drive/file/doc-1", "docs/document/doc-1"],
     ]);
@@ -2276,31 +2706,49 @@ describe("folder-scoped native sessions", () => {
     using sheet = await session.openGoogleSheet("sheet-1");
     expect((await sheet.getSpreadsheet()).title).toBe("Forecast");
     expect((await sheet.readRange("A1:A1")).values).toEqual([["x"]]);
-    expect((await sheet.readRanges(["A1:A1", "B1:B1"])).map(r => r.range))
-      .toEqual(["A1:A1", "B1:B1"]);
+    expect((await sheet.readRanges(["A1:A1", "B1:B1"])).map((r) => r.range)).toEqual([
+      "A1:A1",
+      "B1:B1",
+    ]);
 
     // Formats are read with `spreadsheets.get` and an A1 range, which the read-only grant allows,
     // and a mask that asks for no cell's value.
     const fetched = vi.mocked(fetch);
     const before = fetched.mock.calls.length;
-    expect(await sheet.readFormats("A1:B1"))
-      .toEqual({ range: "Sheet1!A1:B1", formats: [[{ bold: true }, null]], rowHeights: [21], columnWidths: [100, 100] });
-    const formatUrls = fetched.mock.calls.slice(before)
+    expect(await sheet.readFormats("A1:B1")).toEqual({
+      range: "Sheet1!A1:B1",
+      formats: [[{ bold: true }, null]],
+      rowHeights: [21],
+      columnWidths: [100, 100],
+    });
+    const formatUrls = fetched.mock.calls
+      .slice(before)
       .map(([input]) => new URL(input instanceof Request ? input.url : input.toString()))
-      .filter(url => url.hostname === "sheets.googleapis.com");
-    expect(formatUrls.map(url => [url.pathname, url.searchParams.getAll("ranges")]))
-      .toEqual([["/v4/spreadsheets/sheet-1", ["A1:B1"]]]);
+      .filter((url) => url.hostname === "sheets.googleapis.com");
+    expect(formatUrls.map((url) => [url.pathname, url.searchParams.getAll("ranges")])).toEqual([
+      ["/v4/spreadsheets/sheet-1", ["A1:B1"]],
+    ]);
     let mask = formatUrls[0].searchParams.get("fields") ?? "";
     expect(mask).toContain("userEnteredFormat(");
-    for (let field of ["formattedValue", "effectiveValue", "userEnteredValue", "hyperlink", "note"]) {
+    for (let field of [
+      "formattedValue",
+      "effectiveValue",
+      "userEnteredValue",
+      "hyperlink",
+      "note",
+    ]) {
       expect(mask).not.toContain(field);
     }
 
     // The capability itself has no write method, whatever a caller sends it.
     const writable = sheet as unknown as GoogleSpreadsheetSession;
-    await expect(Promise.resolve(writable.updateSpreadsheet([
-      { op: "writeCells", range: "Sheet1!A1", values: [["changed"]] },
-    ]))).rejects.toThrow('The RPC receiver does not implement the method "updateSpreadsheet".');
+    await expect(
+      Promise.resolve(
+        writable.updateSpreadsheet([
+          { op: "writeCells", range: "Sheet1!A1", values: [["changed"]] },
+        ]),
+      ),
+    ).rejects.toThrow('The RPC receiver does not implement the method "updateSpreadsheet".');
   });
 
   // The capability was minted while the file was inside; the move is what revokes it, and it has to
@@ -2346,8 +2794,12 @@ describe("folder-scoped native sessions", () => {
     using deck = await session.openGoogleSlides("deck-1");
     expect((await deck.getPresentation()).title).toBe("Quarterly review");
 
-    nodes.set("deck-1",
-      { id: "deck-1", mimeType: SLIDES_MIME, parents: ["elsewhere"], trashed: false });
+    nodes.set("deck-1", {
+      id: "deck-1",
+      mimeType: SLIDES_MIME,
+      parents: ["elsewhere"],
+      trashed: false,
+    });
     nativeCalls.length = 0;
 
     await expect(Promise.resolve(deck.getPresentation())).rejects.toThrow(OUTSIDE);
@@ -2361,7 +2813,12 @@ describe("folder-scoped native sessions", () => {
   it("discards content when the move lands during the provider read", async () => {
     const nodes = subtree();
     installFolderProvider(nodes, () => {
-      nodes.set("doc-1", { id: "doc-1", mimeType: DOC_MIME, parents: ["elsewhere"], trashed: false });
+      nodes.set("doc-1", {
+        id: "doc-1",
+        mimeType: DOC_MIME,
+        parents: ["elsewhere"],
+        trashed: false,
+      });
     });
     const { queue, session } = folderSession(nodes);
     using scoped = session;
@@ -2377,17 +2834,27 @@ describe("folder-scoped native sessions", () => {
   // wire and that a malformed one is refused there rather than deep in a query builder.
   it("searches named child folders across the RPC boundary", async () => {
     const nodes = subtree();
-    nodes.set("sub-a", { id: "sub-a", mimeType: FOLDER_MIME, parents: [ROOT], trashed: false,
-      capabilities: { canListChildren: true } });
-    nodes.set("sub-b", { id: "sub-b", mimeType: FOLDER_MIME, parents: [ROOT], trashed: false,
-      capabilities: { canListChildren: true } });
+    nodes.set("sub-a", {
+      id: "sub-a",
+      mimeType: FOLDER_MIME,
+      parents: [ROOT],
+      trashed: false,
+      capabilities: { canListChildren: true },
+    });
+    nodes.set("sub-b", {
+      id: "sub-b",
+      mimeType: FOLDER_MIME,
+      parents: [ROOT],
+      trashed: false,
+      capabilities: { canListChildren: true },
+    });
     nodes.set("doc-a", { id: "doc-a", mimeType: DOC_MIME, parents: ["sub-a"], trashed: false });
     nodes.set("doc-b", { id: "doc-b", mimeType: DOC_MIME, parents: ["sub-b"], trashed: false });
     installFolderProvider(nodes);
     using session = folderSession(nodes).session;
 
     using cursor = await session.search({ namePrefix: "doc", childFolderIds: ["sub-a", "sub-b"] });
-    expect((await cursor.next())?.map(entry => entry.id)).toEqual(["doc-a", "doc-b"]);
+    expect((await cursor.next())?.map((entry) => entry.id)).toEqual(["doc-a", "doc-b"]);
   });
 
   it("refuses a malformed child folder set at the RPC boundary", async () => {
@@ -2395,9 +2862,14 @@ describe("folder-scoped native sessions", () => {
     installFolderProvider(nodes);
     using session = folderSession(nodes).session;
 
-    await expect(Promise.resolve(session.search(
-      { namePrefix: "doc", childFolderIds: [7] } as unknown as DriveSessionSearchQuery,
-    ))).rejects.toThrow(/childFolderIds/);
+    await expect(
+      Promise.resolve(
+        session.search({
+          namePrefix: "doc",
+          childFolderIds: [7],
+        } as unknown as DriveSessionSearchQuery),
+      ),
+    ).rejects.toThrow(/childFolderIds/);
   });
 
   // That refused read captured a revision while the document sat outside the subtree. Serving it
@@ -2409,8 +2881,12 @@ describe("folder-scoped native sessions", () => {
     const nativeCalls = installFolderProvider(nodes, () => {
       if (!pendingMoveOut) return;
       pendingMoveOut = false;
-      nodes.set("doc-1",
-        { id: "doc-1", mimeType: DOC_MIME, parents: ["elsewhere"], trashed: false });
+      nodes.set("doc-1", {
+        id: "doc-1",
+        mimeType: DOC_MIME,
+        parents: ["elsewhere"],
+        trashed: false,
+      });
     });
     using session = folderSession(nodes).session;
     using doc = await session.openGoogleDoc("doc-1");
@@ -2431,15 +2907,21 @@ describe("folder-scoped native sessions", () => {
     const nativeCalls = installFolderProvider(nodes, () => {
       if (!pendingMoveOut) return;
       pendingMoveOut = false;
-      nodes.set("doc-1",
-        { id: "doc-1", mimeType: DOC_MIME, parents: ["elsewhere"], trashed: false });
+      nodes.set("doc-1", {
+        id: "doc-1",
+        mimeType: DOC_MIME,
+        parents: ["elsewhere"],
+        trashed: false,
+      });
     });
     using session = folderSession(nodes).session;
     using doc = await session.openGoogleDoc("doc-1");
 
-    const settled = await Promise.allSettled(
-      [Promise.resolve(doc.listTabs()), Promise.resolve(doc.getContent())]);
-    expect(settled.map(result => result.status)).toEqual(["rejected", "rejected"]);
+    const settled = await Promise.allSettled([
+      Promise.resolve(doc.listTabs()),
+      Promise.resolve(doc.getContent()),
+    ]);
+    expect(settled.map((result) => result.status)).toEqual(["rejected", "rejected"]);
 
     nodes.set("doc-1", { id: "doc-1", mimeType: DOC_MIME, parents: [ROOT], trashed: false });
     nativeCalls.length = 0;
@@ -2451,11 +2933,17 @@ describe("folder-scoped native sessions", () => {
   it("keeps child-folder and native capabilities alive after their parents are disposed", async () => {
     const nodes = subtree();
     nodes.set("nested", {
-      id: "nested", mimeType: FOLDER_MIME, parents: [ROOT], trashed: false,
+      id: "nested",
+      mimeType: FOLDER_MIME,
+      parents: [ROOT],
+      trashed: false,
       capabilities: { canListChildren: true },
     });
     nodes.set("nested-doc", {
-      id: "nested-doc", mimeType: DOC_MIME, parents: ["nested"], trashed: false,
+      id: "nested-doc",
+      mimeType: DOC_MIME,
+      parents: ["nested"],
+      trashed: false,
     });
     installFolderProvider(nodes);
     const parent = folderSession(nodes).session;
@@ -2476,13 +2964,17 @@ describe("folder-scoped native sessions", () => {
     const { queue, session } = folderSession(nodes, converter.convert);
     using owned = session;
 
-    expect(await readText(await owned.readPdf("pdf-1")))
-      .toEqual({ text: PDF_MARKDOWN, hasText: true });
+    expect(await readText(await owned.readPdf("pdf-1"))).toEqual({
+      text: PDF_MARKDOWN,
+      hasText: true,
+    });
     expect(nativeCalls).toEqual(["download"]);
-    expect(queue.observations.map(o => [o.title, o.subresources])).toEqual([
+    expect(queue.observations.map((o) => [o.title, o.subresources])).toEqual([
       ["Open PDF from Google Drive", [`drive/folder/${ROOT}`, "drive/file/pdf-1"]],
-      ["Read PDF from Google Drive",
-        [`drive/folder/${ROOT}`, "drive/file/pdf-1", "drive/content/pdf-1"]],
+      [
+        "Read PDF from Google Drive",
+        [`drive/folder/${ROOT}`, "drive/file/pdf-1", "drive/content/pdf-1"],
+      ],
     ]);
   });
 
@@ -2490,14 +2982,19 @@ describe("folder-scoped native sessions", () => {
     const nodes = subtree();
     nodes.set("pdf-1", { id: "pdf-1", mimeType: PDF_MIME, parents: [ROOT], trashed: false });
     installFolderProvider(nodes, () => {
-      nodes.set("pdf-1", { id: "pdf-1", mimeType: PDF_MIME, parents: ["elsewhere"], trashed: false });
+      nodes.set("pdf-1", {
+        id: "pdf-1",
+        mimeType: PDF_MIME,
+        parents: ["elsewhere"],
+        trashed: false,
+      });
     });
     const converter = fakeConverter();
     const { queue, session } = folderSession(nodes, converter.convert);
     using owned = session;
 
     await expect(Promise.resolve(owned.readPdf("pdf-1"))).rejects.toThrow(OUTSIDE);
-    expect(queue.observations.map(o => o.title)).toEqual(["Open PDF from Google Drive"]);
+    expect(queue.observations.map((o) => o.title)).toEqual(["Open PDF from Google Drive"]);
     expect(converter.converted).toEqual([PDF_BYTES]);
     expect(converter.state.cancelled).toBe(1);
   });
@@ -2509,18 +3006,23 @@ describe("folder-scoped native sessions", () => {
     const kept = folderSession(nodes, refusingConverter);
     using owned = kept.session;
     await expect(Promise.resolve(owned.readPdf("pdf-1"))).rejects.toThrow(UNTRANSCRIBABLE);
-    expect(kept.queue.observations.map(o => [o.description, o.subresources]).at(-1)).toEqual([
+    expect(kept.queue.observations.map((o) => [o.description, o.subresources]).at(-1)).toEqual([
       "Read the text of Drive file pdf-1.",
       [`drive/folder/${ROOT}`, "drive/file/pdf-1", "drive/content/pdf-1"],
     ]);
 
     installFolderProvider(nodes, () => {
-      nodes.set("pdf-1", { id: "pdf-1", mimeType: PDF_MIME, parents: ["elsewhere"], trashed: false });
+      nodes.set("pdf-1", {
+        id: "pdf-1",
+        mimeType: PDF_MIME,
+        parents: ["elsewhere"],
+        trashed: false,
+      });
     });
     const moved = folderSession(nodes, refusingConverter);
     using other = moved.session;
     await expect(Promise.resolve(other.readPdf("pdf-1"))).rejects.toThrow(OUTSIDE);
-    expect(moved.queue.observations.map(o => o.title)).toEqual(["Open PDF from Google Drive"]);
+    expect(moved.queue.observations.map((o) => o.title)).toEqual(["Open PDF from Google Drive"]);
   });
 
   it("re-proves a PDF's place around each page image read", async () => {
@@ -2533,12 +3035,16 @@ describe("folder-scoped native sessions", () => {
     const result = await owned.readPdf("pdf-1");
     expect(await new Response(result.text).text()).toBe("-1.\n1 ");
     expect(nativeCalls).toEqual(["download", "download bytes=4-6", "download bytes=8-10"]);
-    expect(queue.observations.map(o => [o.description, o.subresources]).slice(1)).toEqual([
-      "Read the text of Drive file pdf-1.",
-      "Read page image 1 of Drive file pdf-1, to transcribe it.",
-      "Read page image 2 of Drive file pdf-1, to transcribe it.",
-    ].map(description =>
-      [description, [`drive/folder/${ROOT}`, "drive/file/pdf-1", "drive/content/pdf-1"]]));
+    expect(queue.observations.map((o) => [o.description, o.subresources]).slice(1)).toEqual(
+      [
+        "Read the text of Drive file pdf-1.",
+        "Read page image 1 of Drive file pdf-1, to transcribe it.",
+        "Read page image 2 of Drive file pdf-1, to transcribe it.",
+      ].map((description) => [
+        description,
+        [`drive/folder/${ROOT}`, "drive/file/pdf-1", "drive/content/pdf-1"],
+      ]),
+    );
   });
 
   it.each([
@@ -2560,8 +3066,9 @@ describe("folder-scoped native sessions", () => {
     const reader = result.text.getReader();
     expect(new TextDecoder().decode((await reader.read()).value)).toBe("-1.");
     await expect(reader.read()).rejects.toThrow();
-    expect(queue.observations.map(o => o.description)).not.toContain(
-      "Read page image 2 of Drive file pdf-1, to transcribe it.");
+    expect(queue.observations.map((o) => o.description)).not.toContain(
+      "Read page image 2 of Drive file pdf-1, to transcribe it.",
+    );
   });
 
   // No read is under way and the size is the same, so only the modification time kept from the
@@ -2571,7 +3078,7 @@ describe("folder-scoped native sessions", () => {
     const pdf = { id: "pdf-1", mimeType: PDF_MIME, parents: [ROOT], trashed: false };
     nodes.set("pdf-1", pdf);
     const nativeCalls = installFolderProvider(nodes);
-    const converter = scanConverter(page => {
+    const converter = scanConverter((page) => {
       if (page === 2) nodes.set("pdf-1", { ...pdf, modifiedTime: "2026-08-21T09:00:00Z" });
     });
     const { queue, session } = folderSession(nodes, converter.convert);
@@ -2583,8 +3090,9 @@ describe("folder-scoped native sessions", () => {
     await expect(reader.read()).rejects.toThrow();
     // Refused before Google is asked for the second page image.
     expect(nativeCalls).toEqual(["download", "download bytes=4-6"]);
-    expect(queue.observations.map(o => o.description).at(-1)).toBe(
-      "Read page image 1 of Drive file pdf-1, to transcribe it.");
+    expect(queue.observations.map((o) => o.description).at(-1)).toBe(
+      "Read page image 1 of Drive file pdf-1, to transcribe it.",
+    );
   });
 
   it("refuses a PDF outside the folder without downloading it", async () => {
@@ -2602,16 +3110,26 @@ describe("folder-scoped native sessions", () => {
   it("reads PDFs from an opened child folder", async () => {
     const nodes = subtree();
     nodes.set("nested", {
-      id: "nested", mimeType: FOLDER_MIME, parents: [ROOT], trashed: false,
+      id: "nested",
+      mimeType: FOLDER_MIME,
+      parents: [ROOT],
+      trashed: false,
       capabilities: { canListChildren: true },
     });
-    nodes.set("nested-pdf", { id: "nested-pdf", mimeType: PDF_MIME, parents: ["nested"], trashed: false });
+    nodes.set("nested-pdf", {
+      id: "nested-pdf",
+      mimeType: PDF_MIME,
+      parents: ["nested"],
+      trashed: false,
+    });
     installFolderProvider(nodes);
     using session = folderSession(nodes, fakeConverter().convert).session;
     using child = await session.openFolder("nested");
 
-    expect(await readText(await child.readPdf("nested-pdf")))
-      .toEqual({ text: PDF_MARKDOWN, hasText: true });
+    expect(await readText(await child.readPdf("nested-pdf"))).toEqual({
+      text: PDF_MARKDOWN,
+      hasText: true,
+    });
   });
 
   it("refuses to open a native file that is already outside the subtree", async () => {
@@ -2620,16 +3138,19 @@ describe("folder-scoped native sessions", () => {
     installFolderProvider(nodes);
     using session = folderSession(nodes).session;
 
-    await expect(Promise.resolve(session.openGoogleDoc("doc-1")))
-      .rejects.toThrow(OUTSIDE);
+    await expect(Promise.resolve(session.openGoogleDoc("doc-1"))).rejects.toThrow(OUTSIDE);
   });
 
   // The folder provider answers every download with PDF_BYTES whole, as Drive may for a range that
   // starts at the beginning, so these read whole files.
   function dataNode(parent: string) {
     return {
-      id: "data-1", mimeType: "application/octet-stream", parents: [parent], trashed: false,
-      size: String(PDF_BYTES.byteLength), capabilities: { canDownload: true },
+      id: "data-1",
+      mimeType: "application/octet-stream",
+      parents: [parent],
+      trashed: false,
+      size: String(PDF_BYTES.byteLength),
+      capabilities: { canDownload: true },
     };
   }
 
@@ -2642,10 +3163,12 @@ describe("folder-scoped native sessions", () => {
 
     expect(await bytesOf(await owned.readFile("data-1"))).toEqual(PDF_BYTES);
     expect(nativeCalls).toEqual(["download"]);
-    expect(queue.observations.map(o => [o.title, o.subresources])).toEqual([
+    expect(queue.observations.map((o) => [o.title, o.subresources])).toEqual([
       ["Open file from Google Drive", [`drive/folder/${ROOT}`, "drive/file/data-1"]],
-      ["Read file from Google Drive",
-        [`drive/folder/${ROOT}`, "drive/file/data-1", "drive/content/data-1"]],
+      [
+        "Read file from Google Drive",
+        [`drive/folder/${ROOT}`, "drive/file/data-1", "drive/content/data-1"],
+      ],
     ]);
   });
 
@@ -2654,13 +3177,14 @@ describe("folder-scoped native sessions", () => {
   it("refuses bytes from a file moved out of the folder before Drive answered", async () => {
     const nodes = subtree();
     nodes.set("data-1", dataNode(ROOT));
-    const nativeCalls = installFolderProvider(
-      nodes, () => nodes.set("data-1", dataNode("elsewhere")));
+    const nativeCalls = installFolderProvider(nodes, () =>
+      nodes.set("data-1", dataNode("elsewhere")),
+    );
     const { queue, session } = folderSession(nodes);
     using owned = session;
 
     await expect(Promise.resolve(owned.readFile("data-1"))).rejects.toThrow(OUTSIDE);
-    expect(queue.observations.map(o => o.title)).toEqual(["Open file from Google Drive"]);
+    expect(queue.observations.map((o) => o.title)).toEqual(["Open file from Google Drive"]);
     // The answer Drive had begun is let go unread.
     expect(nativeCalls).toEqual(["download", "download cancelled"]);
   });
@@ -2670,13 +3194,15 @@ describe("folder-scoped native sessions", () => {
     const nodes = subtree();
     nodes.set("data-1", dataNode(ROOT));
     const nativeCalls = installFolderProvider(nodes, () =>
-      nodes.set("data-1", { ...dataNode(ROOT), modifiedTime: "2026-08-21T09:00:00Z" }));
+      nodes.set("data-1", { ...dataNode(ROOT), modifiedTime: "2026-08-21T09:00:00Z" }),
+    );
     const { queue, session } = folderSession(nodes);
     using owned = session;
 
     await expect(Promise.resolve(owned.readFile("data-1"))).rejects.toThrow(
-      "The Drive file changed while it was being read; read it again.");
-    expect(queue.observations.map(o => o.title)).toEqual(["Open file from Google Drive"]);
+      "The Drive file changed while it was being read; read it again.",
+    );
+    expect(queue.observations.map((o) => o.title)).toEqual(["Open file from Google Drive"]);
     expect(nativeCalls).toEqual(["download", "download cancelled"]);
   });
 
@@ -2705,7 +3231,10 @@ describe("folder-scoped native sessions", () => {
   it("reads files from an opened child folder", async () => {
     const nodes = subtree();
     nodes.set("nested", {
-      id: "nested", mimeType: FOLDER_MIME, parents: [ROOT], trashed: false,
+      id: "nested",
+      mimeType: FOLDER_MIME,
+      parents: [ROOT],
+      trashed: false,
       capabilities: { canListChildren: true },
     });
     nodes.set("data-1", dataNode("nested"));
@@ -2719,7 +3248,10 @@ describe("folder-scoped native sessions", () => {
   it("exports a direct child native file, checking its place around the export", async () => {
     const nodes = subtree();
     nodes.set("doc-1", {
-      id: "doc-1", mimeType: DOC_MIME, parents: [ROOT], trashed: false,
+      id: "doc-1",
+      mimeType: DOC_MIME,
+      parents: [ROOT],
+      trashed: false,
       capabilities: { canDownload: true },
     });
     const nativeCalls = installFolderProvider(nodes);
@@ -2730,17 +3262,22 @@ describe("folder-scoped native sessions", () => {
 
     expect(await new Response(exported.content).text()).toBe("exported");
     expect(nativeCalls).toEqual(["export application/pdf"]);
-    expect(queue.observations.map(o => [o.title, o.subresources])).toEqual([
+    expect(queue.observations.map((o) => [o.title, o.subresources])).toEqual([
       ["Open file from Google Drive", [`drive/folder/${ROOT}`, "drive/file/doc-1"]],
-      ["Export file from Google Drive",
-        [`drive/folder/${ROOT}`, "drive/file/doc-1", "drive/content/doc-1"]],
+      [
+        "Export file from Google Drive",
+        [`drive/folder/${ROOT}`, "drive/file/doc-1", "drive/content/doc-1"],
+      ],
     ]);
   });
 
   it("refuses an export of a file moved out of the folder before Drive answered", async () => {
     const nodes = subtree();
     const doc = {
-      id: "doc-1", mimeType: DOC_MIME, parents: [ROOT], trashed: false,
+      id: "doc-1",
+      mimeType: DOC_MIME,
+      parents: [ROOT],
+      trashed: false,
       capabilities: { canDownload: true },
     };
     nodes.set("doc-1", doc);
@@ -2749,7 +3286,7 @@ describe("folder-scoped native sessions", () => {
     using owned = session;
 
     await expect(Promise.resolve(owned.exportFile("doc-1", "pdf"))).rejects.toThrow(OUTSIDE);
-    expect(queue.observations.map(o => o.title)).toEqual(["Open file from Google Drive"]);
+    expect(queue.observations.map((o) => o.title)).toEqual(["Open file from Google Drive"]);
   });
 
   // The folder is proved again with Drive requests before the export is asked for, in which time
@@ -2757,7 +3294,10 @@ describe("folder-scoped native sessions", () => {
   it("refuses an export of a file an edit was queued to while the folder was proved again", async () => {
     const nodes = subtree();
     nodes.set("doc-1", {
-      id: "doc-1", mimeType: DOC_MIME, parents: [ROOT], trashed: false,
+      id: "doc-1",
+      mimeType: DOC_MIME,
+      parents: [ROOT],
+      trashed: false,
       capabilities: { canDownload: true },
     });
     const nativeCalls = installFolderProvider(nodes);
@@ -2783,7 +3323,8 @@ describe("folder-scoped native sessions", () => {
     using owned = session;
 
     await expect(Promise.resolve(owned.exportFile("doc-1", "pdf"))).rejects.toThrow(
-      "That file has changes waiting for approval, which an export would leave out");
+      "That file has changes waiting for approval, which an export would leave out",
+    );
     expect(nativeCalls).toEqual([]);
   });
 });
@@ -2814,12 +3355,16 @@ function headedDoc() {
   title.paragraph.paragraphStyle.headingId = "h.title";
   heading.paragraph.paragraphStyle.headingId = "h.launch";
   return {
-    documentId: "doc-1", title: "Plan", revisionId: "revision-1",
-    tabs: [{
-      tabProperties: { tabId: "t.0", title: "Tab 1" },
-      documentTab: { body: tab.body, lists: {}, namedRanges: {} },
-      childTabs: [],
-    }],
+    documentId: "doc-1",
+    title: "Plan",
+    revisionId: "revision-1",
+    tabs: [
+      {
+        tabProperties: { tabId: "t.0", title: "Tab 1" },
+        documentTab: { body: tab.body, lists: {}, namedRanges: {} },
+        childTabs: [],
+      },
+    ],
   };
 }
 
@@ -2836,7 +3381,7 @@ describe("Drive comment actions", () => {
   const GRANT_MISSING =
     "Changes need a permission this Google account hasn't granted, or no longer grants. In " +
     "Workshop, start adding a Google Drive connection for this account, choose all of Drive or a " +
-    "folder, then \"Read and write\", and select \"Allow changes\". The permission covers every " +
+    'folder, then "Read and write", and select "Allow changes". The permission covers every ' +
     "read and write Drive connection on the account, so the dialog can then be closed.";
   const UNCONFIRMED =
     "Google Drive did not confirm whether this was posted, and it may have been. Approving it " +
@@ -2848,12 +3393,22 @@ describe("Drive comment actions", () => {
 
   type FakeFile = { mimeType: string; parents: string[]; canComment: boolean };
   type FakeReply = {
-    id: string; content: string; author: typeof ME; createdTime: string; modifiedTime: string;
-    deleted: boolean; action?: "resolve" | "reopen";
+    id: string;
+    content: string;
+    author: typeof ME;
+    createdTime: string;
+    modifiedTime: string;
+    deleted: boolean;
+    action?: "resolve" | "reopen";
   };
   type FakeComment = {
-    id: string; content: string; author: typeof ME; createdTime: string; modifiedTime: string;
-    deleted: boolean; replies: FakeReply[];
+    id: string;
+    content: string;
+    author: typeof ME;
+    createdTime: string;
+    modifiedTime: string;
+    deleted: boolean;
+    replies: FakeReply[];
     /** Absent until the comment is first resolved, as Drive sends it. */
     resolved?: boolean;
     /** The passage a comment made in an editor on a selection is attached to, as Drive sends it. */
@@ -2862,12 +3417,23 @@ describe("Drive comment actions", () => {
   type Refusal = { status: number; reason: string; message: string };
 
   function driveError({ status, reason, message }: Refusal, location?: string): Response {
-    return Response.json({
-      error: {
-        code: status, message,
-        errors: [{ message, domain: "global", reason, ...location ? { location, locationType: "parameter" } : {} }],
+    return Response.json(
+      {
+        error: {
+          code: status,
+          message,
+          errors: [
+            {
+              message,
+              domain: "global",
+              reason,
+              ...(location ? { location, locationType: "parameter" } : {}),
+            },
+          ],
+        },
       },
-    }, { status });
+      { status },
+    );
   }
 
   /** Google Drive's files, comments and replies as far as these tests need them, and one Doc. */
@@ -2893,14 +3459,23 @@ describe("Drive comment actions", () => {
     /** Every Docs `batchUpdate` body, as sent. */
     readonly docsWrites: Record<string, unknown>[] = [];
     /** The suggestions made in `doc-1`, as Docs lists them. */
-    readonly suggestions: { suggestionId: string; summaryText: string; createTime: string; replies: string[] }[] = [];
+    readonly suggestions: {
+      suggestionId: string;
+      summaryText: string;
+      createTime: string;
+      replies: string[];
+    }[] = [];
     /** The Doc's revision, which every Docs write moves, as Google's do. */
     revision = 1;
     #ids = 0;
 
     install(): this {
-      vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) =>
-        this.#handle(new Request(input, init))));
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async (input: RequestInfo | URL, init?: RequestInit) =>
+          this.#handle(new Request(input, init)),
+        ),
+      );
       return this;
     }
 
@@ -2908,8 +3483,14 @@ describe("Drive comment actions", () => {
     seed(fileId: string, comment: Partial<FakeComment> = {}): FakeComment {
       let now = new Date().toISOString();
       let seeded: FakeComment = {
-        id: this.#id(), content: "Is this date right?", author: ADA, createdTime: now,
-        modifiedTime: now, deleted: false, replies: [], ...comment,
+        id: this.#id(),
+        content: "Is this date right?",
+        author: ADA,
+        createdTime: now,
+        modifiedTime: now,
+        deleted: false,
+        replies: [],
+        ...comment,
       };
       this.#list(fileId).push(seeded);
       return seeded;
@@ -2917,12 +3498,12 @@ describe("Drive comment actions", () => {
 
     /** Comments `fileId` shows, deleted ones left out. */
     live(fileId: string): FakeComment[] {
-      return this.#list(fileId).filter(comment => !comment.deleted);
+      return this.#list(fileId).filter((comment) => !comment.deleted);
     }
 
     #list(fileId: string): FakeComment[] {
       let list = this.comments.get(fileId);
-      if (!list) this.comments.set(fileId, list = []);
+      if (!list) this.comments.set(fileId, (list = []));
       return list;
     }
 
@@ -2932,22 +3513,35 @@ describe("Drive comment actions", () => {
 
     #fileJson(id: string, file: FakeFile) {
       return {
-        id, name: id, mimeType: file.mimeType, modifiedTime: "2026-10-20T09:00:00Z",
-        parents: file.parents, trashed: false,
-        capabilities: { canListChildren: file.mimeType === FOLDER_MIME, canComment: file.canComment },
+        id,
+        name: id,
+        mimeType: file.mimeType,
+        modifiedTime: "2026-10-20T09:00:00Z",
+        parents: file.parents,
+        trashed: false,
+        capabilities: {
+          canListChildren: file.mimeType === FOLDER_MIME,
+          canComment: file.canComment,
+        },
       };
     }
 
     #batch(body: string): Response {
       let boundary = "comments_batch";
-      let ids = [...body.matchAll(/GET \/drive\/v3\/files\/([^?]+)\?/g)]
-        .map(match => decodeURIComponent(match[1]));
+      let ids = [...body.matchAll(/GET \/drive\/v3\/files\/([^?]+)\?/g)].map((match) =>
+        decodeURIComponent(match[1]),
+      );
       let parts = ids.map((id, index) => {
         let file = this.files.get(id);
         return [
-          `--${boundary}`, "Content-Type: application/http", `Content-ID: <response-item-${index}>`,
-          "", file ? "HTTP/1.1 200 OK" : "HTTP/1.1 404 Not Found", "Content-Type: application/json",
-          "", file ? JSON.stringify(this.#fileJson(id, file)) : "{}",
+          `--${boundary}`,
+          "Content-Type: application/http",
+          `Content-ID: <response-item-${index}>`,
+          "",
+          file ? "HTTP/1.1 200 OK" : "HTTP/1.1 404 Not Found",
+          "Content-Type: application/json",
+          "",
+          file ? JSON.stringify(this.#fileJson(id, file)) : "{}",
         ].join("\r\n");
       });
       return new Response(`${parts.join("\r\n")}\r\n--${boundary}--\r\n`, {
@@ -2962,20 +3556,25 @@ describe("Drive comment actions", () => {
         return this.#batch(new TextDecoder().decode(await request.arrayBuffer()));
       }
       if (url.hostname === "docs.googleapis.com") return this.#docs(url, request);
-      let match = /^\/drive\/v3\/files\/([^/]+)(\/comments(?:\/([^/]+)(\/replies)?)?)?$/
-        .exec(url.pathname);
+      let match = /^\/drive\/v3\/files\/([^/]+)(\/comments(?:\/([^/]+)(\/replies)?)?)?$/.exec(
+        url.pathname,
+      );
       if (!match) throw new Error(`Unexpected provider request: ${url}`);
       let [, rawFileId, commentsPath, rawCommentId, repliesPath] = match;
       let fileId = decodeURIComponent(rawFileId);
       let file = this.files.get(fileId);
       if (!file) {
-        return driveError({ status: 404, reason: "notFound", message: `File not found: ${fileId}.` },
-          "fileId");
+        return driveError(
+          { status: 404, reason: "notFound", message: `File not found: ${fileId}.` },
+          "fileId",
+        );
       }
       if (!commentsPath) return Response.json(this.#fileJson(fileId, file));
       if (rawCommentId === undefined) {
         if (request.method === "POST") {
-          return this.#write(url, request, fileId, file, body => this.#createComment(fileId, body));
+          return this.#write(url, request, fileId, file, (body) =>
+            this.#createComment(fileId, body),
+          );
         }
         if (this.listRefusal) return driveError(this.listRefusal);
         // As Google answers an account that can only view the file: none of its comments, its
@@ -2984,39 +3583,53 @@ describe("Drive comment actions", () => {
         let since = url.searchParams.get("startModifiedTime");
         return Response.json({
           comments: this.live(fileId)
-            .filter(comment => since === null || Date.parse(comment.modifiedTime) >= Date.parse(since))
+            .filter(
+              (comment) => since === null || Date.parse(comment.modifiedTime) >= Date.parse(since),
+            )
             .map(wireComment),
         });
       }
       let commentId = decodeURIComponent(rawCommentId);
-      let comment = this.live(fileId).find(candidate => candidate.id === commentId);
+      let comment = this.live(fileId).find((candidate) => candidate.id === commentId);
       if (!comment) {
-        return driveError({
-          status: 404, reason: "notFound", message: `Comment not found: ${commentId}.`,
-        }, "commentId");
+        return driveError(
+          {
+            status: 404,
+            reason: "notFound",
+            message: `Comment not found: ${commentId}.`,
+          },
+          "commentId",
+        );
       }
       if (!repliesPath) return Response.json(wireComment(comment));
       if (request.method === "POST") {
-        return this.#write(url, request, fileId, file, body => this.#createReply(comment, body));
+        return this.#write(url, request, fileId, file, (body) => this.#createReply(comment, body));
       }
-      return Response.json({ replies: comment.replies.filter(reply => !reply.deleted).map(wireReply) });
+      return Response.json({
+        replies: comment.replies.filter((reply) => !reply.deleted).map(wireReply),
+      });
     }
 
     async #write(
-      url: URL, request: Request, fileId: string, file: FakeFile,
+      url: URL,
+      request: Request,
+      fileId: string,
+      file: FakeFile,
       post: (body: Record<string, unknown>) => unknown,
     ): Promise<Response> {
-      let body = await request.json() as Record<string, unknown>;
+      let body = (await request.json()) as Record<string, unknown>;
       this.writes.push({ path: url.pathname, fields: url.searchParams.get("fields"), body });
       if (!file.canComment) {
         return driveError({
-          status: 403, reason: "insufficientFilePermissions",
+          status: 403,
+          reason: "insufficientFilePermissions",
           message: `The user does not have sufficient permissions for file ${fileId}.`,
         });
       }
       if (new TextEncoder().encode(String(body.content ?? "")).length > 4096) {
         return driveError({
-          status: 403, reason: "commentLengthLimitExceeded",
+          status: 403,
+          reason: "commentLengthLimitExceeded",
           message: "Comment content is limited to 4096 bytes in UTF-8 encoding.",
         });
       }
@@ -3025,9 +3638,14 @@ describe("Drive comment actions", () => {
       if (outcome !== undefined && outcome !== "lost") return driveError(outcome);
       let created = post(body);
       if (outcome === "lost") {
-        return driveError({
-          status: 400, reason: "invalidParameter", message: "Invalid field selection notAField",
-        }, "fields");
+        return driveError(
+          {
+            status: 400,
+            reason: "invalidParameter",
+            message: "Invalid field selection notAField",
+          },
+          "fields",
+        );
       }
       return Response.json(created);
     }
@@ -3043,21 +3661,32 @@ describe("Drive comment actions", () => {
         if (url.searchParams.get("commentsViewMode") !== "COMMENTS_VIEW_MODE_INCLUDED") {
           return docsGetResponse(url, request.headers, doc);
         }
-        return Response.json({ ...doc, suggestions: this.suggestions.map(suggestion => ({
-          suggestionId: suggestion.suggestionId, summaryText: suggestion.summaryText,
-          headPost: { content: "", author: { me: true }, createTime: suggestion.createTime },
-          replies: suggestion.replies.map(content =>
-            ({ content, author: { me: true }, createTime: new Date().toISOString() })),
-        })) });
+        return Response.json({
+          ...doc,
+          suggestions: this.suggestions.map((suggestion) => ({
+            suggestionId: suggestion.suggestionId,
+            summaryText: suggestion.summaryText,
+            headPost: { content: "", author: { me: true }, createTime: suggestion.createTime },
+            replies: suggestion.replies.map((content) => ({
+              content,
+              author: { me: true },
+              createTime: new Date().toISOString(),
+            })),
+          })),
+        });
       }
-      let body = await request.json() as {
+      let body = (await request.json()) as {
         requests: Record<string, Record<string, unknown>>[];
         writeControl?: { writeMode?: string; requiredRevisionId?: string };
       };
       this.docsWrites.push(body);
       let required = body.writeControl?.requiredRevisionId;
       if (required !== undefined && required !== doc.revisionId) {
-        return docsError(400, "INVALID_ARGUMENT", "The required revision ID does not match the latest revision.");
+        return docsError(
+          400,
+          "INVALID_ARGUMENT",
+          "The required revision ID does not match the latest revision.",
+        );
       }
       if (!this.files.get("doc-1")?.canComment) {
         return docsError(403, "PERMISSION_DENIED", "The caller does not have permission");
@@ -3066,37 +3695,64 @@ describe("Drive comment actions", () => {
       let now = new Date().toISOString();
       this.revision++;
       if (first.insertComment) {
-        let { content, range } = first.insertComment as
-          { content: string; range: { startIndex: number; endIndex: number } };
+        let { content, range } = first.insertComment as {
+          content: string;
+          range: { startIndex: number; endIndex: number };
+        };
         let comment: FakeComment = {
-          id: this.#id(), content, author: ME, createdTime: now, modifiedTime: now, deleted: false,
-          replies: [], quotedFileContent: { mimeType: "text/html", value: headedText(range) },
+          id: this.#id(),
+          content,
+          author: ME,
+          createdTime: now,
+          modifiedTime: now,
+          deleted: false,
+          replies: [],
+          quotedFileContent: { mimeType: "text/html", value: headedText(range) },
         };
         this.#list("doc-1").push(comment);
-        return Response.json({ replies: [{ insertComment: { commentThread: { commentId: comment.id } } }] });
+        return Response.json({
+          replies: [{ insertComment: { commentThread: { commentId: comment.id } } }],
+        });
       }
       if (first.addCommentReply) {
-        let { suggestionId, post } = first.addCommentReply as { suggestionId: string; post: { content: string } };
-        this.suggestions.find(candidate => candidate.suggestionId === suggestionId)?.replies.push(post.content);
+        let { suggestionId, post } = first.addCommentReply as {
+          suggestionId: string;
+          post: { content: string };
+        };
+        this.suggestions
+          .find((candidate) => candidate.suggestionId === suggestionId)
+          ?.replies.push(post.content);
         return Response.json({ replies: [{}] });
       }
-      if (body.writeControl?.writeMode !== "SUGGEST") throw new Error("An edit was sent as an edit.");
-      let old = headedText((first.deleteContentRange as { range: { startIndex: number; endIndex: number } }).range);
+      if (body.writeControl?.writeMode !== "SUGGEST")
+        throw new Error("An edit was sent as an edit.");
+      let old = headedText(
+        (first.deleteContentRange as { range: { startIndex: number; endIndex: number } }).range,
+      );
       let insert = second?.insertText as { text: string } | undefined;
       let suggestionId = `suggest.${this.#ids++}`;
       this.suggestions.push({
-        suggestionId, createTime: now, replies: [],
+        suggestionId,
+        createTime: now,
+        replies: [],
         summaryText: insert ? `Replace: “${old}” with “${insert.text}”` : `Delete: “${old}”`,
       });
-      return Response.json({ replies: body.requests.map(() => ({})),
-        suggestionResponses: [{ createdSuggestionIds: [suggestionId] }] });
+      return Response.json({
+        replies: body.requests.map(() => ({})),
+        suggestionResponses: [{ createdSuggestionIds: [suggestionId] }],
+      });
     }
 
     #createComment(fileId: string, body: Record<string, unknown>) {
       let now = new Date().toISOString();
       let comment: FakeComment = {
-        id: this.#id(), content: String(body.content ?? ""), author: ME, createdTime: now,
-        modifiedTime: now, deleted: false, replies: [],
+        id: this.#id(),
+        content: String(body.content ?? ""),
+        author: ME,
+        createdTime: now,
+        modifiedTime: now,
+        deleted: false,
+        replies: [],
       };
       this.#list(fileId).push(comment);
       return wireComment(comment);
@@ -3105,11 +3761,20 @@ describe("Drive comment actions", () => {
     #createReply(comment: FakeComment, body: Record<string, unknown>) {
       let now = new Date().toISOString();
       // A plain reply to a resolved comment reopens it.
-      let action = body.action === "resolve" ? "resolve" as const
-        : body.action === "reopen" || comment.resolved ? "reopen" as const : undefined;
+      let action =
+        body.action === "resolve"
+          ? ("resolve" as const)
+          : body.action === "reopen" || comment.resolved
+            ? ("reopen" as const)
+            : undefined;
       let reply: FakeReply = {
-        id: this.#id(), content: String(body.content ?? ""), author: ME, createdTime: now,
-        modifiedTime: now, deleted: false, ...action ? { action } : {},
+        id: this.#id(),
+        content: String(body.content ?? ""),
+        author: ME,
+        createdTime: now,
+        modifiedTime: now,
+        deleted: false,
+        ...(action ? { action } : {}),
       };
       comment.replies.push(reply);
       comment.modifiedTime = now;
@@ -3124,7 +3789,8 @@ describe("Drive comment actions", () => {
 
   function wireComment(comment: FakeComment) {
     return {
-      ...comment, htmlContent: comment.content.replaceAll("\n", "<br>"),
+      ...comment,
+      htmlContent: comment.content.replaceAll("\n", "<br>"),
       replies: comment.replies.map(wireReply),
     };
   }
@@ -3187,15 +3853,19 @@ describe("Drive comment actions", () => {
     await grant(GRANTED);
   });
 
-  const posts = () => provider.requests.filter(request => request.startsWith("POST /drive/v3/files/"));
+  const posts = () =>
+    provider.requests.filter((request) => request.startsWith("POST /drive/v3/files/"));
 
   it("declares one auto-approvable kind for every comment write, beside renames, copies and the edits' kinds", async () => {
     expect(await binding().autoApprovable()).toEqual([
-      { tag: "driveComments", label: "Drive comments" }, { tag: "driveRenames", label: "Drive renames" },
+      { tag: "driveComments", label: "Drive comments" },
+      { tag: "driveRenames", label: "Drive renames" },
       { tag: "driveCopies", label: "Drive copies" },
       { tag: "driveExportCopies", label: "Drive exported copies" },
       { tag: "driveUploads", label: "Drive uploads" },
-      ...DRIVE_SLIDES_KINDS, ...DRIVE_SHEETS_KINDS, ...DRIVE_DOCS_KINDS,
+      ...DRIVE_SLIDES_KINDS,
+      ...DRIVE_SHEETS_KINDS,
+      ...DRIVE_DOCS_KINDS,
     ]);
   });
 
@@ -3239,19 +3909,25 @@ describe("Drive comment actions", () => {
     });
 
     it.each<[DriveMethod, unknown[], string]>([
-      ["comment", ["doc-1", "Hi", { tabId: "t.0" }],
-        "tabId names the tab a quote is in; pass the quote too."],
+      [
+        "comment",
+        ["doc-1", "Hi", { tabId: "t.0" }],
+        "tabId names the tab a quote is in; pass the quote too.",
+      ],
       ["suggestEdit", ["doc-1", "", "June"], "The text to replace is empty."],
       ["reply", ["doc-1", "pending:3", "Hi"], PENDING_DECIDED],
       ["resolve", ["doc-1", "pending:3"], PENDING_DECIDED],
-    ])("refuses a read-only binding's %s before it looks at the arguments", async (method, args, own) => {
-      // A read and write binding refuses the argument for its own sake.
-      expect((await binding().call(method, ...args)).error).toBe(own);
+    ])(
+      "refuses a read-only binding's %s before it looks at the arguments",
+      async (method, args, own) => {
+        // A read and write binding refuses the argument for its own sake.
+        expect((await binding().call(method, ...args)).error).toBe(own);
 
-      let refused = await binding({ kind: "account" }, null).call(method, ...args);
+        let refused = await binding({ kind: "account" }, null).call(method, ...args);
 
-      expect(refused.error).toBe(READ_ONLY_ACCOUNT);
-    });
+        expect(refused.error).toBe(READ_ONLY_ACCOUNT);
+      },
+    );
 
     it("reads any other access value as read-only", async () => {
       let drive = binding({ kind: "account" }, "WRITE" as DriveAccessLevel);
@@ -3270,8 +3946,9 @@ describe("Drive comment actions", () => {
 
       let listed = await binding({ kind: "account" }, null).comments("doc-1");
 
-      expect(listed.map(comment => [comment.id, comment.text]))
-        .toEqual([[seeded.id, "Is this date right?"]]);
+      expect(listed.map((comment) => [comment.id, comment.text])).toEqual([
+        [seeded.id, "Is this date right?"],
+      ]);
     });
 
     it("describes each binding at its level", async () => {
@@ -3280,16 +3957,20 @@ describe("Drive comment actions", () => {
       let file = { kind: "file", fileId: "doc-1" } as const;
 
       let described = [
-        await binding(account, null).describe(), await binding(account).describe(),
-        await binding(folder, null).describe(), await binding(folder).describe(),
-        await binding(file, null).describe(), await binding(file).describe(),
+        await binding(account, null).describe(),
+        await binding(account).describe(),
+        await binding(folder, null).describe(),
+        await binding(folder).describe(),
+        await binding(file, null).describe(),
+        await binding(file).describe(),
       ];
 
       expect(described).toEqual([
         {
           url: "https://drive.google.com/drive/my-drive",
           title: "Google Drive Account",
-          snippet: "Read-only: find files anywhere this Google account can read in Drive, read " +
+          snippet:
+            "Read-only: find files anywhere this Google account can read in Drive, read " +
             "native Google Docs, Sheets and Slides and export them with exportFile(), read PDFs' " +
             "text with readPdf() and any other " +
             "file's bytes with readFile(), and read comments",
@@ -3299,7 +3980,8 @@ describe("Drive comment actions", () => {
         {
           url: "https://drive.google.com/drive/my-drive",
           title: "Google Drive Account (read and write)",
-          snippet: "Read and write: find files anywhere this Google account can read in Drive, " +
+          snippet:
+            "Read and write: find files anywhere this Google account can read in Drive, " +
             "read native Google Docs, Sheets and Slides and export them with exportFile(), read " +
             "PDFs' text with readPdf() and any " +
             "other file's bytes with readFile(), queue edits to Google Docs, Sheets and Slides files, " +
@@ -3310,45 +3992,49 @@ describe("Drive comment actions", () => {
         {
           url: FOLDER_URL,
           title: "folder-root",
-          snippet: "Read-only: list and search direct children, navigate child folders, follow shortcuts " +
+          snippet:
+            "Read-only: list and search direct children, navigate child folders, follow shortcuts " +
             "among them to files and folders elsewhere in Drive for reading, read " +
             "native Google Docs, Sheets and Slides and export them with exportFile(), read PDFs' " +
             "text with readPdf() and any other " +
             "file's bytes with readFile(), and read comments on direct children in Drive folder " +
-            "\"folder-root\"",
+            '"folder-root"',
           suggestedBindingName: "GOOGLE_DRIVE_FOLDER",
           tsType: "GoogleDriveFolderReadSession",
         },
         {
           url: FOLDER_URL,
           title: "folder-root (read and write)",
-          snippet: "Read and write: list and search direct children, navigate child folders, follow shortcuts " +
+          snippet:
+            "Read and write: list and search direct children, navigate child folders, follow shortcuts " +
             "among them to files and folders elsewhere in Drive for reading, read " +
             "native Google Docs, Sheets and Slides and export them with exportFile(), read PDFs' " +
             "text with readPdf() and any other " +
             "file's bytes with readFile(), queue edits to Google Docs, Sheets and Slides files among " +
             "direct children, read and queue comments on direct children, change who they and the " +
-            "folder are shared with, move and copy them, and upload files within Drive folder \"folder-root\"",
+            'folder are shared with, move and copy them, and upload files within Drive folder "folder-root"',
           suggestedBindingName: "GOOGLE_DRIVE_FOLDER",
           tsType: "GoogleDriveFolderSession",
         },
         {
           url: FILE_URL,
           title: "doc-1",
-          snippet: "Read-only: read metadata and, when native, Google Doc, Sheet or Slides " +
+          snippet:
+            "Read-only: read metadata and, when native, Google Doc, Sheet or Slides " +
             "content or with exportFile() an export of it, with readPdf() a PDF's text, or with " +
             "readFile() the bytes of any other " +
-            "file, and comments, from Drive file \"doc-1\"",
+            'file, and comments, from Drive file "doc-1"',
           suggestedBindingName: "GOOGLE_DRIVE_FILE",
           tsType: "GoogleDriveReadSession",
         },
         {
           url: FILE_URL,
           title: "doc-1 (read and write)",
-          snippet: "Read and write: read metadata and, when native, Google Doc, Sheet or Slides " +
+          snippet:
+            "Read and write: read metadata and, when native, Google Doc, Sheet or Slides " +
             "content or with exportFile() an export of it, with readPdf() a PDF's text, or with " +
             "readFile() the bytes of any other " +
-            "file, from Drive file \"doc-1\", queue edits to it when it is a Google Docs, Sheets or " +
+            'file, from Drive file "doc-1", queue edits to it when it is a Google Docs, Sheets or ' +
             "Slides file, read and queue comments on it, and change who it is shared with",
           suggestedBindingName: "GOOGLE_DRIVE_FILE",
           tsType: "GoogleDriveFileSession",
@@ -3361,11 +4047,18 @@ describe("Drive comment actions", () => {
       let readOnly = await binding({ kind: "account" }, null).types();
       let readWrite = await binding().types();
 
-      for (let name of ["interface GoogleDriveReadSession", "interface GoogleDriveFolderReadSession"]) {
+      for (let name of [
+        "interface GoogleDriveReadSession",
+        "interface GoogleDriveFolderReadSession",
+      ]) {
         expect(readOnly, name).toContain(name);
         expect(readWrite, name).toContain(name);
       }
-      for (let name of ["DriveCommentWrites", "GoogleDriveFileSession", "interface GoogleDriveSession"]) {
+      for (let name of [
+        "DriveCommentWrites",
+        "GoogleDriveFileSession",
+        "interface GoogleDriveSession",
+      ]) {
         expect(readOnly, name).not.toContain(name);
         expect(readWrite, name).toContain(name);
       }
@@ -3377,23 +4070,38 @@ describe("Drive comment actions", () => {
       await grant([GOOGLE_DRIVE_RESOURCE.urlPattern]);
       let folder = binding({ kind: "folder", folderId: ROOT });
 
-      expect((await binding({ kind: "account" }, null).call("getScope")).value)
-        .toEqual({ kind: "account", access: "read" });
-      expect((await binding().call("getScope")).value).toEqual({ kind: "account", access: "write" });
-      expect((await binding({ kind: "file", fileId: "doc-1" }, null).call("getScope")).value)
-        .toEqual({ kind: "file", fileId: "doc-1", name: "doc-1", access: "read" });
+      expect((await binding({ kind: "account" }, null).call("getScope")).value).toEqual({
+        kind: "account",
+        access: "read",
+      });
+      expect((await binding().call("getScope")).value).toEqual({
+        kind: "account",
+        access: "write",
+      });
+      expect(
+        (await binding({ kind: "file", fileId: "doc-1" }, null).call("getScope")).value,
+      ).toEqual({ kind: "file", fileId: "doc-1", name: "doc-1", access: "read" });
       let bound = (await folder.call("getScope")).value;
       expect(bound).toEqual({
-        kind: "folder", folderId: ROOT, rootFolderId: ROOT, name: ROOT, access: "write",
+        kind: "folder",
+        folderId: ROOT,
+        rootFolderId: ROOT,
+        name: ROOT,
+        access: "write",
       });
       // Nothing above the bound folder is named.
       expect(bound).not.toHaveProperty("parentFolderId");
       expect((await folder.callIn(["inner"], "getScope")).value).toEqual({
-        kind: "folder", folderId: "inner", rootFolderId: ROOT, parentFolderId: ROOT, name: "inner",
+        kind: "folder",
+        folderId: "inner",
+        rootFolderId: ROOT,
+        parentFolderId: ROOT,
+        name: "inner",
         access: "write",
       });
-      expect((await binding({ kind: "account" }, "WRITE" as DriveAccessLevel).call("getScope")).value)
-        .toEqual({ kind: "account", access: "read" });
+      expect(
+        (await binding({ kind: "account" }, "WRITE" as DriveAccessLevel).call("getScope")).value,
+      ).toEqual({ kind: "account", access: "read" });
     });
   });
 
@@ -3435,8 +4143,9 @@ describe("Drive comment actions", () => {
 
       expect(refused.error).toBe(VIEW_ONLY);
       expect(refused.actionId).toBeUndefined();
-      expect(refused.observations.at(-1))
-        .toBe("Check whether the connected account can comment on Drive file view-only.");
+      expect(refused.observations.at(-1)).toBe(
+        "Check whether the connected account can comment on Drive file view-only.",
+      );
       expect(refused.reports).toEqual([
         { title: "Open Google Drive comments", subresources: ["drive/file/view-only"] },
         { title: "Check Google Drive file access", subresources: [] },
@@ -3462,19 +4171,37 @@ describe("Drive comment actions", () => {
 
     it.each([
       ["an empty comment", ["doc-1", "   "], "The comment is empty."],
-      ["a comment over Google's limit", ["doc-1", "é".repeat(2049)],
-        "The comment is 4098 bytes of UTF-8; Google Drive allows at most 4096."],
-      ["a quote over 500 characters", ["doc-1", "Why?", { quote: "x".repeat(501) }],
-        "The quote is 501 characters; at most 500 can be quoted."],
-      ["a quote on a Sheet", ["sheet-1", "Why?", { quote: "Revenue" }],
-        "Quoting and suggested edits work only on Google Docs."],
-      ["a quote the Doc lacks", ["doc-1", "Why?", { quote: "in April" }],
+      [
+        "a comment over Google's limit",
+        ["doc-1", "é".repeat(2049)],
+        "The comment is 4098 bytes of UTF-8; Google Drive allows at most 4096.",
+      ],
+      [
+        "a quote over 500 characters",
+        ["doc-1", "Why?", { quote: "x".repeat(501) }],
+        "The quote is 501 characters; at most 500 can be quoted.",
+      ],
+      [
+        "a quote on a Sheet",
+        ["sheet-1", "Why?", { quote: "Revenue" }],
+        "Quoting and suggested edits work only on Google Docs.",
+      ],
+      [
+        "a quote the Doc lacks",
+        ["doc-1", "Why?", { quote: "in April" }],
         "That text was not found in tab t.0. Quote it as written, without " +
-        "Markdown or HTML formatting, and pass tabId if it is in another tab."],
-      ["a quote the Doc has twice", ["doc-1", "Why?", { quote: "May" }],
-        "That text appears 2 times; quote more of it so it is unique."],
-      ["a tab without a quote", ["doc-1", "Why?", { tabId: "t.0" }],
-        "tabId names the tab a quote is in; pass the quote too."],
+          "Markdown or HTML formatting, and pass tabId if it is in another tab.",
+      ],
+      [
+        "a quote the Doc has twice",
+        ["doc-1", "Why?", { quote: "May" }],
+        "That text appears 2 times; quote more of it so it is unique.",
+      ],
+      [
+        "a tab without a quote",
+        ["doc-1", "Why?", { tabId: "t.0" }],
+        "tabId names the tab a quote is in; pass the quote too.",
+      ],
     ])("refuses %s", async (_name, args, message) => {
       let refused = await binding().call("comment", ...args);
 
@@ -3491,13 +4218,15 @@ describe("Drive comment actions", () => {
       expect((await drive.call("reply", "doc-1", id, "Agreed.")).error).toBe(STILL_PENDING);
       expect((await drive.call("resolve", "doc-1", id)).error).toBe(STILL_PENDING);
       // An ID never issued, and a queued reply's.
-      expect((await drive.call("reply", "doc-1", "pending:999", "Agreed.")).error)
-        .toBe(PENDING_DECIDED);
+      expect((await drive.call("reply", "doc-1", "pending:999", "Agreed.")).error).toBe(
+        PENDING_DECIDED,
+      );
       let existing = provider.seed("doc-1");
       let reply = await drive.queued("reply", "doc-1", existing.id, "Yes.");
       asked = provider.requests.length;
-      expect((await drive.call("resolve", "doc-1", `pending:${reply.actionId}`)).error)
-        .toBe(PENDING_DECIDED);
+      expect((await drive.call("resolve", "doc-1", `pending:${reply.actionId}`)).error).toBe(
+        PENDING_DECIDED,
+      );
       expect(provider.requests).toHaveLength(asked);
 
       // Once the comment is posted, or rejected, its pending ID names nothing that waits, and the
@@ -3506,17 +4235,22 @@ describe("Drive comment actions", () => {
       expect((await drive.call("reply", "doc-1", id, "Agreed.")).error).toBe(PENDING_DECIDED);
       let other = await drive.queued("comment", "doc-1", "And this?");
       await drive.reject(other.actionId);
-      expect((await drive.call("reply", "doc-1", `pending:${other.actionId}`, "Agreed.")).error)
-        .toBe(PENDING_DECIDED);
-      let posted = (await drive.comments("doc-1")).find(comment => comment.text === "Should this be June?");
+      expect(
+        (await drive.call("reply", "doc-1", `pending:${other.actionId}`, "Agreed.")).error,
+      ).toBe(PENDING_DECIDED);
+      let posted = (await drive.comments("doc-1")).find(
+        (comment) => comment.text === "Should this be June?",
+      );
       if (!posted) throw new Error("the comment was not posted");
       await drive.queued("reply", "doc-1", posted.id, "Agreed.");
     });
 
     it("refuses a second resolve, and a reply, while a resolve of the comment waits", async () => {
-      const RESOLVE_PENDING = "That comment already has a resolve waiting for approval. To give " +
+      const RESOLVE_PENDING =
+        "That comment already has a resolve waiting for approval. To give " +
         "it a closing reply, have that resolve rejected and resolve again with the reply as the text.";
-      const REPLY_RESOLVE_PENDING = "That comment has a resolve waiting for approval, and a reply " +
+      const REPLY_RESOLVE_PENDING =
+        "That comment has a resolve waiting for approval, and a reply " +
         "posted after it would reopen the comment. To close the comment with a reply, have that " +
         "resolve rejected and resolve again with the reply as the text; otherwise reply once the " +
         "resolve is decided.";
@@ -3534,8 +4268,9 @@ describe("Drive comment actions", () => {
       let reply = await drive.call("reply", "doc-1", comment.id, "Thanks.");
       expect(reply.error).toBe(REPLY_RESOLVE_PENDING);
       // The comment itself is not asked for: only the file's scope and the account's right.
-      expect(provider.requests.slice(asked).filter(request => request.includes("/comments/")))
-        .toEqual([]);
+      expect(
+        provider.requests.slice(asked).filter((request) => request.includes("/comments/")),
+      ).toEqual([]);
       // Another comment's resolve queues.
       await drive.queued("resolve", "doc-1", other.id);
 
@@ -3574,13 +4309,19 @@ describe("Drive comment actions", () => {
     it("queues a quoted comment with the text it is attached to, and attaches it through Docs", async () => {
       let drive = binding();
 
-      let queued = await drive.queued("comment", "doc-1", "Should this be June?",
-        { quote: "The launch is in May." });
+      let queued = await drive.queued("comment", "doc-1", "Should this be June?", {
+        quote: "The launch is in May.",
+      });
 
       expect(queued.value).toEqual({
-        id: `pending:${queued.actionId}`, author: { displayName: "You", me: true },
-        text: "Should this be June?", quotedText: "The launch is in May.",
-        createdTime: expect.any(Date), resolved: false, replies: [], pending: true,
+        id: `pending:${queued.actionId}`,
+        author: { displayName: "You", me: true },
+        text: "Should this be June?",
+        quotedText: "The launch is in May.",
+        createdTime: expect.any(Date),
+        resolved: false,
+        replies: [],
+        pending: true,
       });
       expect(queued.action).toMatchObject({
         title: "Comment on a Google Drive file",
@@ -3597,7 +4338,8 @@ describe("Drive comment actions", () => {
       });
       expect(queued.action?.description).toContain("Google emails the file's owner");
       expect(queued.observations).toContain(
-        "Read the text of Google Doc doc-1 to find the quoted text.");
+        "Read the text of Google Doc doc-1 to find the quoted text.",
+      );
       // A write the account may make adds no observation of its own.
       expect(queued.reports).toEqual([
         { title: "Open Google Drive comments", subresources: ["drive/file/doc-1"] },
@@ -3609,25 +4351,45 @@ describe("Drive comment actions", () => {
       expect(await drive.apply(queued.actionId)).toBeNull();
       // Sent through Docs on the revision read at approval, anchored to the quoted text, which
       // starts at index 13; Drive lists it under the same ID with that text as its quote.
-      expect(provider.docsWrites).toEqual([{
-        requests: [{ insertComment: { content: "Should this be June?",
-          range: { startIndex: 13, endIndex: 34, tabId: "t.0" } } }],
-        writeControl: { requiredRevisionId: "revision-1" },
-      }]);
+      expect(provider.docsWrites).toEqual([
+        {
+          requests: [
+            {
+              insertComment: {
+                content: "Should this be June?",
+                range: { startIndex: 13, endIndex: 34, tabId: "t.0" },
+              },
+            },
+          ],
+          writeControl: { requiredRevisionId: "revision-1" },
+        },
+      ]);
       expect(posts()).toEqual([]);
       let [posted] = await drive.comments("doc-1");
-      expect(posted).toMatchObject({ text: "Should this be June?", quotedText: "The launch is in May." });
+      expect(posted).toMatchObject({
+        text: "Should this be June?",
+        quotedText: "The launch is in May.",
+      });
       expect(posted.pending).toBeUndefined();
     });
 
     it("queues a suggested edit, and makes it a suggestion with its note on it once approved", async () => {
       let drive = binding();
-      let queued = await drive.queued("suggestEdit", "doc-1", "launch is in May",
-        "launch is in June", { note: "Marketing moved it." });
+      let queued = await drive.queued(
+        "suggestEdit",
+        "doc-1",
+        "launch is in May",
+        "launch is in June",
+        { note: "Marketing moved it." },
+      );
 
       expect(queued.value).toEqual({
-        id: `pending:${queued.actionId}`, tabId: "t.0", oldText: "launch is in May",
-        newText: "launch is in June", note: "Marketing moved it.", createdTime: expect.any(Date),
+        id: `pending:${queued.actionId}`,
+        tabId: "t.0",
+        oldText: "launch is in May",
+        newText: "launch is in June",
+        note: "Marketing moved it.",
+        createdTime: expect.any(Date),
         pending: true,
       });
       expect(queued.action?.fields?.slice(0, 3)).toEqual([
@@ -3635,8 +4397,10 @@ describe("Drive comment actions", () => {
         { label: "With", kind: "text", value: "launch is in June" },
         { label: "Note", kind: "text", value: "Marketing moved it." },
       ]);
-      expect(queued.reports).toContainEqual(
-        { title: "Read Google Doc content", subresources: ["docs/document/doc-1"] });
+      expect(queued.reports).toContainEqual({
+        title: "Read Google Doc content",
+        subresources: ["docs/document/doc-1"],
+      });
       // A suggestion is not a comment: no listing shows it.
       expect(await drive.comments("doc-1")).toEqual([]);
 
@@ -3649,19 +4413,37 @@ describe("Drive comment actions", () => {
           ],
           writeControl: { writeMode: "SUGGEST", requiredRevisionId: "revision-1" },
         },
-        { requests: [{ addCommentReply: { suggestionId: "suggest.0", post: { content: "Marketing moved it." } } }] },
+        {
+          requests: [
+            {
+              addCommentReply: {
+                suggestionId: "suggest.0",
+                post: { content: "Marketing moved it." },
+              },
+            },
+          ],
+        },
       ]);
-      expect(provider.suggestions).toEqual([{
-        suggestionId: "suggest.0", summaryText: "Replace: “launch is in May” with “launch is in June”",
-        createTime: expect.any(String), replies: ["Marketing moved it."],
-      }]);
+      expect(provider.suggestions).toEqual([
+        {
+          suggestionId: "suggest.0",
+          summaryText: "Replace: “launch is in May” with “launch is in June”",
+          createTime: expect.any(String),
+          replies: ["Marketing moved it."],
+        },
+      ]);
       expect(posts()).toEqual([]);
       expect(await drive.attempts()).toEqual({});
     });
 
     it("fails a suggested edit for good, sending nothing, once its text is no longer in the Doc once", async () => {
       let drive = binding();
-      let queued = await drive.queued("suggestEdit", "doc-1", "launch is in May", "launch is in June");
+      let queued = await drive.queued(
+        "suggestEdit",
+        "doc-1",
+        "launch is in May",
+        "launch is in June",
+      );
       // The text is now there twice.
       let fetch = globalThis.fetch;
       vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -3675,8 +4457,10 @@ describe("Drive comment actions", () => {
         return fetch(request);
       });
 
-      expect(await drive.apply(queued.actionId)).toBe("The quoted text is no longer in the Doc " +
-        "exactly once, so this can't be attached to it. Queue it again with text the Doc has now.");
+      expect(await drive.apply(queued.actionId)).toBe(
+        "The quoted text is no longer in the Doc " +
+          "exactly once, so this can't be attached to it. Queue it again with text the Doc has now.",
+      );
       expect(provider.docsWrites).toEqual([]);
     });
 
@@ -3694,8 +4478,12 @@ describe("Drive comment actions", () => {
       let queued = await binding().queued("reply", "doc-1", comment.id, "Still wrong.");
 
       expect(queued.value).toEqual({
-        id: `pending:${queued.actionId}`, author: { displayName: "You", me: true }, text: "Still wrong.",
-        createdTime: expect.any(Date), action: "reopen", pending: true,
+        id: `pending:${queued.actionId}`,
+        author: { displayName: "You", me: true },
+        text: "Still wrong.",
+        createdTime: expect.any(Date),
+        action: "reopen",
+        pending: true,
       });
       expect(queued.action?.description).toContain("This reopens the resolved comment.");
       // The answered comment is someone else's text: it is shown in fields, never in the prose.
@@ -3723,8 +4511,10 @@ describe("Drive comment actions", () => {
 
       let shown = await drive.comments("doc-1");
 
-      expect(shown.map(item => [item.id, item.pending ?? false])).toEqual([
-        [existing.id, false], [other.id, false], [`pending:${comment.actionId}`, true],
+      expect(shown.map((item) => [item.id, item.pending ?? false])).toEqual([
+        [existing.id, false],
+        [other.id, false],
+        [`pending:${comment.actionId}`, true],
       ]);
       expect(shown[0].replies).toEqual([reply.value]);
       expect(shown[1].replies).toEqual([resolve.value]);
@@ -3736,11 +4526,17 @@ describe("Drive comment actions", () => {
       expect(await drive.apply(resolve.actionId)).toBeNull();
       expect(await drive.reject(reply.actionId)).toBeNull();
       let decided = await drive.comments("doc-1");
-      expect(decided.some(item => item.pending)).toBe(false);
-      expect(decided.flatMap(item => item.replies).some(item => item.pending)).toBe(false);
-      expect(decided.map(item => item.text)).toEqual(
-        ["Is this date right?", "Typo here.", "Should this be June?"]);
-      expect(decided[1]).toMatchObject({ resolved: true, replies: [{ text: "", action: "resolve" }] });
+      expect(decided.some((item) => item.pending)).toBe(false);
+      expect(decided.flatMap((item) => item.replies).some((item) => item.pending)).toBe(false);
+      expect(decided.map((item) => item.text)).toEqual([
+        "Is this date right?",
+        "Typo here.",
+        "Should this be June?",
+      ]);
+      expect(decided[1]).toMatchObject({
+        resolved: true,
+        replies: [{ text: "", action: "resolve" }],
+      });
       expect(decided[0].replies).toEqual([]);
     });
 
@@ -3760,11 +4556,13 @@ describe("Drive comment actions", () => {
       ]);
       // The file is read for the scope proof, and once more for whether the account can comment.
       expect(provider.requests).toEqual([
-        "GET /drive/v3/files/doc-1", "GET /drive/v3/files/doc-1",
+        "GET /drive/v3/files/doc-1",
+        "GET /drive/v3/files/doc-1",
         "GET /drive/v3/files/doc-1/comments",
       ]);
-      expect((listed.value as DriveComment[][]).flat().map(comment => comment.text))
-        .toEqual(["Is this date right?"]);
+      expect((listed.value as DriveComment[][]).flat().map((comment) => comment.text)).toEqual([
+        "Is this date right?",
+      ]);
     });
 
     it("refuses to list the comments of a file the account can only view, reporting nothing", async () => {
@@ -3774,26 +4572,32 @@ describe("Drive comment actions", () => {
 
       expect(refused.error).toBe(VIEW_ONLY);
       expect(refused.value).toBeUndefined();
-      expect(refused.observations.at(-1))
-        .toBe("Check whether the connected account can comment on Drive file view-only.");
+      expect(refused.observations.at(-1)).toBe(
+        "Check whether the connected account can comment on Drive file view-only.",
+      );
       expect(refused.reports).toEqual([
         { title: "Open Google Drive comments", subresources: ["drive/file/view-only"] },
         { title: "Check Google Drive file access", subresources: [] },
       ]);
       // Drive is not asked for the comments: it would answer with none, and no error.
-      expect(provider.requests)
-        .toEqual(["GET /drive/v3/files/view-only", "GET /drive/v3/files/view-only"]);
+      expect(provider.requests).toEqual([
+        "GET /drive/v3/files/view-only",
+        "GET /drive/v3/files/view-only",
+      ]);
     });
 
     it("reports the document on the page that shows a quoted comment still pending", async () => {
       let drive = binding();
-      let { actionId } = await drive.queued("comment", "doc-1", "Should this be June?",
-        { quote: "The launch is in May." });
+      let { actionId } = await drive.queued("comment", "doc-1", "Should this be June?", {
+        quote: "The launch is in May.",
+      });
 
       let listed = await drive.call("listComments", "doc-1");
 
-      expect(listed.reports.at(-1)?.subresources)
-        .toEqual(["drive/file/doc-1", "docs/document/doc-1"]);
+      expect(listed.reports.at(-1)?.subresources).toEqual([
+        "drive/file/doc-1",
+        "docs/document/doc-1",
+      ]);
 
       expect(await drive.reject(actionId)).toBeNull();
       let withdrawn = await drive.call("listComments", "doc-1");
@@ -3806,8 +4610,10 @@ describe("Drive comment actions", () => {
 
       let plain = await drive.call("listComments", "doc-1");
 
-      expect(plain.reports.at(-1))
-        .toEqual({ title: "Read Google Drive comments", subresources: ["drive/file/doc-1"] });
+      expect(plain.reports.at(-1)).toEqual({
+        title: "Read Google Drive comments",
+        subresources: ["drive/file/doc-1"],
+      });
 
       await drive.queued("suggestEdit", "doc-1", "launch is in May", "launch is in June");
       let suggested = await drive.call("listComments", "doc-1");
@@ -3818,7 +4624,7 @@ describe("Drive comment actions", () => {
       let listed = await binding({ kind: "folder", folderId: ROOT }).call("listComments", "doc-1");
 
       // The scope proof's report, then the page's.
-      expect(listed.reports.map(report => report.subresources)).toEqual([
+      expect(listed.reports.map((report) => report.subresources)).toEqual([
         ["drive/folder/folder-root", "drive/file/doc-1"],
         ["drive/folder/folder-root", "drive/file/doc-1"],
       ]);
@@ -3846,16 +4652,18 @@ describe("Drive comment actions", () => {
       await vi.waitFor(() => expect(asked).toBe(true));
       let applying = drive.apply(actionId);
       // Long enough for an approval that does not wait for the page to have sent.
-      await new Promise(resolve => setTimeout(resolve, 100));
+      await new Promise((resolve) => setTimeout(resolve, 100));
       expect(posts()).toEqual([]);
       held.resolve();
 
-      expect((await listing).map(item => [item.text, item.pending ?? false]))
-        .toEqual([["Should this be June?", true]]);
+      expect((await listing).map((item) => [item.text, item.pending ?? false])).toEqual([
+        ["Should this be June?", true],
+      ]);
       expect(await applying).toBeNull();
       expect(posts()).toHaveLength(1);
-      expect((await drive.comments("doc-1")).map(item => [item.text, item.pending ?? false]))
-        .toEqual([["Should this be June?", false]]);
+      expect(
+        (await drive.comments("doc-1")).map((item) => [item.text, item.pending ?? false]),
+      ).toEqual([["Should this be June?", false]]);
     });
 
     it("lists a comment's times as dates, and the passage it is attached to", async () => {
@@ -3878,7 +4686,7 @@ describe("Drive comment actions", () => {
 
     it.each(["insufficientPermissions", "appNotAuthorizedToFile"])(
       "asks an account that cannot read file content to reconnect, disclosing no page (%s)",
-      async reason => {
+      async (reason) => {
         provider.seed("doc-1");
         provider.listRefusal = { status: 403, reason, message: "Refused." };
 
@@ -3886,14 +4694,17 @@ describe("Drive comment actions", () => {
 
         expect(refused.error).toBe(RECONNECT);
         expect(refused.value).toBeUndefined();
-        expect(refused.reports)
-          .toEqual([{ title: "Open Google Drive comments", subresources: ["drive/file/doc-1"] }]);
+        expect(refused.reports).toEqual([
+          { title: "Open Google Drive comments", subresources: ["drive/file/doc-1"] },
+        ]);
         // The scope proof and the check pass, and the listing is what Drive refuses.
         expect(provider.requests).toEqual([
-          "GET /drive/v3/files/doc-1", "GET /drive/v3/files/doc-1",
+          "GET /drive/v3/files/doc-1",
+          "GET /drive/v3/files/doc-1",
           "GET /drive/v3/files/doc-1/comments",
         ]);
-      });
+      },
+    );
 
     it("passes on any other refusal of a listing as Drive's own", async () => {
       provider.seed("doc-1");
@@ -3903,8 +4714,9 @@ describe("Drive comment actions", () => {
 
       expect(refused.error).toMatch(/500/);
       expect(refused.error).not.toBe(RECONNECT);
-      expect(refused.reports)
-        .toEqual([{ title: "Open Google Drive comments", subresources: ["drive/file/doc-1"] }]);
+      expect(refused.reports).toEqual([
+        { title: "Open Google Drive comments", subresources: ["drive/file/doc-1"] },
+      ]);
     });
   });
 
@@ -3916,7 +4728,8 @@ describe("Drive comment actions", () => {
       let reply = await drive.queued("reply", "doc-1", existing.id, "Agreed.");
       let resolve = await drive.queued("resolve", "doc-1", existing.id);
 
-      for (let { actionId } of [comment, reply, resolve]) expect(await drive.apply(actionId)).toBeNull();
+      for (let { actionId } of [comment, reply, resolve])
+        expect(await drive.apply(actionId)).toBeNull();
 
       expect(provider.writes.map(({ path, body }) => [path, body])).toEqual([
         ["/drive/v3/files/doc-1/comments", { content: "Line one\r\nline two" }],
@@ -3925,8 +4738,10 @@ describe("Drive comment actions", () => {
       ]);
       // Drive stores nothing of a write sent without a field mask.
       for (let { fields } of provider.writes) expect(fields).toBeTruthy();
-      expect(provider.live("doc-1").map(item => item.content))
-        .toEqual(["Is this date right?", "Line one\r\nline two"]);
+      expect(provider.live("doc-1").map((item) => item.content)).toEqual([
+        "Is this date right?",
+        "Line one\r\nline two",
+      ]);
       expect(provider.live("doc-1")[0]).toMatchObject({ resolved: true });
       expect(await drive.attempts()).toEqual({});
     });
@@ -3940,14 +4755,18 @@ describe("Drive comment actions", () => {
       expect(Object.keys(await drive.attempts())).toEqual([String(actionId)]);
       // The write is still undecided, and nothing has looked for what its send posted: until an
       // approval or a rejection does, a listing shows the posted comment and the pending one.
-      expect((await drive.comments("doc-1")).map(item => [item.text, item.pending ?? false]))
-        .toEqual([["Should this be June?", false], ["Should this be June?", true]]);
+      expect(
+        (await drive.comments("doc-1")).map((item) => [item.text, item.pending ?? false]),
+      ).toEqual([
+        ["Should this be June?", false],
+        ["Should this be June?", true],
+      ]);
 
       expect(await drive.apply(actionId)).toBeNull();
       expect(posts()).toHaveLength(1);
-      expect(provider.live("doc-1").map(item => item.content)).toEqual(["Should this be June?"]);
+      expect(provider.live("doc-1").map((item) => item.content)).toEqual(["Should this be June?"]);
       expect(await drive.attempts()).toEqual({});
-      expect((await drive.comments("doc-1")).some(item => item.pending)).toBe(false);
+      expect((await drive.comments("doc-1")).some((item) => item.pending)).toBe(false);
     });
 
     it("binds a reply a refused send posted anyway, without posting it again", async () => {
@@ -3987,9 +4806,30 @@ describe("Drive comment actions", () => {
       let anHourAgo = new Date(Date.now() - 60 * 60 * 1000).toISOString();
       let existing = provider.seed("doc-1");
       existing.replies.push(
-        { id: "doco.old", content: "Fixed.", author: ME, createdTime: anHourAgo, modifiedTime: anHourAgo, deleted: false },
-        { id: "doco.ada", content: "Fixed.", author: ADA, createdTime: new Date().toISOString(), modifiedTime: new Date().toISOString(), deleted: false },
-        { id: "doco.near", content: "Fixed. ", author: ME, createdTime: new Date().toISOString(), modifiedTime: new Date().toISOString(), deleted: false },
+        {
+          id: "doco.old",
+          content: "Fixed.",
+          author: ME,
+          createdTime: anHourAgo,
+          modifiedTime: anHourAgo,
+          deleted: false,
+        },
+        {
+          id: "doco.ada",
+          content: "Fixed.",
+          author: ADA,
+          createdTime: new Date().toISOString(),
+          modifiedTime: new Date().toISOString(),
+          deleted: false,
+        },
+        {
+          id: "doco.near",
+          content: "Fixed. ",
+          author: ME,
+          createdTime: new Date().toISOString(),
+          modifiedTime: new Date().toISOString(),
+          deleted: false,
+        },
       );
       let { actionId } = await drive.queued("reply", "doc-1", existing.id, "Fixed.");
       provider.nextWrite = "lost";
@@ -4021,7 +4861,11 @@ describe("Drive comment actions", () => {
       });
       expect(await drive.apply(actionId)).toBeNull();
       expect(existing).toMatchObject({ resolved: true });
-      expect(existing.replies.map(reply => reply.action)).toEqual(["resolve", "reopen", "resolve"]);
+      expect(existing.replies.map((reply) => reply.action)).toEqual([
+        "resolve",
+        "reopen",
+        "resolve",
+      ]);
     });
 
     it("fails a reply whose comment was edited after it was queued, and denying clears it", async () => {
@@ -4031,13 +4875,15 @@ describe("Drive comment actions", () => {
       comment.content = "Is this date still right?";
 
       let edited = await drive.apply(actionId);
-      expect(edited).toBe("That comment was edited after this was queued. Queue it again to " +
-        "answer the comment as it is now.");
+      expect(edited).toBe(
+        "That comment was edited after this was queued. Queue it again to " +
+          "answer the comment as it is now.",
+      );
       expect(posts()).toEqual([]);
       // Approving again answers the same; denying withdraws it, and a new reply then queues.
       expect(await drive.apply(actionId)).toBe(edited);
       await drive.reject(actionId);
-      expect((await drive.comments("doc-1")).flatMap(listed => listed.replies)).toEqual([]);
+      expect((await drive.comments("doc-1")).flatMap((listed) => listed.replies)).toEqual([]);
       await drive.queued("reply", "doc-1", comment.id, "Yes, it is.");
     });
 
@@ -4052,15 +4898,17 @@ describe("Drive comment actions", () => {
       }
 
       let exhausted = await drive.apply(actionId);
-      expect(exhausted).toBe("Google Drive did not accept this in 3 tries, and none of them " +
-        "posted it, so it won't be sent again. Reject it to clear it.");
+      expect(exhausted).toBe(
+        "Google Drive did not accept this in 3 tries, and none of them " +
+          "posted it, so it won't be sent again. Reject it to clear it.",
+      );
       expect(posts()).toHaveLength(3);
       expect(await drive.attempts()).toEqual({});
       expect(await drive.apply(actionId)).toBe(exhausted);
       expect(posts()).toHaveLength(3);
 
       await drive.reject(actionId);
-      expect((await drive.comments("doc-1")).filter(comment => comment.pending)).toEqual([]);
+      expect((await drive.comments("doc-1")).filter((comment) => comment.pending)).toEqual([]);
       // Nothing is left of it: the same comment queues and posts afresh.
       let again = await drive.queued("comment", "doc-1", "Should this be June?");
       expect(await drive.apply(again.actionId)).toBeNull();
@@ -4073,8 +4921,9 @@ describe("Drive comment actions", () => {
       provider.nextWrite = { status: 503, reason: "backendError", message: "Backend Error" };
 
       expect(await drive.apply(actionId)).toMatch(/did not confirm whether this was posted/);
-      expect(await drive.apply(actionId))
-        .toMatch(/^Google Drive may still be posting this, so it wasn't sent again; approve again after \d\d:\d\d UTC\.$/);
+      expect(await drive.apply(actionId)).toMatch(
+        /^Google Drive may still be posting this, so it wasn't sent again; approve again after \d\d:\d\d UTC\.$/,
+      );
       expect(posts()).toHaveLength(1);
 
       await drive.age(actionId, 6 * 60 * 1000);
@@ -4117,9 +4966,11 @@ describe("Drive comment actions", () => {
 
       let blind = await drive.apply(actionId);
 
-      expect(blind).toBe("The connected account can no longer comment on that file, and Google " +
-        "Drive shows a file's comments only to accounts that can, so whether this was posted " +
-        "can't be checked, and it won't be sent again. Reject it to clear it.");
+      expect(blind).toBe(
+        "The connected account can no longer comment on that file, and Google " +
+          "Drive shows a file's comments only to accounts that can, so whether this was posted " +
+          "can't be checked, and it won't be sent again. Reject it to clear it.",
+      );
       expect(posts()).toHaveLength(1);
       // With the right to comment back, approving still answers the same and sends nothing.
       file.canComment = true;
@@ -4136,7 +4987,8 @@ describe("Drive comment actions", () => {
       let drive = binding();
       let { actionId } = await drive.queued("comment", "doc-1", "Should this be June?");
       provider.nextWrite = {
-        status: 403, reason: "insufficientFilePermissions",
+        status: 403,
+        reason: "insufficientFilePermissions",
         message: "The user does not have sufficient permissions for file doc-1.",
       };
 
@@ -4153,7 +5005,8 @@ describe("Drive comment actions", () => {
       let drive = binding();
       let { actionId } = await drive.queued("comment", "doc-1", "Should this be June?");
       provider.nextWrite = {
-        status: 403, reason: "insufficientPermissions",
+        status: 403,
+        reason: "insufficientPermissions",
         message: "Request had insufficient authentication scopes.",
       };
 
@@ -4163,7 +5016,7 @@ describe("Drive comment actions", () => {
 
       expect(await drive.apply(actionId)).toBeNull();
       expect(posts()).toHaveLength(2);
-      expect(provider.live("doc-1").map(item => item.content)).toEqual(["Should this be June?"]);
+      expect(provider.live("doc-1").map((item) => item.content)).toEqual(["Should this be June?"]);
     });
 
     it("keeps a rate-limited send for a later approval", async () => {
@@ -4172,7 +5025,8 @@ describe("Drive comment actions", () => {
       provider.nextWrite = { status: 403, reason: "userRateLimitExceeded", message: "Rate limit" };
 
       expect(await drive.apply(actionId)).toBe(
-        "Google Drive is limiting requests from this account. Approve it again in a minute.");
+        "Google Drive is limiting requests from this account. Approve it again in a minute.",
+      );
       expect(await drive.attempts()).toEqual({});
       expect(await drive.apply(actionId)).toBeNull();
       expect(provider.live("doc-1")).toHaveLength(1);
@@ -4187,8 +5041,9 @@ describe("Drive comment actions", () => {
       expect(await drive.reject(actionId)).toBeNull();
 
       expect(await drive.attempts()).toEqual({});
-      expect((await drive.comments("doc-1")).map(item => [item.text, item.pending ?? false]))
-        .toEqual([["Should this be June?", false]]);
+      expect(
+        (await drive.comments("doc-1")).map((item) => [item.text, item.pending ?? false]),
+      ).toEqual([["Should this be June?", false]]);
       expect(await drive.apply(actionId)).toMatch(/Unknown pending action/);
       expect(posts()).toHaveLength(1);
     });
@@ -4245,8 +5100,9 @@ describe("Drive comment actions", () => {
 
       // The listing starts a session, whose sweep runs first. A claimed write is not among the
       // undecided ones a listing shows, so what the send posted is listed once, as posted.
-      expect((await drive.comments("doc-1")).map(item => [item.text, item.pending ?? false]))
-        .toEqual([["Should this be June?", false]]);
+      expect(
+        (await drive.comments("doc-1")).map((item) => [item.text, item.pending ?? false]),
+      ).toEqual([["Should this be June?", false]]);
       expect(Object.keys(await drive.attempts())).toEqual([String(actionId)]);
 
       expect(await drive.apply(actionId)).toBeNull();
@@ -4271,8 +5127,9 @@ describe("Drive comment actions", () => {
       let queued = await drive.queuedIn(["inner"], "comment", "inner-doc", "Should this be June?");
       provider.files.set("inner-doc", { mimeType: DOC_MIME, parents: [ROOT], canComment: true });
 
-      expect(await drive.apply(queued.actionId))
-        .toBe("That file is no longer in this connection's scope.");
+      expect(await drive.apply(queued.actionId)).toBe(
+        "That file is no longer in this connection's scope.",
+      );
       expect(posts()).toEqual([]);
     });
 
@@ -4295,13 +5152,14 @@ describe("Drive comment actions", () => {
       expect(await drive.apply(actionId)).toBe(GRANT_MISSING);
       expect(posts()).toEqual([]);
       expect(await drive.attempts()).toEqual({});
-      expect((await drive.comments("doc-1")).map(item => [item.text, item.pending ?? false]))
-        .toEqual([["Should this be June?", true]]);
+      expect(
+        (await drive.comments("doc-1")).map((item) => [item.text, item.pending ?? false]),
+      ).toEqual([["Should this be June?", true]]);
 
       await grant(GRANTED);
       expect(await drive.apply(actionId)).toBeNull();
       expect(posts()).toHaveLength(1);
-      expect(provider.live("doc-1").map(item => item.content)).toEqual(["Should this be June?"]);
+      expect(provider.live("doc-1").map((item) => item.content)).toEqual(["Should this be June?"]);
     });
 
     it("fails an approved write when its binding is read-only at approval", async () => {
@@ -4332,8 +5190,10 @@ describe("Drive comment actions", () => {
       let resolve = await drive.queued("resolve", "doc-1", existing.id);
       expect(await drive.apply(resolve.actionId)).toBeNull();
 
-      expect(await drive.apply(reply.actionId)).toBe("That comment was resolved after this reply " +
-        "was queued, and replying would reopen it. Queue the reply again to reopen it.");
+      expect(await drive.apply(reply.actionId)).toBe(
+        "That comment was resolved after this reply " +
+          "was queued, and replying would reopen it. Queue the reply again to reopen it.",
+      );
       expect(posts()).toHaveLength(1);
       expect(existing).toMatchObject({ resolved: true });
     });

@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 import {
   type FocusSpot,
@@ -103,12 +103,17 @@ const contextOf = (text: string) =>
 
 describe("normalizeFocus", () => {
   it("cleans the label and context, and leaves out an empty context", () => {
-    expect(normalizeFocus({ anchor: "cell:B7", label: " B7\u202e ", context: " 42\u0000 " }))
-      .toEqual({ anchor: "cell:B7", label: "B7", context: "42" });
-    expect(normalizeFocus({ anchor: "cell:B7", label: "B7", context: " \u200e " }))
-      .toStrictEqual({ anchor: "cell:B7", label: "B7" });
-    expect(normalizeFocus({ anchor: "cell:B7", label: "B7" }))
-      .toStrictEqual({ anchor: "cell:B7", label: "B7" });
+    expect(
+      normalizeFocus({ anchor: "cell:B7", label: " B7\u202e ", context: " 42\u0000 " }),
+    ).toEqual({ anchor: "cell:B7", label: "B7", context: "42" });
+    expect(normalizeFocus({ anchor: "cell:B7", label: "B7", context: " \u200e " })).toStrictEqual({
+      anchor: "cell:B7",
+      label: "B7",
+    });
+    expect(normalizeFocus({ anchor: "cell:B7", label: "B7" })).toStrictEqual({
+      anchor: "cell:B7",
+      label: "B7",
+    });
   });
 
   it("keeps tabs and newlines at the context's ends, which are blank cells in a TSV", () => {
@@ -146,10 +151,12 @@ describe("normalizeFocus", () => {
     expect(normalizeFocus(null)).toBeNull();
     expect(normalizeFocus(undefined)).toBeNull();
     expect(normalizeFocus({ anchor: "", label: "B7" })).toBeNull();
-    expect(normalizeFocus({ anchor: "a".repeat(MAX_FOCUS_ANCHOR_LENGTH + 1), label: "B7" }))
-      .toBeNull();
-    expect(normalizeFocus({ anchor: "a".repeat(MAX_FOCUS_ANCHOR_LENGTH), label: "B7" }))
-      .not.toBeNull();
+    expect(
+      normalizeFocus({ anchor: "a".repeat(MAX_FOCUS_ANCHOR_LENGTH + 1), label: "B7" }),
+    ).toBeNull();
+    expect(
+      normalizeFocus({ anchor: "a".repeat(MAX_FOCUS_ANCHOR_LENGTH), label: "B7" }),
+    ).not.toBeNull();
     expect(normalizeFocus({ anchor: "cell:B7" })).toBeNull();
     expect(normalizeFocus({ anchor: "cell:B7", label: " \u202e\u0000 " })).toBeNull();
   });
@@ -170,8 +177,9 @@ describe("escapeAnchorId / unescapeAnchorId", () => {
 
   it("escapes only %, the delimiters, whitespace, controls and invisible formatting", () => {
     expect(escapeAnchorId("a.b#c,d%e", ".#")).toBe("a%2Eb%23c,d%25e");
-    expect(escapeAnchorId("a b\nc\u2028d\u2029e\u0000f\u200bg\ufeffh"))
-      .toBe("a%20b%0Ac%E2%80%A8d%E2%80%A9e%00f%E2%80%8Bg%EF%BB%BFh");
+    expect(escapeAnchorId("a b\nc\u2028d\u2029e\u0000f\u200bg\ufeffh")).toBe(
+      "a%20b%0Ac%E2%80%A8d%E2%80%A9e%00f%E2%80%8Bg%EF%BB%BFh",
+    );
     expect(escapeAnchorId("\ud800x\udc00")).toBe("%uD800x%uDC00");
   });
 
@@ -197,7 +205,7 @@ describe("escapeAnchorId / unescapeAnchorId", () => {
 
   it.each(["%ZZ", "%uZZZZ", "abc%", "%E0%A4%A", "%u12", "%ED%A0%80"])(
     "is null for the malformed escape %s",
-    raw => {
+    (raw) => {
       expect(unescapeAnchorId(raw)).toBeNull();
     },
   );
@@ -339,7 +347,7 @@ describe("createFocusReporter", () => {
     expect(spot).toHaveBeenCalledOnce();
   });
 
-  it.each([null, undefined])("reads no spot and sets no timer with host %s", missing => {
+  it.each([null, undefined])("reads no spot and sets no timer with host %s", (missing) => {
     const spot = vi.fn(() => current);
     const reporter = createFocusReporter(missing, spot);
     reporter.report();
@@ -368,7 +376,7 @@ describe("createFocusReporter", () => {
 
   it("disposes nothing when the host returns nothing", () => {
     const plain: GadgetHost = {
-      reportFocus: focus => void reported.push(focus),
+      reportFocus: (focus) => void reported.push(focus),
       onNavigate: async () => {},
     };
     createFocusReporter(plain, () => current).report();

@@ -1,7 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import { builtInFormatCode, formatGeneral, parseNumberFormat } from "../src/xlsx-sheet-format";
 
-const show = (code: string, value: number, date1904 = false) => parseNumberFormat(code).format(value, date1904).text;
+const show = (code: string, value: number, date1904 = false) =>
+  parseNumberFormat(code).format(value, date1904).text;
 
 describe("formatGeneral", () => {
   it.each([
@@ -113,7 +114,10 @@ describe("parseNumberFormat", () => {
   });
 
   it("puts text through the text section, and leaves it alone without one", () => {
-    expect(parseNumberFormat('0;-0;0;"<"@">"').formatText("x")).toEqual({ text: "<x>", color: undefined });
+    expect(parseNumberFormat('0;-0;0;"<"@">"').formatText("x")).toEqual({
+      text: "<x>",
+      color: undefined,
+    });
     expect(parseNumberFormat('"ID: "@').formatText("x").text).toBe("ID: x");
     expect(parseNumberFormat("0.00").formatText("x")).toEqual({ text: "x" });
   });
@@ -134,7 +138,7 @@ describe("parseNumberFormat", () => {
     ["h:mm", 0.125, "3:00"],
     // m is minutes after hours or before seconds, and months otherwise.
     ["mm:ss", 0.5 + 754 / 86400, "12:34"],
-    ["h \"h\" m \"m\"", 0.26, "6 h 14 m"],
+    ['h "h" m "m"', 0.26, "6 h 14 m"],
     ["m", 45000, "3"],
     ["mm/dd hh:mm", 45000.75, "03/15 18:00"],
     // Elapsed time counts past a day.
@@ -215,7 +219,10 @@ describe("builtInFormatCode", () => {
   });
 
   it("colours negatives red for ids 38 and 40", () => {
-    expect(parseNumberFormat(builtInFormatCode(40)).format(-2)).toEqual({ text: "(2.00)", color: "#FF0000" });
+    expect(parseNumberFormat(builtInFormatCode(40)).format(-2)).toEqual({
+      text: "(2.00)",
+      color: "#FF0000",
+    });
   });
 });
 
@@ -242,4 +249,3 @@ describe("formats a file can make costly", () => {
     expect(show("# ??/??", 0.3333)).toContain("1/3");
   });
 });
-

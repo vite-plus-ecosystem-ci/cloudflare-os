@@ -1,5 +1,5 @@
 import { env, runInDurableObject } from "cloudflare:test";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vite-plus/test";
 import {
   ACTION_FILE_CHUNK_BYTES,
   ActionFileStore,
@@ -29,7 +29,8 @@ function withStore<R>(
 ): Promise<R> {
   const host = env.STORAGE_HOST.getByName(`action-files-${stores++}`);
   return runInDurableObject(host, (_instance, state) =>
-    body(new ActionFileStore(state.storage, { ...OPTIONS, ...overrides }), state.storage));
+    body(new ActionFileStore(state.storage, { ...OPTIONS, ...overrides }), state.storage),
+  );
 }
 
 function bytes(length: number): Uint8Array {
@@ -46,25 +47,29 @@ function bytesEqual(left: Uint8Array, right: Uint8Array): boolean {
  * once the capture has dealt with every piece before and asks for the next.
  */
 function source(
-  input: Uint8Array, pieceBytes: number,
+  input: Uint8Array,
+  pieceBytes: number,
   hooks: { onPull?: (piece: number) => void; cancelled?: unknown[] } = {},
 ): ReadableStream<Uint8Array> {
   let offset = 0;
   let piece = 0;
-  return new ReadableStream<Uint8Array>({
-    pull(controller) {
-      hooks.onPull?.(piece++);
-      if (offset >= input.byteLength) {
-        controller.close();
-        return;
-      }
-      controller.enqueue(input.slice(offset, offset + pieceBytes));
-      offset += pieceBytes;
+  return new ReadableStream<Uint8Array>(
+    {
+      pull(controller) {
+        hooks.onPull?.(piece++);
+        if (offset >= input.byteLength) {
+          controller.close();
+          return;
+        }
+        controller.enqueue(input.slice(offset, offset + pieceBytes));
+        offset += pieceBytes;
+      },
+      cancel(reason) {
+        hooks.cancelled?.push(reason);
+      },
     },
-    cancel(reason) {
-      hooks.cancelled?.push(reason);
-    },
-  }, { highWaterMark: 0 });
+    { highWaterMark: 0 },
+  );
 }
 
 async function drain(stream: ReadableStream<Uint8Array>): Promise<Uint8Array> {
@@ -90,7 +95,9 @@ async function readUntilError(
 
 /** Every key the store holds, other than its aggregate counter. */
 function fileKeys(storage: DurableObjectStorage): string[] {
-  return [...storage.kv.list({ prefix: "test:" })].map(([key]) => key).filter(key => key !== TOTAL_KEY);
+  return [...storage.kv.list({ prefix: "test:" })]
+    .map(([key]) => key)
+    .filter((key) => key !== TOTAL_KEY);
 }
 
 function chunkKey(file: ActionFileReference, index: number): string {
@@ -102,20 +109,23 @@ describe("ActionFileStore streams", () => {
     ["empty", 0, 1],
     ["one-piece", 17, 17],
     ["chunk-straddling", 2 * CHUNK + 17, 700_000],
-  ])("captures a %s stream as capture() would, and reads it back either way", async (_name, length, piece) => {
-    await withStore(async store => {
-      const input = bytes(length);
+  ])(
+    "captures a %s stream as capture() would, and reads it back either way",
+    async (_name, length, piece) => {
+      await withStore(async (store) => {
+        const input = bytes(length);
 
-      const streamed = await store.captureStream(source(input, piece));
-      const whole = await store.capture(input);
+        const streamed = await store.captureStream(source(input, piece));
+        const whole = await store.capture(input);
 
-      expect(streamed.size).toBe(length);
-      expect(streamed.digest).toBe(whole.digest);
-      expect(bytesEqual(await drain(await store.readStream(streamed)), input)).toBe(true);
-      expect(bytesEqual(await store.read(streamed), input)).toBe(true);
-      expect(bytesEqual(await drain(await store.readStream(whole)), input)).toBe(true);
-    });
-  });
+        expect(streamed.size).toBe(length);
+        expect(streamed.digest).toBe(whole.digest);
+        expect(bytesEqual(await drain(await store.readStream(streamed)), input)).toBe(true);
+        expect(bytesEqual(await store.read(streamed), input)).toBe(true);
+        expect(bytesEqual(await drain(await store.readStream(whole)), input)).toBe(true);
+      });
+    },
+  );
 
   it("keeps a piece's bytes as given though its producer reuses the buffer mid-capture", async () => {
     const host = env.STORAGE_HOST.getByName(`action-files-${stores++}`);
@@ -124,19 +134,25 @@ describe("ActionFileStore streams", () => {
       const reused = Uint8Array.from(input);
       let transactions = 0;
       // The first chunk is stored while the rest of the one piece still waits to be copied.
-      const store = new ActionFileStore({
-        kv: state.storage.kv,
-        transactionSync<T>(callback: () => T): T {
-          if (transactions++ === 0) reused.fill(0xff);
-          return state.storage.transactionSync(callback);
+      const store = new ActionFileStore(
+        {
+          kv: state.storage.kv,
+          transactionSync<T>(callback: () => T): T {
+            if (transactions++ === 0) reused.fill(0xff);
+            return state.storage.transactionSync(callback);
+          },
         },
-      }, OPTIONS);
-      const once = new ReadableStream<Uint8Array>({
-        pull(controller) {
-          controller.enqueue(reused);
-          controller.close();
+        OPTIONS,
+      );
+      const once = new ReadableStream<Uint8Array>(
+        {
+          pull(controller) {
+            controller.enqueue(reused);
+            controller.close();
+          },
         },
-      }, { highWaterMark: 0 });
+        { highWaterMark: 0 },
+      );
 
       const file = await store.captureStream(once);
 
@@ -145,16 +161,20 @@ describe("ActionFileStore streams", () => {
   });
 
   it("refuses a stream past maxFileBytes, keeping nothing and cancelling the source", async () => {
-    await withStore(async (store, storage) => {
-      const cancelled: unknown[] = [];
+    await withStore(
+      async (store, storage) => {
+        const cancelled: unknown[] = [];
 
-      await expect(store.captureStream(source(bytes(3 * CHUNK), CHUNK / 2, { cancelled })))
-        .rejects.toThrow(/larger than/);
+        await expect(
+          store.captureStream(source(bytes(3 * CHUNK), CHUNK / 2, { cancelled })),
+        ).rejects.toThrow(/larger than/);
 
-      expect(cancelled).toHaveLength(1);
-      expect(fileKeys(storage)).toEqual([]);
-      expect(storage.kv.get(TOTAL_KEY)).toBe(0);
-    }, { maxFileBytes: 2 * CHUNK + 5 });
+        expect(cancelled).toHaveLength(1);
+        expect(fileKeys(storage)).toEqual([]);
+        expect(storage.kv.get(TOTAL_KEY)).toBe(0);
+      },
+      { maxFileBytes: 2 * CHUNK + 5 },
+    );
   });
 
   it("cancels the source of a refused capture even when its cleanup fails", async () => {
@@ -162,61 +182,75 @@ describe("ActionFileStore streams", () => {
     await runInDurableObject(host, async (_instance, state) => {
       let transactions = 0;
       // The first transaction stores the first chunk; the second is the refusal's cleanup.
-      const store = new ActionFileStore({
-        kv: state.storage.kv,
-        transactionSync<T>(callback: () => T): T {
-          if (++transactions === 2) throw new Error("cleanup failed");
-          return state.storage.transactionSync(callback);
+      const store = new ActionFileStore(
+        {
+          kv: state.storage.kv,
+          transactionSync<T>(callback: () => T): T {
+            if (++transactions === 2) throw new Error("cleanup failed");
+            return state.storage.transactionSync(callback);
+          },
         },
-      }, { ...OPTIONS, maxFileBytes: CHUNK + 5 });
+        { ...OPTIONS, maxFileBytes: CHUNK + 5 },
+      );
       const cancelled: unknown[] = [];
 
-      await expect(store.captureStream(source(bytes(2 * CHUNK), CHUNK, { cancelled })))
-        .rejects.toThrow(/cleanup failed/);
+      await expect(
+        store.captureStream(source(bytes(2 * CHUNK), CHUNK, { cancelled })),
+      ).rejects.toThrow(/cleanup failed/);
 
       expect(cancelled).toHaveLength(1);
     });
   });
 
   it("refuses and frees its chunks without waiting for a source whose cancel never settles", async () => {
-    await withStore(async (store, storage) => {
-      const release = Promise.withResolvers<void>();
-      let given = 0;
-      let cancelled = false;
-      const stalling = new ReadableStream<Uint8Array>({
-        pull(controller) {
-          given++;
-          controller.enqueue(bytes(CHUNK));
-        },
-        cancel() {
-          cancelled = true;
-          return release.promise;
-        },
-      }, { highWaterMark: 0 });
+    await withStore(
+      async (store, storage) => {
+        const release = Promise.withResolvers<void>();
+        let given = 0;
+        let cancelled = false;
+        const stalling = new ReadableStream<Uint8Array>(
+          {
+            pull(controller) {
+              given++;
+              controller.enqueue(bytes(CHUNK));
+            },
+            cancel() {
+              cancelled = true;
+              return release.promise;
+            },
+          },
+          { highWaterMark: 0 },
+        );
 
-      // A capture that waits on the cancel never settles, and the test fails on its timeout.
-      await expect(store.captureStream(stalling)).rejects.toThrow(/larger than/);
+        // A capture that waits on the cancel never settles, and the test fails on its timeout.
+        await expect(store.captureStream(stalling)).rejects.toThrow(/larger than/);
 
-      expect(cancelled).toBe(true);
-      expect(given).toBe(3);
-      expect(fileKeys(storage)).toEqual([]);
-      expect(storage.kv.get(TOTAL_KEY)).toBe(0);
-      release.resolve();
-    }, { maxFileBytes: 2 * CHUNK });
+        expect(cancelled).toBe(true);
+        expect(given).toBe(3);
+        expect(fileKeys(storage)).toEqual([]);
+        expect(storage.kv.get(TOTAL_KEY)).toBe(0);
+        release.resolve();
+      },
+      { maxFileBytes: 2 * CHUNK },
+    );
   });
 
   it("refuses a stream past maxTotalBytes and releases only what it had counted", async () => {
-    await withStore(async (store, storage) => {
-      const kept = await store.capture(bytes(CHUNK));
-      const keptKeys = fileKeys(storage);
+    await withStore(
+      async (store, storage) => {
+        const kept = await store.capture(bytes(CHUNK));
+        const keptKeys = fileKeys(storage);
 
-      await expect(store.captureStream(source(bytes(2 * CHUNK), CHUNK)))
-        .rejects.toThrow(/aggregate storage limit/);
+        await expect(store.captureStream(source(bytes(2 * CHUNK), CHUNK))).rejects.toThrow(
+          /aggregate storage limit/,
+        );
 
-      expect(fileKeys(storage)).toEqual(keptKeys);
-      expect(storage.kv.get(TOTAL_KEY)).toBe(CHUNK);
-      expect(bytesEqual(await store.read(kept), bytes(CHUNK))).toBe(true);
-    }, { maxTotalBytes: 2 * CHUNK });
+        expect(fileKeys(storage)).toEqual(keptKeys);
+        expect(storage.kv.get(TOTAL_KEY)).toBe(CHUNK);
+        expect(bytesEqual(await store.read(kept), bytes(CHUNK))).toBe(true);
+      },
+      { maxTotalBytes: 2 * CHUNK },
+    );
   });
 
   it("fails with the source's own error, keeping nothing", async () => {
@@ -240,7 +274,7 @@ describe("ActionFileStore streams", () => {
     await withStore(async (store, storage) => {
       // The first piece fills a chunk, which is stored before the second is asked for.
       const pruning = source(bytes(2 * CHUNK), CHUNK, {
-        onPull: piece => {
+        onPull: (piece) => {
           if (piece === 1) store.pruneUnreferenced(new Set(), Date.now() + 1);
         },
       });
@@ -255,11 +289,11 @@ describe("ActionFileStore streams", () => {
   it("dates a streamed capture's allocation from when the capture began", async () => {
     const now = vi.spyOn(Date, "now").mockReturnValue(1_000);
     try {
-      await withStore(async store => {
+      await withStore(async (store) => {
         // The first chunk is stored at 2,000, and a sweep with cutoff 1,500 follows it: one dated
         // by its first chunk would survive it.
         const late = source(bytes(2 * CHUNK), CHUNK, {
-          onPull: piece => {
+          onPull: (piece) => {
             if (piece === 0) now.mockReturnValue(2_000);
             if (piece === 1) store.pruneUnreferenced(new Set(), 1_500);
           },
@@ -273,22 +307,24 @@ describe("ActionFileStore streams", () => {
   });
 
   it("calls onStored with a streamed file as it is stored, before the capture resolves, and not for one that fails", async () => {
-    await withStore(async store => {
+    await withStore(async (store) => {
       const input = bytes(CHUNK + 17);
       const stored: ActionFileReference[] = [];
       const reading = Promise.withResolvers<Uint8Array>();
       let resolved = false;
-      const capturing = store.captureStream(source(input, CHUNK), {
-        onStored: file => {
-          stored.push(file);
-          expect(resolved).toBe(false);
-          // `read()` takes the manifest before it first yields, so the file is whole by now.
-          store.read(file).then(reading.resolve, reading.reject);
-        },
-      }).then(file => {
-        resolved = true;
-        return file;
-      });
+      const capturing = store
+        .captureStream(source(input, CHUNK), {
+          onStored: (file) => {
+            stored.push(file);
+            expect(resolved).toBe(false);
+            // `read()` takes the manifest before it first yields, so the file is whole by now.
+            store.read(file).then(reading.resolve, reading.reject);
+          },
+        })
+        .then((file) => {
+          resolved = true;
+          return file;
+        });
 
       const file = await capturing;
       expect(stored).toEqual([file]);
@@ -299,8 +335,9 @@ describe("ActionFileStore streams", () => {
           controller.error(new Error("source broke"));
         },
       });
-      await expect(store.captureStream(broken, { onStored: file => stored.push(file) }))
-        .rejects.toThrow("source broke");
+      await expect(
+        store.captureStream(broken, { onStored: (file) => stored.push(file) }),
+      ).rejects.toThrow("source broke");
       expect(stored).toEqual([file]);
     });
   });
@@ -320,10 +357,12 @@ describe("ActionFileStore streams", () => {
   });
 
   it("streams the file it verified, though the caller's reference changes afterwards", async () => {
-    await withStore(async store => {
+    await withStore(async (store) => {
       const input = bytes(2 * CHUNK + 17);
       // Assignable though the API type is readonly, as any caller's own object would be.
-      const reference: { handle: string; size: number; digest: string } = { ...await store.capture(input) };
+      const reference: { handle: string; size: number; digest: string } = {
+        ...(await store.capture(input)),
+      };
       const other = await store.capture(bytes(2 * CHUNK + 17).fill(0xbb));
 
       const stream = await store.readStream(reference);
@@ -335,13 +374,14 @@ describe("ActionFileStore streams", () => {
 
   it.each(["missing", "truncated", "wrong type"])(
     "errors at a %s chunk before giving the rest",
-    async corruption => {
+    async (corruption) => {
       await withStore(async (store, storage) => {
         const file = await store.capture(bytes(2 * CHUNK + 17));
         const key = chunkKey(file, 1);
 
         if (corruption === "missing") storage.kv.delete(key);
-        if (corruption === "truncated") storage.kv.put(key, storage.kv.get<Uint8Array>(key)!.slice(1));
+        if (corruption === "truncated")
+          storage.kv.put(key, storage.kv.get<Uint8Array>(key)!.slice(1));
         if (corruption === "wrong type") storage.kv.put(key, "not bytes");
 
         const read = await readUntilError(await store.readStream(file));
@@ -359,10 +399,12 @@ describe("ActionFileStore streams", () => {
       const other = await store.capture(bytes(17));
 
       await expect(store.readStream(extra)).rejects.toThrow(/incomplete or corrupted/);
-      await expect(store.readStream({ ...other, digest: "0".repeat(64) }))
-        .rejects.toThrow(/incomplete or corrupted/);
-      await expect(store.readStream({ size: 1, digest: "0".repeat(64) } as ActionFileReference))
-        .rejects.toThrow(/reject and resubmit/i);
+      await expect(store.readStream({ ...other, digest: "0".repeat(64) })).rejects.toThrow(
+        /incomplete or corrupted/,
+      );
+      await expect(
+        store.readStream({ size: 1, digest: "0".repeat(64) } as ActionFileReference),
+      ).rejects.toThrow(/reject and resubmit/i);
     });
   });
 });

@@ -1,18 +1,30 @@
 import { ActionJournal, defineActions } from "@gadgets/gatekeeper-kit/actions";
 import type { ActionDescription } from "@gadgets/workshop-shared/gatekeeper";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import {
-  DriveApiDisabledError, DriveApiRequestError, FOLDER_MIME_TYPE, type DriveApi,
+  DriveApiDisabledError,
+  DriveApiRequestError,
+  FOLDER_MIME_TYPE,
+  type DriveApi,
   type DriveScopeNode,
 } from "../src/drive-api";
 import {
-  DRIVE_RENAME_DEFINITIONS, DRIVE_RENAMES, hasPendingRename, newFileName, RENAME_PENDING,
-  type DriveRenameAction, type DriveRenameActions,
+  DRIVE_RENAME_DEFINITIONS,
+  DRIVE_RENAMES,
+  hasPendingRename,
+  newFileName,
+  RENAME_PENDING,
+  type DriveRenameAction,
+  type DriveRenameActions,
 } from "../src/drive-renames";
 import type { DriveBindingScope } from "../src/drive-session";
 import {
-  CREDENTIALS_NOT_ACCEPTED, readOnlyRefusal, WRITES_GRANT_MISSING, type DriveWritesHost,
-  type QueuedWrite, type WriteAttempt,
+  CREDENTIALS_NOT_ACCEPTED,
+  readOnlyRefusal,
+  WRITES_GRANT_MISSING,
+  type DriveWritesHost,
+  type QueuedWrite,
+  type WriteAttempt,
 } from "../src/drive-writes";
 import { FakeKv } from "./fake-kv";
 
@@ -43,7 +55,11 @@ const RATE_LIMITED =
 /** A live folder the account can list and rename, as a scope proof reads it. */
 function folder(id: string, parent: string): DriveScopeNode {
   return {
-    id, mimeType: FOLDER_MIME_TYPE, parents: [parent], trashed: false, canListChildren: true,
+    id,
+    mimeType: FOLDER_MIME_TYPE,
+    parents: [parent],
+    trashed: false,
+    canListChildren: true,
     canRename: true,
   };
 }
@@ -73,7 +89,11 @@ function renameFFromA(): DriveRenameActions["renameFile"] {
 /** A rename of `A` itself, from the session opened at it. */
 function renameA(): DriveRenameActions["renameFile"] {
   return {
-    fileId: "A", folderIds: ["R", "A"], self: true, isFolder: true, fromName: "Finance",
+    fileId: "A",
+    folderIds: ["R", "A"],
+    self: true,
+    isFolder: true,
+    fromName: "Finance",
     toName: "Finance 2027",
   };
 }
@@ -94,7 +114,9 @@ afterEach(() => {
 
 /** The rename definitions as a set of their own; the gatekeeper binds them among the others. */
 const RENAME_ACTIONS = defineActions<DriveWritesHost, DriveRenameActions>(
-  DRIVE_RENAME_DEFINITIONS, { fence: "none", vendorId: "google" });
+  DRIVE_RENAME_DEFINITIONS,
+  { fence: "none", vendorId: "google" },
+);
 
 /** A Drive call no rename makes. */
 const unexpected = async (): Promise<never> => {
@@ -129,11 +151,13 @@ function harness(scope: DriveBindingScope = ACCOUNT) {
   };
   let api = {
     // As Drive answers a batch: a name only for the one file the read names.
-    getScopeNodes: vi.fn<DriveApi["getScopeNodes"]>(async (ids, options) => ids.map(id => {
-      let node = nodes[id];
-      if (!node || hidden.has(id)) return undefined;
-      return { ...structuredClone(node), ...(id === options?.nameOf ? { name: names[id] } : {}) };
-    })),
+    getScopeNodes: vi.fn<DriveApi["getScopeNodes"]>(async (ids, options) =>
+      ids.map((id) => {
+        let node = nodes[id];
+        if (!node || hidden.has(id)) return undefined;
+        return { ...structuredClone(node), ...(id === options?.nameOf ? { name: names[id] } : {}) };
+      }),
+    ),
     getComment: vi.fn<DriveApi["getComment"]>(unexpected),
     listComments: vi.fn<DriveApi["listComments"]>(unexpected),
     listReplies: vi.fn<DriveApi["listReplies"]>(unexpected),
@@ -152,20 +176,32 @@ function harness(scope: DriveBindingScope = ACCOUNT) {
     scope: () => scope,
     writeRefusal: async () => refused,
     attempts: {
-      get: id => attempts.get(id),
-      put: (id, attempt) => { attempts.set(id, attempt); },
-      delete: id => { attempts.delete(id); },
+      get: (id) => attempts.get(id),
+      put: (id, attempt) => {
+        attempts.set(id, attempt);
+      },
+      delete: (id) => {
+        attempts.delete(id);
+      },
     },
   };
   let journal = new ActionJournal<DriveRenameAction>(new FakeKv(), { namespace: "drive" });
   let actions = RENAME_ACTIONS.bind(journal, host);
   let queue = {
-    submitAction: async (_id: number, description: ActionDescription) => { described = description; },
+    submitAction: async (_id: number, description: ActionDescription) => {
+      described = description;
+    },
   };
   let submit = (payload: DriveRenameActions["renameFile"]) =>
     actions.submit(queue, "renameFile", payload);
   return {
-    api, journal, actions, attempts, nodes, names, submit,
+    api,
+    journal,
+    actions,
+    attempts,
+    nodes,
+    names,
+    submit,
     /** Submits one rename and returns what its approval shows. */
     async card(payload: DriveRenameActions["renameFile"]): Promise<ActionDescription> {
       await submit(payload);
@@ -174,9 +210,14 @@ function harness(scope: DriveBindingScope = ACCOUNT) {
     },
     /** Applies an action, answering `null` when it applied and the failure's message otherwise. */
     apply: (id: number): Promise<string | null> =>
-      actions.apply(id).then(() => null, (error: Error) => error.message),
+      actions.apply(id).then(
+        () => null,
+        (error: Error) => error.message,
+      ),
     /** Sets what the binding's write refusal answers from here on. */
-    refuse(message: string | undefined): void { refused = message; },
+    refuse(message: string | undefined): void {
+      refused = message;
+    },
     /** Makes Drive stop showing `ids` to the account, or show all of the tree again. */
     hide(...ids: string[]): void {
       hidden.clear();
@@ -197,7 +238,10 @@ describe("Drive rename verdict and approval card", () => {
     let { actions, card } = harness();
     expect(DRIVE_RENAMES).toEqual(KIND);
     expect(await card(renameF())).toMatchObject({
-      autoApprovable: true, actionKind: KIND, awaitDecision: true, implementsRevert: false,
+      autoApprovable: true,
+      actionKind: KIND,
+      awaitDecision: true,
+      implementsRevert: false,
     });
     expect(actions.autoApprovableKinds()).toEqual([KIND]);
   });
@@ -247,7 +291,10 @@ describe("Drive rename names", () => {
 describe("Drive rename proofs and checks at apply", () => {
   it("renames a file exactly as approved on each binding, and keeps nothing of it", async () => {
     for (let [scope, payload] of [
-      [ACCOUNT, renameF()], [FILE_F, renameF()], [AT_R, renameFFromA()], [AT_R, renameA()],
+      [ACCOUNT, renameF()],
+      [FILE_F, renameF()],
+      [AT_R, renameFFromA()],
+      [AT_R, renameA()],
     ] as const) {
       let what = `${scope.kind} ${payload.fileId}`;
       let { api, journal, attempts, names, submit, apply } = harness(scope);
@@ -273,19 +320,50 @@ describe("Drive rename proofs and checks at apply", () => {
   });
 
   it("fails a rename whose file is no longer in the binding's scope", async () => {
-    let cases: [string, DriveBindingScope, DriveRenameActions["renameFile"],
-      (run: ReturnType<typeof harness>) => void][] = [
-      ["an account binding's file Drive no longer shows", ACCOUNT, renameF(), run => run.hide("F")],
+    let cases: [
+      string,
+      DriveBindingScope,
+      DriveRenameActions["renameFile"],
+      (run: ReturnType<typeof harness>) => void,
+    ][] = [
+      [
+        "an account binding's file Drive no longer shows",
+        ACCOUNT,
+        renameF(),
+        (run) => run.hide("F"),
+      ],
       ["another file than a file binding's", FILE_F, renameF({ fileId: "G" }), () => {}],
       ["the positioned folder on a binding that has none", ACCOUNT, renameA(), () => {}],
-      ["a child moved out of the folder", AT_R, renameFFromA(),
-        run => { run.nodes.F = file("F", "R"); }],
-      ["a child in the trash", AT_R, renameFFromA(),
-        run => { run.nodes.F = { ...file("F", "A"), trashed: true }; }],
-      ["a folder moved off the saved path", AT_R, renameA(),
-        run => { run.nodes.A = folder("A", "elsewhere"); }],
-      ["a saved path that does not start at the bound root", AT_R,
-        { ...renameFFromA(), folderIds: ["A"] }, () => {}],
+      [
+        "a child moved out of the folder",
+        AT_R,
+        renameFFromA(),
+        (run) => {
+          run.nodes.F = file("F", "R");
+        },
+      ],
+      [
+        "a child in the trash",
+        AT_R,
+        renameFFromA(),
+        (run) => {
+          run.nodes.F = { ...file("F", "A"), trashed: true };
+        },
+      ],
+      [
+        "a folder moved off the saved path",
+        AT_R,
+        renameA(),
+        (run) => {
+          run.nodes.A = folder("A", "elsewhere");
+        },
+      ],
+      [
+        "a saved path that does not start at the bound root",
+        AT_R,
+        { ...renameFFromA(), folderIds: ["A"] },
+        () => {},
+      ],
     ];
     for (let [what, scope, payload, change] of cases) {
       let run = harness(scope);
@@ -300,14 +378,48 @@ describe("Drive rename proofs and checks at apply", () => {
 
   it("fails a rename of a file in the trash, renamed meanwhile, or the account can no longer rename", async () => {
     let cases: [string, string, (run: ReturnType<typeof harness>) => void][] = [
-      ["in the trash", FILE_IN_TRASH, run => { run.nodes.F = { ...file("F", "A"), trashed: true }; }],
-      ["not said to be live", FILE_IN_TRASH,
-        run => { run.nodes.F = { id: "F", mimeType: "application/pdf", canRename: true }; }],
-      ["already renamed", ALREADY_RENAMED, run => { run.names.F = "Budget 2027"; }],
-      ["renamed to something else", RENAMED_SINCE, run => { run.names.F = "Budget (old)"; }],
-      ["not renamable", CANNOT_RENAME, run => { run.nodes.F = { ...file("F", "A"), canRename: false }; }],
-      ["not said to be renamable", CANNOT_RENAME,
-        run => { run.nodes.F = { id: "F", parents: ["A"], trashed: false }; }],
+      [
+        "in the trash",
+        FILE_IN_TRASH,
+        (run) => {
+          run.nodes.F = { ...file("F", "A"), trashed: true };
+        },
+      ],
+      [
+        "not said to be live",
+        FILE_IN_TRASH,
+        (run) => {
+          run.nodes.F = { id: "F", mimeType: "application/pdf", canRename: true };
+        },
+      ],
+      [
+        "already renamed",
+        ALREADY_RENAMED,
+        (run) => {
+          run.names.F = "Budget 2027";
+        },
+      ],
+      [
+        "renamed to something else",
+        RENAMED_SINCE,
+        (run) => {
+          run.names.F = "Budget (old)";
+        },
+      ],
+      [
+        "not renamable",
+        CANNOT_RENAME,
+        (run) => {
+          run.nodes.F = { ...file("F", "A"), canRename: false };
+        },
+      ],
+      [
+        "not said to be renamable",
+        CANNOT_RENAME,
+        (run) => {
+          run.nodes.F = { id: "F", parents: ["A"], trashed: false };
+        },
+      ],
     ];
     for (let [what, refusal, change] of cases) {
       let run = harness();
@@ -332,15 +444,16 @@ describe("Drive rename proofs and checks at apply", () => {
   // path is read for its name.
   it("reads the target's name in the batch that proves its scope, and no other name", async () => {
     for (let [scope, payload, batch] of [
-      [ACCOUNT, renameF(), ["F"]], [FILE_F, renameF(), ["F"]],
-      [AT_R, renameFFromA(), ["R", "A", "F"]], [AT_R, renameA(), ["R", "A"]],
+      [ACCOUNT, renameF(), ["F"]],
+      [FILE_F, renameF(), ["F"]],
+      [AT_R, renameFFromA(), ["R", "A", "F"]],
+      [AT_R, renameA(), ["R", "A"]],
     ] as const) {
       let what = `${scope.kind} ${payload.fileId}`;
       let run = harness(scope);
       let id = await run.submit(payload);
       expect(await run.apply(id), what).toBeNull();
-      expect(run.api.getScopeNodes.mock.calls, what)
-        .toEqual([[batch, { nameOf: payload.fileId }]]);
+      expect(run.api.getScopeNodes.mock.calls, what).toEqual([[batch, { nameOf: payload.fileId }]]);
     }
 
     // A name Drive leaves out decides nothing: the rename stays pending, with nothing sent.
@@ -431,13 +544,22 @@ describe("Drive rename sends and their markers", () => {
     // Found so, it is not refused for what a new send would be: put in the trash meanwhile, it is
     // still applied, and gone or under a third name it ends as of unknown outcome.
     for (let [what, change, outcome] of [
-      ["in the trash", (run: ReturnType<typeof harness>) => {
-        run.names.F = "Budget 2027";
-        run.nodes.F = { ...file("F", "A"), trashed: true };
-      }, null],
+      [
+        "in the trash",
+        (run: ReturnType<typeof harness>) => {
+          run.names.F = "Budget 2027";
+          run.nodes.F = { ...file("F", "A"), trashed: true };
+        },
+        null,
+      ],
       ["gone", (run: ReturnType<typeof harness>) => run.hide("F"), NO_LONGER_SHOWN],
-      ["under a third name", (run: ReturnType<typeof harness>) => { run.names.F = "Budget (old)"; },
-        RENAMED_AGAIN],
+      [
+        "under a third name",
+        (run: ReturnType<typeof harness>) => {
+          run.names.F = "Budget (old)";
+        },
+        RENAMED_AGAIN,
+      ],
     ] as const) {
       let run = harness();
       run.api.renameFile.mockRejectedValueOnce(unconfirmed());
@@ -453,7 +575,10 @@ describe("Drive rename sends and their markers", () => {
       expect(run.api.renameFile, what).toHaveBeenCalledTimes(1);
       expect(run.attempts.has(queued), what).toBe(true);
       if (outcome !== null) {
-        expect(run.journal.get(queued), what).toMatchObject({ state: "failed", outcome: "unknown" });
+        expect(run.journal.get(queued), what).toMatchObject({
+          state: "failed",
+          outcome: "unknown",
+        });
       }
     }
 
@@ -514,8 +639,18 @@ describe("Drive rename sends and their markers", () => {
 
   it("keeps a rename pending, with its marker, when the look cannot read for a missing scope", async () => {
     let unreadable: [string, (api: ReturnType<typeof harness>["api"]) => void][] = [
-      ["the part refused", api => { api.getScopeNodes.mockResolvedValueOnce([undefined]); }],
-      ["the read refused", api => { api.getScopeNodes.mockRejectedValueOnce(missingScope()); }],
+      [
+        "the part refused",
+        (api) => {
+          api.getScopeNodes.mockResolvedValueOnce([undefined]);
+        },
+      ],
+      [
+        "the read refused",
+        (api) => {
+          api.getScopeNodes.mockRejectedValueOnce(missingScope());
+        },
+      ],
     ];
     for (let [what, refuseRead] of unreadable) {
       let { api, journal, attempts, names, submit, apply, refuse, renameThenAnswer } = harness();
@@ -543,26 +678,33 @@ describe("Drive rename sends and their markers", () => {
     [403, "insufficientFilePermissions", CANNOT_RENAME],
     [403, "fileNeverWritable", "Google Drive does not let that be renamed."],
     [404, "notFound", "Google Drive no longer shows that file to the connected account."],
-    [403, "domainPolicy",
-      "Your organization's administrator does not allow this app to use Google Drive."],
+    [
+      403,
+      "domainPolicy",
+      "Your organization's administrator does not allow this app to use Google Drive.",
+    ],
     [403, "somethingNew", "Google Drive refused this rename."],
-  ])("turns Google's refusal into words and keeps its code: %i %s", async (status, reason, message) => {
-    let { api, journal, attempts, names, submit, apply } = harness();
-    api.renameFile.mockRejectedValueOnce(new DriveApiRequestError(status, reason));
-    let id = await submit(renameF());
-    expect(await apply(id)).toBe(`${message} [http=${status} reason=${reason}]`);
-    expect(journal.get(id)?.state).toBe("failed");
-    // A refusal changed nothing, so no send of it is in doubt.
-    expect(attempts.has(id)).toBe(false);
-    expect(names.F).toBe("Budget 2026");
-  });
+  ])(
+    "turns Google's refusal into words and keeps its code: %i %s",
+    async (status, reason, message) => {
+      let { api, journal, attempts, names, submit, apply } = harness();
+      api.renameFile.mockRejectedValueOnce(new DriveApiRequestError(status, reason));
+      let id = await submit(renameF());
+      expect(await apply(id)).toBe(`${message} [http=${status} reason=${reason}]`);
+      expect(journal.get(id)?.state).toBe("failed");
+      // A refusal changed nothing, so no send of it is in doubt.
+      expect(attempts.has(id)).toBe(false);
+      expect(names.F).toBe("Budget 2026");
+    },
+  );
 
   it("says when the Drive API is off", async () => {
     let { api, submit, apply } = harness();
     api.renameFile.mockRejectedValueOnce(new DriveApiDisabledError("disabled"));
     expect(await apply(await submit(renameF()))).toBe(
       "The Google Drive API is not enabled for this deployment's Google project. " +
-      "[http=403 reason=accessNotConfigured]");
+        "[http=403 reason=accessNotConfigured]",
+    );
   });
 });
 
@@ -581,14 +723,16 @@ describe("Drive renames awaiting a decision", () => {
     expect(hasPendingRename("A", others)).toBe(false);
     expect(RENAME_PENDING).toBe(
       "That file already has a rename waiting for approval. To give it another name instead, " +
-      "have the user reject that rename first.");
+        "have the user reject that rename first.",
+    );
   });
 });
 
 describe("Drive rename logs", () => {
   it("logs IDs and outcomes only, never a name", async () => {
-    let spies = (["debug", "info", "warn", "error"] as const)
-      .map(level => vi.spyOn(console, level).mockImplementation(() => {}));
+    let spies = (["debug", "info", "warn", "error"] as const).map((level) =>
+      vi.spyOn(console, level).mockImplementation(() => {}),
+    );
     let payload = renameF({ fromName: "Secret plan", toName: "Secret plan v2" });
     let named = async () => {
       let made = harness();
@@ -604,16 +748,19 @@ describe("Drive rename logs", () => {
     expect(await lost.apply(lost.id)).toBeNull();
     let refused = await named();
     refused.api.renameFile.mockRejectedValueOnce(
-      new DriveApiRequestError(403, "insufficientFilePermissions"));
+      new DriveApiRequestError(403, "insufficientFilePermissions"),
+    );
     expect(await refused.apply(refused.id)).toMatch(/^The connected account can no longer rename/);
 
-    let lines = spies.flatMap(spy => spy.mock.calls.map(([line]): Record<string, unknown> => {
-      let { errorStack: _stack, ...fields } = line as Record<string, unknown>;
-      return fields;
-    }));
-    let own = lines.filter(line => line.component === "gatekeeper.google.drive.renames");
+    let lines = spies.flatMap((spy) =>
+      spy.mock.calls.map(([line]): Record<string, unknown> => {
+        let { errorStack: _stack, ...fields } = line as Record<string, unknown>;
+        return fields;
+      }),
+    );
+    let own = lines.filter((line) => line.component === "gatekeeper.google.drive.renames");
     // Grouped by level: the info lines, then the warnings.
-    expect(own.map(line => [line.event, line.outcome])).toEqual([
+    expect(own.map((line) => [line.event, line.outcome])).toEqual([
       ["drive.renames.applied", "applied"],
       ["drive.renames.reconciled", "found"],
       ["drive.renames.send.failed", "unknown"],

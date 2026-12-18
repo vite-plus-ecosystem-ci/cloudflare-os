@@ -1,5 +1,5 @@
 // The Office readers run in a worker, in Chromium: jsdom has no workers.
-import { expect, it } from "vitest";
+import { expect, it } from "vite-plus/test";
 import { buildDocx, paragraph, run } from "@gadgets/office-content/test-fixtures";
 import { readOffice } from "./officeReader";
 

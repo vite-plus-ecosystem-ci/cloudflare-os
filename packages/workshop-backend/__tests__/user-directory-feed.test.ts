@@ -1,8 +1,11 @@
 import { runInDurableObject } from "cloudflare:test";
 import { env } from "cloudflare:workers";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import { makeUserStorage } from "../src/storage-schema/user-storage.js";
-import { DIRECTORY_ACTIVITY_INTERVAL_MS, type UserDirectoryDurableObject } from "../src/user-directory.js";
+import {
+  DIRECTORY_ACTIVITY_INTERVAL_MS,
+  type UserDirectoryDurableObject,
+} from "../src/user-directory.js";
 import type { UserDurableObject } from "../src/user.js";
 // Load the whole backend (the pool's `main`) up front, as user-directory.test.ts does.
 import "./test-worker.js";
@@ -19,12 +22,13 @@ const deploymentDirectory = () => env.TEST_USER_DIRECTORY.getByName("");
 
 async function listed(id: string) {
   const { users } = await deploymentDirectory().listUsers({ query: id, limit: 10 });
-  return users.find(listedUser => listedUser.id === id);
+  return users.find((listedUser) => listedUser.id === id);
 }
 
 function directoryLoginAt(user: DurableObjectStub<UserDurableObject>): Promise<number> {
   return runInDurableObject(user, (_instance, state) =>
-      makeUserStorage(state.storage).directoryLoginAt.get());
+    makeUserStorage(state.storage).directoryLoginAt.get(),
+  );
 }
 
 async function newAccount() {
@@ -39,9 +43,13 @@ describe("the user DO's directory feed", () => {
   it("reports creation and session starts at most hourly, and renames without a login", async () => {
     const { username, user, token } = await newAccount();
     await user.authenticate(token);
-    await expect.poll(() => listed(username)).toMatchObject({
-      name: "Feed User", created: expect.any(Date), lastLogin: expect.any(Date),
-    });
+    await expect
+      .poll(() => listed(username))
+      .toMatchObject({
+        name: "Feed User",
+        created: expect.any(Date),
+        lastLogin: expect.any(Date),
+      });
     const first = (await listed(username))!;
     const loginAt = await directoryLoginAt(user);
     expect(loginAt).toBe(first.lastLogin!.getTime());
@@ -56,8 +64,9 @@ describe("the user DO's directory feed", () => {
       makeUserStorage(state.storage).directoryLoginAt.put(loginAt - DIRECTORY_ACTIVITY_INTERVAL_MS);
     });
     await user.authenticate(token);
-    await expect.poll(async () => (await listed(username))?.lastLogin?.getTime())
-        .toBeGreaterThan(first.lastLogin!.getTime());
+    await expect
+      .poll(async () => (await listed(username))?.lastLogin?.getTime())
+      .toBeGreaterThan(first.lastLogin!.getTime());
     const second = (await listed(username))!;
 
     // A rename syncs the name and leaves the last login alone.
@@ -69,9 +78,13 @@ describe("the user DO's directory feed", () => {
     const email = `feed-${crypto.randomUUID()}@example.com`;
     const user = env.TEST_USER.getByName(email);
     await expect(user.authenticateFromCfAccess(email, true)).resolves.toBe(true);
-    await expect.poll(() => listed(email)).toMatchObject({
-      name: email.split("@")[0], created: expect.any(Date), lastLogin: expect.any(Date),
-    });
+    await expect
+      .poll(() => listed(email))
+      .toMatchObject({
+        name: email.split("@")[0],
+        created: expect.any(Date),
+        lastLogin: expect.any(Date),
+      });
   });
 
   it("returns a workspace's stored record, its creation time included", async () => {

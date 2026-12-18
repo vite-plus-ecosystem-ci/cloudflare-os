@@ -4,14 +4,19 @@ import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { Toasty, TooltipProvider } from "@cloudflare/kumo";
 import type { RpcStub } from "capnweb";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import type {
   ContextApi,
   ContextCollectionMetadata,
   ContextDocument,
   ContextDocumentSummary,
 } from "../src/context-types";
-import { AppLocationProvider, ContextApiProvider, createAppLocation, type NavigateAppPath } from "./bridge";
+import {
+  AppLocationProvider,
+  ContextApiProvider,
+  createAppLocation,
+  type NavigateAppPath,
+} from "./bridge";
 import ContextLibraryPage from "./ContextLibraryPage";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -51,24 +56,39 @@ class FakeContextApi {
 
   constructor(readonly collectionExists = true) {}
 
-  getContextCollectionMetadata = vi.fn<ContextApi["getContextCollectionMetadata"]>(
-    async () => this.collectionExists ? metadata : null);
-  listContextDocuments = vi.fn<ContextApi["listContextDocuments"]>(
-    async () => [...this.#docs.keys()].map(summary));
-  getContextCollectionPermissions = vi.fn<ContextApi["getContextCollectionPermissions"]>(async () => ({
-    canEdit: true, canShare: true, canManageOwners: true, canDelete: true,
+  getContextCollectionMetadata = vi.fn<ContextApi["getContextCollectionMetadata"]>(async () =>
+    this.collectionExists ? metadata : null,
+  );
+  listContextDocuments = vi.fn<ContextApi["listContextDocuments"]>(async () =>
+    [...this.#docs.keys()].map(summary),
+  );
+  getContextCollectionPermissions = vi.fn<ContextApi["getContextCollectionPermissions"]>(
+    async () => ({
+      canEdit: true,
+      canShare: true,
+      canManageOwners: true,
+      canDelete: true,
+    }),
+  );
+  getViewerInfo = vi.fn<ContextApi["getViewerInfo"]>(async () => ({
+    isAdmin: false,
+    supportsGitCollections: false,
   }));
-  getViewerInfo = vi.fn<ContextApi["getViewerInfo"]>(
-    async () => ({ isAdmin: false, supportsGitCollections: false }));
-  getContextCollectionSharing = vi.fn<ContextApi["getContextCollectionSharing"]>(
-    async () => ({ members: [], everyoneCanView: false, hasOwner: true }));
+  getContextCollectionSharing = vi.fn<ContextApi["getContextCollectionSharing"]>(async () => ({
+    members: [],
+    everyoneCanView: false,
+    hasOwner: true,
+  }));
   getContextDocument = vi.fn<ContextApi["getContextDocument"]>(
-    async (_collectionId, path) => this.#docs.get(path) ?? null);
-  moveContextDocument = vi.fn<ContextApi["moveContextDocument"]>(async (_collectionId, from, to) => {
-    const moved = this.#docs.get(from);
-    this.#docs.delete(from);
-    if (moved) this.#docs.set(to, { ...moved, path: to });
-  });
+    async (_collectionId, path) => this.#docs.get(path) ?? null,
+  );
+  moveContextDocument = vi.fn<ContextApi["moveContextDocument"]>(
+    async (_collectionId, from, to) => {
+      const moved = this.#docs.get(from);
+      this.#docs.delete(from);
+      if (moved) this.#docs.set(to, { ...moved, path: to });
+    },
+  );
 }
 
 describe("ContextLibraryPage deep links", () => {
@@ -88,31 +108,37 @@ describe("ContextLibraryPage deep links", () => {
     container = document.createElement("div");
     document.body.append(container);
     root = createRoot(container);
-    await act(async () => root!.render(
-      <ContextApiProvider value={api as unknown as RpcStub<ContextApi>}>
-        <AppLocationProvider value={appLocation}>
-          <TooltipProvider>
-            <Toasty>
-              <ContextLibraryPage />
-            </Toasty>
-          </TooltipProvider>
-        </AppLocationProvider>
-      </ContextApiProvider>,
-    ));
+    await act(async () =>
+      root!.render(
+        <ContextApiProvider value={api as unknown as RpcStub<ContextApi>}>
+          <AppLocationProvider value={appLocation}>
+            <TooltipProvider>
+              <Toasty>
+                <ContextLibraryPage />
+              </Toasty>
+            </TooltipProvider>
+          </AppLocationProvider>
+        </ContextApiProvider>,
+      ),
+    );
     return { navigate, appLocation };
   }
 
   const text = () => container!.textContent ?? "";
 
   function button(label: string): HTMLButtonElement {
-    const match = [...container!.querySelectorAll("button")].find((b) => b.textContent?.trim() === label);
+    const match = [...container!.querySelectorAll("button")].find(
+      (b) => b.textContent?.trim() === label,
+    );
     if (!match) throw new Error(`Missing button "${label}"`);
     return match;
   }
 
   // A file row in the tree, found by its file name.
   function fileRow(name: string): HTMLElement {
-    const label = [...container!.querySelectorAll("span")].find((span) => span.textContent === name);
+    const label = [...container!.querySelectorAll("span")].find(
+      (span) => span.textContent === name,
+    );
     if (!label?.parentElement) throw new Error(`Missing file row "${name}"`);
     return label.parentElement;
   }
@@ -166,12 +192,19 @@ describe("ContextLibraryPage deep links", () => {
     if (!title) throw new Error("Missing document title");
     await act(async () => {
       title.focus();
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(title, "renamed.md");
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(
+        title,
+        "renamed.md",
+      );
       title.dispatchEvent(new Event("input", { bubbles: true }));
     });
     await act(async () => title.blur());
-    await vi.waitFor(() => expect(api.moveContextDocument).toHaveBeenCalledWith("c1", "other.md", "renamed.md"));
-    expect(navigate).toHaveBeenLastCalledWith("/collections/c1/files/renamed.md", { replace: true });
+    await vi.waitFor(() =>
+      expect(api.moveContextDocument).toHaveBeenCalledWith("c1", "other.md", "renamed.md"),
+    );
+    expect(navigate).toHaveBeenLastCalledWith("/collections/c1/files/renamed.md", {
+      replace: true,
+    });
   });
 
   it("shows a missing document as unavailable, not as an empty file", async () => {

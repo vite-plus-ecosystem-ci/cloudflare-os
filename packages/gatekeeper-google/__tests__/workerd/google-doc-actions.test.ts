@@ -1,38 +1,72 @@
 import { abortAllDurableObjects, env, runInDurableObject } from "cloudflare:test";
 import {
-  afterAll, afterEach, beforeEach, describe, expect, it, vi, type MockInstance,
-} from "vitest";
+  afterAll,
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+  type MockInstance,
+} from "vite-plus/test";
 import type { ActionField } from "@gadgets/workshop-shared/gatekeeper";
 import {
-  docTabToMarkdown, LIST_LEVEL_TOO_DEEP, MARKDOWN_RENDERING_VERSION, POSITIONED_ITEM_BEFORE,
+  docTabToMarkdown,
+  LIST_LEVEL_TOO_DEEP,
+  MARKDOWN_RENDERING_VERSION,
+  POSITIONED_ITEM_BEFORE,
   TABBED_ITEM_BEFORE,
 } from "../../src/markdown-converter";
 import { officeFileError } from "../../src/office-conversion";
 import { DRIVE_WRITES_GRANT, GOOGLE_DRIVE_RESOURCE } from "../../src/resources";
 import {
-  blankDocsTab, type DocsRange, type DrawnDocumentTab, type GoogleDocsAddTabRequest,
-  type GoogleDocsBatchRequest, type GoogleDocsRequest, type GoogleDocsTab, type NestingLevel,
+  blankDocsTab,
+  type DocsRange,
+  type DrawnDocumentTab,
+  type GoogleDocsAddTabRequest,
+  type GoogleDocsBatchRequest,
+  type GoogleDocsRequest,
+  type GoogleDocsTab,
+  type NestingLevel,
   type Paragraph,
 } from "../../src/docs-api";
 import type {
-  GoogleDocDrawing, GoogleDocParagraph, GoogleDocPendingDrawing, GoogleDocRenderingReads,
+  GoogleDocDrawing,
+  GoogleDocParagraph,
+  GoogleDocPendingDrawing,
+  GoogleDocRenderingReads,
   GoogleDocTable,
 } from "../../src/docs-rendering-types";
 import type { GoogleDocPendingChanges, GoogleDocSession } from "../../src/docs-types";
 import { applyDocsRequests, replayCost, unindexedTabRefusal } from "../../src/docs-model";
 import {
-  DOC_COPY_EXPIRY_PASS_KEY, DRIVE_DOC_COPY_EXPIRY_MS, MAX_DRIVE_DOC_COPIES, MAX_DRIVE_DOC_COPY_BYTES,
+  DOC_COPY_EXPIRY_PASS_KEY,
+  DRIVE_DOC_COPY_EXPIRY_MS,
+  MAX_DRIVE_DOC_COPIES,
+  MAX_DRIVE_DOC_COPY_BYTES,
 } from "../../src/docs-copy";
 import { DOC_DERIVED } from "../../src/docs-derived";
 import {
-  DOC_COPY_APPROVAL_GRAIN_MS, DOC_ROW_BYTES, DocPieceError, DocStore, docStoreCost,
+  DOC_COPY_APPROVAL_GRAIN_MS,
+  DOC_ROW_BYTES,
+  DocPieceError,
+  DocStore,
+  docStoreCost,
 } from "../../src/docs-store";
 import { DOC_COPY_UNREADABLE, pruneTab } from "../../src/docs-replica";
 import { RUN_SIZES } from "../../src/docs-runs";
 import { MAX_TAB_TABLE_CELLS } from "../../src/docs-tables";
 import type { ModelParagraphStyle } from "../../src/docs-model";
 import {
-  buildTab, BULLET_LIST, cardField, grid, heading, para, presetLevels, seeded, sized,
+  buildTab,
+  BULLET_LIST,
+  cardField,
+  grid,
+  heading,
+  para,
+  presetLevels,
+  seeded,
+  sized,
   thrownMessage,
 } from "../doc-fixture";
 import { docsGetResponse } from "../docs-fields";
@@ -55,12 +89,12 @@ type BatchRequest =
 type CommentRequest =
   | { insertComment: { content: string; range: DocsRange } }
   | {
-    addCommentReply: {
-      commentId?: string;
-      suggestionId?: string;
-      post: { content?: string; commentAction?: "RESOLVE" | "REOPEN" };
+      addCommentReply: {
+        commentId?: string;
+        suggestionId?: string;
+        post: { content?: string; commentAction?: "RESOLVE" | "REOPEN" };
+      };
     };
-  };
 
 /** One post of a comment thread, as Docs returns it. */
 type ModelPost = {
@@ -108,10 +142,14 @@ function requestTabId(
     return request.updateTableCellStyle.tableRange.tableCellLocation.tableStartLocation.tabId;
   }
   // A row or column request names its table, and the table's start names the tab.
-  let cell = "insertTableRow" in request ? request.insertTableRow.tableCellLocation
-    : "insertTableColumn" in request ? request.insertTableColumn.tableCellLocation
-    : "deleteTableRow" in request ? request.deleteTableRow.tableCellLocation
-    : request.deleteTableColumn.tableCellLocation;
+  let cell =
+    "insertTableRow" in request
+      ? request.insertTableRow.tableCellLocation
+      : "insertTableColumn" in request
+        ? request.insertTableColumn.tableCellLocation
+        : "deleteTableRow" in request
+          ? request.deleteTableRow.tableCellLocation
+          : request.deleteTableColumn.tableCellLocation;
   return cell.tableStartLocation.tabId;
 }
 
@@ -130,7 +168,7 @@ type ModelTab = {
 
 /** A body of one paragraph per line of `text`. */
 function bodyOfLines(text: string): GoogleDocsTab["body"] {
-  return buildTab(text.split("\n").map(line => ({ runs: [`${line}\n`] }))).body;
+  return buildTab(text.split("\n").map((line) => ({ runs: [`${line}\n`] }))).body;
 }
 
 /** The tab a single-tab document has, and the one the tab-agnostic tests exercise. */
@@ -231,9 +269,7 @@ class DocsModel {
   /** Tab each write marker was anchored in, retained after cleanup deletes the marker. */
   readonly markerTabIds: string[] = [];
   /** Every tab in preorder; the first is the one a single-tab document has. */
-  readonly tabs: ModelTab[] = [
-    { id: MAIN_TAB, title: "Main", body: bodyOfLines(""), lists: {} },
-  ];
+  readonly tabs: ModelTab[] = [{ id: MAIN_TAB, title: "Main", body: bodyOfLines(""), lists: {} }];
   /** The Doc's comment threads, in the order Docs lists them. */
   readonly threads: ModelThread[] = [];
   /** Suggestions made in Suggesting mode, with the notes posted on them. */
@@ -255,8 +291,10 @@ class DocsModel {
   readonly #held = new Map<RequestKind, { reach: () => void; released: Promise<void> }>();
 
   install(): void {
-    vi.stubGlobal("fetch", vi.fn((input: string | URL | Request, init?: RequestInit) =>
-      this.fetch(input, init)));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: string | URL | Request, init?: RequestInit) => this.fetch(input, init)),
+    );
   }
 
   addMarker(name: string, id: string, tabId = MAIN_TAB): void {
@@ -271,7 +309,10 @@ class DocsModel {
   }
 
   removeTab(id: string): void {
-    this.tabs.splice(this.tabs.findIndex(tab => tab.id === id), 1);
+    this.tabs.splice(
+      this.tabs.findIndex((tab) => tab.id === id),
+      1,
+    );
     this.#revision++;
   }
 
@@ -285,11 +326,13 @@ class DocsModel {
     this.setBody(tabId, buildTab([{ runs: [{ text, style: { link: { url } } }, "\n"] }]).body);
   }
 
-  setParagraphs(
-    tabId: string, paragraphs: { text: string; namedStyleType: string }[],
-  ): void {
-    this.setBody(tabId, buildTab(paragraphs.map(({ text, namedStyleType }) => (
-      { runs: [`${text}\n`], namedStyleType }))).body);
+  setParagraphs(tabId: string, paragraphs: { text: string; namedStyleType: string }[]): void {
+    this.setBody(
+      tabId,
+      buildTab(
+        paragraphs.map(({ text, namedStyleType }) => ({ runs: [`${text}\n`], namedStyleType })),
+      ).body,
+    );
   }
 
   setNumberedList(tabId: string, items: string[]): void {
@@ -304,29 +347,36 @@ class DocsModel {
   #setList(tabId: string, items: string[], nestingLevels: NestingLevel[]): void {
     let listId = "list-1";
     this.setBody(
-      tabId, buildTab(items.map(item => ({ runs: [`${item}\n`], bullet: { listId } }))).body,
-      { [listId]: { listProperties: { nestingLevels } } });
+      tabId,
+      buildTab(items.map((item) => ({ runs: [`${item}\n`], bullet: { listId } }))).body,
+      { [listId]: { listProperties: { nestingLevels } } },
+    );
   }
 
   /** Take the bullet off one paragraph of a tab, counted from the first. */
   interruptList(tabId: string, index: number): void {
-    let paragraphs = this.#tab(tabId).body.content.flatMap(element => element.paragraph ?? []);
+    let paragraphs = this.#tab(tabId).body.content.flatMap((element) => element.paragraph ?? []);
     delete paragraphs[index].bullet;
     this.#revision++;
   }
 
   /** Give a tab a paragraph, a table of plain cells and a paragraph. */
   setTable(tabId: string, before: string, rows: string[][], after: string): void {
-    this.setBody(tabId, buildTab([
-      { runs: [`${before}\n`] },
-      { table: rows.map(row => row.map(cell => `${cell}\n`)) },
-      { runs: [`${after}\n`] },
-    ]).body);
+    this.setBody(
+      tabId,
+      buildTab([
+        { runs: [`${before}\n`] },
+        { table: rows.map((row) => row.map((cell) => `${cell}\n`)) },
+        { runs: [`${after}\n`] },
+      ]).body,
+    );
   }
 
   /** Give a tab a body, the lists its paragraphs reference and the named styles it has. */
   setBody(
-    tabId: string, body: GoogleDocsTab["body"], lists: GoogleDocsTab["lists"] = {},
+    tabId: string,
+    body: GoogleDocsTab["body"],
+    lists: GoogleDocsTab["lists"] = {},
     namedStyles?: GoogleDocsTab["namedStyles"],
   ): void {
     Object.assign(this.#tab(tabId), { body, lists, namedStyles });
@@ -345,11 +395,15 @@ class DocsModel {
       delete element.dateElement;
       element.inlineObjectElement = { inlineObjectId: id };
       inlineObjects[id] = {
-        inlineObjectProperties: { embeddedObject: {
-          size: { width: { magnitude: 120 }, height: { magnitude: 80 } },
-          ...drawing ? {} : { imageProperties: { contentUri: `https://docs.google.com/${id}` } },
-        } },
-        ...suggested ? { suggestedInsertionId: `suggest.${id}` } : {},
+        inlineObjectProperties: {
+          embeddedObject: {
+            size: { width: { magnitude: 120 }, height: { magnitude: 80 } },
+            ...(drawing
+              ? {}
+              : { imageProperties: { contentUri: `https://docs.google.com/${id}` } }),
+          },
+        },
+        ...(suggested ? { suggestedInsertionId: `suggest.${id}` } : {}),
       };
     }
     Object.assign(this.#tab(tabId), { body, drawn: { inlineObjects } });
@@ -387,42 +441,62 @@ class DocsModel {
 
   /** A collaborator replaces the text of the first paragraph of one cell of a tab's body. */
   externalCellEdit(
-    table: number, row: number, column: number, text: string, tabId = MAIN_TAB,
+    table: number,
+    row: number,
+    column: number,
+    text: string,
+    tabId = MAIN_TAB,
   ): void {
     let [index] = this.cellParagraphs(table, row, column, tabId);
     let [first] = this.cellRuns(table, row, column, tabId);
     let old = first.content.replace(/\n$/, "");
-    this.externalBody(tabId, applyDocsRequests(this.bodyTab(tabId), [
-      { deleteContentRange: { range: { startIndex: index, endIndex: index + old.length, tabId } } },
-      { insertText: { location: { index, tabId }, text } },
-    ]).body);
+    this.externalBody(
+      tabId,
+      applyDocsRequests(this.bodyTab(tabId), [
+        {
+          deleteContentRange: { range: { startIndex: index, endIndex: index + old.length, tabId } },
+        },
+        { insertText: { location: { index, tabId }, text } },
+      ]).body,
+    );
   }
 
   /** A tab as the model takes it. */
   bodyTab(tabId = MAIN_TAB): GoogleDocsTab {
     let { id, title, body, lists, namedStyles } = this.#tab(tabId);
     return {
-      tabId: id, title, index: 0, nestingLevel: 0, body, lists, namedRanges: {},
-      ...namedStyles ? { namedStyles } : {},
+      tabId: id,
+      title,
+      index: 0,
+      nestingLevel: 0,
+      body,
+      lists,
+      namedRanges: {},
+      ...(namedStyles ? { namedStyles } : {}),
     };
   }
 
   /** The tables of a tab's body, in order. */
   tables(tabId = MAIN_TAB) {
-    return this.bodyTab(tabId).body.content.flatMap(element =>
-      element.table ? [{ start: element.startIndex, rows: element.table.tableRows ?? [] }] : []);
+    return this.bodyTab(tabId).body.content.flatMap((element) =>
+      element.table ? [{ start: element.startIndex, rows: element.table.tableRows ?? [] }] : [],
+    );
   }
 
   /** The start index of each paragraph of one cell of a tab's body. */
   cellParagraphs(table: number, row: number, column: number, tabId = MAIN_TAB): number[] {
     let cell = this.tables(tabId)[table]?.rows[row]?.tableCells?.[column];
     if (!cell) throw new Error(`Table ${table} has no cell at row ${row}, column ${column}`);
-    return (cell.content ?? []).flatMap(element => element.paragraph ? [element.startIndex] : []);
+    return (cell.content ?? []).flatMap((element) =>
+      element.paragraph ? [element.startIndex] : [],
+    );
   }
 
   /** The text of one cell of a tab's body, its paragraphs joined by line breaks. */
   cellText(table: number, row: number, column: number, tabId = MAIN_TAB): string {
-    return this.cellRuns(table, row, column, tabId).map(run => run.content).join("")
+    return this.cellRuns(table, row, column, tabId)
+      .map((run) => run.content)
+      .join("")
       .replace(/\n$/, "");
   }
 
@@ -430,21 +504,32 @@ class DocsModel {
   cellRuns(table: number, row: number, column: number, tabId = MAIN_TAB) {
     let cell = this.tables(tabId)[table]?.rows[row]?.tableCells?.[column];
     if (!cell) throw new Error(`Table ${table} has no cell at row ${row}, column ${column}`);
-    return (cell.content ?? []).flatMap(element =>
-      element.paragraph?.elements.flatMap(part => part.textRun ?? []) ?? []);
+    return (cell.content ?? []).flatMap(
+      (element) => element.paragraph?.elements.flatMap((part) => part.textRun ?? []) ?? [],
+    );
   }
 
   /** The text of each paragraph of a tab's body outside its tables. */
   #lines(tabId: string): { text: string; paragraph: Paragraph }[] {
-    return this.#tab(tabId).body.content.flatMap(({ paragraph }) => paragraph ? [{
-      paragraph,
-      text: paragraph.elements.map(part => part.textRun?.content ?? "").join("")
-        .replace(/\n$/, ""),
-    }] : []);
+    return this.#tab(tabId).body.content.flatMap(({ paragraph }) =>
+      paragraph
+        ? [
+            {
+              paragraph,
+              text: paragraph.elements
+                .map((part) => part.textRun?.content ?? "")
+                .join("")
+                .replace(/\n$/, ""),
+            },
+          ]
+        : [],
+    );
   }
 
   text(tabId = MAIN_TAB): string {
-    return this.#lines(tabId).map(line => line.text).join("\n");
+    return this.#lines(tabId)
+      .map((line) => line.text)
+      .join("\n");
   }
 
   /**
@@ -453,14 +538,16 @@ class DocsModel {
    */
   renderedText(tabId = MAIN_TAB): string {
     let counts = new Map<string, number>();
-    return this.#lines(tabId).map(({ text, paragraph }) => {
-      let { bullet } = paragraph;
-      let style: ModelParagraphStyle = paragraph.paragraphStyle;
-      if (!bullet) return style.indentStart?.magnitude ? `\t${text}` : text;
-      let number = (counts.get(bullet.listId) ?? 0) + 1;
-      counts.set(bullet.listId, number);
-      return `${number}. ${text}`;
-    }).join("\n");
+    return this.#lines(tabId)
+      .map(({ text, paragraph }) => {
+        let { bullet } = paragraph;
+        let style: ModelParagraphStyle = paragraph.paragraphStyle;
+        if (!bullet) return style.indentStart?.magnitude ? `\t${text}` : text;
+        let number = (counts.get(bullet.listId) ?? 0) + 1;
+        counts.set(bullet.listId, number);
+        return `${number}. ${text}`;
+      })
+      .join("\n");
   }
 
   clearMarkers(): void {
@@ -476,8 +563,12 @@ class DocsModel {
   hold(kind: RequestKind): { reached: Promise<void>; release: () => void } {
     let reach!: () => void;
     let release!: () => void;
-    let reached = new Promise<void>(resolve => { reach = resolve; });
-    let released = new Promise<void>(resolve => { release = resolve; });
+    let reached = new Promise<void>((resolve) => {
+      reach = resolve;
+    });
+    let released = new Promise<void>((resolve) => {
+      release = resolve;
+    });
     this.#held.set(kind, { reach, released });
     return { reached, release };
   }
@@ -488,21 +579,33 @@ class DocsModel {
       this.setText(tabId, text);
       return;
     }
-    let last = this.#tab(tabId).body.content.findLast(element => element.paragraph)!;
-    this.externalBody(tabId, applyDocsRequests(this.bodyTab(tabId), [
-      { insertText: { location: { index: last.endIndex - 1, tabId }, text: "collaborator" } },
-    ]).body);
+    let last = this.#tab(tabId).body.content.findLast((element) => element.paragraph)!;
+    this.externalBody(
+      tabId,
+      applyDocsRequests(this.bodyTab(tabId), [
+        { insertText: { location: { index: last.endIndex - 1, tabId }, text: "collaborator" } },
+      ]).body,
+    );
   }
 
   async fetch(input: string | URL | Request, init?: RequestInit): Promise<Response> {
     let body = init?.body;
-    this.requestBytes += typeof body === "string" ? new TextEncoder().encode(body).byteLength
-      : body instanceof Uint8Array ? body.byteLength : 0;
+    this.requestBytes +=
+      typeof body === "string"
+        ? new TextEncoder().encode(body).byteLength
+        : body instanceof Uint8Array
+          ? body.byteLength
+          : 0;
     let response = await this.#answer(input, init);
     // Counted from a copy, beside the caller's read: the response is not held for the count. An
     // image is not counted: a copy would read it to its end, whether or not its caller let it go.
     if (!response.headers.get("content-type")?.startsWith("image/")) {
-      void response.clone().arrayBuffer().then(sent => { this.responseBytes += sent.byteLength; });
+      void response
+        .clone()
+        .arrayBuffer()
+        .then((sent) => {
+          this.responseBytes += sent.byteLength;
+        });
     }
     return response;
   }
@@ -523,14 +626,19 @@ class DocsModel {
       if (this.driveFailure) {
         let { status, reason } = this.driveFailure;
         return Response.json(
-          { error: { code: status, errors: reason ? [{ reason }] : [] } }, { status });
+          { error: { code: status, errors: reason ? [{ reason }] : [] } },
+          { status },
+        );
       }
       return Response.json({
-        id: "doc-1", name: "Test document", modifiedTime: this.driveModifiedTime,
-        ...this.driveMimeType ? { mimeType: this.driveMimeType } : {},
+        id: "doc-1",
+        name: "Test document",
+        modifiedTime: this.driveModifiedTime,
+        ...(this.driveMimeType ? { mimeType: this.driveMimeType } : {}),
         // Only to the request that asks whether the account may comment on the file.
-        ...url.searchParams.get("fields")?.includes("canComment")
-          ? { capabilities: { canComment: this.canComment } } : {},
+        ...(url.searchParams.get("fields")?.includes("canComment")
+          ? { capabilities: { canComment: this.canComment } }
+          : {}),
       });
     }
     if (url.hostname === "docs.google.com") {
@@ -545,17 +653,21 @@ class DocsModel {
       // Served as Google serves an image, a piece at a time: it ends only once it is read.
       let pieces = [bytes];
       let body = new ReadableStream<Uint8Array>({
-        pull: controller => {
+        pull: (controller) => {
           let piece = pieces.pop();
           if (piece) controller.enqueue(piece);
           else controller.close();
         },
-        cancel: () => { this.imageCancels++; },
+        cancel: () => {
+          this.imageCancels++;
+        },
       });
-      return new Response(body, { headers: {
-        "content-type": "image/png",
-        "content-length": String(this.imageLength ?? bytes.length),
-      } });
+      return new Response(body, {
+        headers: {
+          "content-type": "image/png",
+          "content-length": String(this.imageLength ?? bytes.length),
+        },
+      });
     }
     if (url.hostname !== "docs.googleapis.com") {
       throw new Error(`Unexpected provider request: ${url}`);
@@ -568,13 +680,22 @@ class DocsModel {
       if (this.createFailures > 0) {
         this.createFailures--;
         return Response.json(
-          { error: { code: 403, message: "The caller does not have permission", status: "PERMISSION_DENIED" } },
-          { status: 403 });
+          {
+            error: {
+              code: 403,
+              message: "The caller does not have permission",
+              status: "PERMISSION_DENIED",
+            },
+          },
+          { status: 403 },
+        );
       }
       return Response.json({ documentId: "doc-1" });
     }
-    if (!url.pathname.endsWith(":batchUpdate") &&
-        url.searchParams.get("commentsViewMode") === "COMMENTS_VIEW_MODE_INCLUDED") {
+    if (
+      !url.pathname.endsWith(":batchUpdate") &&
+      url.searchParams.get("commentsViewMode") === "COMMENTS_VIEW_MODE_INCLUDED"
+    ) {
       return this.#threadsRead(url);
     }
     if (!url.pathname.endsWith(":batchUpdate")) {
@@ -590,11 +711,16 @@ class DocsModel {
       }
       if (fields === null && masked && this.refusedMasks > 0) {
         this.refusedMasks--;
-        return Response.json({
-          error: {
-            code: 400, status: "INVALID_ARGUMENT", message: "Request contains an invalid argument.",
+        return Response.json(
+          {
+            error: {
+              code: 400,
+              status: "INVALID_ARGUMENT",
+              message: "Request contains an invalid argument.",
+            },
           },
-        }, { status: 400 });
+          { status: 400 },
+        );
       }
       let document = this.#document();
       await this.#hold("read");
@@ -606,20 +732,29 @@ class DocsModel {
       writeControl?: { requiredRevisionId?: string; writeMode?: "SUGGEST" };
     };
     let first = body.requests[0] as BatchRequest | CommentRequest | undefined;
-    if (first && ("insertComment" in first || "addCommentReply" in first) ||
-        body.writeControl?.writeMode === "SUGGEST") {
+    if (
+      (first && ("insertComment" in first || "addCommentReply" in first)) ||
+      body.writeControl?.writeMode === "SUGGEST"
+    ) {
       return this.#commentWrite(
-        body as { requests: (GoogleDocsRequest | CommentRequest)[]; writeControl?: typeof body.writeControl });
+        body as {
+          requests: (GoogleDocsRequest | CommentRequest)[];
+          writeControl?: typeof body.writeControl;
+        },
+      );
     }
     let [only] = body.requests;
-    let deletion = body.requests.length === 1 && "deleteNamedRange" in only
-      ? only.deleteNamedRange : undefined;
+    let deletion =
+      body.requests.length === 1 && "deleteNamedRange" in only ? only.deleteNamedRange : undefined;
     let isDelete = deletion !== undefined;
     await this.#hold(isDelete ? "cleanup" : "content");
     if (!isDelete && this.refusesEdits) {
-      return Response.json({
-        error: { code: 400, status: "FAILED_PRECONDITION", message: OFFICE_REFUSAL },
-      }, { status: 400 });
+      return Response.json(
+        {
+          error: { code: 400, status: "FAILED_PRECONDITION", message: OFFICE_REFUSAL },
+        },
+        { status: 400 },
+      );
     }
     if (!isDelete && this.unsentContentRequests > 0) {
       this.unsentContentRequests--;
@@ -631,29 +766,47 @@ class DocsModel {
     }
     // Once there are several tabs, Google finds a named range only in the tabs a deletion names.
     let markerTab = deletion && this.markers.get(deletion.namedRangeId)?.tabId;
-    if (deletion && markerTab && this.tabs.length > 1 &&
-        !deletion.tabsCriteria?.tabIds.includes(markerTab)) {
-      return Response.json({ error: { code: 400, status: "INVALID_ARGUMENT",
-        message: `Invalid requests[0].deleteNamedRange: No named range with ID: ${deletion.namedRangeId}` } },
-        { status: 400 });
-    }
-    if (body.writeControl?.requiredRevisionId &&
-        body.writeControl.requiredRevisionId !== `revision-${this.#revision}`) {
-      return Response.json({
-        error: {
-          code: 400,
-          ...this.stalePinStatus ? { status: this.stalePinStatus } : {},
-          message: "The required revision ID does not match the latest revision.",
+    if (
+      deletion &&
+      markerTab &&
+      this.tabs.length > 1 &&
+      !deletion.tabsCriteria?.tabIds.includes(markerTab)
+    ) {
+      return Response.json(
+        {
+          error: {
+            code: 400,
+            status: "INVALID_ARGUMENT",
+            message: `Invalid requests[0].deleteNamedRange: No named range with ID: ${deletion.namedRangeId}`,
+          },
         },
-      }, { status: 400 });
+        { status: 400 },
+      );
+    }
+    if (
+      body.writeControl?.requiredRevisionId &&
+      body.writeControl.requiredRevisionId !== `revision-${this.#revision}`
+    ) {
+      return Response.json(
+        {
+          error: {
+            code: 400,
+            ...(this.stalePinStatus ? { status: this.stalePinStatus } : {}),
+            message: "The required revision ID does not match the latest revision.",
+          },
+        },
+        { status: 400 },
+      );
     }
     // Google checks a batch whole before it applies any of it.
     for (let request of body.requests) {
-      let refusal = "addDocumentTab" in request &&
-        this.#addTabRefusal(request.addDocumentTab.tabProperties);
+      let refusal =
+        "addDocumentTab" in request && this.#addTabRefusal(request.addDocumentTab.tabProperties);
       if (refusal) {
         return Response.json(
-          { error: { code: 400, status: "INVALID_ARGUMENT", message: refusal } }, { status: 400 });
+          { error: { code: 400, status: "INVALID_ARGUMENT", message: refusal } },
+          { status: 400 },
+        );
       }
     }
 
@@ -671,10 +824,13 @@ class DocsModel {
       if ("createNamedRange" in request) continue;
       contentRequests.push(request);
       let tab = this.#tab(tabId);
-      tabRequests.set(tab, [...tabRequests.get(tab) ?? [], request]);
+      tabRequests.set(tab, [...(tabRequests.get(tab) ?? []), request]);
     }
     // The gatekeeper sends an add alone, with its marker.
-    if (contentRequests.length > 0 && body.requests.some(request => "addDocumentTab" in request)) {
+    if (
+      contentRequests.length > 0 &&
+      body.requests.some((request) => "addDocumentTab" in request)
+    ) {
       throw new Error("A Google Docs batch that adds a tab changed content too");
     }
     // The model applies each tab's requests: all of a batch, or none of it, the marker included.
@@ -685,7 +841,9 @@ class DocsModel {
       } catch (error) {
         let message = error instanceof Error ? error.message : String(error);
         return Response.json(
-          { error: { code: 400, status: "INVALID_ARGUMENT", message } }, { status: 400 });
+          { error: { code: 400, status: "INVALID_ARGUMENT", message } },
+          { status: 400 },
+        );
       }
     }
     for (const [tab, applied] of edited) {
@@ -703,7 +861,9 @@ class DocsModel {
       }
       if ("addDocumentTab" in request) {
         hasContent = true;
-        replies.push({ addDocumentTab: { tabProperties: this.#addTab(request.addDocumentTab.tabProperties) } });
+        replies.push({
+          addDocumentTab: { tabProperties: this.#addTab(request.addDocumentTab.tabProperties) },
+        });
         continue;
       }
 
@@ -737,11 +897,17 @@ class DocsModel {
   }
 
   /** Why Google would refuse to add a tab placed so, if it would. */
-  #addTabRefusal({ parentTabId, index }: { parentTabId?: string; index?: number }): string | undefined {
-    if (parentTabId !== undefined && !this.tabs.some(tab => tab.id === parentTabId)) {
+  #addTabRefusal({
+    parentTabId,
+    index,
+  }: {
+    parentTabId?: string;
+    index?: number;
+  }): string | undefined {
+    if (parentTabId !== undefined && !this.tabs.some((tab) => tab.id === parentTabId)) {
       return `A parent tab with ID "${parentTabId}" does not exist.`;
     }
-    let children = this.tabs.filter(tab => tab.parentId === parentTabId).length;
+    let children = this.tabs.filter((tab) => tab.parentId === parentTabId).length;
     if (index !== undefined && index > children) {
       return "Index must be less than or equal to the number of tabs within the specified parent tab.";
     }
@@ -752,32 +918,53 @@ class DocsModel {
    * so it reads once added as the replay showed it while its add waited.
    */
   #addTab({ title, parentTabId, index }: { title?: string; parentTabId?: string; index?: number }) {
-    let siblings = this.tabs.filter(tab => tab.parentId === parentTabId);
+    let siblings = this.tabs.filter((tab) => tab.parentId === parentTabId);
     let at = index ?? siblings.length;
     let id = `t.added-${this.#nextTabId++}`;
-    let { title: named, body, lists, namedStyles } =
-      blankDocsTab(id, title || `Tab ${this.tabs.length + 1}`);
+    let {
+      title: named,
+      body,
+      lists,
+      namedStyles,
+    } = blankDocsTab(id, title || `Tab ${this.tabs.length + 1}`);
     let tab: ModelTab = {
-      id, title: named, ...parentTabId === undefined ? {} : { parentId: parentTabId },
-      body, lists, namedStyles,
+      id,
+      title: named,
+      ...(parentTabId === undefined ? {} : { parentId: parentTabId }),
+      body,
+      lists,
+      namedStyles,
     };
     // Siblings keep the order of this list, so the tab goes before the one it displaces.
     if (at < siblings.length) this.tabs.splice(this.tabs.indexOf(siblings[at]), 0, tab);
     else this.tabs.push(tab);
     return {
-      tabId: tab.id, title: tab.title, index: at,
-      ...parentTabId === undefined ? {} : { parentTabId },
+      tabId: tab.id,
+      title: tab.title,
+      index: at,
+      ...(parentTabId === undefined ? {} : { parentTabId }),
     };
   }
 
   /** A comment made in the editor or through Drive, by someone else unless `me`. */
-  addThread(content: string, { quote, resolved = false, me = false, author = "Ada Lovelace" }: {
-    quote?: string; resolved?: boolean; me?: boolean; author?: string;
-  } = {}): ModelThread {
+  addThread(
+    content: string,
+    {
+      quote,
+      resolved = false,
+      me = false,
+      author = "Ada Lovelace",
+    }: {
+      quote?: string;
+      resolved?: boolean;
+      me?: boolean;
+      author?: string;
+    } = {},
+  ): ModelThread {
     let id = `doco.t${this.#nextPostId++}`;
     let thread: ModelThread = {
       commentId: id,
-      ...quote === undefined ? {} : { anchorId: `kix.${id}`, plainTextQuote: quote },
+      ...(quote === undefined ? {} : { anchorId: `kix.${id}`, plainTextQuote: quote }),
       status: resolved ? "RESOLVED" : "OPEN",
       headPost: this.#post(content, me, id, author),
       replies: [],
@@ -787,15 +974,17 @@ class DocsModel {
   }
 
   thread(commentId: string): ModelThread {
-    let thread = this.threads.find(candidate => candidate.commentId === commentId);
+    let thread = this.threads.find((candidate) => candidate.commentId === commentId);
     if (!thread) throw new Error(`No comment ${commentId}`);
     return thread;
   }
 
   #post(content: string, me: boolean, postId?: string, author = "Me"): ModelPost {
     return {
-      postId: postId ?? `doco.p${this.#nextPostId++}`, content: content.trim(),
-      author: { displayName: me ? "Me" : author, me }, createTime: new Date().toISOString(),
+      postId: postId ?? `doco.p${this.#nextPostId++}`,
+      content: content.trim(),
+      author: { displayName: me ? "Me" : author, me },
+      createTime: new Date().toISOString(),
     };
   }
 
@@ -803,41 +992,77 @@ class DocsModel {
   #scopeNodes(): Response {
     let boundary = "batch_boundary";
     let body = {
-      id: "doc-1", mimeType: "application/vnd.google-apps.document", trashed: false,
+      id: "doc-1",
+      mimeType: "application/vnd.google-apps.document",
+      trashed: false,
       capabilities: { canComment: this.canComment, canEdit: this.canEdit },
     };
     let text = [
-      `--${boundary}`, "Content-Type: application/http", "Content-ID: <response-item-0>", "",
-      "HTTP/1.1 200 OK", "Content-Type: application/json", "", JSON.stringify(body), "",
-      `--${boundary}--`, "",
+      `--${boundary}`,
+      "Content-Type: application/http",
+      "Content-ID: <response-item-0>",
+      "",
+      "HTTP/1.1 200 OK",
+      "Content-Type: application/json",
+      "",
+      JSON.stringify(body),
+      "",
+      `--${boundary}--`,
+      "",
     ].join("\r\n");
-    return new Response(text, { headers: { "Content-Type": `multipart/mixed; boundary=${boundary}` } });
+    return new Response(text, {
+      headers: { "Content-Type": `multipart/mixed; boundary=${boundary}` },
+    });
   }
 
   /** `documents.get` with comments included, as Google answers it. */
   #threadsRead(url: URL): Response {
     if (url.searchParams.get("suggestionsViewMode") !== "SUGGESTIONS_INLINE") {
-      return Response.json({ error: { code: 400, status: "INVALID_ARGUMENT",
-        message: "Comments may only be explicitly included if inline suggestions are also explicitly requested." } },
-        { status: 400 });
+      return Response.json(
+        {
+          error: {
+            code: 400,
+            status: "INVALID_ARGUMENT",
+            message:
+              "Comments may only be explicitly included if inline suggestions are also explicitly requested.",
+          },
+        },
+        { status: 400 },
+      );
     }
     if (!this.canComment) {
-      return Response.json({ error: { code: 403, status: "PERMISSION_DENIED",
-        message: "You do not have permission to access the document suggestions." } }, { status: 403 });
+      return Response.json(
+        {
+          error: {
+            code: 403,
+            status: "PERMISSION_DENIED",
+            message: "You do not have permission to access the document suggestions.",
+          },
+        },
+        { status: 403 },
+      );
     }
     let fields = url.searchParams.get("fields");
     if (fields?.startsWith("documentId,comments(")) {
       this.threadReads++;
-      return Response.json({ documentId: "doc-1", ...this.threads.length ? { comments: this.threads } : {} });
+      return Response.json({
+        documentId: "doc-1",
+        ...(this.threads.length ? { comments: this.threads } : {}),
+      });
     }
     this.documentFetches++;
     return Response.json({
       ...this.#document(),
-      ...this.threads.length ? { comments: this.threads } : {},
+      ...(this.threads.length ? { comments: this.threads } : {}),
       suggestions: this.suggestions.map(({ suggestionId, summaryText, notes }) => ({
-        suggestionId, summaryText,
+        suggestionId,
+        summaryText,
         headPost: { content: "", author: { me: true }, createTime: new Date().toISOString() },
-        replies: notes.map(content => ({ content, author: { me: true }, createTime: new Date().toISOString() })),
+        replies: notes.map((content) => ({
+          content,
+          author: { me: true },
+          createTime: new Date().toISOString(),
+        })),
       })),
     });
   }
@@ -849,42 +1074,59 @@ class DocsModel {
   }): Response {
     let refuse = (code: number, status: string, message: string) =>
       Response.json({ error: { code, status, message } }, { status: code });
-    if (body.writeControl?.requiredRevisionId &&
-        body.writeControl.requiredRevisionId !== `revision-${this.#revision}`) {
-      return refuse(400, "INVALID_ARGUMENT", "The required revision ID does not match the latest revision.");
+    if (
+      body.writeControl?.requiredRevisionId &&
+      body.writeControl.requiredRevisionId !== `revision-${this.#revision}`
+    ) {
+      return refuse(
+        400,
+        "INVALID_ARGUMENT",
+        "The required revision ID does not match the latest revision.",
+      );
     }
     let replies: unknown[] = [];
     let suggestionResponses: unknown[] = [];
     if (body.writeControl?.writeMode === "SUGGEST") {
       let [remove, insert] = body.requests;
-      if (!remove || !("deleteContentRange" in remove)) throw new Error("A suggestion starts with a deletion");
+      if (!remove || !("deleteContentRange" in remove))
+        throw new Error("A suggestion starts with a deletion");
       let { startIndex, endIndex, tabId } = remove.deleteContentRange.range;
       let old = this.text(this.#tab(tabId!).id).slice(startIndex - 1, endIndex - 1);
       let id = `suggest.s${this.suggestions.length + 1}`;
       this.suggestions.push({
-        suggestionId: id, notes: [],
-        summaryText: insert && "insertText" in insert ? `Replace: “${old}” with “${insert.insertText.text}”` : `Delete: “${old}”`,
+        suggestionId: id,
+        notes: [],
+        summaryText:
+          insert && "insertText" in insert
+            ? `Replace: “${old}” with “${insert.insertText.text}”`
+            : `Delete: “${old}”`,
       });
       suggestionResponses.push({ createdSuggestionIds: [id] });
     }
     for (let request of body.requests) {
       if ("insertComment" in request) {
         let { content, range } = request.insertComment;
-        let quote = this.text(this.#tab(range.tabId!).id)
-          .slice(range.startIndex - 1, range.endIndex - 1);
+        let quote = this.text(this.#tab(range.tabId!).id).slice(
+          range.startIndex - 1,
+          range.endIndex - 1,
+        );
         let thread = this.addThread(content, { quote, me: true });
         replies.push({ insertComment: { commentThread: { commentId: thread.commentId } } });
       } else if ("addCommentReply" in request && request.addCommentReply.suggestionId) {
         let { suggestionId } = request.addCommentReply;
-        let suggestion = this.suggestions.find(candidate => candidate.suggestionId === suggestionId);
+        let suggestion = this.suggestions.find(
+          (candidate) => candidate.suggestionId === suggestionId,
+        );
         if (!suggestion) return refuse(404, "NOT_FOUND", "No such suggestion.");
         suggestion.notes.push(request.addCommentReply.post.content ?? "");
         replies.push({});
       } else if ("addCommentReply" in request) {
         let { commentId, post } = request.addCommentReply;
-        let thread = this.threads.find(candidate => candidate.commentId === commentId);
-        if (!thread) return refuse(404, "NOT_FOUND", `Comment with ID ${commentId} does not exist.`);
-        if (!thread.anchorId) return refuse(400, "INVALID_ARGUMENT", "An error occurred while saving comments.");
+        let thread = this.threads.find((candidate) => candidate.commentId === commentId);
+        if (!thread)
+          return refuse(404, "NOT_FOUND", `Comment with ID ${commentId} does not exist.`);
+        if (!thread.anchorId)
+          return refuse(400, "INVALID_ARGUMENT", "An error occurred while saving comments.");
         let made = this.#post(post.content ?? "", true);
         let action = post.commentAction ?? (thread.status === "RESOLVED" ? "REOPEN" : undefined);
         if (action) made.commentAction = action;
@@ -900,7 +1142,10 @@ class DocsModel {
       throw new Error("comment response lost");
     }
     return Response.json({
-      documentId: "doc-1", replies, suggestionResponses, commentUpdateState: "ALL_SAVED",
+      documentId: "doc-1",
+      replies,
+      suggestionResponses,
+      commentUpdateState: "ALL_SAVED",
       writeControl: { requiredRevisionId: `revision-${this.#revision}` },
     });
   }
@@ -919,7 +1164,7 @@ class DocsModel {
   }
 
   #tab(id: string): ModelTab {
-    let tab = this.tabs.find(candidate => candidate.id === id);
+    let tab = this.tabs.find((candidate) => candidate.id === id);
     if (!tab) throw new Error(`Google Docs has no tab "${id}"`);
     return tab;
   }
@@ -928,15 +1173,24 @@ class DocsModel {
     let namedRanges: Record<string, { namedRanges: { namedRangeId: string; name: string }[] }> = {};
     for (const [namedRangeId, marker] of this.markers) {
       if (marker.tabId !== tab.id) continue;
-      (namedRanges[marker.name] ??= { namedRanges: [] })
-        .namedRanges.push({ namedRangeId, name: marker.name });
+      (namedRanges[marker.name] ??= { namedRanges: [] }).namedRanges.push({
+        namedRangeId,
+        name: marker.name,
+      });
     }
     let { body, lists, namedStyles } = tab;
     return {
       tabProperties: { tabId: tab.id, title: tab.title },
-      documentTab: { body, lists, namedRanges, ...namedStyles ? { namedStyles } : {}, ...tab.drawn },
-      childTabs: this.tabs.filter(child => child.parentId === tab.id)
-        .map(child => this.#documentTab(child)),
+      documentTab: {
+        body,
+        lists,
+        namedRanges,
+        ...(namedStyles ? { namedStyles } : {}),
+        ...tab.drawn,
+      },
+      childTabs: this.tabs
+        .filter((child) => child.parentId === tab.id)
+        .map((child) => this.#documentTab(child)),
     };
   }
 
@@ -944,9 +1198,10 @@ class DocsModel {
     return {
       documentId: this.documentId,
       title: this.title,
-      ...this.editable ? { revisionId: `revision-${this.#revision}` } : {},
-      tabs: this.tabs.filter(tab => tab.parentId === undefined)
-        .map(tab => this.#documentTab(tab)),
+      ...(this.editable ? { revisionId: `revision-${this.#revision}` } : {}),
+      tabs: this.tabs
+        .filter((tab) => tab.parentId === undefined)
+        .map((tab) => this.#documentTab(tab)),
     };
   }
 }
@@ -983,18 +1238,19 @@ const STANDALONE: Run = {
   drive: false,
   outOfOrder: (earlier, later) =>
     `Google Doc edits must be approved in order. Approve earlier edit ${earlier} before edit ${later}.`,
-  appliedAgain: answer => expect(answer).toMatch(/Unknown pending/),
-  unapplied: reason => `Pending Google Doc edit could not be applied: ${reason}`,
-  positionReads: read => [read],
+  appliedAgain: (answer) => expect(answer).toMatch(/Unknown pending/),
+  unapplied: (reason) => `Pending Google Doc edit could not be applied: ${reason}`,
+  positionReads: (read) => [read],
 };
 
 const THROUGH_DRIVE: Run = {
   name: "opened from a read and write Drive binding",
   drive: true,
-  outOfOrder: () => "Changes to one file apply in the order they were queued. Approve or reject " +
+  outOfOrder: () =>
+    "Changes to one file apply in the order they were queued. Approve or reject " +
     "the earlier change to this file first.",
-  appliedAgain: answer => expect(answer).toBeNull(),
-  unapplied: reason => reason,
+  appliedAgain: (answer) => expect(answer).toBeNull(),
+  unapplied: (reason) => reason,
   // The read that prepares the table is the authorization of the position it returns.
   positionReads: () => [],
 };
@@ -1041,9 +1297,20 @@ const driveFacets = new Set<string>();
 
 /** The Doc hooks that name a facet first. */
 const FACET_HOOKS = new Set([
-  "submitAppend", "submitReplace", "submitEdit", "callsDuringTableRead", "readMetadata",
-  "readContent", "listTabs", "applyAction", "rejectAction", "callDoc", "describe",
-  "docAutoApprovable", "readImages", "previewUi",
+  "submitAppend",
+  "submitReplace",
+  "submitEdit",
+  "callsDuringTableRead",
+  "readMetadata",
+  "readContent",
+  "listTabs",
+  "applyAction",
+  "rejectAction",
+  "callDoc",
+  "describe",
+  "docAutoApprovable",
+  "readImages",
+  "previewUi",
 ]);
 
 /** `fields` without the two a Drive binding's card names the file by, which it checks. */
@@ -1051,7 +1318,8 @@ function withoutFileFields(fields: ActionField[]): ActionField[] {
   if (fields.length === 0) return fields;
   let [file, name, ...rest] = fields;
   expect([file, name]).toMatchObject([
-    { label: "File", value: "doc-1" }, { label: "File name", value: "Test document" },
+    { label: "File", value: "doc-1" },
+    { label: "File name", value: "Test document" },
   ]);
   return rest;
 }
@@ -1066,24 +1334,34 @@ function hooks() {
         return Promise.resolve(target.lastActionFields).then(withoutFileFields);
       }
       if (property === "lastActionVerdict") {
-        return Promise.resolve(target.lastActionVerdict).then(verdict => {
+        return Promise.resolve(target.lastActionVerdict).then((verdict) => {
           let { actionKind } = verdict;
           if (!actionKind) return verdict;
           expect(actionKind.label.endsWith(DRIVE_LABEL)).toBe(true);
-          return { ...verdict, actionKind: { ...actionKind, label: actionKind.label.slice(0, -DRIVE_LABEL.length) } };
+          return {
+            ...verdict,
+            actionKind: { ...actionKind, label: actionKind.label.slice(0, -DRIVE_LABEL.length) },
+          };
         });
       }
       if (property === "lastObservations") {
-        return Promise.resolve(target.lastObservations).then(observations =>
-          observations.filter(observed => observed !== DRIVE_OPEN && !DRIVE_PREPARE.test(observed)));
+        return Promise.resolve(target.lastObservations).then((observations) =>
+          observations.filter(
+            (observed) => observed !== DRIVE_OPEN && !DRIVE_PREPARE.test(observed),
+          ),
+        );
       }
       if (typeof property === "string" && FACET_HOOKS.has(property)) {
         // Called on the stub itself: an RPC method's own `call` would be a remote property.
         return (facet: string, ...args: unknown[]) => {
           driveFacets.add(`drive:${facet}`);
           // A plain promise, so a rejection the test handles is not reported again unhandled.
-          return Promise.resolve((target as unknown as Record<string, (...all: unknown[]) => unknown>)[
-            property](`drive:${facet}`, ...args));
+          return Promise.resolve(
+            (target as unknown as Record<string, (...all: unknown[]) => unknown>)[property](
+              `drive:${facet}`,
+              ...args,
+            ),
+          );
         };
       }
       return value;
@@ -1115,17 +1393,20 @@ function edit(facet: string, method: WriteMethod, ...args: unknown[]) {
 
 /** What a request to the Docs API is, as the approval tests order them; `undefined` for another host's. */
 function docsRequestKind(
-  input: string | URL | Request, init?: RequestInit,
+  input: string | URL | Request,
+  init?: RequestInit,
 ): "read" | "probe" | "content" | "cleanup" | "other" | undefined {
   let url = new URL(input instanceof Request ? input.url : input.toString());
   if (url.hostname !== "docs.googleapis.com") return undefined;
   if (url.pathname.endsWith(":batchUpdate")) {
     let { requests } = JSON.parse(String(init?.body)) as { requests: object[] };
-    return requests.every(request => "deleteNamedRange" in request) ? "cleanup" : "content";
+    return requests.every((request) => "deleteNamedRange" in request) ? "cleanup" : "content";
   }
   if (url.searchParams.get("fields") === "revisionId") return "probe";
   // As the model counts `documentFetches`: a read with no `fields` parameter, comments aside.
-  return url.searchParams.has("fields") || url.searchParams.has("commentsViewMode") ? "other" : "read";
+  return url.searchParams.has("fields") || url.searchParams.has("commentsViewMode")
+    ? "other"
+    : "read";
 }
 
 /** How many requests the installed model has been sent. */
@@ -1135,38 +1416,48 @@ const requestsMade = () => vi.mocked(fetch).mock.calls.length;
  * The Docs API requests after the first `from` the model received, in order: a full read, a
  * revision probe, a content batch (applied or refused) and a marker's deletion.
  */
-const docsRequestsSince = (from: number) => vi.mocked(fetch).mock.calls.slice(from)
-  .flatMap(([input, init]) => docsRequestKind(input, init) ?? []);
+const docsRequestsSince = (from: number) =>
+  vi
+    .mocked(fetch)
+    .mock.calls.slice(from)
+    .flatMap(([input, init]) => docsRequestKind(input, init) ?? []);
 
 /** `docsRequestsSince`, with a read of the title and revision alone told apart as `"title"`. */
-const docsReadsSince = (from: number) => vi.mocked(fetch).mock.calls.slice(from)
-  .flatMap(([input, init]) => {
-    let kind = docsRequestKind(input, init);
-    if (kind !== "other") return kind ?? [];
-    let url = new URL(input instanceof Request ? input.url : input.toString());
-    return url.searchParams.get("fields") === "documentId,title,revisionId" ? "title" : kind;
-  });
+const docsReadsSince = (from: number) =>
+  vi
+    .mocked(fetch)
+    .mock.calls.slice(from)
+    .flatMap(([input, init]) => {
+      let kind = docsRequestKind(input, init);
+      if (kind !== "other") return kind ?? [];
+      let url = new URL(input instanceof Request ? input.url : input.toString());
+      return url.searchParams.get("fields") === "documentId,title,revisionId" ? "title" : kind;
+    });
 
 /** Makes `change` once, when the next batch that carries content is on its way to Google. */
 function whileWriting(change: () => void): void {
   let model = globalThis.fetch;
   let waiting = true;
-  vi.stubGlobal("fetch", vi.fn((input: string | URL | Request, init?: RequestInit) => {
-    if (waiting && docsRequestKind(input, init) === "content") {
-      waiting = false;
-      change();
-    }
-    return model(input, init);
-  }));
+  vi.stubGlobal(
+    "fetch",
+    vi.fn((input: string | URL | Request, init?: RequestInit) => {
+      if (waiting && docsRequestKind(input, init) === "content") {
+        waiting = false;
+        change();
+      }
+      return model(input, init);
+    }),
+  );
 }
 
 /** The lines logged of a batch built from the copy held that was not accepted. */
 const copyRefusals = (warn: MockInstance<typeof console.warn>) =>
-  warn.mock.calls.map(([line]) => line as Record<string, unknown>)
-    .filter(line => line?.event === "google.doc.action.apply.copy-refused");
+  warn.mock.calls
+    .map(([line]) => line as Record<string, unknown>)
+    .filter((line) => line?.event === "google.doc.action.apply.copy-refused");
 
 /** The UTF-16 code units of `text`, in hex: a test's message cannot print half of a surrogate pair. */
-const units = (text: string) => Array.from(text, unit => unit.charCodeAt(0).toString(16));
+const units = (text: string) => Array.from(text, (unit) => unit.charCodeAt(0).toString(16));
 
 /**
  * A document of two paragraphs, read, with an append queued and read again. Through Drive the
@@ -1203,27 +1494,36 @@ function passSnapshotTtl(): void {
 
 /** A table as `getContent()` writes it, from the inline HTML of each cell's one paragraph. */
 function tableOf(rows: string[][]): string {
-  let lines = rows.map(row =>
-    "  <tr>\n" + row.map(cell => `    <td><p>${cell}</p></td>\n`).join("") + "  </tr>\n");
+  let lines = rows.map(
+    (row) => "  <tr>\n" + row.map((cell) => `    <td><p>${cell}</p></td>\n`).join("") + "  </tr>\n",
+  );
   return `<table>\n${lines.join("")}</table>`;
 }
 
 /** One row of a table as `getContent()` writes it, without its last line break. */
 function rowOf(...cells: string[]): string {
-  return "  <tr>\n" + cells.map(cell => `    <td><p>${cell}</p></td>\n`).join("") + "  </tr>";
+  return "  <tr>\n" + cells.map((cell) => `    <td><p>${cell}</p></td>\n`).join("") + "  </tr>";
 }
 
 /** `Before`, a table of two rows and two columns, and `After`. */
 function tableBody(): GoogleDocsTab["body"] {
   return buildTab([
     { runs: ["Before\n"] },
-    { table: [["Task\n", "Status\n"], ["Fix login\n", "Open\n"]] },
+    {
+      table: [
+        ["Task\n", "Status\n"],
+        ["Fix login\n", "Open\n"],
+      ],
+    },
     { runs: ["After\n"] },
   ]).body;
 }
 
 /** How the tab of `tableBody()` reads. */
-const TABLE_ROWS = [["Task", "Status"], ["Fix login", "Open"]];
+const TABLE_ROWS = [
+  ["Task", "Status"],
+  ["Fix login", "Open"],
+];
 const TABLE_CONTENT = `Before\n\n${tableOf(TABLE_ROWS)}\n\nAfter\n`;
 
 /** The reasons a queued change is dropped with, by what happened to its table. */
@@ -1258,13 +1558,19 @@ function anchorImage(tab: GoogleDocsTab, position: number): GoogleDocsTab {
 }
 
 /** Two tables that read differently, between three paragraphs. */
-const TWO_CONTENT = `Before\n\n${tableOf([["Task", "Owner"]])}\n\nMid\n\n` +
+const TWO_CONTENT =
+  `Before\n\n${tableOf([["Task", "Owner"]])}\n\nMid\n\n` +
   `${tableOf([["Risk", "Owner"]])}\n\nAfter\n`;
 function twoTables(): DocsModel {
-  return docsWithBody(buildTab([
-    para("Before"), grid(["Task", "Owner"]), para("Mid"), grid(["Risk", "Owner"]),
-    para("After"),
-  ]).body);
+  return docsWithBody(
+    buildTab([
+      para("Before"),
+      grid(["Task", "Owner"]),
+      para("Mid"),
+      grid(["Risk", "Owner"]),
+      para("After"),
+    ]).body,
+  );
 }
 
 /** A row queued for the first table of `twoTables()`, and one for the second. */
@@ -1285,35 +1591,50 @@ function failMarking(actionId: number): Promise<() => void> {
     let kv = Object.getPrototypeOf(state.storage.kv) as { put: DurableObjectStorage["kv"]["put"] };
     let { put } = kv;
     kv.put = function (this: DurableObjectStorage["kv"], key: string, value: unknown) {
-      if (key === `pending:action:${actionId}` &&
-          (value as { invalidatedReason?: string }).invalidatedReason) {
+      if (
+        key === `pending:action:${actionId}` &&
+        (value as { invalidatedReason?: string }).invalidatedReason
+      ) {
         throw new Error(STORAGE_FAILURE);
       }
       put.call(this, key, value);
     };
-    return () => { kv.put = put; };
+    return () => {
+      kv.put = put;
+    };
   });
 }
 
 /** Two tables that read the same, of two rows so that a row or a column can be deleted. */
-const PAIR_ROWS = [["Task", "Owner"], ["Fix login", "Ana"]];
+const PAIR_ROWS = [
+  ["Task", "Owner"],
+  ["Fix login", "Ana"],
+];
 function pairBody(): GoogleDocsTab["body"] {
   return buildTab([
-    para("Before"), grid(...PAIR_ROWS), para("Mid"), grid(...PAIR_ROWS),
+    para("Before"),
+    grid(...PAIR_ROWS),
+    para("Mid"),
+    grid(...PAIR_ROWS),
     para("After"),
   ]).body;
 }
 /** The replacement that sets the first table of `pairBody()` apart, quoted from the text above. */
-const FIRST_OF_PAIR = ["Before\n\n<table>\n  <tr>\n    <td><p>Task</p></td>",
-  "Before\n\n<table>\n  <tr>\n    <td><p>Task (A)</p></td>"] as const;
+const FIRST_OF_PAIR = [
+  "Before\n\n<table>\n  <tr>\n    <td><p>Task</p></td>",
+  "Before\n\n<table>\n  <tr>\n    <td><p>Task (A)</p></td>",
+] as const;
 
 /** A header-only table, rows queued for it, a new table that reads as it did, and rows for that. */
 async function queueBehindTwin(facet: string) {
-  let docs = docsWithBody(
-    buildTab([para("Before"), grid(["Task", "Owner"]), para("After")]).body);
+  let docs = docsWithBody(buildTab([para("Before"), grid(["Task", "Owner"]), para("After")]).body);
   let first = await edit(facet, "insertTableRows", { table: 0, cells: [["a", "b"]] });
-  let added = await edit(
-    facet, "insertTable", { rows: 1, columns: 2, cells: [["Task", "Owner"]], after: "After" });
+  let added = await edit(facet, "insertTable", {
+    rows: 1,
+    columns: 2,
+    cells: [["Task", "Owner"]],
+    after: "After",
+  });
   expect(added.returned).toBe(1);
   let second = await edit(facet, "insertTableRows", { table: 1, cells: [["c", "d"]] });
   return { docs, first, added, second };
@@ -1322,7 +1643,8 @@ async function queueBehindTwin(facet: string) {
 /** A tab whose one table holds 4,990 cells: 499 rows of 10. */
 function fullTab(...more: Parameters<typeof buildTab>[0]): GoogleDocsTab["body"] {
   let rows = Array.from({ length: 499 }, (_, row) =>
-    Array.from({ length: 10 }, (__, column) => `${row}.${column}\n`));
+    Array.from({ length: 10 }, (__, column) => `${row}.${column}\n`),
+  );
   return buildTab([para("Before"), { table: rows }, para("After"), ...more]).body;
 }
 
@@ -1331,7 +1653,10 @@ const storedAction = (id: number, action: Record<string, unknown>) => ({
   kind: "put" as const,
   key: `pending:action:${id}`,
   value: {
-    tabId: MAIN_TAB, submittedAt: 0, markdownVersion: MARKDOWN_RENDERING_VERSION, ...action,
+    tabId: MAIN_TAB,
+    submittedAt: 0,
+    markdownVersion: MARKDOWN_RENDERING_VERSION,
+    ...action,
   },
 });
 
@@ -1349,7 +1674,7 @@ afterEach(() => {
 
 const ADD_DOCUMENT_TAB = { tag: "addDocumentTab", label: "New document tabs" };
 
-describe.each(RUNS)("Google Doc auto-approval, $name", r => {
+describe.each(RUNS)("Google Doc auto-approval, $name", (r) => {
   inRun(r);
 
   const EDIT_DOCUMENT = { tag: "editDocument", label: "Document edits" };
@@ -1357,12 +1682,17 @@ describe.each(RUNS)("Google Doc auto-approval, $name", r => {
   const TABLE_CHANGES = { tag: "document-tables", label: "Table changes" };
 
   // A Drive binding's catalog is its own (drive-editors.test.ts).
-  it.skipIf(r.drive)("reports document edits, new tabs, table changes and Doc comments as its auto-approvable kinds", async () => {
-    expect(await hooks().docAutoApprovable("verdict-kinds")).toEqual([
-      EDIT_DOCUMENT, ADD_DOCUMENT_TAB, TABLE_CHANGES,
-      { tag: "docComments", label: "Google Doc comments" },
-    ]);
-  });
+  it.skipIf(r.drive)(
+    "reports document edits, new tabs, table changes and Doc comments as its auto-approvable kinds",
+    async () => {
+      expect(await hooks().docAutoApprovable("verdict-kinds")).toEqual([
+        EDIT_DOCUMENT,
+        ADD_DOCUMENT_TAB,
+        TABLE_CHANGES,
+        { tag: "docComments", label: "Google Doc comments" },
+      ]);
+    },
+  );
 
   it("lets appending and replacing text be auto-approved as document edits", async () => {
     let docs = new DocsModel();
@@ -1370,21 +1700,32 @@ describe.each(RUNS)("Google Doc auto-approval, $name", r => {
     docs.install();
 
     await hooks().submitAppend("verdict-edit", "added");
-    expect(await hooks().lastActionVerdict)
-      .toEqual({ actionKind: EDIT_DOCUMENT, autoApprovable: true });
+    expect(await hooks().lastActionVerdict).toEqual({
+      actionKind: EDIT_DOCUMENT,
+      autoApprovable: true,
+    });
     await hooks().submitReplace("verdict-edit", "Draft", "Final");
-    expect(await hooks().lastActionVerdict)
-      .toEqual({ actionKind: EDIT_DOCUMENT, autoApprovable: true });
+    expect(await hooks().lastActionVerdict).toEqual({
+      actionKind: EDIT_DOCUMENT,
+      autoApprovable: true,
+    });
   });
-
 });
 
-describe.each(RUNS)("Google Doc tables, $name", r => {
+describe.each(RUNS)("Google Doc tables, $name", (r) => {
   inRun(r);
 
   it("returns table cells with their row structure", async () => {
     let docs = new DocsModel();
-    docs.setTable(MAIN_TAB, "Before", [["Owner", "Status"], ["Alice", "Ready"]], "After");
+    docs.setTable(
+      MAIN_TAB,
+      "Before",
+      [
+        ["Owner", "Status"],
+        ["Alice", "Ready"],
+      ],
+      "After",
+    );
     docs.install();
 
     await expect(hooks().readContent("table-read")).resolves.toContain(
@@ -1399,12 +1740,16 @@ describe.each(RUNS)("Google Doc tables, $name", r => {
     await hooks().readContent(facet);
     let before = { stored: docStoreCost.resultsStored, clones: replayCost.tabClones };
 
-    let { returned } = await edit(facet, "insertTable", { rows: 1, columns: 1, cells: [["nw001"]] });
+    let { returned } = await edit(facet, "insertTable", {
+      rows: 1,
+      columns: 1,
+      cells: [["nw001"]],
+    });
 
     expect({
       stored: docStoreCost.resultsStored - before.stored,
       clones: replayCost.tabClones - before.clones,
-    // Made once, and no tab copied for it: the model changes the runs its batch touches.
+      // Made once, and no tab copied for it: the model changes the runs its batch touches.
     }).toEqual({ stored: 1, clones: 0 });
     // The position it answers is the one a read then shows.
     let shown = shownTables(await hooks().readContent(facet));
@@ -1416,9 +1761,9 @@ describe.each(RUNS)("Google Doc tables, $name", r => {
     docs.setBody(MAIN_TAB, buildTab([{ table: [["Cell\n"]] }]).body);
     docs.install();
 
-    await expect(Promise.resolve(
-      hooks().submitAppend("table-append", "added"),
-    )).rejects.toThrow("appendText: the selected tab does not end in a paragraph");
+    await expect(Promise.resolve(hooks().submitAppend("table-append", "added"))).rejects.toThrow(
+      "appendText: the selected tab does not end in a paragraph",
+    );
     expect(await hooks().lastActionDescription).toBe("");
     expect(docs.contentBatches).toBe(0);
   });
@@ -1429,17 +1774,15 @@ describe.each(RUNS)("Google Doc tables, $name", r => {
     docs.install();
     let actionId = await hooks().submitAppend("table-append-replay", "added");
 
-    docs.setBody(MAIN_TAB, buildTab([
-      { runs: ["Before\n"] },
-      { table: [["Cell\n"]] },
-    ]).body);
+    docs.setBody(MAIN_TAB, buildTab([{ runs: ["Before\n"] }, { table: [["Cell\n"]] }]).body);
     docs.externalEdit();
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(Date.now() + 60_000);
 
     expect(await hooks().readContent("table-append-replay")).not.toContain("added");
-    expect(await hooks().applyAction("table-append-replay", actionId))
-      .toContain("appendText: the selected tab does not end in a paragraph");
+    expect(await hooks().applyAction("table-append-replay", actionId)).toContain(
+      "appendText: the selected tab does not end in a paragraph",
+    );
   });
 
   it("invalidates a queued append before writing when a table becomes last", async () => {
@@ -1448,14 +1791,12 @@ describe.each(RUNS)("Google Doc tables, $name", r => {
     docs.install();
     let actionId = await hooks().submitAppend("table-append-apply", "added");
 
-    docs.setBody(MAIN_TAB, buildTab([
-      { runs: ["Before\n"] },
-      { table: [["Cell\n"]] },
-    ]).body);
+    docs.setBody(MAIN_TAB, buildTab([{ runs: ["Before\n"] }, { table: [["Cell\n"]] }]).body);
     docs.externalEdit();
 
-    expect(await hooks().applyAction("table-append-apply", actionId))
-      .toContain("appendText: the selected tab does not end in a paragraph");
+    expect(await hooks().applyAction("table-append-apply", actionId)).toContain(
+      "appendText: the selected tab does not end in a paragraph",
+    );
     expect(docs.contentBatches).toBe(0);
     expect(docs.markers.size).toBe(0);
   });
@@ -1495,10 +1836,11 @@ describe.each(RUNS)("Google Doc tables, $name", r => {
     await hooks().submitReplace("table-edit", "Before", "Long before");
     let content = await hooks().readContent("table-edit");
 
-    await expect(Promise.resolve(
-      hooks().submitReplace("table-edit", content.trimEnd(), "Updated"),
-    )).rejects.toThrow(
-      "replaceText: this replacement changes a table together with what is around it");
+    await expect(
+      Promise.resolve(hooks().submitReplace("table-edit", content.trimEnd(), "Updated")),
+    ).rejects.toThrow(
+      "replaceText: this replacement changes a table together with what is around it",
+    );
     expect(await hooks().lastActionDescription).toBe("");
     expect(docs.contentBatches).toBe(0);
   });
@@ -1506,32 +1848,65 @@ describe.each(RUNS)("Google Doc tables, $name", r => {
   // Every table change is simulated and applied through the shared model, so each case reads the
   // tab before applying and again from the document Google then holds.
   it.each<[string, WriteMethod, unknown[], string]>([
-    ["a cell's text replaced", "replaceText",
+    [
+      "a cell's text replaced",
+      "replaceText",
       ["<td><p>Open</p></td>", "<td><p><strong>Done</strong> today</p></td>"],
-      TABLE_CONTENT.replace("<p>Open</p>", "<p><strong>Done</strong> today</p>")],
-    ["a table inserted after a paragraph", "insertTable",
+      TABLE_CONTENT.replace("<p>Open</p>", "<p><strong>Done</strong> today</p>"),
+    ],
+    [
+      "a table inserted after a paragraph",
+      "insertTable",
       [{ rows: 2, columns: 2, cells: [["a", "b"], ["c"]], after: "Before" }],
-      `Before\n\n${tableOf([["a", "b"], ["c", ""]])}\n\n\n\n${tableOf(TABLE_ROWS)}\n\nAfter\n`],
-    ["a table inserted after a table", "insertTable",
+      `Before\n\n${tableOf([
+        ["a", "b"],
+        ["c", ""],
+      ])}\n\n\n\n${tableOf(TABLE_ROWS)}\n\nAfter\n`,
+    ],
+    [
+      "a table inserted after a table",
+      "insertTable",
       [{ rows: 1, columns: 1, cells: [["x"]], after: "<td><p>Open</p></td>" }],
-      `Before\n\n${tableOf(TABLE_ROWS)}\n\n\n\n${tableOf([["x"]])}\n\nAfter\n`],
-    ["a table inserted at the end of the tab", "insertTable",
+      `Before\n\n${tableOf(TABLE_ROWS)}\n\n\n\n${tableOf([["x"]])}\n\nAfter\n`,
+    ],
+    [
+      "a table inserted at the end of the tab",
+      "insertTable",
       [{ rows: 1, columns: 2 }],
-      `${TABLE_CONTENT}\n${tableOf([["", ""]])}\n\n\n`],
-    ["rows inserted with text", "insertTableRows",
+      `${TABLE_CONTENT}\n${tableOf([["", ""]])}\n\n\n`,
+    ],
+    [
+      "rows inserted with text",
+      "insertTableRows",
       [{ table: 0, at: 1, cells: [["Write docs", "Open"], ["Ship"]] }],
       `Before\n\n${tableOf([
-        ["Task", "Status"], ["Write docs", "Open"], ["Ship", ""], ["Fix login", "Open"],
-      ])}\n\nAfter\n`],
-    ["columns inserted with text", "insertTableColumns",
+        ["Task", "Status"],
+        ["Write docs", "Open"],
+        ["Ship", ""],
+        ["Fix login", "Open"],
+      ])}\n\nAfter\n`,
+    ],
+    [
+      "columns inserted with text",
+      "insertTableColumns",
       [{ table: 0, cells: [["Owner"], ["Ana"]] }],
       `Before\n\n${tableOf([
-        ["Task", "Status", "Owner"], ["Fix login", "Open", "Ana"],
-      ])}\n\nAfter\n`],
-    ["rows deleted", "deleteTableRows", [{ table: 0, at: 1 }],
-      `Before\n\n${tableOf([["Task", "Status"]])}\n\nAfter\n`],
-    ["columns deleted", "deleteTableColumns", [{ table: 0, at: 0 }],
-      `Before\n\n${tableOf([["Status"], ["Open"]])}\n\nAfter\n`],
+        ["Task", "Status", "Owner"],
+        ["Fix login", "Open", "Ana"],
+      ])}\n\nAfter\n`,
+    ],
+    [
+      "rows deleted",
+      "deleteTableRows",
+      [{ table: 0, at: 1 }],
+      `Before\n\n${tableOf([["Task", "Status"]])}\n\nAfter\n`,
+    ],
+    [
+      "columns deleted",
+      "deleteTableColumns",
+      [{ table: 0, at: 0 }],
+      `Before\n\n${tableOf([["Status"], ["Open"]])}\n\nAfter\n`,
+    ],
     ["a table deleted", "deleteTable", [0], "Before\n\nAfter\n"],
   ])("applies %s as the read before it showed", async (name, method, args, expected) => {
     let docs = docsWithBody(tableBody());
@@ -1550,15 +1925,28 @@ describe.each(RUNS)("Google Doc tables, $name", r => {
     let docs = docsWithBody(tableBody());
     let facet = "table-chain";
 
-    let added = await edit(
-      facet, "insertTable", { rows: 1, columns: 2, cells: [["Name", "Total"]] });
-    let rows = await edit(
-      facet, "insertTableRows", { table: added.returned, cells: [["Ana", "3"]] });
+    let added = await edit(facet, "insertTable", {
+      rows: 1,
+      columns: 2,
+      cells: [["Name", "Total"]],
+    });
+    let rows = await edit(facet, "insertTableRows", {
+      table: added.returned,
+      cells: [["Ana", "3"]],
+    });
     let cell = await edit(
-      facet, "replaceText", "<td><p>Ana</p></td>", "<td><p><em>Ana</em></p></td>");
+      facet,
+      "replaceText",
+      "<td><p>Ana</p></td>",
+      "<td><p><em>Ana</em></p></td>",
+    );
     let preview = await hooks().readContent(facet);
     expect(preview).toBe(
-      `${TABLE_CONTENT}\n${tableOf([["Name", "Total"], ["<em>Ana</em>", "3"]])}\n\n\n`);
+      `${TABLE_CONTENT}\n${tableOf([
+        ["Name", "Total"],
+        ["<em>Ana</em>", "3"],
+      ])}\n\n\n`,
+    );
 
     for (let { actionId } of [added, rows, cell]) {
       expect(await hooks().applyAction(facet, actionId)).toBeNull();
@@ -1572,15 +1960,20 @@ describe.each(RUNS)("Google Doc tables, $name", r => {
     let docs = docsWithBody(tableBody());
     let facet = "table-look-then-rows";
     let restyled = await edit(facet, "setTableCellStyle", {
-      table: 0, row: 1, column: 0, columns: 2, style: { background: "#ffcc00", borders: { top: { width: 2 } } },
+      table: 0,
+      row: 1,
+      column: 0,
+      columns: 2,
+      style: { background: "#ffcc00", borders: { top: { width: 2 } } },
     });
     let rows = await edit(facet, "insertTableRows", { table: 0, cells: [["Ship docs", "Done"]] });
     let preview = await hooks().readContent(facet);
     // Four of the six cells are shaded and have a 2pt top: the table now says both.
     expect(preview).toContain(
       '<table style="background-color:#ffcc00;border-top:2pt solid #000000">\n  <tr>\n' +
-      '    <td style="background-color:transparent;border-top:1pt solid #000000;' +
-      'border-bottom:2pt solid #000000"><p>Task</p></td>');
+        '    <td style="background-color:transparent;border-top:1pt solid #000000;' +
+        'border-bottom:2pt solid #000000"><p>Task</p></td>',
+    );
     expect(preview).toContain("    <td><p>Ship docs</p></td>");
 
     for (let { actionId } of [restyled, rows]) {
@@ -1594,13 +1987,22 @@ describe.each(RUNS)("Google Doc tables, $name", r => {
   it("merges cells, then splits them, and reads each as Google does", async () => {
     let docs = docsWithBody(tableBody());
     let facet = "table-merge-split";
-    let merged = await edit(facet, "mergeTableCells", { table: 0, row: 1, column: 0, rows: 1, columns: 2 });
-    expect(await hooks().lastActionVerdict)
-      .toEqual({ actionKind: { tag: "document-tables", label: "Table changes" }, autoApprovable: true });
+    let merged = await edit(facet, "mergeTableCells", {
+      table: 0,
+      row: 1,
+      column: 0,
+      rows: 1,
+      columns: 2,
+    });
+    expect(await hooks().lastActionVerdict).toEqual({
+      actionKind: { tag: "document-tables", label: "Table changes" },
+      autoApprovable: true,
+    });
     let mergedRead = await hooks().readContent(facet);
     expect(mergedRead).toContain(
       '  <tr>\n    <td colspan="2">\n      <p>Fix login</p>\n      <p>Open</p>\n    </td>\n' +
-      "    <td><p></p></td>\n  </tr>");
+        "    <td><p></p></td>\n  </tr>",
+    );
     expect(await hooks().applyAction(facet, merged.actionId)).toBeNull();
     passSnapshotTtl();
     expect(await hooks().readContent(facet)).toBe(mergedRead);
@@ -1617,12 +2019,17 @@ describe.each(RUNS)("Google Doc tables, $name", r => {
     let facet = "table-restyled-meanwhile";
     let rows = await edit(facet, "insertTableRows", { table: 0, cells: [["Ship docs", "Open"]] });
     let body = structuredClone(docs.bodyTab().body);
-    let table = body.content.find(element => element.table)!.table!;
+    let table = body.content.find((element) => element.table)!.table!;
     let cell = table.tableRows![0].tableCells![0];
-    cell.tableCellStyle = { ...cell.tableCellStyle, backgroundColor: { color: { rgbColor: { red: 1 } } } };
+    cell.tableCellStyle = {
+      ...cell.tableCellStyle,
+      backgroundColor: { color: { rgbColor: { red: 1 } } },
+    };
     docs.externalBody(MAIN_TAB, body);
     passSnapshotTtl();
-    expect(await hooks().readContent(facet)).toContain('<td style="background-color:#ff0000"><p>Task</p></td>');
+    expect(await hooks().readContent(facet)).toContain(
+      '<td style="background-color:#ff0000"><p>Task</p></td>',
+    );
     expect(await hooks().applyAction(facet, rows.actionId)).toBeNull();
   });
 
@@ -1631,13 +2038,18 @@ describe.each(RUNS)("Google Doc tables, $name", r => {
     let facet = "table-reject-chain";
     let rows = await edit(facet, "insertTableRows", { table: 0, cells: [["Ship docs", "Open"]] });
     let cell = await edit(
-      facet, "replaceText", "<td><p>Ship docs</p></td>", "<td><p>Ship the docs</p></td>");
+      facet,
+      "replaceText",
+      "<td><p>Ship docs</p></td>",
+      "<td><p>Ship the docs</p></td>",
+    );
 
     await hooks().rejectAction(facet, rows.actionId);
 
     expect(await hooks().readContent(facet)).toBe(TABLE_CONTENT);
-    expect(await hooks().applyAction(facet, cell.actionId))
-      .toContain("replaceText: oldMarkdown was not found in the current simulated tab");
+    expect(await hooks().applyAction(facet, cell.actionId)).toContain(
+      "replaceText: oldMarkdown was not found in the current simulated tab",
+    );
     expect(docs.contentBatches).toBe(0);
   });
 
@@ -1645,15 +2057,20 @@ describe.each(RUNS)("Google Doc tables, $name", r => {
   it.skipIf(r.drive)("follows a table past a rejected insertion above it", async () => {
     let docs = docsWithBody(tableBody());
     let facet = "table-reject-above";
-    let above = await edit(
-      facet, "insertTable", { rows: 1, columns: 1, cells: [["New"]], after: "Before" });
+    let above = await edit(facet, "insertTable", {
+      rows: 1,
+      columns: 1,
+      cells: [["New"]],
+      after: "Before",
+    });
     let rows = await edit(facet, "insertTableRows", { table: 1, cells: [["Ship docs", "Open"]] });
 
     // The number is the one thing on the card the rejection makes stale, so it is worded as past;
     // the text before the table and its first row are what name the table.
     expect(await hooks().lastActionDescription).toBe(
       'Insert 1 row in a table of tab "Main" (tab-1), after its last row. ' +
-      "It was table 2 of the tab when this change was requested.");
+        "It was table 2 of the tab when this change was requested.",
+    );
     expect((await hooks().lastActionFields).slice(1, 3)).toEqual([
       cardField("Text before the table", "Before", "markdown"),
       cardField("First row of the table", rowOf("Task", "Status"), "html"),
@@ -1680,8 +2097,12 @@ describe.each(RUNS)("Google Doc tables, $name", r => {
 
     let preview = await hooks().readContent(facet);
     expect(preview).toBe(
-      `Before\n\n${tableOf([["Task (A)", "Owner"], ["Fix login", "Ana"], ["a", "b"]])}\n\n` +
-      `Mid\n\n${tableOf([...PAIR_ROWS, ["c", "d"]])}\n\nAfter\n`);
+      `Before\n\n${tableOf([
+        ["Task (A)", "Owner"],
+        ["Fix login", "Ana"],
+        ["a", "b"],
+      ])}\n\n` + `Mid\n\n${tableOf([...PAIR_ROWS, ["c", "d"]])}\n\nAfter\n`,
+    );
     for (let { actionId } of [cell, first, second]) {
       expect(await hooks().applyAction(facet, actionId)).toBeNull();
     }
@@ -1695,10 +2116,11 @@ describe.each(RUNS)("Google Doc tables, $name", r => {
     let facet = "table-collaborator-twin";
     let rows = await edit(facet, "insertTableRows", { table: 0, cells: [["a", "b"]] });
 
-    docs.externalBody(MAIN_TAB, buildTab([
-      para("Before"), grid(...TABLE_ROWS), para("After"), grid(...TABLE_ROWS),
-      para(""),
-    ]).body);
+    docs.externalBody(
+      MAIN_TAB,
+      buildTab([para("Before"), grid(...TABLE_ROWS), para("After"), grid(...TABLE_ROWS), para("")])
+        .body,
+    );
     passSnapshotTtl();
 
     expect(await hooks().readContent(facet)).toBe(`${TABLE_CONTENT}\n${tableOf(TABLE_ROWS)}\n\n\n`);
@@ -1707,18 +2129,22 @@ describe.each(RUNS)("Google Doc tables, $name", r => {
   });
 
   // Bound alone: it asserts what the replay over the stored copy keeps behind a rejection.
-  it.skipIf(r.drive)("invalidates a change when a rejection leaves another table reading the same", async () => {
-    let facet = "table-rejection-twin";
-    let { docs, first, second } = await queueBehindTwin(facet);
+  it.skipIf(r.drive)(
+    "invalidates a change when a rejection leaves another table reading the same",
+    async () => {
+      let facet = "table-rejection-twin";
+      let { docs, first, second } = await queueBehindTwin(facet);
 
-    await hooks().rejectAction(facet, first.actionId);
+      await hooks().rejectAction(facet, first.actionId);
 
-    let headerTable = tableOf([["Task", "Owner"]]);
-    expect(await hooks().readContent(facet)).toBe(
-      `Before\n\n${headerTable}\n\nAfter\n\n${headerTable}\n\n\n`);
-    expect(await hooks().applyAction(facet, second.actionId)).toContain(same("insertTableRows"));
-    expect(docs.contentBatches).toBe(0);
-  });
+      let headerTable = tableOf([["Task", "Owner"]]);
+      expect(await hooks().readContent(facet)).toBe(
+        `Before\n\n${headerTable}\n\nAfter\n\n${headerTable}\n\n\n`,
+      );
+      expect(await hooks().applyAction(facet, second.actionId)).toContain(same("insertTableRows"));
+      expect(docs.contentBatches).toBe(0);
+    },
+  );
 
   // Bound alone. Left to one replay, the two rejections cancel out and the new table's rows go to
   // the table that was there all along.
@@ -1738,17 +2164,26 @@ describe.each(RUNS)("Google Doc tables, $name", r => {
   it.skipIf(r.drive)("follows a table past two rejected insertions", async () => {
     let docs = docsWithBody(tableBody());
     let facet = "table-two-rejections";
-    let one = await edit(
-      facet, "insertTable", { rows: 1, columns: 1, cells: [["One"]], after: "Before" });
-    let two = await edit(
-      facet, "insertTable", { rows: 1, columns: 1, cells: [["Two"]], after: "Before" });
+    let one = await edit(facet, "insertTable", {
+      rows: 1,
+      columns: 1,
+      cells: [["One"]],
+      after: "Before",
+    });
+    let two = await edit(facet, "insertTable", {
+      rows: 1,
+      columns: 1,
+      cells: [["Two"]],
+      after: "Before",
+    });
     let rows = await edit(facet, "insertTableRows", { table: 2, cells: [["a", "b"]] });
 
     await hooks().rejectAction(facet, one.actionId);
     await hooks().rejectAction(facet, two.actionId);
 
     expect(await hooks().readContent(facet)).toBe(
-      `Before\n\n${tableOf([...TABLE_ROWS, ["a", "b"]])}\n\nAfter\n`);
+      `Before\n\n${tableOf([...TABLE_ROWS, ["a", "b"]])}\n\nAfter\n`,
+    );
     expect(await hooks().applyAction(facet, rows.actionId)).toBeNull();
     expect(docs.contentBatches).toBe(1);
   });
@@ -1787,66 +2222,89 @@ describe.each(RUNS)("Google Doc tables, $name", r => {
 
   // The marks of a failed approval are stored one after the other. One that fails leaves the
   // marks before it stored, and a read made before the approval remembers the queue without them.
-  it.skipIf(r.drive)("stops showing a change that failed at approval where dropping the one behind it fails", async () => {
-    let docs = twoTables();
-    let facet = "table-gate-apply-mark-fails";
-    let first = await queueFirst(facet);
-    let second = await queueSecond(facet);
-    let withSecond =
-      TWO_CONTENT.replace("</table>\n\nAfter", `${rowOf("c", "d")}\n</table>\n\nAfter`);
-    expect(await hooks().readContent(facet))
-      .toBe(withSecond.replace("</table>", `${rowOf("a", "b")}\n</table>`));
+  it.skipIf(r.drive)(
+    "stops showing a change that failed at approval where dropping the one behind it fails",
+    async () => {
+      let docs = twoTables();
+      let facet = "table-gate-apply-mark-fails";
+      let first = await queueFirst(facet);
+      let second = await queueSecond(facet);
+      let withSecond = TWO_CONTENT.replace(
+        "</table>\n\nAfter",
+        `${rowOf("c", "d")}\n</table>\n\nAfter`,
+      );
+      expect(await hooks().readContent(facet)).toBe(
+        withSecond.replace("</table>", `${rowOf("a", "b")}\n</table>`),
+      );
 
-    docs.externalCellEdit(0, 0, 0, "Chore");
-    let restore = await failMarking(second.actionId);
-    try {
-      expect(await hooks().applyAction(facet, first.actionId)).toBe(STORAGE_FAILURE);
-    } finally {
-      restore();
-    }
+      docs.externalCellEdit(0, 0, 0, "Chore");
+      let restore = await failMarking(second.actionId);
+      try {
+        expect(await hooks().applyAction(facet, first.actionId)).toBe(STORAGE_FAILURE);
+      } finally {
+        restore();
+      }
 
-    // The first change is stored as dropped, and the second, whose mark was not stored, is not.
-    expect(await hooks().readContent(facet)).toBe(withSecond.replace("Task", "Chore"));
-    expect(await hooks().applyAction(facet, first.actionId)).toContain(gone("insertTableRows"));
-    expect(docs.contentBatches).toBe(0);
-  });
+      // The first change is stored as dropped, and the second, whose mark was not stored, is not.
+      expect(await hooks().readContent(facet)).toBe(withSecond.replace("Task", "Chore"));
+      expect(await hooks().applyAction(facet, first.actionId)).toContain(gone("insertTableRows"));
+      expect(docs.contentBatches).toBe(0);
+    },
+  );
 
   // Ungated, the fourth edit would find only the table under `## X` reading as recorded, and add
   // the row meant for the other. Bound alone: it holds the replay over the stored copy.
-  it.skipIf(r.drive)("keeps a row off the other of two tables when the edit that set them apart is rejected", async () => {
-    let docs = docsWithBody(buildTab([
-      heading("X"), grid(["Task", "Owner"]), heading("Y"), grid(["Task", "Owner"]),
-      para("End"),
-    ]).body);
-    let facet = "table-gate-example";
-    let task = "\n\n<table>\n  <tr>\n    <td><p>Task</p></td>";
-    let done = task.replace("Task", "Task (done)");
+  it.skipIf(r.drive)(
+    "keeps a row off the other of two tables when the edit that set them apart is rejected",
+    async () => {
+      let docs = docsWithBody(
+        buildTab([
+          heading("X"),
+          grid(["Task", "Owner"]),
+          heading("Y"),
+          grid(["Task", "Owner"]),
+          para("End"),
+        ]).body,
+      );
+      let facet = "table-gate-example";
+      let task = "\n\n<table>\n  <tr>\n    <td><p>Task</p></td>";
+      let done = task.replace("Task", "Task (done)");
 
-    let cellOfY = await edit(facet, "replaceText", `## Y${task}`, `## Y${done}`);
-    let rowsOfX = await edit(facet, "insertTableRows", { table: 0, cells: [["a", "b"]] });
-    let cellOfX = await edit(facet, "replaceText", `## X${task}`, `## X${done}`);
-    let rowsOfY = await edit(facet, "insertTableRows", { table: 1, cells: [["c", "d"]] });
-    expect(await hooks().readContent(facet)).toBe(
-      `## X\n\n${tableOf([["Task (done)", "Owner"], ["a", "b"]])}\n\n` +
-      `## Y\n\n${tableOf([["Task (done)", "Owner"], ["c", "d"]])}\n\nEnd\n`);
+      let cellOfY = await edit(facet, "replaceText", `## Y${task}`, `## Y${done}`);
+      let rowsOfX = await edit(facet, "insertTableRows", { table: 0, cells: [["a", "b"]] });
+      let cellOfX = await edit(facet, "replaceText", `## X${task}`, `## X${done}`);
+      let rowsOfY = await edit(facet, "insertTableRows", { table: 1, cells: [["c", "d"]] });
+      expect(await hooks().readContent(facet)).toBe(
+        `## X\n\n${tableOf([
+          ["Task (done)", "Owner"],
+          ["a", "b"],
+        ])}\n\n` +
+          `## Y\n\n${tableOf([
+            ["Task (done)", "Owner"],
+            ["c", "d"],
+          ])}\n\nEnd\n`,
+      );
 
-    await hooks().rejectAction(facet, cellOfY.actionId);
+      await hooks().rejectAction(facet, cellOfY.actionId);
 
-    expect(await hooks().applyAction(facet, rowsOfX.actionId)).toContain(same("insertTableRows"));
-    expect(await hooks().applyAction(facet, cellOfX.actionId)).toBeNull();
-    expect(await hooks().applyAction(facet, rowsOfY.actionId)).toContain(gate("insertTableRows"));
-    expect(docs.contentBatches).toBe(1);
-    expect(docs.cellText(0, 0, 0)).toBe("Task (done)");
-    expect(docs.tables()[0].rows).toHaveLength(1);
-  });
+      expect(await hooks().applyAction(facet, rowsOfX.actionId)).toContain(same("insertTableRows"));
+      expect(await hooks().applyAction(facet, cellOfX.actionId)).toBeNull();
+      expect(await hooks().applyAction(facet, rowsOfY.actionId)).toContain(gate("insertTableRows"));
+      expect(docs.contentBatches).toBe(1);
+      expect(docs.cellText(0, 0, 0)).toBe("Task (done)");
+      expect(docs.tables()[0].rows).toHaveLength(1);
+    },
+  );
 
   // Listing the tabs, or naming a tab the document lacks, stores a newer read and replays no
   // tab's edits: the rejection settles what that read brought before it removes the change.
   // Bound alone: it asserts what the replay over the stored copy keeps behind a rejection.
   it.skipIf(r.drive).each<[string, (facet: string) => Promise<unknown>]>([
-    ["listing the tabs", facet => Promise.resolve(hooks().listTabs(facet))],
-    ["naming a tab the document lacks",
-      facet => Promise.resolve(hooks().readContent(facet, "no-such-tab")).catch(() => {})],
+    ["listing the tabs", (facet) => Promise.resolve(hooks().listTabs(facet))],
+    [
+      "naming a tab the document lacks",
+      (facet) => Promise.resolve(hooks().readContent(facet, "no-such-tab")).catch(() => {}),
+    ],
   ])("settles what a read by %s brought before it settles a rejection", async (name, refresh) => {
     let docs = docsWithBody(pairBody());
     let facet = `table-reject-held-${name}`;
@@ -1854,7 +2312,8 @@ describe.each(RUNS)("Google Doc tables, $name", r => {
     let rows = await edit(facet, "insertTableRows", { table: 1, cells: [["c", "d"]] });
     let rowsKey = `pending:action:${rows.actionId}`;
     expect(await hooks().readContent(facet)).toContain(
-      `Mid\n\n${tableOf([...PAIR_ROWS, ["c", "d"]])}`);
+      `Mid\n\n${tableOf([...PAIR_ROWS, ["c", "d"]])}`,
+    );
     let stored = await hooks().storedValueJsonLength(facet, rowsKey);
 
     docs.externalCellEdit(1, 0, 0, "Chore");
@@ -1871,54 +2330,73 @@ describe.each(RUNS)("Google Doc tables, $name", r => {
     expect(docs.tables()[0].rows).toHaveLength(2);
   });
 
-  const storedRows =
-    { type: "insertTableRows", at: 2, cells: [["a", "b"]], expected: tableOf(TABLE_ROWS) };
+  const storedRows = {
+    type: "insertTableRows",
+    at: 2,
+    cells: [["a", "b"]],
+    expected: tableOf(TABLE_ROWS),
+  };
 
-  it.skipIf(r.drive)("drops later table changes when a rejection has no read to replay over", async () => {
-    docsWithBody(tableBody());
-    let facet = "table-reject-unread";
-    await hooks().applyStorage(facet, [
-      storedAction(1, {
-        type: "replaceText", oldMarkdown: "<td><p>Open</p></td>",
-        newMarkdown: "<td><p>Done</p></td>", inTable: true,
-      }),
-      storedAction(2, { ...storedRows, expected: tableOf([["Task", "Status"], ["Fix login", "Done"]]) }),
-      storedAction(3, { type: "insertTable", rows: 1, columns: 1, cells: [[""]] }),
-      storedAction(4, { type: "replaceText", oldMarkdown: "After", newMarkdown: "Later" }),
-    ]);
-    let lengths = async () => [
-      await hooks().storedValueJsonLength(facet, "pending:action:3"),
-      await hooks().storedValueJsonLength(facet, "pending:action:4"),
-    ];
-    let before = await lengths();
+  it.skipIf(r.drive)(
+    "drops later table changes when a rejection has no read to replay over",
+    async () => {
+      docsWithBody(tableBody());
+      let facet = "table-reject-unread";
+      await hooks().applyStorage(facet, [
+        storedAction(1, {
+          type: "replaceText",
+          oldMarkdown: "<td><p>Open</p></td>",
+          newMarkdown: "<td><p>Done</p></td>",
+          inTable: true,
+        }),
+        storedAction(2, {
+          ...storedRows,
+          expected: tableOf([
+            ["Task", "Status"],
+            ["Fix login", "Done"],
+          ]),
+        }),
+        storedAction(3, { type: "insertTable", rows: 1, columns: 1, cells: [[""]] }),
+        storedAction(4, { type: "replaceText", oldMarkdown: "After", newMarkdown: "Later" }),
+      ]);
+      let lengths = async () => [
+        await hooks().storedValueJsonLength(facet, "pending:action:3"),
+        await hooks().storedValueJsonLength(facet, "pending:action:4"),
+      ];
+      let before = await lengths();
 
-    await hooks().rejectAction(facet, 1);
+      await hooks().rejectAction(facet, 1);
 
-    expect(await hooks().applyAction(facet, 2)).toContain(gate("insertTableRows"));
-    // Neither a new table nor a text edit names a table by how it read: neither carries a reason.
-    expect(await lengths()).toEqual(before);
-  });
+      expect(await hooks().applyAction(facet, 2)).toContain(gate("insertTableRows"));
+      // Neither a new table nor a text edit names a table by how it read: neither carries a reason.
+      expect(await lengths()).toEqual(before);
+    },
+  );
 
   // The tables read as the later changes recorded them whether or not the rejected change is
   // made, so the next replay checks those changes as it checks any.
-  it.skipIf(r.drive)("keeps later table changes queued when a rejection with no read to " +
-    "replay over changed no table", async () => {
-    let docs = docsWithBody(tableBody());
-    let facet = "table-reject-unread-text";
-    await hooks().applyStorage(facet, [
-      storedAction(1, { type: "replaceText", oldMarkdown: "Before", newMarkdown: "Earlier" }),
-      storedAction(2, storedRows),
-    ]);
-    let length = await hooks().storedValueJsonLength(facet, "pending:action:2");
+  it.skipIf(r.drive)(
+    "keeps later table changes queued when a rejection with no read to " +
+      "replay over changed no table",
+    async () => {
+      let docs = docsWithBody(tableBody());
+      let facet = "table-reject-unread-text";
+      await hooks().applyStorage(facet, [
+        storedAction(1, { type: "replaceText", oldMarkdown: "Before", newMarkdown: "Earlier" }),
+        storedAction(2, storedRows),
+      ]);
+      let length = await hooks().storedValueJsonLength(facet, "pending:action:2");
 
-    await hooks().rejectAction(facet, 1);
+      await hooks().rejectAction(facet, 1);
 
-    expect(await hooks().storedValueJsonLength(facet, "pending:action:2")).toBe(length);
-    expect(await hooks().readContent(facet))
-      .toBe(`Before\n\n${tableOf([...TABLE_ROWS, ["a", "b"]])}\n\nAfter\n`);
-    expect(await hooks().applyAction(facet, 2)).toBeNull();
-    expect(docs.contentBatches).toBe(1);
-  });
+      expect(await hooks().storedValueJsonLength(facet, "pending:action:2")).toBe(length);
+      expect(await hooks().readContent(facet)).toBe(
+        `Before\n\n${tableOf([...TABLE_ROWS, ["a", "b"]])}\n\nAfter\n`,
+      );
+      expect(await hooks().applyAction(facet, 2)).toBeNull();
+      expect(docs.contentBatches).toBe(1);
+    },
+  );
 
   it.skipIf(r.drive)("replays nothing when no later change names a table", async () => {
     docsWithBody(tableBody());
@@ -1939,59 +2417,74 @@ describe.each(RUNS)("Google Doc tables, $name", r => {
 
   // The rejection's replay is of the whole queue, so it finds what a collaborator's change to
   // another tab made unreplayable, though no read of that tab has.
-  it.skipIf(r.drive)("marks an unreplayable edit of another tab at a rejection that replays the queue", async () => {
-    let docs = new DocsModel();
-    docs.setBody(MAIN_TAB, tableBody());
-    docs.addTab(SECOND_TAB, "Notes", MAIN_TAB, "shared");
-    docs.install();
-    let facet = "table-reject-other-tab";
-    let cell = await edit(
-      facet, "replaceText", "<td><p>Open</p></td>", "<td><p>Done</p></td>", MAIN_TAB);
-    await edit(facet, "insertTableRows", { table: 0, cells: [["a", "b"]] }, MAIN_TAB);
-    let other = await edit(facet, "replaceText", "shared", "changed", SECOND_TAB);
-    let key = `pending:action:${other.actionId}`;
-    expect(await hooks().readContent(facet, MAIN_TAB)).toContain("<td><p>Done</p></td>");
-    expect(await hooks().readContent(facet, SECOND_TAB)).toBe("changed\n");
-    let stored = await hooks().storedValueJsonLength(facet, key);
+  it.skipIf(r.drive)(
+    "marks an unreplayable edit of another tab at a rejection that replays the queue",
+    async () => {
+      let docs = new DocsModel();
+      docs.setBody(MAIN_TAB, tableBody());
+      docs.addTab(SECOND_TAB, "Notes", MAIN_TAB, "shared");
+      docs.install();
+      let facet = "table-reject-other-tab";
+      let cell = await edit(
+        facet,
+        "replaceText",
+        "<td><p>Open</p></td>",
+        "<td><p>Done</p></td>",
+        MAIN_TAB,
+      );
+      await edit(facet, "insertTableRows", { table: 0, cells: [["a", "b"]] }, MAIN_TAB);
+      let other = await edit(facet, "replaceText", "shared", "changed", SECOND_TAB);
+      let key = `pending:action:${other.actionId}`;
+      expect(await hooks().readContent(facet, MAIN_TAB)).toContain("<td><p>Done</p></td>");
+      expect(await hooks().readContent(facet, SECOND_TAB)).toBe("changed\n");
+      let stored = await hooks().storedValueJsonLength(facet, key);
 
-    docs.externalEdit(SECOND_TAB, "rewritten");
-    passSnapshotTtl();
-    // A read of the main tab replays the main tab alone.
-    expect(await hooks().readContent(facet, MAIN_TAB)).toContain("<td><p>Done</p></td>");
-    expect(await hooks().storedValueJsonLength(facet, key)).toBe(stored);
+      docs.externalEdit(SECOND_TAB, "rewritten");
+      passSnapshotTtl();
+      // A read of the main tab replays the main tab alone.
+      expect(await hooks().readContent(facet, MAIN_TAB)).toContain("<td><p>Done</p></td>");
+      expect(await hooks().storedValueJsonLength(facet, key)).toBe(stored);
 
-    await hooks().rejectAction(facet, cell.actionId);
+      await hooks().rejectAction(facet, cell.actionId);
 
-    expect(await hooks().storedValueJsonLength(facet, key)).toBeGreaterThan(stored ?? 0);
-    expect(await hooks().applyAction(facet, other.actionId)).toBe(droppedByRead(
-      `replaceText: oldMarkdown was not found in the current simulated tab "${SECOND_TAB}". ` +
-      `Make sure the text exactly matches content returned by getContent("${SECOND_TAB}").`));
-    expect(docs.contentBatches).toBe(0);
-    expect(docs.text(SECOND_TAB)).toBe("rewritten");
-  });
+      expect(await hooks().storedValueJsonLength(facet, key)).toBeGreaterThan(stored ?? 0);
+      expect(await hooks().applyAction(facet, other.actionId)).toBe(
+        droppedByRead(
+          `replaceText: oldMarkdown was not found in the current simulated tab "${SECOND_TAB}". ` +
+            `Make sure the text exactly matches content returned by getContent("${SECOND_TAB}").`,
+        ),
+      );
+      expect(docs.contentBatches).toBe(0);
+      expect(docs.text(SECOND_TAB)).toBe("rewritten");
+    },
+  );
 
-  it.skipIf(r.drive)("drops later table changes when the copy held at a rejection cannot be read back", async () => {
-    let docs = docsWithBody(tableBody());
-    let facet = "table-reject-unreadable";
-    // The first edit leaves the table reading as the second records it: replayed without it,
-    // the second finds its table in the stored summaries and decodes the piece around it.
-    let added = await edit(facet, "insertTable", { rows: 1, columns: 1 });
-    let rows = await edit(facet, "insertTableRows", { table: 0, cells: [["a", "b"]] });
-    expect(await hooks().readContent(facet)).toContain("<td><p>a</p></td>");
-    // The main tab's run, as the store holds it, is no list of a tab's elements.
-    let head = (await hooks().docCopyHead(facet))!;
-    let version = head.versions[head.outline.findIndex(({ tabId }) => tabId === MAIN_TAB)];
-    expect(version).toEqual(expect.any(String));
-    await hooks().docStoreExec(
-      facet,
-      "UPDATE doc_run SET json = '\"not a tab\"' WHERE id IN (SELECT run FROM doc_seq WHERE version = ?)",
-      version);
+  it.skipIf(r.drive)(
+    "drops later table changes when the copy held at a rejection cannot be read back",
+    async () => {
+      let docs = docsWithBody(tableBody());
+      let facet = "table-reject-unreadable";
+      // The first edit leaves the table reading as the second records it: replayed without it,
+      // the second finds its table in the stored summaries and decodes the piece around it.
+      let added = await edit(facet, "insertTable", { rows: 1, columns: 1 });
+      let rows = await edit(facet, "insertTableRows", { table: 0, cells: [["a", "b"]] });
+      expect(await hooks().readContent(facet)).toContain("<td><p>a</p></td>");
+      // The main tab's run, as the store holds it, is no list of a tab's elements.
+      let head = (await hooks().docCopyHead(facet))!;
+      let version = head.versions[head.outline.findIndex(({ tabId }) => tabId === MAIN_TAB)];
+      expect(version).toEqual(expect.any(String));
+      await hooks().docStoreExec(
+        facet,
+        "UPDATE doc_run SET json = '\"not a tab\"' WHERE id IN (SELECT run FROM doc_seq WHERE version = ?)",
+        version,
+      );
 
-    await hooks().rejectAction(facet, added.actionId);
+      await hooks().rejectAction(facet, added.actionId);
 
-    expect(await hooks().applyAction(facet, rows.actionId)).toContain(gate("insertTableRows"));
-    expect(docs.contentBatches).toBe(0);
-  });
+      expect(await hooks().applyAction(facet, rows.actionId)).toContain(gate("insertTableRows"));
+      expect(docs.contentBatches).toBe(0);
+    },
+  );
 
   // A rendering of the document may be left under these two keys. The gatekeeper's constructor
   // ran before the seed below was stored, so the facet is restarted for it to meet them.
@@ -2044,60 +2537,72 @@ describe.each(RUNS)("Google Doc tables, $name", r => {
   });
 
   // The approval read the document to refuse the edit, and that reading is not the copy's to keep.
-  it.skipIf(r.drive)("checks the revision after an approval that could not be applied", async () => {
-    let docs = new DocsModel();
-    docs.setText(MAIN_TAB, "Before");
-    docs.install();
-    let facet = "unapplyable-revision-check";
-    let actionId = await hooks().submitAppend(facet, "added");
-    expect(await hooks().readContent(facet)).toBe("Before\n\nadded\n");
+  it.skipIf(r.drive)(
+    "checks the revision after an approval that could not be applied",
+    async () => {
+      let docs = new DocsModel();
+      docs.setText(MAIN_TAB, "Before");
+      docs.install();
+      let facet = "unapplyable-revision-check";
+      let actionId = await hooks().submitAppend(facet, "added");
+      expect(await hooks().readContent(facet)).toBe("Before\n\nadded\n");
 
-    // A collaborator ends the tab in a table, inside the copy's TTL.
-    docs.setBody(MAIN_TAB, buildTab([{ runs: ["Before\n"] }, { table: [["Cell\n"]] }]).body);
-    docs.externalEdit();
-    expect(await hooks().applyAction(facet, actionId))
-      .toContain("appendText: the selected tab does not end in a paragraph");
-    let fetches = docs.documentFetches;
-    let probes = docs.revisionProbes;
+      // A collaborator ends the tab in a table, inside the copy's TTL.
+      docs.setBody(MAIN_TAB, buildTab([{ runs: ["Before\n"] }, { table: [["Cell\n"]] }]).body);
+      docs.externalEdit();
+      expect(await hooks().applyAction(facet, actionId)).toContain(
+        "appendText: the selected tab does not end in a paragraph",
+      );
+      let fetches = docs.documentFetches;
+      let probes = docs.revisionProbes;
 
-    expect(await hooks().readContent(facet)).toBe(`Beforecollaborator\n\n${tableOf([["Cell"]])}\n`);
-    expect(docs.revisionProbes).toBe(probes + 1);
-    expect(docs.documentFetches).toBe(fetches + 1);
-  });
+      expect(await hooks().readContent(facet)).toBe(
+        `Beforecollaborator\n\n${tableOf([["Cell"]])}\n`,
+      );
+      expect(docs.revisionProbes).toBe(probes + 1);
+      expect(docs.documentFetches).toBe(fetches + 1);
+    },
+  );
 
   /** Removes the runs only the first edit's version lists; those it shares with the base stay. */
   async function loseFirstEditsVersion(facet: string): Promise<void> {
     let [base] = (await hooks().docCopyHead(facet))!.versions;
-    await hooks().docStoreExec(facet,
+    await hooks().docStoreExec(
+      facet,
       "DELETE FROM doc_run WHERE id IN (SELECT run FROM doc_seq WHERE version IN " +
-      "(SELECT child FROM doc_result WHERE version = ?1)) " +
-      "AND id NOT IN (SELECT run FROM doc_seq WHERE version = ?1)", base);
+        "(SELECT child FROM doc_result WHERE version = ?1)) " +
+        "AND id NOT IN (SELECT run FROM doc_seq WHERE version = ?1)",
+      base,
+    );
   }
 
   // A rejection replays over the versions the pending edits made. One that cannot be read back
   // must neither mark an edit nor fail the rejection, which would then fail at every retry.
-  it.skipIf(r.drive)("a rejection drops the copy and the table changes behind it when a " +
-    "version cannot be read", async () => {
-    let docs = docsWithBody(tableBody());
-    let facet = "reject-version-unreadable";
-    await edit(facet, "replaceText", "Before", "Earlier");
-    let rejected = await edit(facet, "insertTable", { rows: 1, columns: 1 });
-    let rows = await edit(facet, "insertTableRows", { table: 0, cells: [["a", "b"]] });
-    await hooks().readContent(facet);
-    await loseFirstEditsVersion(facet);
-    let fetches = docs.documentFetches;
+  it.skipIf(r.drive)(
+    "a rejection drops the copy and the table changes behind it when a " + "version cannot be read",
+    async () => {
+      let docs = docsWithBody(tableBody());
+      let facet = "reject-version-unreadable";
+      await edit(facet, "replaceText", "Before", "Earlier");
+      let rejected = await edit(facet, "insertTable", { rows: 1, columns: 1 });
+      let rows = await edit(facet, "insertTableRows", { table: 0, cells: [["a", "b"]] });
+      await hooks().readContent(facet);
+      await loseFirstEditsVersion(facet);
+      let fetches = docs.documentFetches;
 
-    expect(await hooks().rejectAction(facet, rejected.actionId)).toEqual({ restart: true });
+      expect(await hooks().rejectAction(facet, rejected.actionId)).toEqual({ restart: true });
 
-    // As a rejection with no copy to replay over: the change that names a table is dropped.
-    expect(await hooks().docCopyHead(facet)).toBeNull();
-    expect(await hooks().applyAction(facet, rows.actionId)).toContain(
-      `Pending Google Doc edits could not be replayed after edit ${rejected.actionId} was ` +
-      `rejected: ${gate("insertTableRows")}`);
-    expect(docs.documentFetches).toBe(fetches);
-    expect(await hooks().readContent(facet)).toBe(TABLE_CONTENT.replace("Before", "Earlier"));
-    expect(docs.documentFetches).toBe(fetches + 1);
-  });
+      // As a rejection with no copy to replay over: the change that names a table is dropped.
+      expect(await hooks().docCopyHead(facet)).toBeNull();
+      expect(await hooks().applyAction(facet, rows.actionId)).toContain(
+        `Pending Google Doc edits could not be replayed after edit ${rejected.actionId} was ` +
+          `rejected: ${gate("insertTableRows")}`,
+      );
+      expect(docs.documentFetches).toBe(fetches);
+      expect(await hooks().readContent(facet)).toBe(TABLE_CONTENT.replace("Before", "Earlier"));
+      expect(docs.documentFetches).toBe(fetches + 1);
+    },
+  );
 
   it.skipIf(r.drive)("a read that finds a version unreadable marks no pending edit", async () => {
     let docs = docsWithBody(tableBody());
@@ -2107,12 +2612,15 @@ describe.each(RUNS)("Google Doc tables, $name", r => {
     let content = await hooks().readContent(facet);
     // The second edit is to be made again, in a version whose run is gone.
     await loseFirstEditsVersion(facet);
-    await hooks().docStoreExec(facet,
-      "DELETE FROM doc_result WHERE version IN (SELECT child FROM doc_result)");
+    await hooks().docStoreExec(
+      facet,
+      "DELETE FROM doc_result WHERE version IN (SELECT child FROM doc_result)",
+    );
     let fetches = docs.documentFetches;
 
     await expect(Promise.resolve(hooks().readContent(facet))).rejects.toThrow(
-      "The stored copy of this Google Doc could not be read back. Read it again.");
+      "The stored copy of this Google Doc could not be read back. Read it again.",
+    );
 
     // The copy is gone, and both edits are as they were: the next read fetches and shows them.
     expect(await hooks().docCopyHead(facet)).toBeNull();
@@ -2166,12 +2674,17 @@ describe.each(RUNS)("Google Doc tables, $name", r => {
   // that number while the edit waits, so a change queued behind records the table as it will read.
   it("shows a list number an earlier text edit moves in a table, and applies a change recorded against it", async () => {
     let item = numberedItem;
-    let docs = docsWithBody(buildTab([
-      item("one"), { table: [[{ paragraphs: [item("two")] }, "Notes\n"]] }, para("After"),
-    ], NUMBERED_LIST).body, NUMBERED_LIST);
+    let docs = docsWithBody(
+      buildTab(
+        [item("one"), { table: [[{ paragraphs: [item("two")] }, "Notes\n"]] }, para("After")],
+        NUMBERED_LIST,
+      ).body,
+      NUMBERED_LIST,
+    );
     let facet = "table-list-number-moved";
     // The table's one row, as it reads while its cell's item is the list's second.
-    let second = "<table>\n  <tr>\n" +
+    let second =
+      "<table>\n  <tr>\n" +
       '    <td><ol start="2"><li>two</li></ol></td>\n    <td><p>Notes</p></td>\n  </tr>\n';
     expect(await hooks().readContent(facet)).toBe(`1. one\n\n${second}</table>\n\nAfter\n`);
 
@@ -2193,61 +2706,76 @@ describe.each(RUNS)("Google Doc tables, $name", r => {
 
   // The cells are counted in the tab as it will read: a row that waits takes its room.
   // Bound alone: the row records a table of 4,990 cells, past the 100 KiB of a Drive change.
-  it.skipIf(r.drive)("counts a queued row against the next once the tab's tables are full", async () => {
-    let docs = docsWithBody(fullTab());
-    let facet = "table-full";
+  it.skipIf(r.drive)(
+    "counts a queued row against the next once the tab's tables are full",
+    async () => {
+      let docs = docsWithBody(fullTab());
+      let facet = "table-full";
 
-    await edit(facet, "insertTableRows", { table: 0 });
-    await expect(edit(facet, "insertTableRows", { table: 0 }))
-      .rejects.toThrow(room("insertTableRows", 5010));
-    await expect(edit(facet, "insertTable", { rows: 1, columns: 1 }))
-      .rejects.toThrow(room("insertTable", 5001));
-    // The generic read alone: the new table's position was never read.
-    expect(await hooks().lastObservations).toEqual([GENERIC_READ]);
-    // A deletion adds no cell, and is queued.
-    await edit(facet, "deleteTableRows", { table: 0, at: 0 });
-    expect(docs.contentBatches).toBe(0);
-  });
+      await edit(facet, "insertTableRows", { table: 0 });
+      await expect(edit(facet, "insertTableRows", { table: 0 })).rejects.toThrow(
+        room("insertTableRows", 5010),
+      );
+      await expect(edit(facet, "insertTable", { rows: 1, columns: 1 })).rejects.toThrow(
+        room("insertTable", 5001),
+      );
+      // The generic read alone: the new table's position was never read.
+      expect(await hooks().lastObservations).toEqual([GENERIC_READ]);
+      // A deletion adds no cell, and is queued.
+      await edit(facet, "deleteTableRows", { table: 0, at: 0 });
+      expect(docs.contentBatches).toBe(0);
+    },
+  );
 
   // Bound alone: the row records a table of 4,990 cells, past the 100 KiB of a Drive change.
-  it.skipIf(r.drive)("invalidates a queued row when a collaborator has filled the tab", async () => {
-    let docs = docsWithBody(fullTab());
-    let facet = "table-filled-since";
-    let rows = await edit(facet, "insertTableRows", { table: 0 });
-    let before = await hooks().readContent(facet);
+  it.skipIf(r.drive)(
+    "invalidates a queued row when a collaborator has filled the tab",
+    async () => {
+      let docs = docsWithBody(fullTab());
+      let facet = "table-filled-since";
+      let rows = await edit(facet, "insertTableRows", { table: 0 });
+      let before = await hooks().readContent(facet);
 
-    docs.externalBody(MAIN_TAB, fullTab(grid(["More"]), para("")));
+      docs.externalBody(MAIN_TAB, fullTab(grid(["More"]), para("")));
 
-    expect(await hooks().applyAction(facet, rows.actionId))
-      .toContain(room("insertTableRows", 5001));
-    expect(docs.contentBatches).toBe(0);
-    let after = await hooks().readContent(facet);
-    expect(after.endsWith(`\n\nAfter\n\n${tableOf([["More"]])}\n\n\n`)).toBe(true);
-    // The queued row is gone from the read: the big table has the rows it had.
-    let emptyRow = rowOf(...Array.from({ length: 10 }, () => ""));
-    expect(before).toContain(emptyRow);
-    expect(after).not.toContain(emptyRow);
-  });
+      expect(await hooks().applyAction(facet, rows.actionId)).toContain(
+        room("insertTableRows", 5001),
+      );
+      expect(docs.contentBatches).toBe(0);
+      let after = await hooks().readContent(facet);
+      expect(after.endsWith(`\n\nAfter\n\n${tableOf([["More"]])}\n\n\n`)).toBe(true);
+      // The queued row is gone from the read: the big table has the rows it had.
+      let emptyRow = rowOf(...Array.from({ length: 10 }, () => ""));
+      expect(before).toContain(emptyRow);
+      expect(after).not.toContain(emptyRow);
+    },
+  );
 
-  it.skipIf(r.drive)("stops queueing table changes once their recorded tables pass the limit", async () => {
-    docsWithBody(tableBody());
-    let facet = "table-queue-room";
-    // Four waiting changes that record just under 4 MiB of tables between them.
-    let recorded = "x".repeat(1024 * 1024 - 10);
-    await hooks().applyStorage(facet, [1, 2, 3, 4].map(id =>
-      storedAction(id, { type: "deleteTable", expected: recorded })));
-    await hooks().applyStorage(facet, [{ kind: "put", key: "pending:nextActionId", value: 5 }]);
-    let rows = { table: 0, cells: [["a", "b"]] };
+  it.skipIf(r.drive)(
+    "stops queueing table changes once their recorded tables pass the limit",
+    async () => {
+      docsWithBody(tableBody());
+      let facet = "table-queue-room";
+      // Four waiting changes that record just under 4 MiB of tables between them.
+      let recorded = "x".repeat(1024 * 1024 - 10);
+      await hooks().applyStorage(
+        facet,
+        [1, 2, 3, 4].map((id) => storedAction(id, { type: "deleteTable", expected: recorded })),
+      );
+      await hooks().applyStorage(facet, [{ kind: "put", key: "pending:nextActionId", value: 5 }]);
+      let rows = { table: 0, cells: [["a", "b"]] };
 
-    await expect(edit(facet, "insertTableRows", rows)).rejects.toThrow(
-      "insertTableRows: the table changes already waiting on this document hold too much " +
-      "table content for another. Retry once some of them have been approved or rejected.");
-    expect(await hooks().lastObservations).toEqual([GENERIC_READ]);
-    expect(await hooks().lastActionDescription).toBe("");
+      await expect(edit(facet, "insertTableRows", rows)).rejects.toThrow(
+        "insertTableRows: the table changes already waiting on this document hold too much " +
+          "table content for another. Retry once some of them have been approved or rejected.",
+      );
+      expect(await hooks().lastObservations).toEqual([GENERIC_READ]);
+      expect(await hooks().lastActionDescription).toBe("");
 
-    await hooks().rejectAction(facet, 1);
-    expect((await edit(facet, "insertTableRows", rows)).actionId).toBe(5);
-  });
+      await hooks().rejectAction(facet, 1);
+      expect((await edit(facet, "insertTableRows", rows)).actionId).toBe(5);
+    },
+  );
 
   it("authorizes nothing for a table change it queues", async () => {
     docsWithBody(tableBody());
@@ -2265,8 +2793,7 @@ describe.each(RUNS)("Google Doc tables, $name", r => {
     }
   });
 
-  const POSITION_READ =
-    'Read the position of a new table among the tables of tab "Main" (tab-1).';
+  const POSITION_READ = 'Read the position of a new table among the tables of tab "Main" (tab-1).';
 
   it("authorizes the position insertTable returns", async () => {
     docsWithBody(tableBody());
@@ -2279,33 +2806,38 @@ describe.each(RUNS)("Google Doc tables, $name", r => {
   // The position's read is authorized before anything is stored: refused, insertTable() queues
   // nothing and the other writes still queue. Bound alone: through Drive the read that prepares any
   // edit is refused, which its own test holds.
-  it.skipIf(r.drive)("queues nothing when the read of a new table's position is refused", async () => {
-    docsWithBody(buildTab([para("Before")]).body);
-    let facet = "table-position-refused";
+  it.skipIf(r.drive)(
+    "queues nothing when the read of a new table's position is refused",
+    async () => {
+      docsWithBody(buildTab([para("Before")]).body);
+      let facet = "table-position-refused";
 
-    await expect(Promise.resolve(hooks().submitEdit(
-      facet, "insertTable", [{ rows: 1, columns: 1 }], { refuseRead: true },
-    ))).rejects.toThrow("Reads of this document are refused.");
-    expect(await hooks().lastObservations).toEqual([POSITION_READ]);
-    expect(await hooks().lastActionDescription).toBe("");
-    expect(await hooks().readContent(facet)).toBe("Before\n");
-    expect(await hooks().storedValueJsonLength(facet, "pending:action:1")).toBeUndefined();
+      await expect(
+        Promise.resolve(
+          hooks().submitEdit(facet, "insertTable", [{ rows: 1, columns: 1 }], { refuseRead: true }),
+        ),
+      ).rejects.toThrow("Reads of this document are refused.");
+      expect(await hooks().lastObservations).toEqual([POSITION_READ]);
+      expect(await hooks().lastActionDescription).toBe("");
+      expect(await hooks().readContent(facet)).toBe("Before\n");
+      expect(await hooks().storedValueJsonLength(facet, "pending:action:1")).toBeUndefined();
 
-    docsWithBody(tableBody());
-    for (let [method, ...args] of [
-      ["insertTableRows", { table: 0 }],
-      ["insertTableColumns", { table: 0 }],
-      ["deleteTableRows", { table: 0, at: 0 }],
-      ["deleteTableColumns", { table: 0, at: 0 }],
-      ["deleteTable", 0],
-      ["appendText", "added"],
-    ] as const) {
-      let unread = `table-unread-${method}`;
-      let queued = await hooks().submitEdit(unread, method, args, { refuseRead: true });
-      expect(queued.actionId).toBe(1);
-      expect(await hooks().lastObservations).toEqual([]);
-    }
-  });
+      docsWithBody(tableBody());
+      for (let [method, ...args] of [
+        ["insertTableRows", { table: 0 }],
+        ["insertTableColumns", { table: 0 }],
+        ["deleteTableRows", { table: 0, at: 0 }],
+        ["deleteTableColumns", { table: 0, at: 0 }],
+        ["deleteTable", 0],
+        ["appendText", "added"],
+      ] as const) {
+        let unread = `table-unread-${method}`;
+        let queued = await hooks().submitEdit(unread, method, args, { refuseRead: true });
+        expect(queued.actionId).toBe(1);
+        expect(await hooks().lastObservations).toEqual([]);
+      }
+    },
+  );
 
   // The append waits behind the table's authorization, and the read and the metadata wait for both.
   it("takes calls in the order they were made while a table's position is authorized", async () => {
@@ -2317,10 +2849,15 @@ describe.each(RUNS)("Google Doc tables, $name", r => {
     await scheduler.wait(2);
 
     let { received, returned, read, modified } = await hooks().callsDuringTableRead(
-      facet, { rows: 1, columns: 1 }, "added");
+      facet,
+      { rows: 1, columns: 1 },
+      "added",
+    );
 
-    expect(received.map(action => action.title))
-      .toEqual(["Insert a table in Google Doc", "Append to Google Doc"]);
+    expect(received.map((action) => action.title)).toEqual([
+      "Insert a table in Google Doc",
+      "Append to Google Doc",
+    ]);
     expect(received[0].actionId).toBeLessThan(received[1].actionId);
     expect(returned).toBe(1);
     // The append was checked against content that held the table, and the read waited for both.
@@ -2339,10 +2876,12 @@ describe.each(RUNS)("Google Doc tables, $name", r => {
   it("authorizes a read when a table change is refused for what the tab holds", async () => {
     docsWithBody(tableBody());
 
-    await expect(edit("table-observations-refused", "insertTableRows", { table: 3 }))
-      .rejects.toThrow(
-        'insertTableRows: tab "tab-1" has no table 3. It has 1 table, numbered from 0 in the ' +
-        'order getContent("tab-1") shows them.');
+    await expect(
+      edit("table-observations-refused", "insertTableRows", { table: 3 }),
+    ).rejects.toThrow(
+      'insertTableRows: tab "tab-1" has no table 3. It has 1 table, numbered from 0 in the ' +
+        'order getContent("tab-1") shows them.',
+    );
 
     expect(await hooks().lastObservations).toEqual([GENERIC_READ]);
   });
@@ -2350,8 +2889,9 @@ describe.each(RUNS)("Google Doc tables, $name", r => {
   it.skipIf(r.drive)("reads nothing when a table change's arguments are wrong", async () => {
     let docs = docsWithBody(tableBody());
 
-    await expect(edit("table-arguments", "insertTable", { rows: 1, columns: 0 }))
-      .rejects.toThrow("insertTable: columns must be a whole number from 1 to 20.");
+    await expect(edit("table-arguments", "insertTable", { rows: 1, columns: 0 })).rejects.toThrow(
+      "insertTable: columns must be a whole number from 1 to 20.",
+    );
 
     expect(docs.documentFetches).toBe(0);
     expect(await hooks().lastObservations).toEqual([]);
@@ -2364,7 +2904,7 @@ const droppedByRead = (reason: string) =>
   `Pending Google Doc edit could not be replayed against the current document: ${reason} ` +
   "This edit was dropped from the document. Reject it and retry if it is still needed.";
 
-describe.each(RUNS)("Google Doc edits replayed on the copy of the document, $name", r => {
+describe.each(RUNS)("Google Doc edits replayed on the copy of the document, $name", (r) => {
   inRun(r);
 
   it.skipIf(r.drive)("keeps a tab larger than one stored value", async () => {
@@ -2375,7 +2915,7 @@ describe.each(RUNS)("Google Doc edits replayed on the copy of the document, $nam
     expect(stored).toBeGreaterThan(3 * 1024 * 1024);
 
     let content = await hooks().readContent(facet);
-    expect(content).toBe(lines.map(line => `${line}\n`).join("\n"));
+    expect(content).toBe(lines.map((line) => `${line}\n`).join("\n"));
     let { actionId } = await edit(facet, "replaceText", "line 2000 ", "changed 2000 ");
     let pending = content.replace("line 2000 ", "changed 2000 ");
     expect(await hooks().readContent(facet)).toBe(pending);
@@ -2405,11 +2945,14 @@ describe.each(RUNS)("Google Doc edits replayed on the copy of the document, $nam
     expect(docs.documentFetches).toBe(2);
     expect(unmaskedFetches).toBe(1);
     unmaskedFetches = 0;
-    let refusals = error.mock.calls.map(([line]) => line as Record<string, unknown>)
-      .filter(line => line.event === "google.doc.read.fields-refused");
+    let refusals = error.mock.calls
+      .map(([line]) => line as Record<string, unknown>)
+      .filter((line) => line.event === "google.doc.read.fields-refused");
     expect(refusals).toHaveLength(1);
     expect(refusals[0]).toMatchObject({
-      component: "gatekeeper.google.docs", fallback: "unmasked", httpStatus: 400,
+      component: "gatekeeper.google.docs",
+      fallback: "unmasked",
+      httpStatus: 400,
       providerStatus: "INVALID_ARGUMENT",
     });
     expect(JSON.stringify(error.mock.calls)).not.toMatch(/Alpha|Beta|tabProperties|doc-1/);
@@ -2441,9 +2984,10 @@ describe.each(RUNS)("Google Doc edits replayed on the copy of the document, $nam
   it("reads a tab the model cannot index and takes no edit to it", async () => {
     let warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     let words = ["Zebra", "Quokka", "Wombat", "Numbat", "Bilby", "Dingo"];
-    let docs = docsWithBody(buildTab([
-      para("Zebra"), grid(["Quokka", "Wombat"], ["Numbat", "Bilby"]), para("Dingo"),
-    ]).body);
+    let docs = docsWithBody(
+      buildTab([para("Zebra"), grid(["Quokka", "Wombat"], ["Numbat", "Bilby"]), para("Dingo")])
+        .body,
+    );
     docs.addTab("notes", "Notes", MAIN_TAB, "Other");
     let facet = "tab-unindexed";
     let content = await hooks().readContent(facet, MAIN_TAB);
@@ -2453,9 +2997,10 @@ describe.each(RUNS)("Google Doc edits replayed on the copy of the document, $nam
 
     // A collaborator's edit leaves an empty text run, which the model does not index.
     let body = structuredClone(docs.bodyTab().body);
-    let first = body.content.find(element => element.paragraph)!;
+    let first = body.content.find((element) => element.paragraph)!;
     first.paragraph!.elements.unshift({
-      startIndex: first.startIndex, endIndex: first.startIndex,
+      startIndex: first.startIndex,
+      endIndex: first.startIndex,
       textRun: { content: "", textStyle: {} },
     });
     docs.externalBody(MAIN_TAB, body);
@@ -2464,26 +3009,34 @@ describe.each(RUNS)("Google Doc edits replayed on the copy of the document, $nam
     // The tab reads as it is, and both table changes are dropped for the one reason: the first
     // closes no gate for the second.
     expect(await hooks().readContent(facet, MAIN_TAB)).toBe(content);
-    for (let [{ actionId }, type] of [[rowsOut, "deleteTableRows"], [rowsIn, "insertTableRows"]] as const) {
-      expect(await hooks().applyAction(facet, actionId))
-        .toBe(droppedByRead(unindexedTabRefusal(type).message));
+    for (let [{ actionId }, type] of [
+      [rowsOut, "deleteTableRows"],
+      [rowsIn, "insertTableRows"],
+    ] as const) {
+      expect(await hooks().applyAction(facet, actionId)).toBe(
+        droppedByRead(unindexedTabRefusal(type).message),
+      );
     }
     expect(docs.contentBatches).toBe(0);
 
-    await expect(edit(facet, "replaceText", "Zebra", "Okapi", MAIN_TAB))
-      .rejects.toThrow(unindexedTabRefusal("replaceText").message);
-    await expect(edit(facet, "appendText", "more", MAIN_TAB))
-      .rejects.toThrow(unindexedTabRefusal("appendText").message);
-    await expect(edit(facet, "insertTable", { rows: 1, columns: 1 }, MAIN_TAB))
-      .rejects.toThrow(unindexedTabRefusal("insertTable").message);
+    await expect(edit(facet, "replaceText", "Zebra", "Okapi", MAIN_TAB)).rejects.toThrow(
+      unindexedTabRefusal("replaceText").message,
+    );
+    await expect(edit(facet, "appendText", "more", MAIN_TAB)).rejects.toThrow(
+      unindexedTabRefusal("appendText").message,
+    );
+    await expect(edit(facet, "insertTable", { rows: 1, columns: 1 }, MAIN_TAB)).rejects.toThrow(
+      unindexedTabRefusal("insertTable").message,
+    );
     // The other tab takes edits.
     let appended = await edit(facet, "appendText", "more", "notes");
     expect(await hooks().readContent(facet, "notes")).toBe("Other\n\nmore\n");
     expect(await hooks().applyAction(facet, appended.actionId)).toBeNull();
 
     // A line is logged for each refused call and each dropped edit, and none holds the tab's text.
-    let logged = warn.mock.calls.map(([line]) => line as Record<string, unknown>)
-      .filter(line => line?.event === "google.doc.tab.unindexed");
+    let logged = warn.mock.calls
+      .map(([line]) => line as Record<string, unknown>)
+      .filter((line) => line?.event === "google.doc.tab.unindexed");
     expect(logged.map(({ actionId, operation }) => ({ actionId, operation }))).toEqual([
       { actionId: rowsOut.actionId, operation: "deleteTableRows" },
       { actionId: rowsIn.actionId, operation: "insertTableRows" },
@@ -2503,32 +3056,42 @@ describe.each(RUNS)("Google Doc edits replayed on the copy of the document, $nam
     let earlier = await edit(facet, "replaceText", "Zebra", "Okapi", MAIN_TAB);
 
     let body = structuredClone(docs.bodyTab().body);
-    let first = body.content.find(element => element.paragraph)!;
+    let first = body.content.find((element) => element.paragraph)!;
     first.paragraph!.elements.unshift({
-      startIndex: first.startIndex, endIndex: first.startIndex,
+      startIndex: first.startIndex,
+      endIndex: first.startIndex,
       textRun: { content: "", textStyle: {} },
     });
     docs.externalBody(MAIN_TAB, body);
     passSnapshotTtl();
 
     // No read comes between: the refused write is what replays the tab.
-    await expect(edit(facet, "appendText", "more", MAIN_TAB))
-      .rejects.toThrow(unindexedTabRefusal("appendText").message);
-    expect(await hooks().applyAction(facet, earlier.actionId))
-      .toBe(droppedByRead(unindexedTabRefusal("replaceText").message));
+    await expect(edit(facet, "appendText", "more", MAIN_TAB)).rejects.toThrow(
+      unindexedTabRefusal("appendText").message,
+    );
+    expect(await hooks().applyAction(facet, earlier.actionId)).toBe(
+      droppedByRead(unindexedTabRefusal("replaceText").message),
+    );
     expect(docs.contentBatches).toBe(0);
   });
 
   it("takes an edit to a subtitle while another edit to its tab waits", async () => {
     let docs = new DocsModel();
-    docs.setBody(MAIN_TAB, buildTab([
-      para("Other text"), { runs: ["Notes here\n"], namedStyleType: "SUBTITLE" }, para("After"),
-    ]).body, {}, {
-      styles: [
-        { namedStyleType: "NORMAL_TEXT", textStyle: { bold: false } },
-        { namedStyleType: "SUBTITLE", textStyle: { bold: true } },
-      ],
-    });
+    docs.setBody(
+      MAIN_TAB,
+      buildTab([
+        para("Other text"),
+        { runs: ["Notes here\n"], namedStyleType: "SUBTITLE" },
+        para("After"),
+      ]).body,
+      {},
+      {
+        styles: [
+          { namedStyleType: "NORMAL_TEXT", textStyle: { bold: false } },
+          { namedStyleType: "SUBTITLE", textStyle: { bold: true } },
+        ],
+      },
+    );
     docs.install();
     let facet = "subtitle-behind-an-edit";
     let content = await hooks().readContent(facet);
@@ -2554,10 +3117,13 @@ describe.each(RUNS)("Google Doc edits replayed on the copy of the document, $nam
     // A top-level item behind a nested one that anchors an image could only be placed by
     // rewriting that item, which the request builder refuses.
     let lists = { "list-1": { listProperties: { nestingLevels: presetLevels() } } };
-    let tab = buildTab([
-      { runs: ["a\n"], bullet: { listId: "list-1", nestingLevel: 0 } },
-      { runs: ["b\n"], bullet: { listId: "list-1", nestingLevel: 1 } },
-    ], lists);
+    let tab = buildTab(
+      [
+        { runs: ["a\n"], bullet: { listId: "list-1", nestingLevel: 0 } },
+        { runs: ["b\n"], bullet: { listId: "list-1", nestingLevel: 1 } },
+      ],
+      lists,
+    );
     docsWithBody(anchorImage(tab, tab.body.content.length - 1).body, lists);
     let facet = "append-refused-at-the-call";
 
@@ -2567,69 +3133,78 @@ describe.each(RUNS)("Google Doc edits replayed on the copy of the document, $nam
     expect((await edit(facet, "appendText", "    - c")).actionId).toBe(1);
   });
 
-  it.skipIf(r.drive)("drops an edit a read finds will not apply, and shows the tab without it", async () => {
-    let docs = new DocsModel();
-    docs.setText(MAIN_TAB, "Alpha\nBeta\nGamma");
-    docs.install();
-    let facet = "edit-dropped-by-a-read";
-    let first = await edit(facet, "replaceText", "Alpha", "First");
-    let third = await edit(facet, "replaceText", "Gamma", "Third");
-    expect(await hooks().readContent(facet)).toBe("First\n\nBeta\n\nThird\n");
-    let key = `pending:action:${third.actionId}`;
-    let queued = await hooks().storedValueJsonLength(facet, key);
+  it.skipIf(r.drive)(
+    "drops an edit a read finds will not apply, and shows the tab without it",
+    async () => {
+      let docs = new DocsModel();
+      docs.setText(MAIN_TAB, "Alpha\nBeta\nGamma");
+      docs.install();
+      let facet = "edit-dropped-by-a-read";
+      let first = await edit(facet, "replaceText", "Alpha", "First");
+      let third = await edit(facet, "replaceText", "Gamma", "Third");
+      expect(await hooks().readContent(facet)).toBe("First\n\nBeta\n\nThird\n");
+      let key = `pending:action:${third.actionId}`;
+      let queued = await hooks().storedValueJsonLength(facet, key);
 
-    // A collaborator's edit removes what the second edit quotes.
-    docs.externalEdit(MAIN_TAB, "Alpha\nBeta\nDelta");
-    passSnapshotTtl();
-    expect(await hooks().readContent(facet)).toBe("First\n\nBeta\n\nDelta\n");
+      // A collaborator's edit removes what the second edit quotes.
+      docs.externalEdit(MAIN_TAB, "Alpha\nBeta\nDelta");
+      passSnapshotTtl();
+      expect(await hooks().readContent(facet)).toBe("First\n\nBeta\n\nDelta\n");
 
-    let dropped = await hooks().storedValueJsonLength(facet, key);
-    expect(dropped).toBeGreaterThan(queued ?? Infinity);
-    expect(await hooks().applyAction(facet, third.actionId)).toBe(droppedByRead(
-      `replaceText: oldMarkdown was not found in the current simulated tab "${MAIN_TAB}". ` +
-      `Make sure the text exactly matches content returned by getContent("${MAIN_TAB}").`));
-    expect(await hooks().readContent(facet)).toBe("First\n\nBeta\n\nDelta\n");
-    expect(await hooks().storedValueJsonLength(facet, key)).toBe(dropped);
-    expect(await hooks().applyAction(facet, first.actionId)).toBeNull();
-    expect(docs.contentBatches).toBe(1);
-  });
+      let dropped = await hooks().storedValueJsonLength(facet, key);
+      expect(dropped).toBeGreaterThan(queued ?? Infinity);
+      expect(await hooks().applyAction(facet, third.actionId)).toBe(
+        droppedByRead(
+          `replaceText: oldMarkdown was not found in the current simulated tab "${MAIN_TAB}". ` +
+            `Make sure the text exactly matches content returned by getContent("${MAIN_TAB}").`,
+        ),
+      );
+      expect(await hooks().readContent(facet)).toBe("First\n\nBeta\n\nDelta\n");
+      expect(await hooks().storedValueJsonLength(facet, key)).toBe(dropped);
+      expect(await hooks().applyAction(facet, first.actionId)).toBeNull();
+      expect(docs.contentBatches).toBe(1);
+    },
+  );
 
-  it.skipIf(r.drive)("asks Google nothing more after an edit that sent nothing is approved with nothing behind it", async () => {
-    let docs = new DocsModel();
-    docs.setText(MAIN_TAB, "Alpha\nBeta");
-    docs.install();
-    // A single line break is written as the paragraph break the tab already has there.
-    let unchanged = ["replaceText", "Alpha\n\nBeta", "Alpha\nBeta"] as const;
-    let facet = "apply-sends-nothing";
-    expect(await hooks().readContent(facet)).toBe("Alpha\n\nBeta\n");
-    let alone = await edit(facet, ...unchanged);
-    expect(docs.documentFetches).toBe(1);
+  it.skipIf(r.drive)(
+    "asks Google nothing more after an edit that sent nothing is approved with nothing behind it",
+    async () => {
+      let docs = new DocsModel();
+      docs.setText(MAIN_TAB, "Alpha\nBeta");
+      docs.install();
+      // A single line break is written as the paragraph break the tab already has there.
+      let unchanged = ["replaceText", "Alpha\n\nBeta", "Alpha\nBeta"] as const;
+      let facet = "apply-sends-nothing";
+      expect(await hooks().readContent(facet)).toBe("Alpha\n\nBeta\n");
+      let alone = await edit(facet, ...unchanged);
+      expect(docs.documentFetches).toBe(1);
 
-    expect(await hooks().applyAction(facet, alone.actionId)).toBeNull();
-    expect(docs.contentBatches).toBe(0);
-    // The approval fetched the document for itself, and nothing for a replay nobody needs.
-    expect(docs.documentFetches).toBe(2);
-    expect(docs.revisionProbes).toBe(0);
-    // The copy is kept, and is due a check of its revision.
-    expect(await hooks().readContent(facet)).toBe("Alpha\n\nBeta\n");
-    expect(docs.revisionProbes).toBe(1);
-    expect(docs.documentFetches).toBe(2);
+      expect(await hooks().applyAction(facet, alone.actionId)).toBeNull();
+      expect(docs.contentBatches).toBe(0);
+      // The approval fetched the document for itself, and nothing for a replay nobody needs.
+      expect(docs.documentFetches).toBe(2);
+      expect(docs.revisionProbes).toBe(0);
+      // The copy is kept, and is due a check of its revision.
+      expect(await hooks().readContent(facet)).toBe("Alpha\n\nBeta\n");
+      expect(docs.revisionProbes).toBe(1);
+      expect(docs.documentFetches).toBe(2);
 
-    // With an edit behind it, the approval replays the queue over the copy once it is checked.
-    let behind = "apply-sends-nothing-behind";
-    expect(await hooks().readContent(behind)).toBe("Alpha\n\nBeta\n");
-    let first = await edit(behind, ...unchanged);
-    await edit(behind, "appendText", "more");
-    let fetches = docs.documentFetches;
-    let probes = docs.revisionProbes;
-    expect(await hooks().applyAction(behind, first.actionId)).toBeNull();
-    expect(docs.contentBatches).toBe(0);
-    expect(docs.documentFetches).toBe(fetches + 1);
-    expect(docs.revisionProbes).toBe(probes + 1);
-    expect(await hooks().readContent(behind)).toBe("Alpha\n\nBeta\n\nmore\n");
-    expect(docs.documentFetches).toBe(fetches + 1);
-    expect(docs.revisionProbes).toBe(probes + 1);
-  });
+      // With an edit behind it, the approval replays the queue over the copy once it is checked.
+      let behind = "apply-sends-nothing-behind";
+      expect(await hooks().readContent(behind)).toBe("Alpha\n\nBeta\n");
+      let first = await edit(behind, ...unchanged);
+      await edit(behind, "appendText", "more");
+      let fetches = docs.documentFetches;
+      let probes = docs.revisionProbes;
+      expect(await hooks().applyAction(behind, first.actionId)).toBeNull();
+      expect(docs.contentBatches).toBe(0);
+      expect(docs.documentFetches).toBe(fetches + 1);
+      expect(docs.revisionProbes).toBe(probes + 1);
+      expect(await hooks().readContent(behind)).toBe("Alpha\n\nBeta\n\nmore\n");
+      expect(docs.documentFetches).toBe(fetches + 1);
+      expect(docs.revisionProbes).toBe(probes + 1);
+    },
+  );
 });
 
 // A queue nobody wrote by hand
@@ -2643,12 +3218,23 @@ const GENERATED_LISTS: GoogleDocsTab["lists"] = {
 
 /** The kinds of edit the generator proposes, each once for a seed, in the seed's order. */
 const GENERATED_KINDS = [
-  "replace a paragraph word", "replace a cell's text", "append a paragraph", "append a list item",
-  "insertTableRows", "insertTableColumns", "deleteTableRows", "deleteTableColumns",
-  "mergeTableCells", "unmergeTableCells", "setTableCellStyle", "setTableColumnWidths",
-  "setTableRowHeights", "insertTable", "deleteTable",
+  "replace a paragraph word",
+  "replace a cell's text",
+  "append a paragraph",
+  "append a list item",
+  "insertTableRows",
+  "insertTableColumns",
+  "deleteTableRows",
+  "deleteTableColumns",
+  "mergeTableCells",
+  "unmergeTableCells",
+  "setTableCellStyle",
+  "setTableColumnWidths",
+  "setTableRowHeights",
+  "insertTable",
+  "deleteTable",
 ] as const;
-type GeneratedKind = typeof GENERATED_KINDS[number];
+type GeneratedKind = (typeof GENERATED_KINDS)[number];
 
 /** A word of the generated documents: two letters and three digits, so none is part of another. */
 const GENERATED_WORD = /[a-z]{2}\d{3}/g;
@@ -2658,37 +3244,59 @@ function generatedTab(letter: string, tables: 1 | 2): GoogleDocsTab["body"] {
   let count = 0;
   let word = () => `${letter}w${String(count++).padStart(3, "0")}`;
   let item = (listId: string) => ({ runs: [`${word()}\n`], bullet: { listId } });
-  let words = (rows: number, columns: number) => grid(...Array.from({ length: rows }, () =>
-    Array.from({ length: columns }, word)));
-  return buildTab([
-    para(word()), item("bullets"), item("bullets"), para(word()), words(3, 2),
-    para(word()), item("numbers"), item("numbers"), para(word()),
-    ...(tables === 2 ? [words(2, 3), para(word())] : []),
-  ], GENERATED_LISTS).body;
+  let words = (rows: number, columns: number) =>
+    grid(...Array.from({ length: rows }, () => Array.from({ length: columns }, word)));
+  return buildTab(
+    [
+      para(word()),
+      item("bullets"),
+      item("bullets"),
+      para(word()),
+      words(3, 2),
+      para(word()),
+      item("numbers"),
+      item("numbers"),
+      para(word()),
+      ...(tables === 2 ? [words(2, 3), para(word())] : []),
+    ],
+    GENERATED_LISTS,
+  ).body;
 }
 
 /** The tables a read shows: for each, its rows as the attributes and the word of every cell. */
 function shownTables(content: string): { attributes: string; word?: string }[][][] {
   return [...content.matchAll(/<table[\s\S]*?<\/table>/g)].map(([html]) =>
-    html.split("<tr").slice(1).map(row =>
-      [...row.matchAll(/<td([^>]*)>(?:<p>([a-z]{2}\d{3})<\/p><\/td>)?/g)]
-        .map(([, attributes, word]) => ({ attributes, ...(word ? { word } : {}) }))));
+    html
+      .split("<tr")
+      .slice(1)
+      .map((row) =>
+        [...row.matchAll(/<td([^>]*)>(?:<p>([a-z]{2}\d{3})<\/p><\/td>)?/g)].map(
+          ([, attributes, word]) => ({ attributes, ...(word ? { word } : {}) }),
+        ),
+      ),
+  );
 }
 
 /** One edit the generator proposed, or the add of a tab queued among them, and what became of it. */
 type GeneratedEdit = {
-  kind: GeneratedKind | "add a tab"; tabId: string; method?: WriteMethod; args?: unknown[];
+  kind: GeneratedKind | "add a tab";
+  tabId: string;
+  method?: WriteMethod;
+  args?: unknown[];
   outcome: string;
 };
 
 /** One seed by default, two in the wider run, which between them queue every kind of edit. */
-const SEEDS = ([
-  { seed: 1, mode: "approve or reject" }, { seed: 60, mode: "approve all" },
-] as const).slice(0, WIDER ? 2 : 1);
+const SEEDS = (
+  [
+    { seed: 1, mode: "approve or reject" },
+    { seed: 60, mode: "approve all" },
+  ] as const
+).slice(0, WIDER ? 2 : 1);
 
 // A read of a queue of generated edits shows what approving it does. The fake applies each batch
 // with the replay's model, so this holds read, cards and document to one another, not to Google.
-describe.each(RUNS)("a queue of generated edits, $name", r => {
+describe.each(RUNS)("a queue of generated edits, $name", (r) => {
   inRun(r);
 
   /** The kinds the seeds that ran queued between them. */
@@ -2703,7 +3311,9 @@ describe.each(RUNS)("a queue of generated edits, $name", r => {
    * picking among the three tabs; `restarts` ends the activation before each step.
    */
   async function settleGenerated(
-    { seed, mode }: typeof SEEDS[number], addsTab = false, restarts = false,
+    { seed, mode }: (typeof SEEDS)[number],
+    addsTab = false,
+    restarts = false,
   ): Promise<void> {
     let random = seeded(seed);
     let pick = <T>(values: readonly T[]): T => values[Math.floor(random() * values.length)];
@@ -2721,14 +3331,21 @@ describe.each(RUNS)("a queue of generated edits, $name", r => {
     let tabs: string[] = GENERATED_TABS;
     /** The tab Google made for each add that applied, by the ID the add was given. */
     let made = new Map<string, string>();
-    let readBoth = async (): Promise<Record<string, string>> => Object.fromEntries(
-      await Promise.all(tabs.map(async tabId =>
-        [tabId, await hooks().readContent(facet, tabId)] as const)));
-    let applied = () => Object.fromEntries(tabs.flatMap(tabId => {
-      let inDocument = GENERATED_TABS.includes(tabId) ? tabId : made.get(tabId);
-      return inDocument === undefined ? []
-        : [[tabId, docTabToMarkdown(docs.bodyTab(inDocument)).markdown] as const];
-    }));
+    let readBoth = async (): Promise<Record<string, string>> =>
+      Object.fromEntries(
+        await Promise.all(
+          tabs.map(async (tabId) => [tabId, await hooks().readContent(facet, tabId)] as const),
+        ),
+      );
+    let applied = () =>
+      Object.fromEntries(
+        tabs.flatMap((tabId) => {
+          let inDocument = GENERATED_TABS.includes(tabId) ? tabId : made.get(tabId);
+          return inDocument === undefined
+            ? []
+            : [[tabId, docTabToMarkdown(docs.bodyTab(inDocument)).markdown] as const];
+        }),
+      );
     /**
      * Reads every tab, ends the activation, and reads every tab again: the object that starts over
      * answers the same from storage alone, fetching nothing.
@@ -2745,17 +3362,25 @@ describe.each(RUNS)("a queue of generated edits, $name", r => {
     };
 
     /** The call of `kind` that a read of a tab suggests, or nothing where it suggests none. */
-    let callOf = (kind: GeneratedKind, content: string): [WriteMethod, ...unknown[]] | undefined => {
+    let callOf = (
+      kind: GeneratedKind,
+      content: string,
+    ): [WriteMethod, ...unknown[]] | undefined => {
       let tables = shownTables(content);
       let outside = content.replace(/<table[\s\S]*?<\/table>/g, "");
-      let once = (text: string) => [...new Set(text.match(GENERATED_WORD))]
-        .filter(candidate => content.split(candidate).length === 2);
+      let once = (text: string) =>
+        [...new Set(text.match(GENERATED_WORD))].filter(
+          (candidate) => content.split(candidate).length === 2,
+        );
       let at = below(Math.max(tables.length, 1));
       let rows = tables[at] ?? [];
       let row = below(Math.max(rows.length, 1));
       let column = below(Math.max(rows[0]?.length ?? 0, 1));
-      let needsTable = kind !== "replace a paragraph word" && kind !== "append a paragraph" &&
-        kind !== "append a list item" && kind !== "insertTable";
+      let needsTable =
+        kind !== "replace a paragraph word" &&
+        kind !== "append a paragraph" &&
+        kind !== "append a list item" &&
+        kind !== "insertTable";
       if (needsTable && tables.length === 0) return undefined;
       switch (kind) {
         case "replace a paragraph word": {
@@ -2763,9 +3388,12 @@ describe.each(RUNS)("a queue of generated edits, $name", r => {
           return words.length === 0 ? undefined : ["replaceText", pick(words), word()];
         }
         case "replace a cell's text": {
-          let words = rows.flat().flatMap(cell => cell.word ?? []).filter(candidate =>
-            content.split(candidate).length === 2);
-          return words.length === 0 ? undefined
+          let words = rows
+            .flat()
+            .flatMap((cell) => cell.word ?? [])
+            .filter((candidate) => content.split(candidate).length === 2);
+          return words.length === 0
+            ? undefined
             : ["replaceText", `<p>${pick(words)}</p>`, `<p>${word()}</p>`];
         }
         case "append a paragraph":
@@ -2773,42 +3401,81 @@ describe.each(RUNS)("a queue of generated edits, $name", r => {
         case "append a list item":
           return ["appendText", `${pick(["-", "1."])} ${word()}`];
         case "insertTableRows":
-          return ["insertTableRows", {
-            table: at, at: below(rows.length + 1), cells: [rows[0].map(() => word())],
-          }];
+          return [
+            "insertTableRows",
+            {
+              table: at,
+              at: below(rows.length + 1),
+              cells: [rows[0].map(() => word())],
+            },
+          ];
         case "insertTableColumns":
-          return ["insertTableColumns", {
-            table: at, at: below(rows[0].length + 1), cells: rows.map(() => [word()]),
-          }];
+          return [
+            "insertTableColumns",
+            {
+              table: at,
+              at: below(rows[0].length + 1),
+              cells: rows.map(() => [word()]),
+            },
+          ];
         case "deleteTableRows":
           return ["deleteTableRows", { table: at, at: row }];
         case "deleteTableColumns":
           return ["deleteTableColumns", { table: at, at: column }];
         case "mergeTableCells":
-          return ["mergeTableCells", {
-            table: at, row, column, ...pick([{ rows: 1, columns: 2 }, { rows: 2, columns: 1 }]),
-          }];
+          return [
+            "mergeTableCells",
+            {
+              table: at,
+              row,
+              column,
+              ...pick([
+                { rows: 1, columns: 2 },
+                { rows: 2, columns: 1 },
+              ]),
+            },
+          ];
         case "unmergeTableCells": {
           // A merged cell the read shows, in any table of the tab.
-          let merged = tables.flatMap((shown, index) => shown.flatMap((cells, line) =>
-            cells.flatMap((cell, position) => /(row|col)span=/.test(cell.attributes)
-              ? [{ table: index, row: line, column: position }] : [])));
-          return ["unmergeTableCells", merged.length === 0 ? { table: at, row, column } : pick(merged)];
+          let merged = tables.flatMap((shown, index) =>
+            shown.flatMap((cells, line) =>
+              cells.flatMap((cell, position) =>
+                /(row|col)span=/.test(cell.attributes)
+                  ? [{ table: index, row: line, column: position }]
+                  : [],
+              ),
+            ),
+          );
+          return [
+            "unmergeTableCells",
+            merged.length === 0 ? { table: at, row, column } : pick(merged),
+          ];
         }
         case "setTableCellStyle":
-          return ["setTableCellStyle", {
-            table: at, row, column, style: { background: `#${String(100000 + below(899999))}` },
-          }];
+          return [
+            "setTableCellStyle",
+            {
+              table: at,
+              row,
+              column,
+              style: { background: `#${String(100000 + below(899999))}` },
+            },
+          ];
         case "setTableColumnWidths":
           return ["setTableColumnWidths", { table: at, at: column, width: 40 + below(100) }];
         case "setTableRowHeights":
           return ["setTableRowHeights", { table: at, at: row, height: 20 + below(40) }];
         case "insertTable": {
           let words = once(outside);
-          return ["insertTable", {
-            rows: 1 + below(2), columns: 2, cells: [[word(), word()]],
-            ...(words.length > 0 && random() < 0.5 ? { after: pick(words) } : {}),
-          }];
+          return [
+            "insertTable",
+            {
+              rows: 1 + below(2),
+              columns: 2,
+              cells: [[word(), word()]],
+              ...(words.length > 0 && random() < 0.5 ? { after: pick(words) } : {}),
+            },
+          ];
         }
         case "deleteTable":
           return ["deleteTable", at];
@@ -2825,7 +3492,7 @@ describe.each(RUNS)("a queue of generated edits, $name", r => {
       let queue: { edit: GeneratedEdit; actionId: number; pending: Record<string, string> }[] = [];
       /** What is still to propose: a kind, or a call already made up for a tab. */
       let steps: { kind: GeneratedKind; tabId?: string; call?: [WriteMethod, ...unknown[]] }[] =
-        kinds.map(kind => ({ kind }));
+        kinds.map((kind) => ({ kind }));
       for (let step; (step = steps.shift()) !== undefined;) {
         let { kind } = step;
         await acrossRestart();
@@ -2846,17 +3513,22 @@ describe.each(RUNS)("a queue of generated edits, $name", r => {
         let fields = await hooks().lastActionFields;
         let pending = await readBoth();
         // What the card says the edit leaves is in the read.
-        let shows = method === "replaceText" ? ["New"]
-          : method === "appendText" ? ["Content", "Resulting"]
-          : ["Resulting", "Resulting (first lines)"];
-        let shown = fields.filter(field => shows.includes(field.label));
+        let shows =
+          method === "replaceText"
+            ? ["New"]
+            : method === "appendText"
+              ? ["Content", "Resulting"]
+              : ["Resulting", "Resulting (first lines)"];
+        let shown = fields.filter((field) => shows.includes(field.label));
         // A text edit's card always says what it leaves; a table change's, where it adds a line.
         if (method === "replaceText" || method === "appendText") {
           expect(shown, `the card of edit ${queued.actionId}`).toHaveLength(1);
         }
         for (let field of shown) {
           if (field.kind !== "text") throw new Error(`${field.label} is not a text field`);
-          expect(pending[tabId], `${field.label} of edit ${queued.actionId}`).toContain(field.value);
+          expect(pending[tabId], `${field.label} of edit ${queued.actionId}`).toContain(
+            field.value,
+          );
         }
         queue.push({ edit: entry, actionId: queued.actionId, pending });
         if (!addsTab) queuedKinds.add(kind);
@@ -2864,14 +3536,22 @@ describe.each(RUNS)("a queue of generated edits, $name", r => {
         if (addsTab && queue.length === 3) {
           let added = await addTab(facet, "Added");
           tabs = [...tabs, added.tabId];
-          let add: GeneratedEdit =
-            { kind: "add a tab", tabId: added.tabId, outcome: `queued as ${added.actionId}` };
+          let add: GeneratedEdit = {
+            kind: "add a tab",
+            tabId: added.tabId,
+            outcome: `queued as ${added.actionId}`,
+          };
           proposed.push(add);
           queue.push({ edit: add, actionId: added.actionId, pending: await readBoth() });
           // Every seed has edits in the tab still waiting for its add.
           steps.unshift(
             { kind: "append a paragraph", tabId: added.tabId, call: ["appendText", word()] },
-            { kind: "insertTable", tabId: added.tabId, call: ["insertTable", { rows: 1, columns: 2 }] });
+            {
+              kind: "insertTable",
+              tabId: added.tabId,
+              call: ["insertTable", { rows: 1, columns: 2 }],
+            },
+          );
         }
       }
       expect(queue.length).toBeGreaterThanOrEqual(6);
@@ -2888,7 +3568,7 @@ describe.each(RUNS)("a queue of generated edits, $name", r => {
           if (entry.kind === "add a tab") {
             // The tab goes, and the edits queued for it answer a reason at their approval.
             expect(restart).toEqual({ restart: true });
-            tabs = tabs.filter(tabId => tabId !== entry.tabId);
+            tabs = tabs.filter((tabId) => tabId !== entry.tabId);
           }
           // What the rejection leaves is what the later approvals must keep.
           expected = await readBoth();
@@ -2919,22 +3599,28 @@ describe.each(RUNS)("a queue of generated edits, $name", r => {
     } catch (cause) {
       throw new Error(
         `seed ${seed} (${mode}) failed: ${cause instanceof Error ? cause.message : cause}\n` +
-        JSON.stringify(proposed, null, 2), { cause });
+          JSON.stringify(proposed, null, 2),
+        { cause },
+      );
     }
   }
 
-  it.each(SEEDS)("reads as approving it leaves the document: seed $seed, $mode",
-    seed => settleGenerated(seed));
+  it.each(SEEDS)("reads as approving it leaves the document: seed $seed, $mode", (seed) =>
+    settleGenerated(seed),
+  );
 
   // A Drive binding adds no tab.
   it.skipIf(r.drive).each(SEEDS)(
     "reads as approving it leaves the document, with a tab added in mid-queue: seed $seed, $mode",
-    seed => settleGenerated(seed, true));
+    (seed) => settleGenerated(seed, true),
+  );
 
   // An activation that starts over reads every pending state from storage alone: the copy, each
   // pending edit's result and each rendering, a pending add's tab and the edits in it included.
-  it.skipIf(r.drive)("reads every pending state the same after the object starts again " +
-    "between two steps", () => settleGenerated(SEEDS[0], true, true));
+  it.skipIf(r.drive)(
+    "reads every pending state the same after the object starts again " + "between two steps",
+    () => settleGenerated(SEEDS[0], true, true),
+  );
 
   // The sweep in an approval's handoff and in a rejection keeps the blank tab a pending add
   // makes and what the edits queued in it made.
@@ -2969,31 +3655,45 @@ describe.each(RUNS)("a queue of generated edits, $name", r => {
     expect(await readAdded()).toEqual({ stored: 0, clones: 0 });
   });
 
-  it("queues every kind of edit between its seeds", context => {
+  it("queues every kind of edit between its seeds", (context) => {
     // Says nothing of a run that left seeds out, or of the default run's one seed.
     if (!WIDER || seedsRun !== SEEDS.length) context.skip();
     expect([...queuedKinds].toSorted()).toEqual(GENERATED_KINDS.toSorted());
     // A deletion adds no line to the tab, so its card has no result to hold the read to.
     expect([...comparedKinds].toSorted()).toEqual(
-      GENERATED_KINDS.filter(kind => !kind.startsWith("delete")).toSorted());
+      GENERATED_KINDS.filter((kind) => !kind.startsWith("delete")).toSorted(),
+    );
   });
 });
 
-describe.each(RUNS)("Google Doc structured elements, $name", r => {
+describe.each(RUNS)("Google Doc structured elements, $name", (r) => {
   inRun(r);
 
   it("rejects a rich-link URL edit before requesting approval", async () => {
     let docs = new DocsModel();
-    docs.setBody(MAIN_TAB, buildTab([{ runs: [
-      "See ",
-      { richLink: { title: "Launch plan", uri: "https://docs.google.com/document/d/plan" } },
-      " today\n",
-    ] }]).body);
+    docs.setBody(
+      MAIN_TAB,
+      buildTab([
+        {
+          runs: [
+            "See ",
+            { richLink: { title: "Launch plan", uri: "https://docs.google.com/document/d/plan" } },
+            " today\n",
+          ],
+        },
+      ]).body,
+    );
     docs.install();
 
-    await expect(Promise.resolve(hooks().submitReplace(
-      "chip-url", "https://docs.google.com/document/d/plan", "https://example.com/new",
-    ))).rejects.toThrow("replaceText: structured content cannot be edited");
+    await expect(
+      Promise.resolve(
+        hooks().submitReplace(
+          "chip-url",
+          "https://docs.google.com/document/d/plan",
+          "https://example.com/new",
+        ),
+      ),
+    ).rejects.toThrow("replaceText: structured content cannot be edited");
     expect(await hooks().lastActionDescription).toBe("");
     expect(docs.contentBatches).toBe(0);
   });
@@ -3005,37 +3705,43 @@ describe.each(RUNS)("Google Doc structured elements, $name", r => {
     docs.setBody(MAIN_TAB, tab.body);
     docs.install();
 
-    await expect(Promise.resolve(hooks().submitReplace(
-      "image-boundary", "[Image] Caption", "X[Image] Caption",
-    ))).rejects.toThrow("structured content cannot be edited");
+    await expect(
+      Promise.resolve(
+        hooks().submitReplace("image-boundary", "[Image] Caption", "X[Image] Caption"),
+      ),
+    ).rejects.toThrow("structured content cannot be edited");
     expect(await hooks().lastActionDescription).toBe("");
   });
 
   it("applies a heading immediately before structured content", async () => {
     let docs = new DocsModel();
-    docs.setBody(MAIN_TAB, buildTab([
-      { runs: ["Before\n"] },
-      { runs: [{ date: "Sep 16, 2026" }, "\n"] },
-    ]).body);
+    docs.setBody(
+      MAIN_TAB,
+      buildTab([{ runs: ["Before\n"] }, { runs: [{ date: "Sep 16, 2026" }, "\n"] }]).body,
+    );
     docs.install();
     let actionId = await hooks().submitReplace("heading-before-chip", "Before", "# Before");
 
     expect(await hooks().applyAction("heading-before-chip", actionId)).toBeNull();
-    expect(await hooks().readContent("heading-before-chip")).toBe(
-      "# Before\n\nSep 16, 2026\n",
-    );
+    expect(await hooks().readContent("heading-before-chip")).toBe("# Before\n\nSep 16, 2026\n");
   });
 });
 
 /** Each paragraph of the main tab: its text, and the list and level it is an item of. */
 function storedParagraphs(docs: DocsModel) {
-  return docs.bodyTab().body.content.flatMap(element => element.paragraph ? [{
-    text: element.paragraph.elements.map(part => part.textRun?.content ?? "").join(""),
-    bullet: element.paragraph.bullet,
-  }] : []);
+  return docs.bodyTab().body.content.flatMap((element) =>
+    element.paragraph
+      ? [
+          {
+            text: element.paragraph.elements.map((part) => part.textRun?.content ?? "").join(""),
+            bullet: element.paragraph.bullet,
+          },
+        ]
+      : [],
+  );
 }
 
-describe.each(RUNS)("Google Doc list edits, $name", r => {
+describe.each(RUNS)("Google Doc list edits, $name", (r) => {
   inRun(r);
 
   it("prepends an item to the existing numbered list", async () => {
@@ -3043,7 +3749,9 @@ describe.each(RUNS)("Google Doc list edits, $name", r => {
     docs.setNumberedList(MAIN_TAB, ["Existing"]);
     docs.install();
     let actionId = await hooks().submitReplace(
-      "prepend-list", "1. Existing", "1. New\n1. Existing",
+      "prepend-list",
+      "1. Existing",
+      "1. New\n1. Existing",
     );
 
     await hooks().applyAction("prepend-list", actionId);
@@ -3056,7 +3764,9 @@ describe.each(RUNS)("Google Doc list edits, $name", r => {
     docs.setNumberedList(MAIN_TAB, ["First", "Second"]);
     docs.install();
     let actionId = await hooks().submitReplace(
-      "rewrite-list", "1. First\n1. Second", "1. Changed first\n1. Changed second",
+      "rewrite-list",
+      "1. First\n1. Second",
+      "1. Changed first\n1. Changed second",
     );
 
     expect(await hooks().applyAction("rewrite-list", actionId)).toBeNull();
@@ -3068,9 +3778,7 @@ describe.each(RUNS)("Google Doc list edits, $name", r => {
     docs.setNumberedList(MAIN_TAB, ["First", "prose", "Second"]);
     docs.interruptList(MAIN_TAB, 1);
     docs.install();
-    let actionId = await hooks().submitReplace(
-      "restart-list", "2. Second", "3. Second",
-    );
+    let actionId = await hooks().submitReplace("restart-list", "2. Second", "3. Second");
     expect(await hooks().lastActionFields).toEqual([
       markdownField("Old", "2. Second"),
       markdownField("Requested New", "3. Second"),
@@ -3090,7 +3798,9 @@ describe.each(RUNS)("Google Doc list edits, $name", r => {
     docs.interruptList(MAIN_TAB, 1);
     docs.install();
     let actionId = await hooks().submitReplace(
-      "list-prose", "1. First\n\nBody", "1. Changed\n\nUpdated",
+      "list-prose",
+      "1. First\n\nBody",
+      "1. Changed\n\nUpdated",
     );
     let preview = await hooks().readContent("list-prose");
 
@@ -3107,7 +3817,8 @@ describe.each(RUNS)("Google Doc list edits, $name", r => {
     docs.interruptList(MAIN_TAB, 3);
     docs.install();
     let actionId = await hooks().submitReplace(
-      "section", "Intro\n\n- Ship\n- Docs\n\nOwner",
+      "section",
+      "Intro\n\n- Ship\n- Docs\n\nOwner",
       "Intro edited\n\n- Ship now\n- Docs\n- Launch\n\nOwner: Bob",
     );
     let preview = await hooks().readContent("section");
@@ -3133,9 +3844,17 @@ describe.each(RUNS)("Google Doc list edits, $name", r => {
     expect(await hooks().readContent("final")).toBe(preview);
   });
 
-  let paragraphs = (...texts: string[]) => (docs: DocsModel) => docs.setParagraphs(
-    MAIN_TAB, texts.map(text => ({ text, namedStyleType: "NORMAL_TEXT" })));
-  let bullets = (...texts: string[]) => (docs: DocsModel) => docs.setBulletedList(MAIN_TAB, texts);
+  let paragraphs =
+    (...texts: string[]) =>
+    (docs: DocsModel) =>
+      docs.setParagraphs(
+        MAIN_TAB,
+        texts.map((text) => ({ text, namedStyleType: "NORMAL_TEXT" })),
+      );
+  let bullets =
+    (...texts: string[]) =>
+    (docs: DocsModel) =>
+      docs.setBulletedList(MAIN_TAB, texts);
   it.each<[string, (docs: DocsModel) => void, string, string, string]>([
     ["split-around-empties", paragraphs("ab"), "ab", "a\n\n\n\n\n\nb", "a\n\n\n\n\n\nb\n"],
     ["merge", paragraphs("a", "b"), "a\n\nb", "ab", "ab\n"],
@@ -3144,8 +3863,13 @@ describe.each(RUNS)("Google Doc list edits, $name", r => {
     ["empty-list-gap", bullets("a", "b"), "- a\n- b", "- a\n\n\n\n- b", "- a\n\n\n\n- b\n"],
     ["end-list", bullets("a", "b"), "- a\n- b", "- a\n\nb", "- a\n\nb\n"],
     ["split-list-item", bullets("ab"), "- ab", "- a\n\nb", "- a\n\nb\n"],
-    ["split-heading", docs => docs.setParagraphs(MAIN_TAB, [{ text: "Hx", namedStyleType: "HEADING_1" }]),
-      "# Hx", "# H\n\nx", "# H\n\nx\n"],
+    [
+      "split-heading",
+      (docs) => docs.setParagraphs(MAIN_TAB, [{ text: "Hx", namedStyleType: "HEADING_1" }]),
+      "# Hx",
+      "# H\n\nx",
+      "# H\n\nx\n",
+    ],
     ["make-list", paragraphs("a", "b", "c"), "a\n\nb\n\nc", "- a\n- b\n- c", "- a\n- b\n- c\n"],
   ])("applies the %s paragraph structure it previews", async (facet, setup, from, to, expected) => {
     let docs = new DocsModel();
@@ -3163,7 +3887,12 @@ describe.each(RUNS)("Google Doc list edits, $name", r => {
   it.each<[string, (docs: DocsModel) => void, string, string]>([
     ["heading", styled("HEADING_1"), "Notes", "# Plan\n\nNotes\n"],
     ["title", styled("TITLE"), "Notes", "# Plan\n\nNotes\n"],
-    ["numbered-list", docs => docs.setNumberedList(MAIN_TAB, ["one"]), "Notes", "1. one\n\nNotes\n"],
+    [
+      "numbered-list",
+      (docs) => docs.setNumberedList(MAIN_TAB, ["one"]),
+      "Notes",
+      "1. one\n\nNotes\n",
+    ],
     ["bulleted-list", bullets("one"), "a\n\nb", "- one\n\na\n\nb\n"],
     ["list-continuation", bullets("one"), "- two", "- one\n- two\n"],
   ])("appends after a %s as previewed", async (name, setup, markdown, expected) => {
@@ -3199,9 +3928,7 @@ describe.each(RUNS)("Google Doc list edits, $name", r => {
     docs.setNumberedList(MAIN_TAB, ["First", "Second"]);
     docs.interruptList(MAIN_TAB, 1);
     docs.install();
-    let actionId = await hooks().submitReplace(
-      "join-list", "Second", "1. Second",
-    );
+    let actionId = await hooks().submitReplace("join-list", "Second", "1. Second");
     let preview = await hooks().readContent("join-list");
 
     expect(preview).toBe("1. First\n1. Second\n");
@@ -3213,9 +3940,7 @@ describe.each(RUNS)("Google Doc list edits, $name", r => {
     let docs = new DocsModel();
     docs.setNumberedList(MAIN_TAB, ["First", "Second"]);
     docs.install();
-    let actionId = await hooks().submitReplace(
-      "leave-list", "1. Second", "Second",
-    );
+    let actionId = await hooks().submitReplace("leave-list", "1. Second", "Second");
     let preview = await hooks().readContent("leave-list");
 
     expect(preview).toBe("1. First\n\nSecond\n");
@@ -3228,9 +3953,7 @@ describe.each(RUNS)("Google Doc list edits, $name", r => {
     let docs = new DocsModel();
     docs.setBulletedList(MAIN_TAB, ["First", "Second"]);
     docs.install();
-    let actionId = await hooks().submitReplace(
-      "change-list-type", "- First", "1. First",
-    );
+    let actionId = await hooks().submitReplace("change-list-type", "- First", "1. First");
     let preview = await hooks().readContent("change-list-type");
 
     expect(preview).toBe("1. First\n\n- Second\n");
@@ -3281,7 +4004,7 @@ describe.each(RUNS)("Google Doc list edits, $name", r => {
     expect(await hooks().applyAction("next-number", actionId)).toBeNull();
     // The item counts on from the list's third only because it is an item of that list
     // (recorded: `bullets-numbering-2 / a fourth item appended`).
-    let lists = storedParagraphs(docs).map(item => item.bullet?.listId);
+    let lists = storedParagraphs(docs).map((item) => item.bullet?.listId);
     expect(lists).toEqual(Array(4).fill(lists[0]));
     expect(docs.renderedText()).toBe("1. a\n2. b\n3. c\n4. d");
   });
@@ -3317,21 +4040,30 @@ describe.each(RUNS)("Google Doc list edits, $name", r => {
     // item`).
     expect(await hooks().readContent(facet)).toBe("Intro\n\n- x\n- y\n- c\n\nOutro\n");
     expect(await hooks().applyAction(facet, actionId)).toBeNull();
-    expect(docs.lastContentRequests.filter(request =>
-      "createParagraphBullets" in request || "deleteParagraphBullets" in request)).toEqual([]);
+    expect(
+      docs.lastContentRequests.filter(
+        (request) => "createParagraphBullets" in request || "deleteParagraphBullets" in request,
+      ),
+    ).toEqual([]);
     expect(await hooks().readContent(facet)).toBe("Intro\n\n- x\n- y\n- c\n\nOutro\n");
     expect(docs.renderedText()).toBe("Intro\n1. x\n2. y\n3. c\nOutro");
   });
 
   it("removes a list item quoted without its line break, and reads the list whole", async () => {
     let lists = { "list-1": { listProperties: { nestingLevels: presetLevels() } } };
-    let docs = docsWithBody(buildTab([
-      { runs: ["a\n"], bullet: { listId: "list-1", nestingLevel: 0 } },
-      { runs: ["b\n"], bullet: { listId: "list-1", nestingLevel: 1 } },
-      { runs: ["c\n"], bullet: { listId: "list-1", nestingLevel: 0 } },
-      { runs: ["d\n"], bullet: { listId: "list-1", nestingLevel: 0 } },
-      para("End"),
-    ], lists).body, lists);
+    let docs = docsWithBody(
+      buildTab(
+        [
+          { runs: ["a\n"], bullet: { listId: "list-1", nestingLevel: 0 } },
+          { runs: ["b\n"], bullet: { listId: "list-1", nestingLevel: 1 } },
+          { runs: ["c\n"], bullet: { listId: "list-1", nestingLevel: 0 } },
+          { runs: ["d\n"], bullet: { listId: "list-1", nestingLevel: 0 } },
+          para("End"),
+        ],
+        lists,
+      ).body,
+      lists,
+    );
     let facet = "item-removed";
 
     // A nested item quoted from its marker: the card shows the line the change took.
@@ -3359,11 +4091,17 @@ describe.each(RUNS)("Google Doc list edits, $name", r => {
 
   it("writes an item at the blank line behind a nested item at its level", async () => {
     let lists = { "list-1": { listProperties: { nestingLevels: presetLevels() } } };
-    let docs = docsWithBody(buildTab([
-      { runs: ["p\n"], bullet: { listId: "list-1", nestingLevel: 0 } },
-      { runs: ["a\n"], bullet: { listId: "list-1", nestingLevel: 1 } },
-      para("End"),
-    ], lists).body, lists);
+    let docs = docsWithBody(
+      buildTab(
+        [
+          { runs: ["p\n"], bullet: { listId: "list-1", nestingLevel: 0 } },
+          { runs: ["a\n"], bullet: { listId: "list-1", nestingLevel: 1 } },
+          para("End"),
+        ],
+        lists,
+      ).body,
+      lists,
+    );
     let facet = "item-behind-nested";
 
     // Google nests a bulleted range from the item it joins (recorded: `bullets-nesting`), so the
@@ -3387,12 +4125,18 @@ describe.each(RUNS)("Google Doc list edits, $name", r => {
 
   it("refuses at the call a list item written past the ninth level", async () => {
     let lists = { "list-1": { listProperties: { nestingLevels: presetLevels() } } };
-    docsWithBody(buildTab([
-      para("Intro"),
-      { runs: ["p\n"], bullet: { listId: "list-1", nestingLevel: 0 } },
-      { runs: ["a\n"], bullet: { listId: "list-1", nestingLevel: 8 } },
-      para("End"),
-    ], lists).body, lists);
+    docsWithBody(
+      buildTab(
+        [
+          para("Intro"),
+          { runs: ["p\n"], bullet: { listId: "list-1", nestingLevel: 0 } },
+          { runs: ["a\n"], bullet: { listId: "list-1", nestingLevel: 8 } },
+          para("End"),
+        ],
+        lists,
+      ).body,
+      lists,
+    );
     let facet = "item-past-the-ninth-level";
     let ninthIndent = " ".repeat(16);
     let tenthIndent = " ".repeat(18);
@@ -3400,25 +4144,33 @@ describe.each(RUNS)("Google Doc list edits, $name", r => {
     expect(before).toBe(`Intro\n\n- p\n${ninthIndent}- a\n\nEnd\n`);
 
     // Appended, a paragraph made an item, and an item written behind the ninth-level one.
-    await expect(edit(facet, "appendText", `${tenthIndent}- x`)).rejects.toThrow(LIST_LEVEL_TOO_DEEP);
-    await expect(edit(facet, "replaceText", "Intro", `${tenthIndent}- Intro`))
-      .rejects.toThrow(LIST_LEVEL_TOO_DEEP);
-    await expect(edit(facet, "replaceText", "\n\nEnd", `\n${tenthIndent}- x\n\nEnd`))
-      .rejects.toThrow(LIST_LEVEL_TOO_DEEP);
+    await expect(edit(facet, "appendText", `${tenthIndent}- x`)).rejects.toThrow(
+      LIST_LEVEL_TOO_DEEP,
+    );
+    await expect(edit(facet, "replaceText", "Intro", `${tenthIndent}- Intro`)).rejects.toThrow(
+      LIST_LEVEL_TOO_DEEP,
+    );
+    await expect(
+      edit(facet, "replaceText", "\n\nEnd", `\n${tenthIndent}- x\n\nEnd`),
+    ).rejects.toThrow(LIST_LEVEL_TOO_DEEP);
     expect(await hooks().readContent(facet)).toBe(before);
 
     // A sibling of the ninth-level item is queued, and reads at that level.
     await edit(facet, "replaceText", "\n\nEnd", `\n${ninthIndent}- x\n\nEnd`);
-    expect(await hooks().readContent(facet))
-      .toBe(`Intro\n\n- p\n${ninthIndent}- a\n${ninthIndent}- x\n\nEnd\n`);
+    expect(await hooks().readContent(facet)).toBe(
+      `Intro\n\n- p\n${ninthIndent}- a\n${ninthIndent}- x\n\nEnd\n`,
+    );
   });
 
   it("writes list items whose text starts with a tab, and refuses a shallower item behind one before the lines it changes", async () => {
     let lists = { "list-1": { listProperties: { nestingLevels: presetLevels() } } };
-    let tab = buildTab([
-      { runs: ["a\n"], bullet: { listId: "list-1", nestingLevel: 0 } },
-      { runs: ["\tb\n"], bullet: { listId: "list-1", nestingLevel: 1 } },
-    ], lists);
+    let tab = buildTab(
+      [
+        { runs: ["a\n"], bullet: { listId: "list-1", nestingLevel: 0 } },
+        { runs: ["\tb\n"], bullet: { listId: "list-1", nestingLevel: 1 } },
+      ],
+      lists,
+    );
     let docs = docsWithBody(tab.body, lists);
     let facet = "item-text-starts-with-a-tab";
     let before = await hooks().readContent(facet);
@@ -3449,7 +4201,7 @@ describe.each(RUNS)("Google Doc list edits, $name", r => {
   });
 });
 
-describe.each(RUNS)("Google Doc write receipts, $name", r => {
+describe.each(RUNS)("Google Doc write receipts, $name", (r) => {
   inRun(r);
 
   it("applies content once and immediately deletes its exact marker", async () => {
@@ -3472,9 +4224,7 @@ describe.each(RUNS)("Google Doc write receipts, $name", r => {
     docs.install();
     let link = "[link](https://en.wikipedia.org/wiki/Function_\\(mathematics\\))";
     let firstId = await hooks().submitReplace("escaped-link-replay", "target", link);
-    let secondId = await hooks().submitReplace(
-      "escaped-link-replay", link, `${link} after`,
-    );
+    let secondId = await hooks().submitReplace("escaped-link-replay", link, `${link} after`);
 
     expect(await hooks().applyAction("escaped-link-replay", firstId)).toBeNull();
     expect(await hooks().applyAction("escaped-link-replay", secondId)).toBeNull();
@@ -3593,9 +4343,10 @@ describe.each(RUNS)("Google Doc write receipts, $name", r => {
 
   it("invalidates a canonical no-op after its target vanishes", async () => {
     let docs = new DocsModel();
-    docs.setBody(MAIN_TAB, buildTab([{ runs: [
-      { text: "x", style: { italic: true } }, "\n",
-    ] }]).body);
+    docs.setBody(
+      MAIN_TAB,
+      buildTab([{ runs: [{ text: "x", style: { italic: true } }, "\n"] }]).body,
+    );
     docs.install();
     let facet = "canonical-no-op-invalidation";
     await hooks().submitReplace(facet, "*x*", String.raw`\*x\*`);
@@ -3616,9 +4367,9 @@ describe.each(RUNS)("Google Doc write receipts, $name", r => {
     docs.setLinkedText(MAIN_TAB, "a]b", "https://e.com");
     docs.install();
 
-    await expect(Promise.resolve(
-      hooks().submitReplace("split-linked-escape", "]b", "x]b"),
-    )).rejects.toThrow("replaceText: Markdown escape syntax cannot be edited partially");
+    await expect(
+      Promise.resolve(hooks().submitReplace("split-linked-escape", "]b", "x]b")),
+    ).rejects.toThrow("replaceText: Markdown escape syntax cannot be edited partially");
     expect(await hooks().lastActionDescription).toBe("");
   });
 
@@ -3648,9 +4399,10 @@ describe.each(RUNS)("Google Doc write receipts, $name", r => {
 
   it("applies the replacement its approval shows for literal escapes", async () => {
     let docs = new DocsModel();
-    docs.setBody(MAIN_TAB, buildTab([{ runs: [
-      { text: "x", style: { italic: true } }, "\n",
-    ] }]).body);
+    docs.setBody(
+      MAIN_TAB,
+      buildTab([{ runs: [{ text: "x", style: { italic: true } }, "\n"] }]).body,
+    );
     docs.install();
     let facet = "literal-markdown-approval";
     let actionId = await hooks().submitReplace(facet, "*x*", String.raw`\*x\*`);
@@ -3682,7 +4434,9 @@ describe.each(RUNS)("Google Doc write receipts, $name", r => {
     docs.setParagraphs(MAIN_TAB, [{ text: "Subtitle", namedStyleType: "SUBTITLE" }]);
     docs.install();
     let actionId = await hooks().submitReplace(
-      "subtitle-expansion", "*Subtitle*", "*first*\n\nsecond",
+      "subtitle-expansion",
+      "*Subtitle*",
+      "*first*\n\nsecond",
     );
 
     expect(await hooks().readContent("subtitle-expansion")).toBe("*first*\n\nsecond\n");
@@ -3712,7 +4466,9 @@ describe.each(RUNS)("Google Doc write receipts, $name", r => {
     ]);
     docs.install();
     let actionId = await hooks().submitReplace(
-      "styled-rewrite", "# Old\n\nBody", "# New\n\nChanged",
+      "styled-rewrite",
+      "# Old\n\nBody",
+      "# New\n\nChanged",
     );
 
     expect(await hooks().applyAction("styled-rewrite", actionId)).toBeNull();
@@ -3768,7 +4524,9 @@ describe.each(RUNS)("Google Doc write receipts, $name", r => {
     docs.install();
     await hooks().submitAppend("formatted-link-append", "**[x](https://e.com)**");
     await hooks().submitReplace(
-      "formatted-link-append", "[**x**](https://e.com)", "[**y**](https://e.com)",
+      "formatted-link-append",
+      "[**x**](https://e.com)",
+      "[**y**](https://e.com)",
     );
 
     expect(await hooks().readContent("formatted-link-append")).toBe(
@@ -3781,17 +4539,19 @@ describe.each(RUNS)("Google Doc write receipts, $name", r => {
     docs.setText(MAIN_TAB, "base");
     docs.install();
     let facet = "legacy-append-rendering";
-    await hooks().applyStorage(facet, [{
-      kind: "put",
-      key: "pending:action:1",
-      value: {
-        type: "appendText",
-        documentId: "doc-1",
-        tabId: MAIN_TAB,
-        submittedAt: 0,
-        markdown: String.raw`\* literal`,
+    await hooks().applyStorage(facet, [
+      {
+        kind: "put",
+        key: "pending:action:1",
+        value: {
+          type: "appendText",
+          documentId: "doc-1",
+          tabId: MAIN_TAB,
+          submittedAt: 0,
+          markdown: String.raw`\* literal`,
+        },
       },
-    }]);
+    ]);
 
     expect(await hooks().readContent(facet)).toBe("base\n");
   });
@@ -3803,9 +4563,7 @@ describe.each(RUNS)("Google Doc write receipts, $name", r => {
     let markdown = "abcdef ".repeat(10_000);
 
     let actionId = await hooks().submitAppend(facet, markdown);
-    let storedLength = await hooks().storedValueJsonLength(
-      facet, `pending:action:${actionId}`,
-    );
+    let storedLength = await hooks().storedValueJsonLength(facet, `pending:action:${actionId}`);
 
     expect(storedLength).toBeLessThan(markdown.length + 512);
     await hooks().rejectAction(facet, actionId);
@@ -3815,52 +4573,64 @@ describe.each(RUNS)("Google Doc write receipts, $name", r => {
     let docs = new DocsModel();
     docs.install();
 
-    await expect(Promise.resolve(
-      hooks().submitAppend("oversized-append", "é".repeat(600_000)),
-    )).rejects.toThrow(/1048576-byte safe submission limit/);
+    await expect(
+      Promise.resolve(hooks().submitAppend("oversized-append", "é".repeat(600_000))),
+    ).rejects.toThrow(/1048576-byte safe submission limit/);
     expect(docs.documentFetches).toBe(0);
     expect(await hooks().lastActionDescription).toBe("");
   });
 
-  it.skipIf(r.drive)("rejects an oversized aggregate replacement before reading the document", async () => {
-    let docs = new DocsModel();
-    docs.install();
+  it.skipIf(r.drive)(
+    "rejects an oversized aggregate replacement before reading the document",
+    async () => {
+      let docs = new DocsModel();
+      docs.install();
 
-    await expect(Promise.resolve(hooks().submitReplace(
-      "oversized-replacement", "x".repeat(600_000), "y".repeat(600_000),
-    ))).rejects.toThrow(/1048576-byte safe submission limit/);
-    expect(docs.documentFetches).toBe(0);
-    expect(await hooks().lastActionDescription).toBe("");
-  });
+      await expect(
+        Promise.resolve(
+          hooks().submitReplace("oversized-replacement", "x".repeat(600_000), "y".repeat(600_000)),
+        ),
+      ).rejects.toThrow(/1048576-byte safe submission limit/);
+      expect(docs.documentFetches).toBe(0);
+      expect(await hooks().lastActionDescription).toBe("");
+    },
+  );
 
   // What a card shows beyond the edit's own texts is stored with the edit, so it is held to a
   // size of its own. Not run through Drive, where the 100 KiB of a record refuses first.
-  it.skipIf(r.drive)("refuses a replacement whose card would show more than 1 MiB of the tab", async () => {
-    // Splitting the second item renumbers the third, so the card shows the third whole, before
-    // and after: twice the padding.
-    let docs = new DocsModel();
-    docs.setNumberedList(MAIN_TAB, ["a", "b", `c ${"x".repeat(600_000)}`]);
-    docs.install();
-    let facet = "oversized-card";
+  it.skipIf(r.drive)(
+    "refuses a replacement whose card would show more than 1 MiB of the tab",
+    async () => {
+      // Splitting the second item renumbers the third, so the card shows the third whole, before
+      // and after: twice the padding.
+      let docs = new DocsModel();
+      docs.setNumberedList(MAIN_TAB, ["a", "b", `c ${"x".repeat(600_000)}`]);
+      docs.install();
+      let facet = "oversized-card";
 
-    await expect(Promise.resolve(hooks().submitReplace(facet, "b", "b\n\nplain"))).rejects.toThrow(
-      "replaceText: what this edit's approval card would show exceeds the 1048576-byte safe " +
-      "submission limit. Split the edit into smaller ones.");
-    // Refused by the check against the tab, so the read it took is authorized.
-    expect(await hooks().lastObservations).toEqual([GENERIC_READ]);
-    expect(await hooks().lastActionDescription).toBe("");
-    expect((await hooks().storedKeys(facet, "doc")).filter(key => key.startsWith("pending:action:")))
-      .toEqual([]);
-    expect(docs.contentBatches).toBe(0);
-  });
+      await expect(
+        Promise.resolve(hooks().submitReplace(facet, "b", "b\n\nplain")),
+      ).rejects.toThrow(
+        "replaceText: what this edit's approval card would show exceeds the 1048576-byte safe " +
+          "submission limit. Split the edit into smaller ones.",
+      );
+      // Refused by the check against the tab, so the read it took is authorized.
+      expect(await hooks().lastObservations).toEqual([GENERIC_READ]);
+      expect(await hooks().lastActionDescription).toBe("");
+      expect(
+        (await hooks().storedKeys(facet, "doc")).filter((key) => key.startsWith("pending:action:")),
+      ).toEqual([]);
+      expect(docs.contentBatches).toBe(0);
+    },
+  );
 
   it.skipIf(r.drive)("rejects complex Markdown before reading the document", async () => {
     let docs = new DocsModel();
     docs.install();
 
-    await expect(Promise.resolve(
-      hooks().submitAppend("complex-append", "*x* ".repeat(2_501)),
-    )).rejects.toThrow(/5000-formatting-token complexity limit/);
+    await expect(
+      Promise.resolve(hooks().submitAppend("complex-append", "*x* ".repeat(2_501))),
+    ).rejects.toThrow(/5000-formatting-token complexity limit/);
     expect(docs.documentFetches).toBe(0);
     expect(await hooks().lastActionDescription).toBe("");
   });
@@ -3874,13 +4644,15 @@ describe.each(RUNS)("Google Doc write receipts, $name", r => {
 
     await hooks().submitAppend("numbered-append", "3. three\n4. four");
     expect(await hooks().lastActionFields).toEqual([
-      markdownField("Requested", "3. three\n4. four"), markdownField("Resulting", "1. three\n1. four"),
+      markdownField("Requested", "3. three\n4. four"),
+      markdownField("Resulting", "1. three\n1. four"),
     ]);
 
     // A bulleted list between two numbered items ends the first one's list, so the second starts another.
     await hooks().submitAppend("numbered-append", "1. one\n\n- apart\n\n2. two");
     expect(await hooks().lastActionFields).toEqual([
-      markdownField("Requested", "1. one\n\n- apart\n\n2. two"), markdownField("Resulting", "1. one\n\n- apart\n\n1. two"),
+      markdownField("Requested", "1. one\n\n- apart\n\n2. two"),
+      markdownField("Resulting", "1. one\n\n- apart\n\n1. two"),
     ]);
   });
 
@@ -3953,7 +4725,9 @@ describe.each(RUNS)("Google Doc write receipts, $name", r => {
     let firstId = await hooks().submitAppend("trailing-empty-append", "added");
     let content = await hooks().readContent("trailing-empty-append");
     let secondId = await hooks().submitReplace(
-      "trailing-empty-append", content.trimEnd(), "changed",
+      "trailing-empty-append",
+      content.trimEnd(),
+      "changed",
     );
 
     expect(await hooks().applyAction("trailing-empty-append", firstId)).toBeNull();
@@ -4000,12 +4774,15 @@ describe.each(RUNS)("Google Doc write receipts, $name", r => {
   // Bound alone: a Drive binding's comment writes are its session's, tried in the Drive block.
   it.skipIf(r.drive).each(["suggestEdit", "comment"] as const)(
     "reads the document for an approved edit once the connection's own %s has been applied",
-    async method => {
+    async (method) => {
       let warn = vi.spyOn(console, "warn").mockImplementation(() => {});
       let facet = `copy-own-${method}`;
       let { docs, actionId } = await queuedOnCopy(facet);
-      let own = await hooks().callDoc(facet, method,
-        method === "comment" ? ["Really?", { quote: "Alpha" }] : ["Beta", "Gamma"]);
+      let own = await hooks().callDoc(
+        facet,
+        method,
+        method === "comment" ? ["Really?", { quote: "Alpha" }] : ["Beta", "Gamma"],
+      );
       expect(await hooks().applyAction(facet, own.actionId!)).toBeNull();
 
       let from = requestsMade();
@@ -4015,7 +4792,8 @@ describe.each(RUNS)("Google Doc write receipts, $name", r => {
       expect(docs.contentBatches).toBe(1);
       // A copy read after it builds a write again.
       expect(await nextOnCopy(facet)).toEqual(["content", "cleanup"]);
-    });
+    },
+  );
 
   // The read fetches the document with the first edit's marker still in it, and the deletion
   // then moves the revision: nothing else tells that copy from a current one. The answer can
@@ -4023,51 +4801,59 @@ describe.each(RUNS)("Google Doc write receipts, $name", r => {
   it.each([
     ["while the marker was being deleted", false],
     ["before the marker was deleted, in an answer that came after", true],
-  ] as const)("reads the document for an approved edit when the copy was read %s", async (_when, late) => {
-    let warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    let facet = `copy-read-in-cleanup-${late ? "late" : "inside"}`;
-    let { docs, actionId } = await queuedOnCopy(facet);
-    let second = await hooks().submitAppend(facet, "Second");
-    await hooks().readContent(facet);
+  ] as const)(
+    "reads the document for an approved edit when the copy was read %s",
+    async (_when, late) => {
+      let warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+      let facet = `copy-read-in-cleanup-${late ? "late" : "inside"}`;
+      let { docs, actionId } = await queuedOnCopy(facet);
+      let second = await hooks().submitAppend(facet, "Second");
+      await hooks().readContent(facet);
 
-    let model = globalThis.fetch;
-    let markersRead: number[] = [];
-    let reading: Promise<string> | undefined;
-    let answered: (() => void) | undefined;
-    vi.stubGlobal("fetch", vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
-      let kind = docsRequestKind(input, init);
-      if (markersRead.length === 0 && kind === "cleanup") {
-        markersRead.push(docs.markers.size);
-        if (late) {
-          let asked = new Promise<void>(resolve => { answered = resolve; });
-          reading = hooks().readContent(facet);
-          await asked;
-        } else {
-          await hooks().readContent(facet);
-        }
-      } else if (answered && kind === "read") {
-        let deliver = answered;
-        answered = undefined;
-        let answer = await model(input, init);
-        deliver();
-        // A timer, which a Drive binding's apply does not hang on as it does on a held promise.
-        await new Promise(resolve => setTimeout(resolve, 50));
-        return answer;
-      }
-      return model(input, init);
-    }));
-    expect(await hooks().applyAction(facet, actionId)).toBeNull();
-    await reading;
-    expect(markersRead).toEqual([1]);
+      let model = globalThis.fetch;
+      let markersRead: number[] = [];
+      let reading: Promise<string> | undefined;
+      let answered: (() => void) | undefined;
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+          let kind = docsRequestKind(input, init);
+          if (markersRead.length === 0 && kind === "cleanup") {
+            markersRead.push(docs.markers.size);
+            if (late) {
+              let asked = new Promise<void>((resolve) => {
+                answered = resolve;
+              });
+              reading = hooks().readContent(facet);
+              await asked;
+            } else {
+              await hooks().readContent(facet);
+            }
+          } else if (answered && kind === "read") {
+            let deliver = answered;
+            answered = undefined;
+            let answer = await model(input, init);
+            deliver();
+            // A timer, which a Drive binding's apply does not hang on as it does on a held promise.
+            await new Promise((resolve) => setTimeout(resolve, 50));
+            return answer;
+          }
+          return model(input, init);
+        }),
+      );
+      expect(await hooks().applyAction(facet, actionId)).toBeNull();
+      await reading;
+      expect(markersRead).toEqual([1]);
 
-    let from = requestsMade();
-    expect(await hooks().applyAction(facet, second)).toBeNull();
-    expect(docsRequestsSince(from)).toEqual(["read", "content", "cleanup"]);
-    expect(copyRefusals(warn)).toEqual([]);
-    expect(docs.text()).toBe("Alpha\nBeta\nAppended\nSecond");
-    // A copy read after the deletion builds a write again.
-    expect(await nextOnCopy(facet)).toEqual(["content", "cleanup"]);
-  });
+      let from = requestsMade();
+      expect(await hooks().applyAction(facet, second)).toBeNull();
+      expect(docsRequestsSince(from)).toEqual(["read", "content", "cleanup"]);
+      expect(copyRefusals(warn)).toEqual([]);
+      expect(docs.text()).toBe("Alpha\nBeta\nAppended\nSecond");
+      // A copy read after the deletion builds a write again.
+      expect(await nextOnCopy(facet)).toEqual(["content", "cleanup"]);
+    },
+  );
 
   describe("a revision id returned 24 hours ago", () => {
     const T = Date.UTC(2026, 0, 1);
@@ -4128,8 +4914,9 @@ describe.each(RUNS)("Google Doc write receipts, $name", r => {
     let replaced = await hooks().submitReplace(facet, "Beta", "Gamma");
     expect(await hooks().readContent(facet)).toBe("Alpha\n\nGamma\n");
     whileWriting(() => taken.externalEdit(MAIN_TAB, "Alpha\nDelta"));
-    expect(await hooks().applyAction(facet, replaced))
-      .toContain("replaceText: oldMarkdown was not found");
+    expect(await hooks().applyAction(facet, replaced)).toContain(
+      "replaceText: oldMarkdown was not found",
+    );
     expect(docsRequestsSince(0)).toEqual(["content", "read"]);
     expect(taken.contentBatches).toBe(0);
     expect(taken.text()).toBe("Alpha\nDelta");
@@ -4137,7 +4924,9 @@ describe.each(RUNS)("Google Doc write receipts, $name", r => {
 
   it("settles a write whose answer was lost from the copy a read stored since", async () => {
     let facet = "copy-holds-marker";
-    let { docs, actionId } = await queuedOnCopy(facet, model => { model.ambiguousContentResponses = 1; });
+    let { docs, actionId } = await queuedOnCopy(facet, (model) => {
+      model.ambiguousContentResponses = 1;
+    });
     expect(await hooks().applyAction(facet, actionId)).toMatch(/content response lost/);
     expect(docs.contentBatches).toBe(1);
 
@@ -4155,28 +4944,35 @@ describe.each(RUNS)("Google Doc write receipts, $name", r => {
 
   // Bound alone: a rejection through a Drive binding replays nothing, since no document is in
   // hand there.
-  it.skipIf(r.drive)("replays the queue over the copy held when an edit is rejected after its approval failed", async () => {
-    vi.spyOn(console, "warn").mockImplementation(() => {});
-    let docs = docsWithBody(tableBody());
-    docs.unsentContentRequests = 1;
-    let facet = "copy-kept-for-rejection";
-    let above = await edit(
-      facet, "insertTable", { rows: 1, columns: 1, cells: [["New"]], after: "Before" });
-    let rows = await edit(facet, "insertTableRows", { table: 1, cells: [["Ship docs", "Open"]] });
+  it.skipIf(r.drive)(
+    "replays the queue over the copy held when an edit is rejected after its approval failed",
+    async () => {
+      vi.spyOn(console, "warn").mockImplementation(() => {});
+      let docs = docsWithBody(tableBody());
+      docs.unsentContentRequests = 1;
+      let facet = "copy-kept-for-rejection";
+      let above = await edit(facet, "insertTable", {
+        rows: 1,
+        columns: 1,
+        cells: [["New"]],
+        after: "Before",
+      });
+      let rows = await edit(facet, "insertTableRows", { table: 1, cells: [["Ship docs", "Open"]] });
 
-    // The batch built from the copy never reached Google. The copy is not retired with it.
-    expect(await hooks().applyAction(facet, above.actionId)).toMatch(/connection dropped/);
-    expect(docs.contentBatches).toBe(0);
-    await hooks().rejectAction(facet, above.actionId);
+      // The batch built from the copy never reached Google. The copy is not retired with it.
+      expect(await hooks().applyAction(facet, above.actionId)).toMatch(/connection dropped/);
+      expect(docs.contentBatches).toBe(0);
+      await hooks().rejectAction(facet, above.actionId);
 
-    // As in 'follows a table past a rejected insertion above it': the change behind is kept.
-    let preview = `Before\n\n${tableOf([...TABLE_ROWS, ["Ship docs", "Open"]])}\n\nAfter\n`;
-    expect(await hooks().readContent(facet)).toBe(preview);
-    expect(await hooks().applyAction(facet, rows.actionId)).toBeNull();
-    passSnapshotTtl();
-    expect(await hooks().readContent(facet)).toBe(preview);
-    expect(docs.contentBatches).toBe(1);
-  });
+      // As in 'follows a table past a rejected insertion above it': the change behind is kept.
+      let preview = `Before\n\n${tableOf([...TABLE_ROWS, ["Ship docs", "Open"]])}\n\nAfter\n`;
+      expect(await hooks().readContent(facet)).toBe(preview);
+      expect(await hooks().applyAction(facet, rows.actionId)).toBeNull();
+      passSnapshotTtl();
+      expect(await hooks().readContent(facet)).toBe(preview);
+      expect(docs.contentBatches).toBe(1);
+    },
+  );
 
   // Restarts every object, the Drive binding's receipt included (drive-editors.test.ts).
   it.skipIf(r.drive)("cleans a retained receipt after restart before the next write", async () => {
@@ -4223,9 +5019,7 @@ describe.each(RUNS)("Google Doc write receipts, $name", r => {
     docs.install();
     let actionId = await hooks().submitAppend("duplicates", "first");
 
-    expect(await hooks().applyAction("duplicates", actionId)).toMatch(
-      /multiple write markers/,
-    );
+    expect(await hooks().applyAction("duplicates", actionId)).toMatch(/multiple write markers/);
     expect(docs.contentBatches).toBe(0);
 
     docs.clearMarkers();
@@ -4276,20 +5070,23 @@ describe.each(RUNS)("Google Doc write receipts, $name", r => {
   // nothing is left to overlay the snapshot the submission cached: it must not be served.
   // Not run through Drive: a Docs request held by a promise the test releases hangs a Drive
   // binding's apply in this harness, though a timer's does not (see the Drive block's run).
-  it.skipIf(r.drive)("stops serving the pre-write snapshot once the write is committed", async () => {
-    let docs = new DocsModel();
-    docs.install();
-    let actionId = await hooks().submitAppend("cleanup-read", "first");
-    let cleanup = docs.hold("cleanup");
+  it.skipIf(r.drive)(
+    "stops serving the pre-write snapshot once the write is committed",
+    async () => {
+      let docs = new DocsModel();
+      docs.install();
+      let actionId = await hooks().submitAppend("cleanup-read", "first");
+      let cleanup = docs.hold("cleanup");
 
-    let apply = hooks().applyAction("cleanup-read", actionId);
-    await cleanup.reached;
-    let content = await hooks().readContent("cleanup-read");
-    cleanup.release();
+      let apply = hooks().applyAction("cleanup-read", actionId);
+      await cleanup.reached;
+      let content = await hooks().readContent("cleanup-read");
+      cleanup.release();
 
-    expect(content).toContain("first");
-    expect(await apply).toBeNull();
-  });
+      expect(content).toContain("first");
+      expect(await apply).toBeNull();
+    },
+  );
 
   // A read that asked Google before the write landed gets the old document back after the handoff
   // removed the edit from the queue: replayed over, it would show the approved edit missing.
@@ -4317,8 +5114,7 @@ describe.each(RUNS)("Google Doc write receipts, $name", r => {
     docs.ambiguousContentResponses = 1;
     docs.install();
     let actionId = await hooks().submitAppend("lost-response", "first");
-    expect(await hooks().applyAction("lost-response", actionId))
-      .toMatch(/content response lost/);
+    expect(await hooks().applyAction("lost-response", actionId)).toMatch(/content response lost/);
     expect(docs.markers.size).toBe(1);
 
     // Past the snapshot TTL, so the next read refetches the document -- which holds the append
@@ -4349,7 +5145,8 @@ describe.each(RUNS)("Google Doc write receipts, $name", r => {
     expect(docs.tables()[0].rows).toHaveLength(3);
     r.appliedAgain(await hooks().applyAction(facet, actionId));
     expect(await hooks().readContent(facet)).toBe(
-      `Before\n\n${tableOf([...TABLE_ROWS, ["a", "b"]])}\n\nAfter\n`);
+      `Before\n\n${tableOf([...TABLE_ROWS, ["a", "b"]])}\n\nAfter\n`,
+    );
   });
 
   it("reads a lost-response table change once", async () => {
@@ -4364,7 +5161,8 @@ describe.each(RUNS)("Google Doc write receipts, $name", r => {
     passSnapshotTtl();
 
     expect(await hooks().readContent(facet)).toBe(
-      `Before\n\n${tableOf([...TABLE_ROWS, ["a", "b"]])}\n\nAfter\n`);
+      `Before\n\n${tableOf([...TABLE_ROWS, ["a", "b"]])}\n\nAfter\n`,
+    );
     expect(await hooks().applyAction(facet, actionId)).toBeNull();
     expect(docs.contentBatches).toBe(1);
   });
@@ -4381,7 +5179,8 @@ describe("Google Doc table changes stored during an approval", () => {
     let first = await queueFirst(facet);
     // The snapshot is fresh, so the next write asks Google nothing.
     expect(await hooks().readContent(facet)).toBe(
-      TWO_CONTENT.replace("</table>", `${rowOf("a", "b")}\n</table>`));
+      TWO_CONTENT.replace("</table>", `${rowOf("a", "b")}\n</table>`),
+    );
     docs.externalCellEdit(0, 0, 0, "Chore");
     let read = docs.hold("read");
 
@@ -4450,7 +5249,9 @@ describe("Google Doc writes from several sessions", () => {
     let reading = Promise.resolve(hooks().readContent(facet));
     let settled: string[] = [];
     for (let [name, call] of Object.entries({ second, third, reading })) {
-      let note = () => { settled.push(name); };
+      let note = () => {
+        settled.push(name);
+      };
       call.then(note, note);
     }
     // A stored record's read takes no turn, so it answers while the first write is held; the pause
@@ -4481,8 +5282,9 @@ describe("Google Doc writes from several sessions", () => {
 describe("Google Doc edits stored under an earlier rendering", () => {
   const PREVIOUS_RENDERING = 6;
   const STRUCTURED = "replaceText: structured content cannot be edited";
-  const previous = (action: Record<string, unknown>) =>
-    [storedAction(1, { ...action, markdownVersion: PREVIOUS_RENDERING })];
+  const previous = (action: Record<string, unknown>) => [
+    storedAction(1, { ...action, markdownVersion: PREVIOUS_RENDERING }),
+  ];
 
   // 6 read an upright subtitle as italic, so a quote unique under it can be unique under the
   // current rendering as another paragraph's. Neither kind is replayed or sent.
@@ -4497,7 +5299,9 @@ describe("Google Doc edits stored under an earlier rendering", () => {
     await hooks().applyStorage(facet, previous(action));
 
     expect(await hooks().readContent(facet)).toBe("base\n");
-    expect(await hooks().applyAction(facet, 1)).toContain("queued under an earlier Markdown format");
+    expect(await hooks().applyAction(facet, 1)).toContain(
+      "queued under an earlier Markdown format",
+    );
     expect(docs.text()).toBe("base");
     expect(docs.contentBatches).toBe(0);
   });
@@ -4514,7 +5318,6 @@ describe("Google Doc edits stored under an earlier rendering", () => {
     expect(await hooks().applyAction(facet, 1)).toContain(STRUCTURED);
     expect(docs.contentBatches).toBe(0);
   });
-
 });
 
 describe("Google Doc metadata", () => {
@@ -4557,8 +5360,9 @@ describe("Google Doc metadata", () => {
     expect(await hooks().readMetadata("metadata-read-only")).toBe(first);
 
     docs.driveModifiedTime = "2026-01-02T04:00:00Z";
-    expect(await hooks().readMetadata("metadata-read-only"))
-      .toBe(new Date("2026-01-02T04:00:00Z").valueOf());
+    expect(await hooks().readMetadata("metadata-read-only")).toBe(
+      new Date("2026-01-02T04:00:00Z").valueOf(),
+    );
   });
 
   it("holds the modification time steady when Drive metadata is not granted", async () => {
@@ -4580,20 +5384,22 @@ describe("Google Doc metadata", () => {
     ["an outage", "metadata-drive-outage", { status: 500 }],
     ["a quota refusal", "metadata-drive-quota", { status: 403, reason: "userRateLimitExceeded" }],
     ["a malformed reply", "metadata-drive-malformed", "malformed"],
-  ] as const)("fails a metadata read rather than dating a document from %s", async (
-    _case, facetName, failure,
-  ) => {
-    let docs = new DocsModel();
-    docs.editable = false;
-    docs.driveFailure = failure;
-    docs.install();
+  ] as const)(
+    "fails a metadata read rather than dating a document from %s",
+    async (_case, facetName, failure) => {
+      let docs = new DocsModel();
+      docs.editable = false;
+      docs.driveFailure = failure;
+      docs.install();
 
-    await expect(Promise.resolve(hooks().readMetadata(facetName))).rejects.toThrow();
+      await expect(Promise.resolve(hooks().readMetadata(facetName))).rejects.toThrow();
 
-    docs.driveFailure = null;
-    expect(await hooks().readMetadata(facetName))
-      .toBe(new Date("2026-01-02T03:04:05Z").valueOf());
-  });
+      docs.driveFailure = null;
+      expect(await hooks().readMetadata(facetName)).toBe(
+        new Date("2026-01-02T03:04:05Z").valueOf(),
+      );
+    },
+  );
 });
 
 // Google withholds revisionId from a caller without edit access, which is the ordinary case for
@@ -4630,7 +5436,10 @@ describe("Google Doc preview", () => {
     expect(files[0].code).toContain("gadget.readDrawing(");
     expect(files[0].code).toContain("gadget.readPendingDrawing(");
     // Each module it imports is one of the files beside it.
-    for (let [, path] of files.map(({ code }) => code).join("\n").matchAll(/ from '\.\/([^']+)'/g)) {
+    for (let [, path] of files
+      .map(({ code }) => code)
+      .join("\n")
+      .matchAll(/ from '\.\/([^']+)'/g)) {
       expect(PREVIEW_PATHS).toContain(path);
     }
   });
@@ -4651,29 +5460,37 @@ const NOT_IN_METRICS =
   'replaceText: oldMarkdown was not found in the current simulated tab "metrics". ' +
   'Make sure the text exactly matches content returned by getContent("metrics").';
 
-describe.each(RUNS)("Google Doc tab isolation, $name", r => {
+describe.each(RUNS)("Google Doc tab isolation, $name", (r) => {
   inRun(r);
 
   it("applies every tab's batch with the model, or none of it", async () => {
     let docs = nestedDocs();
     let documentUrl = "https://docs.googleapis.com/v1/documents/doc-1";
     /** One batch that inserts an `x` at an index of each tab named. */
-    let batch = (...inserts: [tabId: string, index: number][]) => docs.fetch(
-      `${documentUrl}:batchUpdate`, { method: "POST", body: JSON.stringify({
-        requests: inserts.map(([tabId, index]) => (
-          { insertText: { location: { index, tabId }, text: "x" } })),
-      }) });
+    let batch = (...inserts: [tabId: string, index: number][]) =>
+      docs.fetch(`${documentUrl}:batchUpdate`, {
+        method: "POST",
+        body: JSON.stringify({
+          requests: inserts.map(([tabId, index]) => ({
+            insertText: { location: { index, tabId }, text: "x" },
+          })),
+        }),
+      });
     let revision = async () => (await docs.fetch(`${documentUrl}?fields=revisionId`)).json();
     let before = await revision();
 
     // The second tab's index lies past its only paragraph, which Google refuses.
     let refused = await batch([MAIN_TAB, 1], ["details", 99]);
     expect(refused.status).toBe(400);
-    expect(await refused.json()).toEqual({ error: {
-      code: 400, status: "INVALID_ARGUMENT",
-      message: "The insertion index must be inside the bounds of an existing paragraph. " +
-        "You can still create new paragraphs by inserting newlines.",
-    } });
+    expect(await refused.json()).toEqual({
+      error: {
+        code: 400,
+        status: "INVALID_ARGUMENT",
+        message:
+          "The insertion index must be inside the bounds of an existing paragraph. " +
+          "You can still create new paragraphs by inserting newlines.",
+      },
+    });
     expect(docs.text(MAIN_TAB)).toBe("shared");
     expect(docs.text("details")).toBe("shared");
     expect(await revision()).toEqual(before);
@@ -4736,11 +5553,12 @@ describe.each(RUNS)("Google Doc tab isolation, $name", r => {
   it("submits nothing for an omitted or unknown tab", async () => {
     let docs = nestedDocs();
 
-    await expect(Promise.resolve(hooks().submitAppend("tabs-selector", "added")))
-      .rejects.toThrow(/tabId is required for documents with multiple tabs/);
-    await expect(Promise.resolve(
-      hooks().submitReplace("tabs-selector", "shared", "changed", "ghost"),
-    )).rejects.toThrow(/no tab with ID "ghost"/);
+    await expect(Promise.resolve(hooks().submitAppend("tabs-selector", "added"))).rejects.toThrow(
+      /tabId is required for documents with multiple tabs/,
+    );
+    await expect(
+      Promise.resolve(hooks().submitReplace("tabs-selector", "shared", "changed", "ghost")),
+    ).rejects.toThrow(/no tab with ID "ghost"/);
 
     expect(docs.contentBatches).toBe(0);
     expect(docs.text("metrics")).toBe("shared");
@@ -4749,23 +5567,32 @@ describe.each(RUNS)("Google Doc tab isolation, $name", r => {
   // A failed edit still tells the caller whether a tab, or the text in it, exists. Leaving the
   // write paths ungated would let a caller ask through appendText what getContent refuses.
   it.each([
-    ["an omitted tab", () => hooks().submitAppend("tabs-write-oracle", "added"),
-      /tabId is required for documents with multiple tabs/],
-    ["an unknown tab", () => hooks().submitAppend("tabs-write-oracle", "added", "ghost"),
-      /no tab with ID "ghost"/],
-    ["unmatched text",
+    [
+      "an omitted tab",
+      () => hooks().submitAppend("tabs-write-oracle", "added"),
+      /tabId is required for documents with multiple tabs/,
+    ],
+    [
+      "an unknown tab",
+      () => hooks().submitAppend("tabs-write-oracle", "added", "ghost"),
+      /no tab with ID "ghost"/,
+    ],
+    [
+      "unmatched text",
       () => hooks().submitReplace("tabs-write-oracle", "absent", "changed", "metrics"),
-      /was not found in the current simulated tab/],
-  ] as const)("authorizes a generic observation when an edit fails on %s", async (
-    _case, submit, message,
-  ) => {
-    let docs = nestedDocs();
+      /was not found in the current simulated tab/,
+    ],
+  ] as const)(
+    "authorizes a generic observation when an edit fails on %s",
+    async (_case, submit, message) => {
+      let docs = nestedDocs();
 
-    await expect(Promise.resolve(submit())).rejects.toThrow(message);
+      await expect(Promise.resolve(submit())).rejects.toThrow(message);
 
-    expect(await hooks().lastObservations).toEqual([GENERIC_READ]);
-    expect(docs.contentBatches).toBe(0);
-  });
+      expect(await hooks().lastObservations).toEqual([GENERIC_READ]);
+      expect(docs.contentBatches).toBe(0);
+    },
+  );
 
   it("is not suppressed by a same-named write marker in another tab", async () => {
     vi.spyOn(crypto, "randomUUID").mockReturnValue("fixed-write-id");
@@ -4787,13 +5614,15 @@ describe.each(RUNS)("Google Doc tab isolation, $name", r => {
     docs.removeTab("metrics");
     expect(await hooks().applyAction("tabs-deleted", actionId)).toBe(
       'appendText: no tab with ID "metrics" exists in this document. ' +
-      "Call listTabs() to refresh the tab list.");
+        "Call listTabs() to refresh the tab list.",
+    );
 
     // Approving it again must not report success for a write that never happened, and must not
     // decay into "unknown action" either — rejecting is the way out.
     let repeated = run.unapplied(
       'appendText: no tab with ID "metrics" exists in this document. ' +
-      "Call listTabs() to refresh the tab list.");
+        "Call listTabs() to refresh the tab list.",
+    );
     expect(await hooks().applyAction("tabs-deleted", actionId)).toBe(repeated);
     expect(await hooks().applyAction("tabs-deleted", actionId)).toBe(repeated);
 
@@ -4887,8 +5716,9 @@ describe.each(RUNS)("Google Doc tab isolation, $name", r => {
     // The reason that replay stored, which both hosts answer with.
     expect(await hooks().applyAction(facet, stale)).toBe(
       `Pending Google Doc edits could not be replayed after edit ${first} was applied: ` +
-      `${NOT_IN_METRICS} This edit was dropped from the document. ` +
-      "Reject it and retry if it is still needed.");
+        `${NOT_IN_METRICS} This edit was dropped from the document. ` +
+        "Reject it and retry if it is still needed.",
+    );
     expect(docs.contentBatches).toBe(2);
     expect(docs.text(MAIN_TAB)).toBe("shared\nalpha\nbeta");
     expect(docs.text("metrics")).toBe("rewritten");
@@ -4899,9 +5729,13 @@ describe.each(RUNS)("Google Doc tab isolation, $name", r => {
     let facet = "tabs-listing-marks-none";
     let stale = await hooks().submitReplace(facet, "shared", "changed", "metrics");
     /** The edit as it is stored, or, through Drive, that it still awaits a decision. */
-    let queued = async () => run.drive
-      ? rawHooks().driveQueued(`drive:${facet}`, { scope: { kind: "file", fileId: "doc-1" }, access: "write" })
-      : hooks().storedValue(facet, "doc", `pending:action:${stale}`);
+    let queued = async () =>
+      run.drive
+        ? rawHooks().driveQueued(`drive:${facet}`, {
+            scope: { kind: "file", fileId: "doc-1" },
+            access: "write",
+          })
+        : hooks().storedValue(facet, "doc", `pending:action:${stale}`);
     let before = await queued();
     docs.externalEdit("metrics", "rewritten");
     passSnapshotTtl();
@@ -4912,27 +5746,31 @@ describe.each(RUNS)("Google Doc tab isolation, $name", r => {
     expect(docs.documentFetches).toBe(fetches + 1);
     expect(await queued()).toEqual(before);
     expect(before).toEqual(
-      run.drive ? [stale] : expect.objectContaining({ kv: expect.stringContaining('"changed"') }));
+      run.drive ? [stale] : expect.objectContaining({ kv: expect.stringContaining('"changed"') }),
+    );
   });
 
   // Bound alone: through Drive each fetch gives the snapshot a view with its tabs decoded afresh,
   // the unchanged ones included.
-  it.skipIf(r.drive)("replays a tab's edit over a fetch that brought the tab unchanged", async () => {
-    let docs = nestedDocs();
-    let facet = "tabs-unchanged-replayed";
-    await hooks().submitAppend(facet, "beta", MAIN_TAB);
-    expect(await hooks().readContent(facet, MAIN_TAB)).toBe("shared\n\nbeta\n");
-    docs.externalEdit("metrics", "rewritten");
-    passSnapshotTtl();
-    let before = { folds: replayCost.folds, fetches: docs.documentFetches };
+  it.skipIf(r.drive)(
+    "replays a tab's edit over a fetch that brought the tab unchanged",
+    async () => {
+      let docs = nestedDocs();
+      let facet = "tabs-unchanged-replayed";
+      await hooks().submitAppend(facet, "beta", MAIN_TAB);
+      expect(await hooks().readContent(facet, MAIN_TAB)).toBe("shared\n\nbeta\n");
+      docs.externalEdit("metrics", "rewritten");
+      passSnapshotTtl();
+      let before = { folds: replayCost.folds, fetches: docs.documentFetches };
 
-    expect(await hooks().readContent(facet, MAIN_TAB)).toBe("shared\n\nbeta\n");
+      expect(await hooks().readContent(facet, MAIN_TAB)).toBe("shared\n\nbeta\n");
 
-    // Fetched again: the read replays the tab's one edit over the tab it brought.
-    expect(docs.documentFetches).toBe(before.fetches + 1);
-    expect(replayCost.folds).toBe(before.folds + 1);
-    expect(await hooks().readContent(facet, "metrics")).toBe("rewritten\n");
-  });
+      // Fetched again: the read replays the tab's one edit over the tab it brought.
+      expect(docs.documentFetches).toBe(before.fetches + 1);
+      expect(replayCost.folds).toBe(before.folds + 1);
+      expect(await hooks().readContent(facet, "metrics")).toBe("rewritten\n");
+    },
+  );
 
   it("serializes a tab's queue to queue an edit only where the read that prepares it is authorized", async () => {
     nestedDocs();
@@ -4963,7 +5801,11 @@ describe.each(RUNS)("Google Doc tab isolation, $name", r => {
 });
 
 /** Queues `addTab(title, options)` on `facet`, returning its provisional ID and action. */
-async function addTab(facet: string, title: string, options?: { parentTabId?: string; index?: number }) {
+async function addTab(
+  facet: string,
+  title: string,
+  options?: { parentTabId?: string; index?: number },
+) {
   let call = await hooks().callDoc(facet, "addTab", options ? [title, options] : [title]);
   if (call.error !== undefined) throw new Error(call.error);
   return { tabId: call.value as string, actionId: call.actionId!, action: call.action! };
@@ -4992,14 +5834,17 @@ describe("adding a Google Doc tab", () => {
     expect(await hooks().readContent("add-tab", added.tabId)).toBe("\n");
     let appendId = await hooks().submitAppend("add-tab", "Hello", added.tabId);
     // The approval names the tab by its title: its provisional ID names nothing the user can find.
-    expect(await hooks().lastActionDescription)
-      .toBe('Append content to the end of tab "Notes" (new tab).');
+    expect(await hooks().lastActionDescription).toBe(
+      'Append content to the end of tab "Notes" (new tab).',
+    );
     expect(await hooks().readContent("add-tab", added.tabId)).toBe("Hello\n");
     // The document now has two tabs, so a tab must be named.
-    await expect(Promise.resolve(hooks().readContent("add-tab")))
-      .rejects.toThrow("tabId is required for documents with multiple tabs");
-    expect(await hooks().applyAction("add-tab", appendId))
-      .toMatch(`Approve earlier edit ${added.actionId}`);
+    await expect(Promise.resolve(hooks().readContent("add-tab"))).rejects.toThrow(
+      "tabId is required for documents with multiple tabs",
+    );
+    expect(await hooks().applyAction("add-tab", appendId)).toMatch(
+      `Approve earlier edit ${added.actionId}`,
+    );
     expect(docs.contentBatches).toBe(0);
 
     expect(await hooks().applyAction("add-tab", added.actionId)).toBeNull();
@@ -5012,7 +5857,7 @@ describe("adding a Google Doc tab", () => {
     expect(docs.text(made.id)).toBe("Hello");
     expect(docs.markerTabIds).toEqual([MAIN_TAB, made.id]);
 
-    expect((await hooks().listTabs("add-tab")).map(tab => tab.id)).toEqual([MAIN_TAB, made.id]);
+    expect((await hooks().listTabs("add-tab")).map((tab) => tab.id)).toEqual([MAIN_TAB, made.id]);
     // The ID the agent was given keeps reaching the tab.
     expect(await hooks().readContent("add-tab", added.tabId)).toBe("Hello\n");
     let laterId = await hooks().submitAppend("add-tab", "More", added.tabId);
@@ -5024,8 +5869,10 @@ describe("adding a Google Doc tab", () => {
     let docs = new DocsModel();
     docs.install();
     let added = await addTab("add-tab-alias-gap", "Notes");
-    expect((await hooks().listTabs("add-tab-alias-gap")).map(tab => tab.id))
-      .toEqual([MAIN_TAB, added.tabId]);
+    expect((await hooks().listTabs("add-tab-alias-gap")).map((tab) => tab.id)).toEqual([
+      MAIN_TAB,
+      added.tabId,
+    ]);
     // The state a handoff leaves between a replay and the read that uses it: Google's ID recorded
     // for the provisional one, while the replay still lists the tab under the provisional one.
     await hooks().applyStorage("add-tab-alias-gap", [
@@ -5035,7 +5882,8 @@ describe("adding a Google Doc tab", () => {
     expect(await hooks().readContent("add-tab-alias-gap", added.tabId)).toBe("\n");
     let child = await addTab("add-tab-alias-gap", "Child", { parentTabId: added.tabId });
     expect(child.action.description).toBe(
-      'Add a new, empty tab under tab "Notes" (new tab), after the tabs already there.');
+      'Add a new, empty tab under tab "Notes" (new tab), after the tabs already there.',
+    );
   });
 
   it("reads a new tab's queued edits while the replay lists it beside the tab Google made", async () => {
@@ -5049,8 +5897,11 @@ describe("adding a Google Doc tab", () => {
     docs.externalEdit();
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(Date.now() + 60_000);
-    expect((await hooks().listTabs("add-tab-alias-both")).map(tab => tab.id))
-      .toEqual([MAIN_TAB, "t.google", added.tabId]);
+    expect((await hooks().listTabs("add-tab-alias-both")).map((tab) => tab.id)).toEqual([
+      MAIN_TAB,
+      "t.google",
+      added.tabId,
+    ]);
     await hooks().applyStorage("add-tab-alias-both", [
       { kind: "put", key: "docAddedTabs", value: { [added.tabId]: "t.google" } },
     ]);
@@ -5065,10 +5916,12 @@ describe("adding a Google Doc tab", () => {
 
     let first = await addTab("add-tab-place", "First", { index: 0 });
     expect(first.action.description).toBe(
-      "Add a new, empty tab at the top level, at position 1 of 3.");
+      "Add a new, empty tab at the top level, at position 1 of 3.",
+    );
     let child = await addTab("add-tab-place", "Child", { parentTabId: first.tabId });
     expect(child.action.description).toBe(
-      'Add a new, empty tab under tab "First" (new tab), after the tabs already there.');
+      'Add a new, empty tab under tab "First" (new tab), after the tabs already there.',
+    );
     expect(await hooks().listTabs("add-tab-place")).toEqual([
       { id: first.tabId, title: "First", index: 0, nestingLevel: 0 },
       { id: child.tabId, title: "Child", parentTabId: first.tabId, index: 0, nestingLevel: 1 },
@@ -5095,7 +5948,11 @@ describe("adding a Google Doc tab", () => {
     ["an empty title", [""], "addTab: title must not be empty."],
     ["a title Google would cut", ["x".repeat(51)], "at most 50 characters"],
     ["an unknown parent", ["X", { parentTabId: "nope" }], 'no tab with ID "nope" exists'],
-    ["an index past the last tab", ["X", { index: 2 }], "from 0 to 1, the number of tabs at the top level"],
+    [
+      "an index past the last tab",
+      ["X", { index: 2 }],
+      "from 0 to 1, the number of tabs at the top level",
+    ],
   ] as const)("refuses %s before queuing anything", async (_case, args, message) => {
     let docs = new DocsModel();
     docs.install();
@@ -5112,9 +5969,10 @@ describe("adding a Google Doc tab", () => {
     let appendId = await hooks().submitAppend("add-tab-reject", "Hello", added.tabId);
 
     expect(await hooks().rejectAction("add-tab-reject", added.actionId)).toEqual({ restart: true });
-    expect((await hooks().listTabs("add-tab-reject")).map(tab => tab.id)).toEqual([MAIN_TAB]);
-    expect(await hooks().applyAction("add-tab-reject", appendId))
-      .toContain(`no tab with ID "${added.tabId}" exists`);
+    expect((await hooks().listTabs("add-tab-reject")).map((tab) => tab.id)).toEqual([MAIN_TAB]);
+    expect(await hooks().applyAction("add-tab-reject", appendId)).toContain(
+      `no tab with ID "${added.tabId}" exists`,
+    );
     expect(docs.tabs).toHaveLength(1);
     expect(docs.contentBatches).toBe(0);
   });
@@ -5122,21 +5980,44 @@ describe("adding a Google Doc tab", () => {
   /** A tab queued on `facet`, and three edits queued for it: a table, a row of it, a cell's text. */
   async function queueTableInNewTab(facet: string) {
     let added = await addTab(facet, "Notes");
-    let table = await edit(facet, "insertTable",
-      { rows: 2, columns: 2, cells: [["Task", "Owner"], ["Fix login", "Ana"]] }, added.tabId);
+    let table = await edit(
+      facet,
+      "insertTable",
+      {
+        rows: 2,
+        columns: 2,
+        cells: [
+          ["Task", "Owner"],
+          ["Fix login", "Ana"],
+        ],
+      },
+      added.tabId,
+    );
     expect(table.returned).toBe(0);
     let rows = await edit(
-      facet, "insertTableRows", { table: 0, cells: [["Ship", "Ben"]] }, added.tabId);
+      facet,
+      "insertTableRows",
+      { table: 0, cells: [["Ship", "Ben"]] },
+      added.tabId,
+    );
     // Bold is read against a tab's named styles, which the tab still to be added has as a new
     // document's are.
     let cell = await edit(
-      facet, "replaceText", "<p>Ana</p>", "<p><strong>Anna</strong></p>", added.tabId);
+      facet,
+      "replaceText",
+      "<p>Ana</p>",
+      "<p><strong>Anna</strong></p>",
+      added.tabId,
+    );
     let edits = [table.actionId, rows.actionId, cell.actionId];
     /** The tab each of the three stored records names. */
-    let storedTabs = () => Promise.all(edits.map(async id => {
-      let { kv } = await hooks().storedValue(facet, "doc", `pending:action:${id}`);
-      return (JSON.parse(kv!) as { tabId?: string }).tabId;
-    }));
+    let storedTabs = () =>
+      Promise.all(
+        edits.map(async (id) => {
+          let { kv } = await hooks().storedValue(facet, "doc", `pending:action:${id}`);
+          return (JSON.parse(kv!) as { tabId?: string }).tabId;
+        }),
+      );
     return { added, edits, storedTabs };
   }
 
@@ -5147,13 +6028,19 @@ describe("adding a Google Doc tab", () => {
     let { added, edits, storedTabs } = await queueTableInNewTab(facet);
 
     let pending = await hooks().readContent(facet, added.tabId);
-    expect(pending).toContain(tableOf(
-      [["Task", "Owner"], ["Fix login", "<strong>Anna</strong>"], ["Ship", "Ben"]]));
+    expect(pending).toContain(
+      tableOf([
+        ["Task", "Owner"],
+        ["Fix login", "<strong>Anna</strong>"],
+        ["Ship", "Ben"],
+      ]),
+    );
     expect(await storedTabs()).toEqual([added.tabId, added.tabId, added.tabId]);
 
     // The tab's edits wait for its add.
-    expect(await hooks().applyAction(facet, edits[0]))
-      .toBe(STANDALONE.outOfOrder(added.actionId, edits[0]));
+    expect(await hooks().applyAction(facet, edits[0])).toBe(
+      STANDALONE.outOfOrder(added.actionId, edits[0]),
+    );
     expect(docs.contentBatches).toBe(0);
 
     expect(await hooks().applyAction(facet, added.actionId)).toBeNull();
@@ -5168,8 +6055,9 @@ describe("adding a Google Doc tab", () => {
       expect(await hooks().applyAction(facet, id)).toBeNull();
       expect(await hooks().readContent(facet, made)).toBe(pending);
     }
-    expect((await hooks().storedKeys(facet, "doc")).filter(key => key.startsWith("pending:action:")))
-      .toEqual([]);
+    expect(
+      (await hooks().storedKeys(facet, "doc")).filter((key) => key.startsWith("pending:action:")),
+    ).toEqual([]);
     expect(docTabToMarkdown(docs.bodyTab(made)).markdown).toBe(pending);
     expect(await hooks().readContent("add-tab-table-quiet", made)).toBe(pending);
   });
@@ -5181,10 +6069,11 @@ describe("adding a Google Doc tab", () => {
     let { added, edits } = await queueTableInNewTab(facet);
 
     expect(await hooks().rejectAction(facet, added.actionId)).toEqual({ restart: true });
-    expect((await hooks().listTabs(facet)).map(tab => tab.id)).toEqual([MAIN_TAB]);
+    expect((await hooks().listTabs(facet)).map((tab) => tab.id)).toEqual([MAIN_TAB]);
     for (let id of edits) {
-      expect(await hooks().applyAction(facet, id), `edit ${id}`)
-        .toContain(`no tab with ID "${added.tabId}" exists`);
+      expect(await hooks().applyAction(facet, id), `edit ${id}`).toContain(
+        `no tab with ID "${added.tabId}" exists`,
+      );
     }
     expect(docs.tabs).toHaveLength(1);
     expect(docs.contentBatches).toBe(0);
@@ -5197,20 +6086,27 @@ describe("adding a Google Doc tab", () => {
     let added = await addTab("add-tab-lost", "Notes");
     let appendId = await hooks().submitAppend("add-tab-lost", "Hello", added.tabId);
 
-    expect(await hooks().applyAction("add-tab-lost", added.actionId)).toMatch(/content response lost/);
+    expect(await hooks().applyAction("add-tab-lost", added.actionId)).toMatch(
+      /content response lost/,
+    );
     let made = docs.tabs[1];
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(Date.now() + 60_000);
     // Read meanwhile, the add still shows as pending, beside the tab Google made: only an approval
     // can tell its reply was lost, rather than still to come.
-    expect((await hooks().listTabs("add-tab-lost")).map(tab => tab.id))
-      .toEqual([MAIN_TAB, made.id, added.tabId]);
+    expect((await hooks().listTabs("add-tab-lost")).map((tab) => tab.id)).toEqual([
+      MAIN_TAB,
+      made.id,
+      added.tabId,
+    ]);
     expect(await hooks().readContent("add-tab-lost", added.tabId)).toBe("Hello\n");
 
-    expect(await hooks().applyAction("add-tab-lost", added.actionId))
-      .toContain('Google Docs added the tab "Notes", but its reply was lost');
-    expect(await hooks().applyAction("add-tab-lost", appendId))
-      .toContain(`no tab with ID "${added.tabId}" exists`);
+    expect(await hooks().applyAction("add-tab-lost", added.actionId)).toContain(
+      'Google Docs added the tab "Notes", but its reply was lost',
+    );
+    expect(await hooks().applyAction("add-tab-lost", appendId)).toContain(
+      `no tab with ID "${added.tabId}" exists`,
+    );
     expect(docs.tabs).toHaveLength(2);
     expect(docs.contentBatches).toBe(1);
     expect(docs.text(made.id)).toBe("");
@@ -5228,8 +6124,9 @@ describe("adding a Google Doc tab", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(Date.now() + 60_000);
     // The marker is in the document while the approval still awaits Google's reply.
-    expect((await hooks().listTabs("add-tab-in-flight")).map(tab => tab.id))
-      .toContain(added.tabId);
+    expect((await hooks().listTabs("add-tab-in-flight")).map((tab) => tab.id)).toContain(
+      added.tabId,
+    );
     held.release();
 
     expect(await approval).toBeNull();
@@ -5244,17 +6141,20 @@ describe("adding a Google Doc tab", () => {
     let added = await addTab("add-tab-replaced", "Notes");
     let appendId = await hooks().submitAppend("add-tab-replaced", "Hello", added.tabId);
 
-    expect(await hooks().applyAction("add-tab-replaced", added.actionId))
-      .toMatch(/content response lost/);
+    expect(await hooks().applyAction("add-tab-replaced", added.actionId)).toMatch(
+      /content response lost/,
+    );
     // The marker stays in the first tab while the tab the add made is replaced.
     docs.removeTab(docs.tabs[1].id);
     docs.addTab("t.collaborator", "Notes", undefined as unknown as string, "Theirs");
     expect(docs.markers.size).toBe(1);
 
-    expect(await hooks().applyAction("add-tab-replaced", added.actionId))
-      .toContain("its reply was lost, and nothing else tells which tab it is");
-    expect(await hooks().applyAction("add-tab-replaced", appendId))
-      .toContain(`no tab with ID "${added.tabId}" exists`);
+    expect(await hooks().applyAction("add-tab-replaced", added.actionId)).toContain(
+      "its reply was lost, and nothing else tells which tab it is",
+    );
+    expect(await hooks().applyAction("add-tab-replaced", appendId)).toContain(
+      `no tab with ID "${added.tabId}" exists`,
+    );
     expect(docs.text("t.collaborator")).toBe("Theirs");
   });
 
@@ -5265,64 +6165,70 @@ describe("adding a Google Doc tab", () => {
     let added = await addTab("add-tab-renamed", "Notes");
     let appendId = await hooks().submitAppend("add-tab-renamed", "Hello", added.tabId);
 
-    expect(await hooks().applyAction("add-tab-renamed", added.actionId))
-      .toMatch(/content response lost/);
+    expect(await hooks().applyAction("add-tab-renamed", added.actionId)).toMatch(
+      /content response lost/,
+    );
     docs.tabs[1].title = "Renamed";
     docs.touch();
     docs.addTab("t.collaborator", "Notes", undefined as unknown as string);
     docs.externalEdit();
 
-    expect(await hooks().applyAction("add-tab-renamed", added.actionId))
-      .toContain("its reply was lost, and nothing else tells which tab it is");
-    expect(await hooks().applyAction("add-tab-renamed", appendId))
-      .toContain(`no tab with ID "${added.tabId}" exists`);
+    expect(await hooks().applyAction("add-tab-renamed", added.actionId)).toContain(
+      "its reply was lost, and nothing else tells which tab it is",
+    );
+    expect(await hooks().applyAction("add-tab-renamed", appendId)).toContain(
+      `no tab with ID "${added.tabId}" exists`,
+    );
     expect(docs.text("t.collaborator")).toBe("");
   });
 
-  it("refuses a lost add whose marker's tab was deleted, rather than guess or add another",
-    async () => {
-      let docs = new DocsModel();
-      docs.addTab("tab-2", "Second", undefined as unknown as string);
-      docs.ambiguousContentResponses = 1;
-      docs.install();
-      let added = await addTab("add-tab-host-gone", "Notes");
-      let appendId = await hooks().submitAppend("add-tab-host-gone", "Hello", added.tabId);
+  it("refuses a lost add whose marker's tab was deleted, rather than guess or add another", async () => {
+    let docs = new DocsModel();
+    docs.addTab("tab-2", "Second", undefined as unknown as string);
+    docs.ambiguousContentResponses = 1;
+    docs.install();
+    let added = await addTab("add-tab-host-gone", "Notes");
+    let appendId = await hooks().submitAppend("add-tab-host-gone", "Hello", added.tabId);
 
-      expect(await hooks().applyAction("add-tab-host-gone", added.actionId))
-        .toMatch(/content response lost/);
-      // The marker went in the first tab, which a collaborator now deletes.
-      expect(docs.markerTabIds).toEqual([MAIN_TAB]);
-      docs.removeTab(MAIN_TAB);
+    expect(await hooks().applyAction("add-tab-host-gone", added.actionId)).toMatch(
+      /content response lost/,
+    );
+    // The marker went in the first tab, which a collaborator now deletes.
+    expect(docs.markerTabIds).toEqual([MAIN_TAB]);
+    docs.removeTab(MAIN_TAB);
 
-      expect(await hooks().applyAction("add-tab-host-gone", added.actionId))
-        .toContain("no marker of it is left, and a tab has appeared in the document since");
-      expect(docs.tabs.filter(tab => tab.title === "Notes")).toHaveLength(1);
-      expect(docs.contentBatches).toBe(1);
-      expect(await hooks().applyAction("add-tab-host-gone", appendId))
-        .toContain(`no tab with ID "${added.tabId}" exists`);
-      expect(docs.text(docs.tabs.find(tab => tab.title === "Notes")!.id)).toBe("");
-    });
+    expect(await hooks().applyAction("add-tab-host-gone", added.actionId)).toContain(
+      "no marker of it is left, and a tab has appeared in the document since",
+    );
+    expect(docs.tabs.filter((tab) => tab.title === "Notes")).toHaveLength(1);
+    expect(docs.contentBatches).toBe(1);
+    expect(await hooks().applyAction("add-tab-host-gone", appendId)).toContain(
+      `no tab with ID "${added.tabId}" exists`,
+    );
+    expect(docs.text(docs.tabs.find((tab) => tab.title === "Notes")!.id)).toBe("");
+  });
 
-  it("refuses a lost add whose tab was moved under another parent, rather than add another",
-    async () => {
-      let docs = new DocsModel();
-      docs.addTab("tab-2", "Second", undefined as unknown as string);
-      docs.ambiguousContentResponses = 1;
-      docs.install();
-      let added = await addTab("add-tab-moved", "Notes");
+  it("refuses a lost add whose tab was moved under another parent, rather than add another", async () => {
+    let docs = new DocsModel();
+    docs.addTab("tab-2", "Second", undefined as unknown as string);
+    docs.ambiguousContentResponses = 1;
+    docs.install();
+    let added = await addTab("add-tab-moved", "Notes");
 
-      expect(await hooks().applyAction("add-tab-moved", added.actionId))
-        .toMatch(/content response lost/);
-      // A collaborator moves the new tab under "Second", then deletes the tab holding the marker.
-      docs.tabs.find(tab => tab.title === "Notes")!.parentId = "tab-2";
-      docs.touch();
-      docs.removeTab(MAIN_TAB);
+    expect(await hooks().applyAction("add-tab-moved", added.actionId)).toMatch(
+      /content response lost/,
+    );
+    // A collaborator moves the new tab under "Second", then deletes the tab holding the marker.
+    docs.tabs.find((tab) => tab.title === "Notes")!.parentId = "tab-2";
+    docs.touch();
+    docs.removeTab(MAIN_TAB);
 
-      expect(await hooks().applyAction("add-tab-moved", added.actionId))
-        .toContain("no marker of it is left, and a tab has appeared in the document since");
-      expect(docs.tabs.filter(tab => tab.title === "Notes")).toHaveLength(1);
-      expect(docs.contentBatches).toBe(1);
-    });
+    expect(await hooks().applyAction("add-tab-moved", added.actionId)).toContain(
+      "no marker of it is left, and a tab has appeared in the document since",
+    );
+    expect(docs.tabs.filter((tab) => tab.title === "Notes")).toHaveLength(1);
+    expect(docs.contentBatches).toBe(1);
+  });
 
   it("refuses to adopt a collaborator's tab after a send that never reached Google", async () => {
     let docs = new DocsModel();
@@ -5332,16 +6238,19 @@ describe("adding a Google Doc tab", () => {
     let added = await addTab("add-tab-unsent", "Notes");
     let appendId = await hooks().submitAppend("add-tab-unsent", "Hello", added.tabId);
 
-    expect(await hooks().applyAction("add-tab-unsent", added.actionId))
-      .toMatch(/connection dropped/);
+    expect(await hooks().applyAction("add-tab-unsent", added.actionId)).toMatch(
+      /connection dropped/,
+    );
     expect(docs.tabs).toHaveLength(1);
     docs.addTab("t.collaborator", "Notes", undefined as unknown as string, "Theirs");
     docs.externalEdit();
 
-    expect(await hooks().applyAction("add-tab-unsent", added.actionId))
-      .toContain("whether it was added is unknown");
-    expect(await hooks().applyAction("add-tab-unsent", appendId))
-      .toContain(`no tab with ID "${added.tabId}" exists`);
+    expect(await hooks().applyAction("add-tab-unsent", added.actionId)).toContain(
+      "whether it was added is unknown",
+    );
+    expect(await hooks().applyAction("add-tab-unsent", appendId)).toContain(
+      `no tab with ID "${added.tabId}" exists`,
+    );
     expect(docs.text("t.collaborator")).toBe("Theirs");
     expect(docs.tabs).toHaveLength(2);
   });
@@ -5352,53 +6261,71 @@ describe("adding a Google Doc tab", () => {
     docs.install();
     let added = await addTab("add-tab-resend", "Notes");
 
-    expect(await hooks().applyAction("add-tab-resend", added.actionId))
-      .toMatch(/connection dropped/);
+    expect(await hooks().applyAction("add-tab-resend", added.actionId)).toMatch(
+      /connection dropped/,
+    );
     expect(await hooks().applyAction("add-tab-resend", added.actionId)).toBeNull();
-    expect(docs.tabs.map(tab => tab.title)).toEqual(["Main", "Notes"]);
+    expect(docs.tabs.map((tab) => tab.title)).toEqual(["Main", "Notes"]);
   });
 
   // Denying always withdraws (#857): no refusal on this path may leave an action that cannot be
   // denied, or hold back the edits queued behind it for other tabs.
   it.each([
-    ["an ambiguous adoption", (docs: DocsModel): (() => void) | undefined => {
-      docs.ambiguousContentResponses = 1;
-      return () => docs.addTab("t.collaborator", "Notes", undefined as unknown as string);
-    }],
-    ["a send with no known outcome and no marker left", (docs: DocsModel): (() => void) | undefined => {
-      docs.unsentContentRequests = 1;
-      return () => docs.addTab("t.collaborator", "Notes", undefined as unknown as string);
-    }],
-    ["a lost reply that is denied instead of retried", (docs: DocsModel): (() => void) | undefined => {
-      docs.ambiguousContentResponses = 1;
-      return undefined;
-    }],
-  ] as const)("withdraws an add, and the edits for its tab, on deny after %s", async (_case, arrange) => {
-    let docs = new DocsModel();
-    docs.setText(MAIN_TAB, "Intro");
-    let interfere = arrange(docs);
-    docs.install();
-    let facet = `add-tab-deny-${_case.replace(/\W+/g, "-")}`;
-    let added = await addTab(facet, "Notes");
-    let appendToNew = await hooks().submitAppend(facet, "Hello", added.tabId);
-    let appendToMain = await hooks().submitAppend(facet, "Still applies", MAIN_TAB);
+    [
+      "an ambiguous adoption",
+      (docs: DocsModel): (() => void) | undefined => {
+        docs.ambiguousContentResponses = 1;
+        return () => docs.addTab("t.collaborator", "Notes", undefined as unknown as string);
+      },
+    ],
+    [
+      "a send with no known outcome and no marker left",
+      (docs: DocsModel): (() => void) | undefined => {
+        docs.unsentContentRequests = 1;
+        return () => docs.addTab("t.collaborator", "Notes", undefined as unknown as string);
+      },
+    ],
+    [
+      "a lost reply that is denied instead of retried",
+      (docs: DocsModel): (() => void) | undefined => {
+        docs.ambiguousContentResponses = 1;
+        return undefined;
+      },
+    ],
+  ] as const)(
+    "withdraws an add, and the edits for its tab, on deny after %s",
+    async (_case, arrange) => {
+      let docs = new DocsModel();
+      docs.setText(MAIN_TAB, "Intro");
+      let interfere = arrange(docs);
+      docs.install();
+      let facet = `add-tab-deny-${_case.replace(/\W+/g, "-")}`;
+      let added = await addTab(facet, "Notes");
+      let appendToNew = await hooks().submitAppend(facet, "Hello", added.tabId);
+      let appendToMain = await hooks().submitAppend(facet, "Still applies", MAIN_TAB);
 
-    expect(await hooks().applyAction(facet, added.actionId)).not.toBeNull();
-    if (interfere) {
-      interfere();
-      docs.externalEdit();
       expect(await hooks().applyAction(facet, added.actionId)).not.toBeNull();
-    }
+      if (interfere) {
+        interfere();
+        docs.externalEdit();
+        expect(await hooks().applyAction(facet, added.actionId)).not.toBeNull();
+      }
 
-    await expect(Promise.resolve(hooks().rejectAction(facet, added.actionId))).resolves.not.toThrow();
-    expect(await hooks().applyAction(facet, appendToNew))
-      .toContain(`no tab with ID "${added.tabId}" exists`);
-    await expect(Promise.resolve(hooks().rejectAction(facet, appendToNew))).resolves.not.toThrow();
-    expect(await hooks().applyAction(facet, appendToMain)).toBeNull();
-    expect(docs.text(MAIN_TAB)).toContain("Still applies");
-    // Nothing is left pending to block a later approval.
-    expect(await hooks().applyAction(facet, added.actionId)).toMatch(/Unknown pending/);
-  });
+      await expect(
+        Promise.resolve(hooks().rejectAction(facet, added.actionId)),
+      ).resolves.not.toThrow();
+      expect(await hooks().applyAction(facet, appendToNew)).toContain(
+        `no tab with ID "${added.tabId}" exists`,
+      );
+      await expect(
+        Promise.resolve(hooks().rejectAction(facet, appendToNew)),
+      ).resolves.not.toThrow();
+      expect(await hooks().applyAction(facet, appendToMain)).toBeNull();
+      expect(docs.text(MAIN_TAB)).toContain("Still applies");
+      // Nothing is left pending to block a later approval.
+      expect(await hooks().applyAction(facet, added.actionId)).toMatch(/Unknown pending/);
+    },
+  );
 
   it("sends a refused add again rather than adopt a tab with its title", async () => {
     let docs = new DocsModel();
@@ -5412,9 +6339,12 @@ describe("adding a Google Doc tab", () => {
     docs.externalEdit();
 
     expect(await hooks().applyAction("add-tab-refused-send", added.actionId)).toBeNull();
-    expect(docs.tabs.map(tab => tab.title)).toEqual(["Main", "Notes", "Notes"]);
-    expect((await hooks().listTabs("add-tab-refused-send")).map(tab => tab.id))
-      .toEqual([MAIN_TAB, "t.collaborator", docs.tabs[2].id]);
+    expect(docs.tabs.map((tab) => tab.title)).toEqual(["Main", "Notes", "Notes"]);
+    expect((await hooks().listTabs("add-tab-refused-send")).map((tab) => tab.id)).toEqual([
+      MAIN_TAB,
+      "t.collaborator",
+      docs.tabs[2].id,
+    ]);
   });
 });
 
@@ -5423,21 +6353,33 @@ describe("adding a Google Doc tab", () => {
  * the opening of the Doc that a Drive binding observes first.
  */
 async function reading<T>(
-  facet: string, method: keyof GoogleDocSession | keyof GoogleDocRenderingReads, ...args: unknown[]
+  facet: string,
+  method: keyof GoogleDocSession | keyof GoogleDocRenderingReads,
+  ...args: unknown[]
 ) {
-  let { value, error, observations } =
-    await hooks().callDoc(facet, method as keyof GoogleDocSession, args);
+  let { value, error, observations } = await hooks().callDoc(
+    facet,
+    method as keyof GoogleDocSession,
+    args,
+  );
   return {
-    value: value as unknown as T, error,
-    observations: observations.filter(observed => !run.drive || observed !== DRIVE_OPEN),
+    value: value as unknown as T,
+    error,
+    observations: observations.filter((observed) => !run.drive || observed !== DRIVE_OPEN),
   };
 }
 
 /** The field mask of each full read of the document the installed model was sent, in order. */
-const readMasks = () => vi.mocked(fetch).mock.calls.flatMap(([input, init]) =>
-  docsRequestKind(input, init) === "read" ? [new Headers(init?.headers).get("X-Goog-FieldMask") ?? ""] : []);
+const readMasks = () =>
+  vi
+    .mocked(fetch)
+    .mock.calls.flatMap(([input, init]) =>
+      docsRequestKind(input, init) === "read"
+        ? [new Headers(init?.headers).get("X-Goog-FieldMask") ?? ""]
+        : [],
+    );
 
-describe.each(RUNS)("Google Doc pending changes, $name", r => {
+describe.each(RUNS)("Google Doc pending changes, $name", (r) => {
   inRun(r);
 
   const pending = (facet: string, tabId: string) =>
@@ -5450,7 +6392,10 @@ describe.each(RUNS)("Google Doc pending changes, $name", r => {
     let facet = "pending-list";
     let replaceId = await hooks().submitReplace(facet, "Before", "Start");
     let appendId = await hooks().submitAppend(facet, "added");
-    let { actionId: rowsId } = await edit(facet, "insertTableRows", { table: 0, cells: [["c", "d"]] });
+    let { actionId: rowsId } = await edit(facet, "insertTableRows", {
+      table: 0,
+      cells: [["c", "d"]],
+    });
     let cellId = await hooks().submitReplace(facet, "Fix login", "Fix logout");
 
     let { value, observations } = await pending(facet, MAIN_TAB);
@@ -5462,7 +6407,13 @@ describe.each(RUNS)("Google Doc pending changes, $name", r => {
         { id: appendId, type: "appendText", markdown: "added" },
         // A table change is listed by the method that made it alone.
         { id: rowsId, type: "insertTableRows" },
-        { id: cellId, type: "replaceText", oldMarkdown: "Fix login", newMarkdown: "Fix logout", inTable: true },
+        {
+          id: cellId,
+          type: "replaceText",
+          oldMarkdown: "Fix login",
+          newMarkdown: "Fix logout",
+          inTable: true,
+        },
       ],
     });
     expect(observations).toEqual([`Read the pending changes of tab "Main" (${MAIN_TAB}).`]);
@@ -5478,9 +6429,15 @@ describe.each(RUNS)("Google Doc pending changes, $name", r => {
     docs.externalEdit(MAIN_TAB, "rewritten");
     passSnapshotTtl();
 
-    expect((await pending("pending-stale", MAIN_TAB)).value.changes).toEqual([{
-      id: actionId, stale: true, type: "replaceText", oldMarkdown: "target", newMarkdown: "changed",
-    }]);
+    expect((await pending("pending-stale", MAIN_TAB)).value.changes).toEqual([
+      {
+        id: actionId,
+        stale: true,
+        type: "replaceText",
+        oldMarkdown: "target",
+        newMarkdown: "changed",
+      },
+    ]);
 
     await hooks().rejectAction("pending-stale", actionId);
     expect((await pending("pending-stale", MAIN_TAB)).value.changes).toEqual([]);
@@ -5493,22 +6450,32 @@ describe.each(RUNS)("Google Doc pending changes, $name", r => {
     let actionId = await hooks().submitReplace("pending-unapplied", "target", "changed");
 
     docs.externalEdit(MAIN_TAB, "rewritten");
-    expect(await hooks().applyAction("pending-unapplied", actionId)).toMatch(/oldMarkdown was not found/);
+    expect(await hooks().applyAction("pending-unapplied", actionId)).toMatch(
+      /oldMarkdown was not found/,
+    );
 
-    expect((await pending("pending-unapplied", MAIN_TAB)).value.changes).toEqual([{
-      id: actionId, stale: true, type: "replaceText", oldMarkdown: "target", newMarkdown: "changed",
-    }]);
+    expect((await pending("pending-unapplied", MAIN_TAB)).value.changes).toEqual([
+      {
+        id: actionId,
+        stale: true,
+        type: "replaceText",
+        oldMarkdown: "target",
+        newMarkdown: "changed",
+      },
+    ]);
   });
 
   it("lists only the edits of the tab it names, and the tab list marks that tab", async () => {
     nestedDocs();
     let facet = "pending-tabs";
     let actionId = await hooks().submitAppend(facet, "added", "details");
-    let marked = async () => (await hooks().listTabs(facet)).filter(tab => tab.pending).map(tab => tab.id);
+    let marked = async () =>
+      (await hooks().listTabs(facet)).filter((tab) => tab.pending).map((tab) => tab.id);
 
     expect((await pending(facet, MAIN_TAB)).value.changes).toEqual([]);
-    expect((await pending(facet, "details")).value.changes)
-      .toEqual([{ id: actionId, type: "appendText", markdown: "added" }]);
+    expect((await pending(facet, "details")).value.changes).toEqual([
+      { id: actionId, type: "appendText", markdown: "added" },
+    ]);
     expect(await marked()).toEqual(["details"]);
 
     expect(await hooks().applyAction(facet, actionId)).toBeNull();
@@ -5516,23 +6483,29 @@ describe.each(RUNS)("Google Doc pending changes, $name", r => {
   });
 
   // A Drive binding adds no tabs.
-  it.skipIf(r.drive)("lists the edits of a tab still to be added, before and after it is added", async () => {
-    let docs = new DocsModel();
-    docs.setText(MAIN_TAB, "Intro");
-    docs.install();
-    let facet = "pending-added-tab";
-    let added = await addTab(facet, "Notes");
-    let actionId = await hooks().submitAppend(facet, "Hello", added.tabId);
-    let changes = [{ id: actionId, type: "appendText", markdown: "Hello" }];
+  it.skipIf(r.drive)(
+    "lists the edits of a tab still to be added, before and after it is added",
+    async () => {
+      let docs = new DocsModel();
+      docs.setText(MAIN_TAB, "Intro");
+      docs.install();
+      let facet = "pending-added-tab";
+      let added = await addTab(facet, "Notes");
+      let actionId = await hooks().submitAppend(facet, "Hello", added.tabId);
+      let changes = [{ id: actionId, type: "appendText", markdown: "Hello" }];
 
-    expect((await pending(facet, added.tabId)).value).toEqual({ tabId: added.tabId, changes });
-    expect((await pending(facet, MAIN_TAB)).value.changes).toEqual([]);
+      expect((await pending(facet, added.tabId)).value).toEqual({ tabId: added.tabId, changes });
+      expect((await pending(facet, MAIN_TAB)).value.changes).toEqual([]);
 
-    expect(await hooks().applyAction(facet, added.actionId)).toBeNull();
-    // The ID the agent was given still names the tab, and the edit queued under it, and the read
-    // says which ID the tab is listed under now.
-    expect((await pending(facet, added.tabId)).value).toEqual({ tabId: docs.tabs[1].id, changes });
-  });
+      expect(await hooks().applyAction(facet, added.actionId)).toBeNull();
+      // The ID the agent was given still names the tab, and the edit queued under it, and the read
+      // says which ID the tab is listed under now.
+      expect((await pending(facet, added.tabId)).value).toEqual({
+        tabId: docs.tabs[1].id,
+        changes,
+      });
+    },
+  );
 
   it("refuses a tab the document does not have", async () => {
     nestedDocs();
@@ -5574,7 +6547,8 @@ describe.each(RUNS)("Google Doc pending changes, $name", r => {
 });
 
 describe("Google Doc drawing", () => {
-  const drawing = (facet: string, tabId: string) => reading<GoogleDocDrawing>(facet, "readDrawing", tabId);
+  const drawing = (facet: string, tabId: string) =>
+    reading<GoogleDocDrawing>(facet, "readDrawing", tabId);
   const pendingDrawing = (facet: string, tabId: string) =>
     reading<GoogleDocPendingDrawing>(facet, "readPendingDrawing", tabId);
   const NO_EDITS = { edits: [], lists: {}, paragraphLooks: [], textLooks: [] };
@@ -5582,7 +6556,9 @@ describe("Google Doc drawing", () => {
   it("reads a tab as Google Docs draws it, from a read of its own, under one observation", async () => {
     let docs = new DocsModel();
     docs.setText(MAIN_TAB, "Draft");
-    docs.setDrawn(MAIN_TAB, { documentStyle: { pageSize: { width: { magnitude: 500, unit: "PT" } } } });
+    docs.setDrawn(MAIN_TAB, {
+      documentStyle: { pageSize: { width: { magnitude: 500, unit: "PT" } } },
+    });
     docs.install();
 
     let { value, observations } = await drawing("drawing-read", MAIN_TAB);
@@ -5591,8 +6567,16 @@ describe("Google Doc drawing", () => {
       version: "revision-3",
       page: { width: 500, height: 792 },
       sections: [{ margins: { top: 72, left: 72 } }],
-      blocks: [{ type: "paragraph", range: { start: 1, end: 7 }, style: "NORMAL_TEXT", runs: [{ text: "Draft" }] }],
-      headers: {}, footers: {},
+      blocks: [
+        {
+          type: "paragraph",
+          range: { start: 1, end: 7 },
+          style: "NORMAL_TEXT",
+          runs: [{ text: "Draft" }],
+        },
+      ],
+      headers: {},
+      footers: {},
     });
     expect(observations).toEqual([`Read tab "Main" (${MAIN_TAB}) as Google Docs draws it.`]);
     // The copy's read, then the drawing's, which asks for the parts of a tab whole by name.
@@ -5619,7 +6603,9 @@ describe("Google Doc drawing", () => {
 
     expect(value).toContain("readDrawing(tabId: string): Promise<GoogleDocDrawing>;");
     expect(value).toContain("readPendingDrawing(tabId: string): Promise<GoogleDocPendingDrawing>;");
-    expect(value).toContain("readImage(imageId: string, tabId: string): Promise<GoogleDocImageBytes>;");
+    expect(value).toContain(
+      "readImage(imageId: string, tabId: string): Promise<GoogleDocImageBytes>;",
+    );
     expect(observations).toEqual([]);
   });
 
@@ -5629,8 +6615,9 @@ describe("Google Doc drawing", () => {
     docs.setText(MAIN_TAB, "Draft");
     docs.install();
 
-    expect(await hooks().readFont("drawing-font", MAIN_TAB, "Open Sans"))
-      .toContain('no drawing read names a font "Open Sans"');
+    expect(await hooks().readFont("drawing-font", MAIN_TAB, "Open Sans")).toContain(
+      'no drawing read names a font "Open Sans"',
+    );
   });
 
   it("names another version for a change the copy does not keep, and has the copy asked after", async () => {
@@ -5639,7 +6626,11 @@ describe("Google Doc drawing", () => {
     docs.install();
     let facet = "drawing-version";
     let { version } = (await drawing(facet, MAIN_TAB)).value;
-    expect((await pendingDrawing(facet, MAIN_TAB)).value).toEqual({ tabId: MAIN_TAB, version, ...NO_EDITS });
+    expect((await pendingDrawing(facet, MAIN_TAB)).value).toEqual({
+      tabId: MAIN_TAB,
+      version,
+      ...NO_EDITS,
+    });
 
     docs.setDrawn(MAIN_TAB, { documentStyle: { marginTop: { magnitude: 10, unit: "PT" } } });
     // Inside the copy's TTL the pending drawing still names the document the copy was read from.
@@ -5689,12 +6680,18 @@ describe("Google Doc drawing", () => {
       version: saved.version,
       edits: [
         { ...before.range, blocks: [{ type: "paragraph", runs: [{ text: "Start" }] }] },
-        { start: after.range!.end, end: after.range!.end, blocks: [{ type: "paragraph", runs: [{ text: "added" }] }] },
+        {
+          start: after.range!.end,
+          end: after.range!.end,
+          blocks: [{ type: "paragraph", runs: [{ text: "added" }] }],
+        },
       ],
     });
     let [start] = value.edits[0].blocks as GoogleDocParagraph[];
     expect(value.textLooks[start.runs[0].look]).toEqual({ bold: true });
-    expect(observations).toEqual([`Read what the pending changes of tab "Main" (${MAIN_TAB}) draw in it.`]);
+    expect(observations).toEqual([
+      `Read what the pending changes of tab "Main" (${MAIN_TAB}) draw in it.`,
+    ]);
     // Read from the copy: Google is asked nothing.
     expect(docsRequestsSince(from)).toEqual([]);
   });
@@ -5711,17 +6708,20 @@ describe("Google Doc drawing", () => {
 
     expect(edits).toMatchObject([{ ...saved.blocks[1].range, blocks: [{ type: "table" }] }]);
     let [table] = edits[0].blocks as GoogleDocTable[];
-    expect(table.rows.map(row => row.cells.map(cell => (cell.blocks[0] as GoogleDocParagraph).runs)))
-      .toMatchObject([...TABLE_ROWS, ["c", "d"]].map(row => row.map(text => [{ text }])));
+    expect(
+      table.rows.map((row) => row.cells.map((cell) => (cell.blocks[0] as GoogleDocParagraph).runs)),
+    ).toMatchObject([...TABLE_ROWS, ["c", "d"]].map((row) => row.map((text) => [{ text }])));
   });
 
   // An edit to one cell draws the table whole, with the cells beside it as the copy keeps them.
   it("names no choice of a dropdown a suggestion inserts beside a cell a pending change edits", async () => {
     let tab = buildTab([
-      para("Before"), { table: [["Task\n", { paragraphs: [{ runs: [{ dropdown: "Secret pick" }, "\n"] }] }]] }, para("After"),
+      para("Before"),
+      { table: [["Task\n", { paragraphs: [{ runs: [{ dropdown: "Secret pick" }, "\n"] }] }]] },
+      para("After"),
     ]);
-    tab.body.content[2].table!.tableRows![0].tableCells![1].content![0].paragraph!.elements[0].dropdown!
-      .suggestedInsertionIds = ["suggest.1"];
+    tab.body.content[2].table!.tableRows![0].tableCells![1].content![0].paragraph!.elements[0].dropdown!.suggestedInsertionIds =
+      ["suggest.1"];
     docsWithBody(tab.body);
     let facet = "drawing-pending-dropdown";
     await hooks().submitReplace(facet, "Task", "Chore");
@@ -5731,31 +6731,46 @@ describe("Google Doc drawing", () => {
 
     expect(edits).toMatchObject([{ ...saved.blocks[1].range, blocks: [{ type: "table" }] }]);
     let [table] = edits[0].blocks as GoogleDocTable[];
-    expect(table.rows[0].cells.map(cell => (cell.blocks[0] as GoogleDocParagraph).runs))
-      .toMatchObject([[{ text: "Chore" }], [{ chip: "Dropdown" }]]);
+    expect(
+      table.rows[0].cells.map((cell) => (cell.blocks[0] as GoogleDocParagraph).runs),
+    ).toMatchObject([[{ text: "Chore" }], [{ chip: "Dropdown" }]]);
     expect(JSON.stringify([saved, edits])).not.toContain("Secret pick");
   });
 
   it("defines the lists pending changes make, and not a list they only add an item to", async () => {
     let lists = { "list-1": { listProperties: { nestingLevels: presetLevels() } } };
-    docsWithBody(buildTab([
-      para("Start"), { runs: ["a\n"], bullet: { listId: "list-1", nestingLevel: 0 } }, para("End"),
-    ], lists).body, lists);
+    docsWithBody(
+      buildTab(
+        [
+          para("Start"),
+          { runs: ["a\n"], bullet: { listId: "list-1", nestingLevel: 0 } },
+          para("End"),
+        ],
+        lists,
+      ).body,
+      lists,
+    );
     let facet = "drawing-pending-lists";
     await hooks().submitReplace(facet, "- a", "- a\n- b");
 
-    expect((await pendingDrawing(facet, MAIN_TAB)).value)
-      .toMatchObject({ edits: [{ blocks: [{ list: { id: "list-1" } }] }], lists: {} });
+    expect((await pendingDrawing(facet, MAIN_TAB)).value).toMatchObject({
+      edits: [{ blocks: [{ list: { id: "list-1" } }] }],
+      lists: {},
+    });
 
     await hooks().submitReplace(facet, "Start", "Start\n\n1. One");
     await hooks().submitAppend(facet, "- Dot");
     let { edits, lists: made } = (await pendingDrawing(facet, MAIN_TAB)).value;
 
     // A numbered list after "Start", the item added to the saved list, and a bulleted list at the end.
-    let [numbered, , bulleted] = edits.map(({ blocks }) => (blocks.at(-1) as GoogleDocParagraph).list!.id);
+    let [numbered, , bulleted] = edits.map(
+      ({ blocks }) => (blocks.at(-1) as GoogleDocParagraph).list!.id,
+    );
     expect(Object.keys(made).toSorted()).toEqual([numbered, bulleted].toSorted());
-    expect([made[numbered][0], made[bulleted][0]])
-      .toEqual([{ numbering: "decimal", start: 1 }, { symbol: "●", start: 1 }]);
+    expect([made[numbered][0], made[bulleted][0]]).toEqual([
+      { numbering: "decimal", start: 1 },
+      { symbol: "●", start: 1 },
+    ]);
   });
 
   it("draws a tab still to be added blank, with all it will hold as one edit, and asks Google nothing", async () => {
@@ -5771,12 +6786,17 @@ describe("Google Doc drawing", () => {
     let { value } = await pendingDrawing(facet, added.tabId);
 
     // It names no styles, which Google gives a new tab and the copy does not hold.
-    expect(saved).toMatchObject({ blocks: [{ type: "paragraph", range: { start: 1, end: 2 }, runs: [] }] });
+    expect(saved).toMatchObject({
+      blocks: [{ type: "paragraph", range: { start: 1, end: 2 }, runs: [] }],
+    });
     expect(saved.named).toEqual({});
     expect(value).toMatchObject({ tabId: added.tabId, edits: [{ start: 0, end: 0 }] });
     // Google Docs has no revision of a tab it has not got.
-    expect([saved, value].map(drawn => "version" in drawn)).toEqual([false, false]);
-    expect(value.edits[0].blocks.at(-1)).toMatchObject({ type: "paragraph", runs: [{ text: "Hello" }] });
+    expect([saved, value].map((drawn) => "version" in drawn)).toEqual([false, false]);
+    expect(value.edits[0].blocks.at(-1)).toMatchObject({
+      type: "paragraph",
+      runs: [{ text: "Hello" }],
+    });
     expect(docsRequestsSince(from)).toEqual([]);
   });
 });
@@ -5820,7 +6840,12 @@ describe("Google Doc images", () => {
     let docs = images();
     docs.imageLength = 10 * 1024 * 1024 + 1;
 
-    let read = await hooks().readImages("images-refused", MAIN_TAB, ["sketch", "nope", "constructor", "photo"], () => {});
+    let read = await hooks().readImages(
+      "images-refused",
+      MAIN_TAB,
+      ["sketch", "nope", "constructor", "photo"],
+      () => {},
+    );
 
     expect(read).toEqual([
       { error: `readImage: tab "${MAIN_TAB}" has no readable image with ID "sketch".` },
@@ -5835,11 +6860,19 @@ describe("Google Doc images", () => {
     docs.setImages(MAIN_TAB, [{ id: "photo" }, { id: "pasted", suggested: true }]);
     docs.install();
 
-    let drawn = await hooks().readImages("images-suggested-drawn", MAIN_TAB, ["pasted", "photo"], () => {});
+    let drawn = await hooks().readImages(
+      "images-suggested-drawn",
+      MAIN_TAB,
+      ["pasted", "photo"],
+      () => {},
+    );
     let direct = await hooks().readImages("images-suggested-direct", MAIN_TAB, ["pasted", "photo"]);
 
     let refused = { error: `readImage: tab "${MAIN_TAB}" has no readable image with ID "pasted".` };
-    expect([drawn, direct]).toEqual([[refused, PHOTO], [refused, PHOTO]]);
+    expect([drawn, direct]).toEqual([
+      [refused, PHOTO],
+      [refused, PHOTO],
+    ]);
     // Only the image that exists is asked of Google.
     expect(docs.imageFetches).toBe(2);
   });
@@ -5847,7 +6880,9 @@ describe("Google Doc images", () => {
   it("reads the tab's objects again when an image's address has lapsed", async () => {
     let docs = images();
 
-    let read = await hooks().readImages("images-lapsed", MAIN_TAB, ["photo"], () => docs.lapseImages());
+    let read = await hooks().readImages("images-lapsed", MAIN_TAB, ["photo"], () =>
+      docs.lapseImages(),
+    );
 
     expect(read).toEqual([PHOTO]);
     expect(readMasks()).toHaveLength(3);
@@ -5858,13 +6893,17 @@ describe("Google Doc images", () => {
   it("follows an image's address where Google sends it on, and asks nothing outside Google", async () => {
     let docs = images();
     docs.imageRedirect = "/photo?moved";
-    expect(await hooks().readImages("images-moved", MAIN_TAB, ["photo"], () => {})).toEqual([PHOTO]);
+    expect(await hooks().readImages("images-moved", MAIN_TAB, ["photo"], () => {})).toEqual([
+      PHOTO,
+    ]);
 
     // The model throws at a request to any other host, so the refusal comes before one is made.
     docs.imageRedirect = "https://images.example/photo";
     let read = await hooks().readImages("images-redirected", MAIN_TAB, ["photo"], () => {});
 
-    expect(read).toEqual([{ error: "readImage: Google gave this image an address outside Google." }]);
+    expect(read).toEqual([
+      { error: "readImage: Google gave this image an address outside Google." },
+    ]);
   });
 
   it("leaves the document alone when Google fails to serve an image whose address stands", async () => {
@@ -5902,10 +6941,12 @@ describe("creating a Google Doc", () => {
       },
     });
     expect(created).not.toHaveProperty("action.actionKind");
-    expect(await hooks().describe("create-doc"))
-      .toMatchObject({ title: "Plan", url: "https://docs.google.com/document/" });
+    expect(await hooks().describe("create-doc")).toMatchObject({
+      title: "Plan",
+      url: "https://docs.google.com/document/",
+    });
     expect(await hooks().readContent("create-doc")).toBe("\n");
-    expect((await hooks().listTabs("create-doc")).map(tab => tab.id)).toEqual(["t.0"]);
+    expect((await hooks().listTabs("create-doc")).map((tab) => tab.id)).toEqual(["t.0"]);
     let actionId = await hooks().submitAppend("create-doc", "added");
     expect(await hooks().readContent("create-doc")).toBe("added\n");
     expect(await hooks().applyAction("create-doc", actionId)).toMatch(/doesn't exist yet/);
@@ -5917,12 +6958,15 @@ describe("creating a Google Doc", () => {
 
     // The model's only tab is "tab-1", so the edit replays only if it was moved off "t.0".
     expect(await hooks().readContent("create-doc")).toBe("added\n");
-    expect(await hooks().describe("create-doc"))
-      .toMatchObject({ title: "Test document", url: CREATED_DOC_URL });
+    expect(await hooks().describe("create-doc")).toMatchObject({
+      title: "Test document",
+      url: CREATED_DOC_URL,
+    });
     expect(await hooks().applyAction("create-doc", actionId)).toBeNull();
     expect(docs.text()).toBe("added");
-    expect(await hooks().applyCreation("create-doc"))
-      .toEqual({ error: "This Google Doc already exists." });
+    expect(await hooks().applyCreation("create-doc")).toEqual({
+      error: "This Google Doc already exists.",
+    });
   });
 
   it("moves an edit queued after creation, before the restart, onto the created tab", async () => {
@@ -5930,8 +6974,9 @@ describe("creating a Google Doc", () => {
     docs.install();
     await hooks().createResource("create-doc-late-edit", DOC_PATTERN, "Plan");
 
-    expect(await hooks().applyCreation("create-doc-late-edit"))
-      .toEqual({ resourceUrl: CREATED_DOC_URL });
+    expect(await hooks().applyCreation("create-doc-late-edit")).toEqual({
+      resourceUrl: CREATED_DOC_URL,
+    });
     let actionId = await hooks().submitAppend("create-doc-late-edit", "late");
     await hooks().adoptCreated("create-doc-late-edit");
 
@@ -5946,8 +6991,10 @@ describe("creating a Google Doc", () => {
     await hooks().createResource("create-doc-tab", DOC_PATTERN, "Plan");
     let added = await addTab("create-doc-tab", "Notes", { parentTabId: "t.0" });
     let appendId = await hooks().submitAppend("create-doc-tab", "Hello", added.tabId);
-    expect((await hooks().listTabs("create-doc-tab")).map(tab => tab.id))
-      .toEqual(["t.0", added.tabId]);
+    expect((await hooks().listTabs("create-doc-tab")).map((tab) => tab.id)).toEqual([
+      "t.0",
+      added.tabId,
+    ]);
 
     expect(await hooks().applyCreation("create-doc-tab")).toEqual({ resourceUrl: CREATED_DOC_URL });
     await hooks().adoptCreated("create-doc-tab");
@@ -5955,7 +7002,14 @@ describe("creating a Google Doc", () => {
     // Nested under "t.0", the tab replays only if its parent was moved onto the created tab.
     expect(await hooks().listTabs("create-doc-tab")).toEqual([
       { id: MAIN_TAB, title: "Main", index: 0, nestingLevel: 0 },
-      { id: added.tabId, title: "Notes", parentTabId: MAIN_TAB, index: 0, nestingLevel: 1, pending: true },
+      {
+        id: added.tabId,
+        title: "Notes",
+        parentTabId: MAIN_TAB,
+        index: 0,
+        nestingLevel: 1,
+        pending: true,
+      },
     ]);
     expect(await hooks().applyAction("create-doc-tab", added.actionId)).toBeNull();
     expect(await hooks().applyAction("create-doc-tab", appendId)).toBeNull();
@@ -5968,14 +7022,20 @@ describe("creating a Google Doc", () => {
     docs.install();
     await hooks().createResource("create-doc-tab-ids", DOC_PATTERN, "Plan");
 
-    expect(await hooks().applyCreation("create-doc-tab-ids"))
-      .toEqual({ resourceUrl: CREATED_DOC_URL });
+    expect(await hooks().applyCreation("create-doc-tab-ids")).toEqual({
+      resourceUrl: CREATED_DOC_URL,
+    });
 
-    let reads = vi.mocked(fetch).mock.calls
-      .map(([input, init]) => (
-        { url: new URL(input instanceof Request ? input.url : input.toString()), init }))
-      .filter(({ url, init }) =>
-        url.hostname === "docs.googleapis.com" && (init?.method ?? "GET") === "GET");
+    let reads = vi
+      .mocked(fetch)
+      .mock.calls.map(([input, init]) => ({
+        url: new URL(input instanceof Request ? input.url : input.toString()),
+        init,
+      }))
+      .filter(
+        ({ url, init }) =>
+          url.hostname === "docs.googleapis.com" && (init?.method ?? "GET") === "GET",
+      );
     expect(reads.map(({ url }) => `${url.pathname}${decodeURIComponent(url.search)}`)).toEqual([
       "/v1/documents/doc-1?includeTabsContent=true&prettyPrint=false" +
         "&fields=documentId,tabs(tabProperties(tabId))",
@@ -5990,8 +7050,12 @@ describe("creating a Google Doc", () => {
     docs.install();
     await hooks().createResource("create-doc-retry", DOC_PATTERN, "Plan");
 
-    expect(await hooks().applyCreation("create-doc-retry")).toEqual({ resourceUrl: CREATED_DOC_URL });
-    expect(await hooks().applyCreation("create-doc-retry")).toEqual({ resourceUrl: CREATED_DOC_URL });
+    expect(await hooks().applyCreation("create-doc-retry")).toEqual({
+      resourceUrl: CREATED_DOC_URL,
+    });
+    expect(await hooks().applyCreation("create-doc-retry")).toEqual({
+      resourceUrl: CREATED_DOC_URL,
+    });
     expect(docs.creates).toHaveLength(1);
   });
 
@@ -6018,9 +7082,12 @@ describe("creating a Google Doc", () => {
     docs.install();
     await hooks().createResource("create-doc-readback", DOC_PATTERN, "Plan");
 
-    expect(await hooks().applyCreation("create-doc-readback"))
-      .toEqual({ error: "Google Docs get tab IDs failed [http=404]" });
-    expect(await hooks().applyCreation("create-doc-readback")).toEqual({ resourceUrl: CREATED_DOC_URL });
+    expect(await hooks().applyCreation("create-doc-readback")).toEqual({
+      error: "Google Docs get tab IDs failed [http=404]",
+    });
+    expect(await hooks().applyCreation("create-doc-readback")).toEqual({
+      resourceUrl: CREATED_DOC_URL,
+    });
     expect(docs.creates).toHaveLength(1);
   });
 
@@ -6030,9 +7097,12 @@ describe("creating a Google Doc", () => {
     docs.install();
     await hooks().createResource("create-doc-refused", DOC_PATTERN, "Plan");
 
-    expect(await hooks().applyCreation("create-doc-refused"))
-      .toEqual({ error: "Google Docs create document failed [http=403]" });
-    expect(await hooks().applyCreation("create-doc-refused")).toEqual({ resourceUrl: CREATED_DOC_URL });
+    expect(await hooks().applyCreation("create-doc-refused")).toEqual({
+      error: "Google Docs create document failed [http=403]",
+    });
+    expect(await hooks().applyCreation("create-doc-refused")).toEqual({
+      resourceUrl: CREATED_DOC_URL,
+    });
     expect(docs.creates).toHaveLength(2);
   });
 
@@ -6043,10 +7113,12 @@ describe("creating a Google Doc", () => {
     docs.install();
     await hooks().createResource("create-doc-approvers", DOC_PATTERN, "Plan");
 
-    expect(await hooks().applyCreation("create-doc-approvers", "user-a"))
-      .toEqual({ error: "Google Docs get tab IDs failed [http=404]" });
-    expect(await hooks().applyCreation("create-doc-approvers", "user-b"))
-      .toEqual({ resourceUrl: CREATED_DOC_URL });
+    expect(await hooks().applyCreation("create-doc-approvers", "user-a")).toEqual({
+      error: "Google Docs get tab IDs failed [http=404]",
+    });
+    expect(await hooks().applyCreation("create-doc-approvers", "user-b")).toEqual({
+      resourceUrl: CREATED_DOC_URL,
+    });
     expect(docs.creates).toHaveLength(1);
     await hooks().adoptCreated("create-doc-approvers");
     await hooks().readContent("create-doc-approvers");
@@ -6060,14 +7132,23 @@ describe("creating a Google Doc", () => {
     let facet = "create-doc-table";
     await hooks().createResource(facet, DOC_PATTERN, "Plan");
 
-    let added = await edit(
-      facet, "insertTable", { rows: 1, columns: 2, cells: [["Name", "Total"]] });
+    let added = await edit(facet, "insertTable", {
+      rows: 1,
+      columns: 2,
+      cells: [["Name", "Total"]],
+    });
     expect(added.returned).toBe(0);
-    expect(await hooks().lastObservations).toEqual(
-      ['Read the position of a new table among the tables of tab "Tab 1" (t.0).']);
-    let rows = await edit(
-      facet, "insertTableRows", { table: added.returned, cells: [["Ana", "3"]] });
-    let preview = `\n\n${tableOf([["Name", "Total"], ["Ana", "3"]])}\n\n\n`;
+    expect(await hooks().lastObservations).toEqual([
+      'Read the position of a new table among the tables of tab "Tab 1" (t.0).',
+    ]);
+    let rows = await edit(facet, "insertTableRows", {
+      table: added.returned,
+      cells: [["Ana", "3"]],
+    });
+    let preview = `\n\n${tableOf([
+      ["Name", "Total"],
+      ["Ana", "3"],
+    ])}\n\n\n`;
     expect(await hooks().readContent(facet)).toBe(preview);
     expect(docs.fetches).toBe(0);
 
@@ -6132,8 +7213,9 @@ describe("a Google Doc that is an Office file", () => {
     docs.driveMimeType = DOCX;
     docs.install();
 
-    await expect(Promise.resolve(hooks().describe("office-docx")))
-      .rejects.toThrow(officeFileError("doc").message);
+    await expect(Promise.resolve(hooks().describe("office-docx"))).rejects.toThrow(
+      officeFileError("doc").message,
+    );
     expect(docs.driveFetches).toBe(1);
   });
 
@@ -6142,24 +7224,28 @@ describe("a Google Doc that is an Office file", () => {
     docs.driveMimeType = "application/vnd.google-apps.document";
     docs.install();
 
-    expect(await hooks().describe("office-native"))
-      .toMatchObject({ title: "Test document", url: "https://docs.google.com/document/d/doc-1/edit" });
+    expect(await hooks().describe("office-native")).toMatchObject({
+      title: "Test document",
+      url: "https://docs.google.com/document/d/doc-1/edit",
+    });
     expect(docs.driveFetches).toBe(1);
   });
 
   it.each([
     ["a grant without the Drive scope", { status: 403, reason: "insufficientPermissions" }],
     ["a Drive outage", { status: 500 }],
-  ] as const)("describes the document as it reads when Drive cannot answer, as with %s", async (
-    _case, failure,
-  ) => {
-    let docs = new DocsModel();
-    docs.driveFailure = failure;
-    docs.install();
+  ] as const)(
+    "describes the document as it reads when Drive cannot answer, as with %s",
+    async (_case, failure) => {
+      let docs = new DocsModel();
+      docs.driveFailure = failure;
+      docs.install();
 
-    expect(await hooks().describe(`office-drive-${failure.status}`))
-      .toMatchObject({ title: "Test document" });
-  });
+      expect(await hooks().describe(`office-drive-${failure.status}`)).toMatchObject({
+        title: "Test document",
+      });
+    },
+  );
 
   it("explains an approved edit Google refuses on a bound Office file", async () => {
     let docs = new DocsModel();
@@ -6182,8 +7268,9 @@ describe("a Google Doc that is an Office file", () => {
     docs.driveMimeType = "application/vnd.google-apps.document";
     docs.refusesEdits = true;
 
-    expect(await hooks().applyAction("office-edit-native", actionId))
-      .toBe("Google Docs batch update document failed [http=400]");
+    expect(await hooks().applyAction("office-edit-native", actionId)).toBe(
+      "Google Docs batch update document failed [http=400]",
+    );
   });
 });
 
@@ -6202,15 +7289,22 @@ describe("Google Doc comments", () => {
 
   it("queues a comment on quoted text, lists it pending, and posts it attached there", async () => {
     let docs = model();
-    let queued = await call("comment-flow", "comment", "Should this be June?",
-      { quote: "The launch is in May." });
+    let queued = await call("comment-flow", "comment", "Should this be June?", {
+      quote: "The launch is in May.",
+    });
     expect(queued.error).toBeUndefined();
     expect(queued.value).toMatchObject({
-      id: `pending:${queued.actionId}`, text: "Should this be June?",
-      quotedText: "The launch is in May.", resolved: false, replies: [], pending: true,
+      id: `pending:${queued.actionId}`,
+      text: "Should this be June?",
+      quotedText: "The launch is in May.",
+      resolved: false,
+      replies: [],
+      pending: true,
     });
     expect(queued.action).toMatchObject({
-      title: "Comment on a Google Doc", actionKind: DOC_COMMENTS, autoApprovable: true,
+      title: "Comment on a Google Doc",
+      actionKind: DOC_COMMENTS,
+      autoApprovable: true,
     });
     expect(queued.action!.fields).toEqual([
       { label: "Comment", kind: "text", value: "Should this be June?" },
@@ -6230,14 +7324,21 @@ describe("Google Doc comments", () => {
     ]);
 
     expect(await hooks().applyAction("comment-flow", queued.actionId!)).toBeNull();
-    expect(docs.threads).toEqual([expect.objectContaining({
-      anchorId: expect.any(String), plainTextQuote: "The launch is in May.",
-      headPost: expect.objectContaining({ content: "Should this be June?" }),
-    })]);
-    expect((await call("comment-flow", "listComments")).value).toEqual([expect.objectContaining({
-      id: docs.threads[0].commentId, text: "Should this be June?",
-      quotedText: "The launch is in May.", author: { displayName: "Me", me: true },
-    })]);
+    expect(docs.threads).toEqual([
+      expect.objectContaining({
+        anchorId: expect.any(String),
+        plainTextQuote: "The launch is in May.",
+        headPost: expect.objectContaining({ content: "Should this be June?" }),
+      }),
+    ]);
+    expect((await call("comment-flow", "listComments")).value).toEqual([
+      expect.objectContaining({
+        id: docs.threads[0].commentId,
+        text: "Should this be June?",
+        quotedText: "The launch is in May.",
+        author: { displayName: "Me", me: true },
+      }),
+    ]);
     // Approving it again posts nothing more.
     expect(await hooks().applyAction("comment-flow", queued.actionId!)).toBeNull();
     expect(docs.commentWrites).toBe(1);
@@ -6248,25 +7349,37 @@ describe("Google Doc comments", () => {
     let theirs = docs.addThread("Is this date right?", { quote: "May" });
 
     let reply = await call("comment-answers", "reply", theirs.commentId, "Yes, it is.");
-    expect(reply.value).toMatchObject({ id: `pending:${reply.actionId}`, text: "Yes, it is.", pending: true });
-    expect(reply.action).toMatchObject({ title: "Reply to a Google Doc comment", actionKind: DOC_COMMENTS });
+    expect(reply.value).toMatchObject({
+      id: `pending:${reply.actionId}`,
+      text: "Yes, it is.",
+      pending: true,
+    });
+    expect(reply.action).toMatchObject({
+      title: "Reply to a Google Doc comment",
+      actionKind: DOC_COMMENTS,
+    });
     expect(reply.action!.description).toContain("Reply to a comment on Google Doc `doc-1`");
-    expect(reply.action!.fields).toEqual(expect.arrayContaining([
-      { label: "Comment author", kind: "inline", value: "Ada Lovelace" },
-      { label: "Comment text", kind: "text", value: "Is this date right?" },
-    ]));
+    expect(reply.action!.fields).toEqual(
+      expect.arrayContaining([
+        { label: "Comment author", kind: "inline", value: "Ada Lovelace" },
+        { label: "Comment text", kind: "text", value: "Is this date right?" },
+      ]),
+    );
     let listed = (await call("comment-answers", "listComments")).value as { replies: unknown[] }[];
-    expect(listed[0].replies).toEqual([expect.objectContaining({ id: `pending:${reply.actionId}` })]);
+    expect(listed[0].replies).toEqual([
+      expect.objectContaining({ id: `pending:${reply.actionId}` }),
+    ]);
     expect(await hooks().applyAction("comment-answers", reply.actionId!)).toBeNull();
-    expect(theirs.replies.map(post => post.content)).toEqual(["Yes, it is."]);
+    expect(theirs.replies.map((post) => post.content)).toEqual(["Yes, it is."]);
 
     let resolve = await call("comment-answers", "resolve", theirs.commentId, "Done.");
     expect(resolve.action).toMatchObject({ title: "Resolve a Google Doc comment" });
     expect(await hooks().applyAction("comment-answers", resolve.actionId!)).toBeNull();
     expect(theirs.status).toBe("RESOLVED");
     expect(theirs.replies.at(-1)).toMatchObject({ content: "Done.", commentAction: "RESOLVE" });
-    expect((await call("comment-answers", "resolve", theirs.commentId)).error)
-      .toBe("That comment is already resolved.");
+    expect((await call("comment-answers", "resolve", theirs.commentId)).error).toBe(
+      "That comment is already resolved.",
+    );
 
     // A reply to a resolved comment reopens it, and its card says so.
     let reopen = await call("comment-answers", "reply", theirs.commentId, "One more thing.");
@@ -6274,28 +7387,46 @@ describe("Google Doc comments", () => {
     expect(reopen.action!.description).toContain("This reopens the resolved comment.");
     expect(await hooks().applyAction("comment-answers", reopen.actionId!)).toBeNull();
     expect(theirs.status).toBe("OPEN");
-    expect(theirs.replies.at(-1)).toMatchObject({ content: "One more thing.", commentAction: "REOPEN" });
+    expect(theirs.replies.at(-1)).toMatchObject({
+      content: "One more thing.",
+      commentAction: "REOPEN",
+    });
   });
 
   it("suggests an edit with a note, as one suggestion with the note on its thread", async () => {
     let docs = model();
     let queued = await call("comment-suggest", "suggestEdit", "May", "June", { note: "It moved." });
     expect(queued.value).toMatchObject({
-      id: `pending:${queued.actionId}`, tabId: MAIN_TAB, oldText: "May", newText: "June",
-      note: "It moved.", pending: true,
+      id: `pending:${queued.actionId}`,
+      tabId: MAIN_TAB,
+      oldText: "May",
+      newText: "June",
+      note: "It moved.",
+      pending: true,
     });
-    expect(queued.action).toMatchObject({ title: "Suggest an edit in a Google Doc", actionKind: DOC_COMMENTS });
+    expect(queued.action).toMatchObject({
+      title: "Suggest an edit in a Google Doc",
+      actionKind: DOC_COMMENTS,
+    });
     expect(await hooks().applyAction("comment-suggest", queued.actionId!)).toBeNull();
     expect(docs.suggestions).toEqual([
-      { suggestionId: "suggest.s1", summaryText: "Replace: “May” with “June”", notes: ["It moved."] },
+      {
+        suggestionId: "suggest.s1",
+        summaryText: "Replace: “May” with “June”",
+        notes: ["It moved."],
+      },
     ]);
     expect(docs.text()).toBe(TEXT);
   });
 
   // A suggestion changes what the text reads as, so the copy read before it is not served after
   // it; a comment changes no text, and the copy is.
-  it.each([["a suggestion", true], ["a comment", false]] as const)(
-    "reads the document again after the connection posts %s only if it is a suggestion", async (_kind, again) => {
+  it.each([
+    ["a suggestion", true],
+    ["a comment", false],
+  ] as const)(
+    "reads the document again after the connection posts %s only if it is a suggestion",
+    async (_kind, again) => {
       let docs = model();
       let facet = `fresh-after-${again ? "suggestion" : "comment"}`;
       expect(await call(facet, "getContent")).toMatchObject({ value: expect.any(String) });
@@ -6306,20 +7437,28 @@ describe("Google Doc comments", () => {
       let before = docs.documentFetches;
       expect(await call(facet, "getContent")).toMatchObject({ value: expect.any(String) });
       expect(docs.documentFetches - before).toBe(again ? 1 : 0);
-    });
+    },
+  );
 
   it("refuses an answer to a comment attached to no text, naming the Drive connection last", async () => {
     let docs = model();
     let drive = docs.addThread("Whole-file remark");
-    let refusal = "That comment is attached to no text in the Doc (it was made in Google Drive, " +
+    let refusal =
+      "That comment is attached to no text in the Doc (it was made in Google Drive, " +
       "or on the whole file), and Google Docs takes replies only to comments attached to text. " +
       "A Google Drive connection to the file with read and write access can answer it. Request " +
       "one with this resource URL: https://drive.google.com/file/d/doc-1/view?access=write";
-    expect((await call("comment-unanchored", "reply", drive.commentId, "Noted.")).error).toBe(refusal);
+    expect((await call("comment-unanchored", "reply", drive.commentId, "Noted.")).error).toBe(
+      refusal,
+    );
     expect((await call("comment-unanchored", "resolve", drive.commentId)).error).toBe(refusal);
     // It is still listed, with no quote.
-    let listed = (await call("comment-unanchored", "listComments")).value as { quotedText?: string }[];
-    expect(listed).toEqual([expect.objectContaining({ id: drive.commentId, text: "Whole-file remark" })]);
+    let listed = (await call("comment-unanchored", "listComments")).value as {
+      quotedText?: string;
+    }[];
+    expect(listed).toEqual([
+      expect.objectContaining({ id: drive.commentId, text: "Whole-file remark" }),
+    ]);
     expect(listed[0]).not.toHaveProperty("quotedText");
     expect(docs.commentWrites).toBe(0);
   });
@@ -6328,15 +7467,22 @@ describe("Google Doc comments", () => {
     let docs = model();
     let theirs = docs.addThread("Date?", { quote: "May" });
     let refusal = "The reply is 2050 bytes of UTF-8; Google Docs allows at most 2048.";
-    expect((await call("comment-limit", "reply", theirs.commentId, "é".repeat(1025))).error).toBe(refusal);
-    expect((await call("comment-limit", "resolve", theirs.commentId, "é".repeat(1025))).error).toBe(refusal);
-    expect((await call("comment-limit", "reply", theirs.commentId, "é".repeat(1024))).error).toBeUndefined();
+    expect((await call("comment-limit", "reply", theirs.commentId, "é".repeat(1025))).error).toBe(
+      refusal,
+    );
+    expect((await call("comment-limit", "resolve", theirs.commentId, "é".repeat(1025))).error).toBe(
+      refusal,
+    );
+    expect(
+      (await call("comment-limit", "reply", theirs.commentId, "é".repeat(1024))).error,
+    ).toBeUndefined();
   });
 
   it("refuses a viewer every comment read and write, in its own words", async () => {
     let docs = model();
     docs.canComment = false;
-    let viewOnly = "The connected account can only view this Google Doc, and Google shows a " +
+    let viewOnly =
+      "The connected account can only view this Google Doc, and Google shows a " +
       "Doc's comments only to accounts that can comment on it, so they can be neither read nor " +
       "written here.";
     expect((await call("comment-viewer", "listComments")).error).toBe(viewOnly);
@@ -6349,13 +7495,16 @@ describe("Google Doc comments", () => {
     let docs = model();
     let edit = await hooks().submitReplace("comment-pending-quote", "May", "June");
     let result = await call("comment-pending-quote", "comment", "Sure?", { quote: "June" });
-    expect(result.error).toBe("That text is only in an edit waiting for approval, and a comment " +
-      "or suggestion is placed on the Doc as Google has saved it. Quote text the Doc has now, or " +
-      "try again once the edit is approved.");
+    expect(result.error).toBe(
+      "That text is only in an edit waiting for approval, and a comment " +
+        "or suggestion is placed on the Doc as Google has saved it. Quote text the Doc has now, or " +
+        "try again once the edit is approved.",
+    );
     expect(result.actionId).toBeUndefined();
     expect(await hooks().applyAction("comment-pending-quote", edit)).toBeNull();
-    expect((await call("comment-pending-quote", "comment", "Sure?", { quote: "June" })).error)
-      .toBeUndefined();
+    expect(
+      (await call("comment-pending-quote", "comment", "Sure?", { quote: "June" })).error,
+    ).toBeUndefined();
     expect(docs.text()).toContain("June");
   });
 
@@ -6363,17 +7512,23 @@ describe("Google Doc comments", () => {
     let docs = model();
     docs.addTab("tab-2", "Notes", MAIN_TAB, "May notes");
     expect((await call("comment-tabs", "comment", "Hm.", { quote: "May notes" })).error).toBe(
-      "comment: tabId is required for documents with multiple tabs. Call listTabs() to choose a tab.");
+      "comment: tabId is required for documents with multiple tabs. Call listTabs() to choose a tab.",
+    );
     expect((await call("comment-tabs", "suggestEdit", "May", "June")).error).toBe(
-      "suggestEdit: tabId is required for documents with multiple tabs. Call listTabs() to choose a tab.");
-    let queued = await call("comment-tabs", "comment", "Hm.", { quote: "May notes", tabId: "tab-2" });
+      "suggestEdit: tabId is required for documents with multiple tabs. Call listTabs() to choose a tab.",
+    );
+    let queued = await call("comment-tabs", "comment", "Hm.", {
+      quote: "May notes",
+      tabId: "tab-2",
+    });
     expect(queued.value).toMatchObject({ quotedText: "May notes" });
   });
 
   it("routes interleaved edit and comment IDs, unique and rising, while edits keep their order", async () => {
     let docs = model();
     let first = await hooks().submitAppend("comment-ids", "One.");
-    let comment = (await call("comment-ids", "comment", "Hm.", { quote: "Costs are final." })).actionId!;
+    let comment = (await call("comment-ids", "comment", "Hm.", { quote: "Costs are final." }))
+      .actionId!;
     let second = await hooks().submitAppend("comment-ids", "Two.");
     let reply = docs.addThread("Date?", { quote: "May" });
     let answer = (await call("comment-ids", "reply", reply.commentId, "Yes.")).actionId!;
@@ -6387,8 +7542,10 @@ describe("Google Doc comments", () => {
     expect(docs.text()).toBe(`${TEXT}\nOne.\nTwo.`);
     // Rejecting a comment restarts nothing; an unknown ID is refused as before.
     expect(await hooks().rejectAction("comment-ids", comment)).toBeUndefined();
-    expect(docs.threads.map(thread => thread.headPost.content)).toEqual(["Date?"]);
-    expect(await hooks().applyAction("comment-ids", 99)).toBe("Unknown pending Google Doc action: 99");
+    expect(docs.threads.map((thread) => thread.headPost.content)).toEqual(["Date?"]);
+    expect(await hooks().applyAction("comment-ids", 99)).toBe(
+      "Unknown pending Google Doc action: 99",
+    );
   });
 
   it("finds a reply whose answer was lost, and does not send it again", async () => {
@@ -6396,9 +7553,11 @@ describe("Google Doc comments", () => {
     let theirs = docs.addThread("Date?", { quote: "May" });
     let id = (await call("comment-lost", "reply", theirs.commentId, "Yes.")).actionId!;
     docs.lostCommentResponses = 1;
-    expect(await hooks().applyAction("comment-lost", id)).toMatch(/did not confirm whether this was posted/);
+    expect(await hooks().applyAction("comment-lost", id)).toMatch(
+      /did not confirm whether this was posted/,
+    );
     expect(await hooks().applyAction("comment-lost", id)).toBeNull();
-    expect(theirs.replies.map(post => post.content)).toEqual(["Yes."]);
+    expect(theirs.replies.map((post) => post.content)).toEqual(["Yes."]);
     expect(docs.commentWrites).toBe(1);
   });
 
@@ -6412,7 +7571,8 @@ describe("Google Doc comments", () => {
     let stale = (await call("comment-deny", "reply", theirs.commentId, "Yes.")).actionId!;
     theirs.headPost.content = "Date? (edited)";
     expect(await hooks().applyAction("comment-deny", stale)).toBe(
-      "That comment was edited after this was queued. Queue it again to answer the comment as it is now.");
+      "That comment was edited after this was queued. Queue it again to answer the comment as it is now.",
+    );
     expect(await hooks().rejectAction("comment-deny", stale)).toBeUndefined();
     // Left with an unknown outcome: its answer was lost and its thread then deleted.
     theirs.headPost.content = "Date?";
@@ -6424,7 +7584,9 @@ describe("Google Doc comments", () => {
     expect(await hooks().rejectAction("comment-deny", unknown)).toBeUndefined();
     expect((await call("comment-deny", "listComments")).value).toEqual([]);
     for (let id of [undecided, stale, unknown]) {
-      expect(await hooks().applyAction("comment-deny", id)).toBe(`Unknown pending Google Doc action: ${id}`);
+      expect(await hooks().applyAction("comment-deny", id)).toBe(
+        `Unknown pending Google Doc action: ${id}`,
+      );
     }
   });
 
@@ -6433,10 +7595,14 @@ describe("Google Doc comments", () => {
     docs.setText(MAIN_TAB, TEXT);
     docs.install();
     await hooks().createResource("comment-create", DOC_PATTERN, "Plan");
-    expect((await call("comment-create", "getMetadata")).value).toMatchObject({ id: "", title: "Plan" });
+    expect((await call("comment-create", "getMetadata")).value).toMatchObject({
+      id: "",
+      title: "Plan",
+    });
     expect((await call("comment-create", "listComments")).value).toEqual([]);
     expect((await call("comment-create", "comment", "Hm.", { quote: "May" })).error).toBe(
-      "This Google Doc is not created yet, so it has no text to comment on. Comment once it is created.");
+      "This Google Doc is not created yet, so it has no text to comment on. Comment once it is created.",
+    );
     expect(docs.fetches).toBe(0);
     expect(await hooks().applyCreation("comment-create")).toEqual({ resourceUrl: CREATED_DOC_URL });
     await hooks().adoptCreated("comment-create");
@@ -6462,41 +7628,46 @@ describe("Google Doc comments", () => {
       return field && "value" in field ? field.value : undefined;
     };
 
-    it.each(QUOTING)("reads the stored copy for %s inside the copy's TTL: one read of the " +
-        "title, and no documents.get", async (name, queue) => {
-      let docs = model();
-      let facet = `comment-lookup-fresh-${name.length}`;
-      expect(await hooks().readContent(facet)).toBe(`${TEXT}\n`);
-      let from = requestsMade();
-      let queued = await queue(facet);
-      expect(queued.error).toBeUndefined();
-      expect(queued.reports).toEqual([
-        { title: "Read Google Doc content", subresources: ["docs/document/doc-1"] },
-      ]);
-      expect(docsReadsSince(from)).toEqual(["title"]);
-      expect(docs.documentFetches).toBe(1);
-    });
+    it.each(QUOTING)(
+      "reads the stored copy for %s inside the copy's TTL: one read of the " +
+        "title, and no documents.get",
+      async (name, queue) => {
+        let docs = model();
+        let facet = `comment-lookup-fresh-${name.length}`;
+        expect(await hooks().readContent(facet)).toBe(`${TEXT}\n`);
+        let from = requestsMade();
+        let queued = await queue(facet);
+        expect(queued.error).toBeUndefined();
+        expect(queued.reports).toEqual([
+          { title: "Read Google Doc content", subresources: ["docs/document/doc-1"] },
+        ]);
+        expect(docsReadsSince(from)).toEqual(["title"]);
+        expect(docs.documentFetches).toBe(1);
+      },
+    );
 
-    it.each(QUOTING)("fetches the Doc once for %s where no copy is fresh, and asks nothing " +
-        "else", async (name, queue) => {
-      vi.useFakeTimers({ toFake: ["Date"] });
-      vi.setSystemTime(START);
-      let docs = model();
-      let facet = `comment-lookup-fetch-${name.length}`;
-      // No copy is stored.
-      let from = requestsMade();
-      expect((await queue(facet)).error).toBeUndefined();
-      expect(docsReadsSince(from)).toEqual(["read"]);
-      // The copy that lookup kept serves a read inside its TTL.
-      expect(await hooks().readContent(facet)).toBe(`${TEXT}\n`);
-      expect(docs.documentFetches).toBe(1);
-      // Past its TTL the Doc is fetched again, and never confirmed with a revision probe.
-      vi.setSystemTime(START + DOC_SNAPSHOT_TTL_MS);
-      from = requestsMade();
-      expect((await queue(facet)).error).toBeUndefined();
-      expect(docsReadsSince(from)).toEqual(["read"]);
-      expect(docs.revisionProbes).toBe(0);
-    });
+    it.each(QUOTING)(
+      "fetches the Doc once for %s where no copy is fresh, and asks nothing " + "else",
+      async (name, queue) => {
+        vi.useFakeTimers({ toFake: ["Date"] });
+        vi.setSystemTime(START);
+        let docs = model();
+        let facet = `comment-lookup-fetch-${name.length}`;
+        // No copy is stored.
+        let from = requestsMade();
+        expect((await queue(facet)).error).toBeUndefined();
+        expect(docsReadsSince(from)).toEqual(["read"]);
+        // The copy that lookup kept serves a read inside its TTL.
+        expect(await hooks().readContent(facet)).toBe(`${TEXT}\n`);
+        expect(docs.documentFetches).toBe(1);
+        // Past its TTL the Doc is fetched again, and never confirmed with a revision probe.
+        vi.setSystemTime(START + DOC_SNAPSHOT_TTL_MS);
+        from = requestsMade();
+        expect((await queue(facet)).error).toBeUndefined();
+        expect(docsReadsSince(from)).toEqual(["read"]);
+        expect(docs.revisionProbes).toBe(0);
+      },
+    );
 
     it("fetches the Doc for a quote once a write of the binding has landed", async () => {
       let docs = model();
@@ -6534,11 +7705,17 @@ describe("Google Doc comments", () => {
       // The first lookup fetches, and the title is its answer's; the second asks for it.
       let queued = [await QUOTING[0][1](facet), await QUOTING[1][1](facet)];
       expect(queued.map(fileName)).toEqual([docs.title, docs.title]);
-      let tables = (await hooks().docStoreExec(
-        facet, "SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'doc\\_%' ESCAPE '\\'",
-      )).map(({ name }) => String(name));
-      let rows = JSON.stringify(await Promise.all(tables.map(table =>
-        hooks().docStoreExec(facet, `SELECT * FROM ${table}`))));
+      let tables = (
+        await hooks().docStoreExec(
+          facet,
+          "SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'doc\\_%' ESCAPE '\\'",
+        )
+      ).map(({ name }) => String(name));
+      let rows = JSON.stringify(
+        await Promise.all(
+          tables.map((table) => hooks().docStoreExec(facet, `SELECT * FROM ${table}`)),
+        ),
+      );
       // The search reads the rows' text: the Doc's own is found in it.
       expect(rows).toContain("The launch is in May.");
       expect(rows).not.toContain(docs.title);
@@ -6558,53 +7735,60 @@ describe("Google Doc comments", () => {
       const TOO_LARGE = "of this Google Doc is too large to keep a copy of: ";
       /** The keys of the edits and of the comment writes `facet` holds queued. */
       const queuedKeys = async (facet: string) =>
-        (await hooks().storedKeys(facet, "doc")).filter(key => /:action:\d+$/.test(key));
+        (await hooks().storedKeys(facet, "doc")).filter((key) => /:action:\d+$/.test(key));
 
-      it("refuses a comment's quote and a suggestion with the read's own error, once the " +
-          "read is authorized, and queues nothing", async () => {
-        let docs = model();
-        docs.setBody(MAIN_TAB, pastRow());
-        let facet = "comment-past-row";
-        let read = await call(facet, "getContent");
-        expect(read.error).toContain(`A paragraph of tab "${MAIN_TAB}" ${TOO_LARGE}`);
-        let rows = await hooks().docStoreRows(facet);
-        for (let [, queue] of QUOTING) {
-          let from = requestsMade();
-          let refused = await queue(facet);
-          expect(refused.error).toBe(read.error);
+      it(
+        "refuses a comment's quote and a suggestion with the read's own error, once the " +
+          "read is authorized, and queues nothing",
+        async () => {
+          let docs = model();
+          docs.setBody(MAIN_TAB, pastRow());
+          let facet = "comment-past-row";
+          let read = await call(facet, "getContent");
+          expect(read.error).toContain(`A paragraph of tab "${MAIN_TAB}" ${TOO_LARGE}`);
+          let rows = await hooks().docStoreRows(facet);
+          for (let [, queue] of QUOTING) {
+            let from = requestsMade();
+            let refused = await queue(facet);
+            expect(refused.error).toBe(read.error);
+            expect(refused.actionId).toBeUndefined();
+            expect(refused.reports).toEqual([
+              { title: "Read Google Doc content", subresources: ["docs/document/doc-1"] },
+            ]);
+            // The one fetch, and no read of the title after it.
+            expect(docsReadsSince(from)).toEqual(["read"]);
+          }
+          expect(docs.documentFetches).toBe(3);
+          expect(await hooks().docStoreRows(facet)).toEqual(rows);
+          expect(await queuedKeys(facet)).toEqual([]);
+        },
+      );
+
+      it(
+        "refuses a quote in another tab than the one that holds the paragraph, and queues " +
+          "a reply and a resolve, which read no document",
+        async () => {
+          let docs = model();
+          docs.addTab("tab-2", "Notes", MAIN_TAB);
+          docs.setBody("tab-2", pastRow());
+          let theirs = docs.addThread("Is this date right?", { quote: "May" });
+          let facet = "comment-past-row-elsewhere";
+          // The copy is of the document: a tab that reads is not kept without the one that does not.
+          let refused = await call(facet, "comment", "Hm.", { quote: "May", tabId: MAIN_TAB });
+          expect(refused.error).toContain(`A paragraph of tab "tab-2" ${TOO_LARGE}`);
           expect(refused.actionId).toBeUndefined();
-          expect(refused.reports).toEqual([
-            { title: "Read Google Doc content", subresources: ["docs/document/doc-1"] },
-          ]);
-          // The one fetch, and no read of the title after it.
-          expect(docsReadsSince(from)).toEqual(["read"]);
-        }
-        expect(docs.documentFetches).toBe(3);
-        expect(await hooks().docStoreRows(facet)).toEqual(rows);
-        expect(await queuedKeys(facet)).toEqual([]);
-      });
+          expect(docs.documentFetches).toBe(1);
 
-      it("refuses a quote in another tab than the one that holds the paragraph, and queues " +
-          "a reply and a resolve, which read no document", async () => {
-        let docs = model();
-        docs.addTab("tab-2", "Notes", MAIN_TAB);
-        docs.setBody("tab-2", pastRow());
-        let theirs = docs.addThread("Is this date right?", { quote: "May" });
-        let facet = "comment-past-row-elsewhere";
-        // The copy is of the document: a tab that reads is not kept without the one that does not.
-        let refused = await call(facet, "comment", "Hm.", { quote: "May", tabId: MAIN_TAB });
-        expect(refused.error).toContain(`A paragraph of tab "tab-2" ${TOO_LARGE}`);
-        expect(refused.actionId).toBeUndefined();
-        expect(docs.documentFetches).toBe(1);
-
-        let reply = await call(facet, "reply", theirs.commentId, "Yes, it is.");
-        expect(reply.error).toBeUndefined();
-        let resolve = await call(facet, "resolve", theirs.commentId);
-        expect(resolve.error).toBeUndefined();
-        expect(await queuedKeys(facet)).toEqual(
-          [reply, resolve].map(({ actionId }) => `docComments:action:${actionId}`));
-        expect(docs.documentFetches).toBe(1);
-      });
+          let reply = await call(facet, "reply", theirs.commentId, "Yes, it is.");
+          expect(reply.error).toBeUndefined();
+          let resolve = await call(facet, "resolve", theirs.commentId);
+          expect(resolve.error).toBeUndefined();
+          expect(await queuedKeys(facet)).toEqual(
+            [reply, resolve].map(({ actionId }) => `docComments:action:${actionId}`),
+          );
+          expect(docs.documentFetches).toBe(1);
+        },
+      );
     });
   });
 });
@@ -6615,8 +7799,8 @@ describe("Google Doc stored layout", () => {
   const stored = async (facet: string, key: string): Promise<{ kv?: unknown; async?: unknown }> => {
     let { kv, async } = await hooks().storedValue(facet, "doc", key);
     return {
-      ...kv === undefined ? {} : { kv: JSON.parse(kv) },
-      ...async === undefined ? {} : { async: JSON.parse(async) },
+      ...(kv === undefined ? {} : { kv: JSON.parse(kv) }),
+      ...(async === undefined ? {} : { async: JSON.parse(async) }),
     };
   };
 
@@ -6629,9 +7813,23 @@ describe("Google Doc stored layout", () => {
     let storedKeys = () => hooks().storedKeys(facet, "doc");
     // The copy: one record, and its one tab as a version, a run list, two runs (its body, and its
     // lists and styles) and a rendering.
-    let copyRows = { doc_copy: 1, doc_md: 1, doc_result: 0, doc_run: 2, doc_seq: 1, doc_version: 1 };
+    let copyRows = {
+      doc_copy: 1,
+      doc_md: 1,
+      doc_result: 0,
+      doc_run: 2,
+      doc_seq: 1,
+      doc_version: 1,
+    };
     // With what the edit prepared made: its result, and its version's run list, body and rendering.
-    let editRows = { doc_copy: 1, doc_md: 2, doc_result: 1, doc_run: 3, doc_seq: 2, doc_version: 2 };
+    let editRows = {
+      doc_copy: 1,
+      doc_md: 2,
+      doc_result: 1,
+      doc_run: 3,
+      doc_seq: 2,
+      doc_version: 2,
+    };
 
     let first = await hooks().submitAppend(facet, "first");
     await hooks().readMetadata(facet);
@@ -6639,30 +7837,43 @@ describe("Google Doc stored layout", () => {
     // of it, in rows and in no key.
     expect(await hooks().docStoreRows(facet)).toEqual(editRows);
     expect(await storedKeys()).toEqual([
-      "docMetadataRevision", "pending:action:1", "pending:nextActionId",
+      "docMetadataRevision",
+      "pending:action:1",
+      "pending:nextActionId",
     ]);
     expect((await stored(facet, "pending:nextActionId")).kv).toBe(2);
     expect((await stored(facet, "pending:action:1")).kv).toEqual({
-      type: "appendText", tabId: MAIN_TAB, submittedAt: expect.any(Number),
-      markdownVersion: MARKDOWN_RENDERING_VERSION, baseRevisionId: expect.any(String),
-      writeId: expect.any(String), markdown: "first",
+      type: "appendText",
+      tabId: MAIN_TAB,
+      submittedAt: expect.any(Number),
+      markdownVersion: MARKDOWN_RENDERING_VERSION,
+      baseRevisionId: expect.any(String),
+      writeId: expect.any(String),
+      markdown: "first",
       // Display only: what the card names the tab by, as the card is built from the record.
       display: { tab: `"Main" (${MAIN_TAB})` },
     });
-    expect((await stored(facet, "docMetadataRevision")).kv)
-      .toEqual({ revisionId: expect.any(String), observedAt: expect.any(Number) });
+    expect((await stored(facet, "docMetadataRevision")).kv).toEqual({
+      revisionId: expect.any(String),
+      observedAt: expect.any(Number),
+    });
 
     // The marker's cleanup fails, so the write's receipt stays for the next write to settle.
     expect(await hooks().applyAction(facet, first)).toBeNull();
     // The copy lacked the write, so it was retired with the write's record: its rows stay for
     // the next fetch to be compared with, marked as a copy no read and no rejection is given.
     // What the edit made went with its record.
-    expect(await storedKeys())
-      .toEqual(["docMetadataRevision", "docWriteReceipt", "pending:nextActionId"]);
+    expect(await storedKeys()).toEqual([
+      "docMetadataRevision",
+      "docWriteReceipt",
+      "pending:nextActionId",
+    ]);
     expect(await hooks().docCopyHead(facet)).toMatchObject({ stale: true });
     expect(await hooks().docStoreRows(facet)).toEqual(copyRows);
-    expect((await stored(facet, "docWriteReceipt")).kv)
-      .toEqual({ actionId: first, markerId: expect.any(String) });
+    expect((await stored(facet, "docWriteReceipt")).kv).toEqual({
+      actionId: first,
+      markerId: expect.any(String),
+    });
 
     // A rejection keeps the copy, for the next read to use once it has checked its revision.
     let second = await hooks().submitAppend(facet, "second");
@@ -6672,7 +7883,10 @@ describe("Google Doc stored layout", () => {
     expect(await hooks().docCopyHead(facet)).toMatchObject({ stale: false });
     expect(await hooks().docCopyHead(facet)).not.toHaveProperty("checkedAt");
     expect(await storedKeys()).toEqual([
-      "docMetadataRevision", "docWriteReceipt", `pending:action:${second}`, "pending:nextActionId",
+      "docMetadataRevision",
+      "docWriteReceipt",
+      `pending:action:${second}`,
+      "pending:nextActionId",
     ]);
     let probes = docs.revisionProbes;
     expect(await hooks().readContent(facet)).toBe("base\n\nfirst\n\nsecond\n");
@@ -6684,14 +7898,16 @@ describe("Google Doc stored layout", () => {
     expect(await hooks().readContent(facet)).toBe("base\n\nfirst\n\nsecond\n");
     expect([docs.documentFetches, docs.revisionProbes]).toEqual([fetches, probes + 2]);
     // No key of the object holds any of the document.
-    expect((await storedKeys()).filter(key => key.startsWith("docCopy:"))).toEqual([]);
+    expect((await storedKeys()).filter((key) => key.startsWith("docCopy:"))).toEqual([]);
 
     // A comment write is numbered by the edits' counter, under a prefix of its own.
     let comment = await hooks().callDoc(facet, "comment", ["Why?", { quote: "base" }]);
     expect(comment.actionId).toBe(4);
     expect((await stored(facet, "pending:nextActionId")).kv).toBe(5);
     expect((await stored(facet, "docComments:action:4")).kv).toMatchObject({
-      v: 2, state: "pending", action: { kind: "createComment" },
+      v: 2,
+      state: "pending",
+      action: { kind: "createComment" },
     });
   });
 
@@ -6724,10 +7940,14 @@ describe("Google Doc stored layout", () => {
     expect(await hooks().readContent(facet, MAIN_TAB)).toBe("shared\n");
     let listed = (await hooks().docCopyHead(facet))!.outline.length;
     // The outline as the record holds it, one tab short of the versions listed beside it.
-    await hooks().docStoreExec(facet, "UPDATE doc_copy SET outline = ? WHERE doc = 'doc'", JSON.stringify([
-      { tabId: MAIN_TAB, title: "Main", index: 0, nestingLevel: 0 },
-      { tabId: "details", title: "Details", parentTabId: MAIN_TAB, index: 0, nestingLevel: 1 },
-    ]));
+    await hooks().docStoreExec(
+      facet,
+      "UPDATE doc_copy SET outline = ? WHERE doc = 'doc'",
+      JSON.stringify([
+        { tabId: MAIN_TAB, title: "Main", index: 0, nestingLevel: 0 },
+        { tabId: "details", title: "Details", parentTabId: MAIN_TAB, index: 0, nestingLevel: 1 },
+      ]),
+    );
     expect(listed).toBeGreaterThan(2);
     await hooks().restartDoc(facet);
     let fetches = docs.documentFetches;
@@ -6745,33 +7965,62 @@ describe("Google Doc stored layout", () => {
     docs.setText(MAIN_TAB, "base");
     docs.install();
     let facet = "stored-layout-legacy";
-    let row = (id: number, value: Record<string, unknown>) =>
-      ({ kind: "put" as const, key: `pending:action:${id}`, value });
-    await hooks().writeStored(facet, "doc", [
-      // Stored before tabs and Markdown versions: neither its tab nor its rendering is known.
-      row(1, { type: "appendText", submittedAt: 0, baseRevisionId: "revision-1", markdown: "one" }),
-      row(2, {
-        type: "appendText", tabId: MAIN_TAB, submittedAt: 0,
-        markdownVersion: MARKDOWN_RENDERING_VERSION, markdown: "two",
-        invalidatedReason: "Dropped earlier.",
-      }),
-      // Stored before write IDs: apply gives it one before it writes.
-      row(3, {
-        type: "appendText", tabId: MAIN_TAB, submittedAt: 0,
-        markdownVersion: MARKDOWN_RENDERING_VERSION, markdown: "three",
-      }),
-      row(4, {
-        type: "appendText", documentId: "doc-1", tabId: MAIN_TAB, submittedAt: 0,
-        markdownVersion: MARKDOWN_RENDERING_VERSION, writeId: "write-4", markdown: "four",
-      }),
-      // A field this code does not know is carried and ignored.
-      row(5, {
-        type: "replaceText", tabId: MAIN_TAB, submittedAt: 0,
-        markdownVersion: MARKDOWN_RENDERING_VERSION, writeId: "write-5",
-        oldMarkdown: "base", newMarkdown: "BASE", displayTab: "Main",
-      }),
-      { kind: "put", key: "pending:nextActionId", value: 6 },
-    ], "kv");
+    let row = (id: number, value: Record<string, unknown>) => ({
+      kind: "put" as const,
+      key: `pending:action:${id}`,
+      value,
+    });
+    await hooks().writeStored(
+      facet,
+      "doc",
+      [
+        // Stored before tabs and Markdown versions: neither its tab nor its rendering is known.
+        row(1, {
+          type: "appendText",
+          submittedAt: 0,
+          baseRevisionId: "revision-1",
+          markdown: "one",
+        }),
+        row(2, {
+          type: "appendText",
+          tabId: MAIN_TAB,
+          submittedAt: 0,
+          markdownVersion: MARKDOWN_RENDERING_VERSION,
+          markdown: "two",
+          invalidatedReason: "Dropped earlier.",
+        }),
+        // Stored before write IDs: apply gives it one before it writes.
+        row(3, {
+          type: "appendText",
+          tabId: MAIN_TAB,
+          submittedAt: 0,
+          markdownVersion: MARKDOWN_RENDERING_VERSION,
+          markdown: "three",
+        }),
+        row(4, {
+          type: "appendText",
+          documentId: "doc-1",
+          tabId: MAIN_TAB,
+          submittedAt: 0,
+          markdownVersion: MARKDOWN_RENDERING_VERSION,
+          writeId: "write-4",
+          markdown: "four",
+        }),
+        // A field this code does not know is carried and ignored.
+        row(5, {
+          type: "replaceText",
+          tabId: MAIN_TAB,
+          submittedAt: 0,
+          markdownVersion: MARKDOWN_RENDERING_VERSION,
+          writeId: "write-5",
+          oldMarkdown: "base",
+          newMarkdown: "BASE",
+          displayTab: "Main",
+        }),
+        { kind: "put", key: "pending:nextActionId", value: 6 },
+      ],
+      "kv",
+    );
     await hooks().restartFacet(facet);
 
     expect(await hooks().readContent(facet)).toBe("BASE\n\nthree\n\nfour\n");
@@ -6780,7 +8029,9 @@ describe("Google Doc stored layout", () => {
     expect(first.invalidatedReason).toContain("queued under an earlier Markdown format");
     expect(first).toMatchObject({ type: "appendText", markdown: "one" });
 
-    expect(await hooks().applyAction(facet, 1)).toContain("queued under an earlier Markdown format");
+    expect(await hooks().applyAction(facet, 1)).toContain(
+      "queued under an earlier Markdown format",
+    );
     expect(await hooks().applyAction(facet, 2)).toBe("Dropped earlier.");
     for (let id of [3, 4, 5]) expect(await hooks().applyAction(facet, id)).toBeNull();
     expect(docs.text()).toBe("BASE\nthree\nfour");
@@ -6810,8 +8061,11 @@ describe("Google Doc stored layout", () => {
     await hooks().writeStored(facet, "doc", [{ kind: "put", key: "docSnapshot", value }], "async");
     expect(await stored(facet, "docSnapshot")).toEqual({ kv: value, async: value });
     await hooks().writeStored(
-      facet, "doc", [{ kind: "put", key: "docSnapshotCheck", value: { fetchedAt: 7, checkedAt: 0 } }],
-      "kv");
+      facet,
+      "doc",
+      [{ kind: "put", key: "docSnapshotCheck", value: { fetchedAt: 7, checkedAt: 0 } }],
+      "kv",
+    );
     expect((await stored(facet, "docSnapshotCheck")).async).toEqual({ fetchedAt: 7, checkedAt: 0 });
   });
 });
@@ -6825,8 +8079,9 @@ function docsProvider(...models: DocsModel[]): ProviderFake {
       if (url.hostname === "docs.google.com") return models[0].fetch(request.url);
       if (url.hostname !== "docs.googleapis.com") return undefined;
       let id = /^\/v1\/documents\/([^/:]+)/.exec(url.pathname)?.[1];
-      let model = models.find(candidate => candidate.documentId === id) ?? models[0];
-      let body = request.method === "GET" || request.method === "HEAD" ? undefined : await request.text();
+      let model = models.find((candidate) => candidate.documentId === id) ?? models[0];
+      let body =
+        request.method === "GET" || request.method === "HEAD" ? undefined : await request.text();
       return model.fetch(request.url, { method: request.method, body, headers: request.headers });
     },
   };
@@ -6848,12 +8103,26 @@ describe("Google Doc replay cost", () => {
 
   /** What a phase is measured in, in the order the table prints them. */
   const MEASURES = [
-    "renders", "tabClones", "fullReindexes", "folds", "queueReads", "fingerprints",
-    "lookupSteps", "documentFetches", "revisionProbes", "fetches", "requestBytes",
-    "responseBytes", "rowsWritten", "runsDecoded", "runsRendered", "runsKeyed", "resultsStored",
+    "renders",
+    "tabClones",
+    "fullReindexes",
+    "folds",
+    "queueReads",
+    "fingerprints",
+    "lookupSteps",
+    "documentFetches",
+    "revisionProbes",
+    "fetches",
+    "requestBytes",
+    "responseBytes",
+    "rowsWritten",
+    "runsDecoded",
+    "runsRendered",
+    "runsKeyed",
+    "resultsStored",
     "resultsFound",
   ] as const;
-  type Measure = typeof MEASURES[number];
+  type Measure = (typeof MEASURES)[number];
   type Row = { phase: string; pending: number } & Record<Measure, number>;
 
   const padded = (number: number, width: number) => String(number).padStart(width, "0");
@@ -6866,8 +8135,9 @@ describe("Google Doc replay cost", () => {
   const DOCUMENTS = {
     // 20,000 paragraphs, each a line of its own. Edit `i` replaces line `i * 100`.
     paragraphs: {
-      body: () => buildTab(Array.from(
-        { length: 20_000 }, (_, line) => para(`line ${padded(line, 5)} alpha`))).body,
+      body: () =>
+        buildTab(Array.from({ length: 20_000 }, (_, line) => para(`line ${padded(line, 5)} alpha`)))
+          .body,
       texts: (i: number) =>
         [`line ${padded(i * 100, 5)} alpha`, `line ${padded(i * 100, 5)} edited`] as const,
       dropped: ["line 00200 alpha", "line 00200 omega"],
@@ -6878,10 +8148,13 @@ describe("Google Doc replay cost", () => {
     // between each two. Edit 1 replaces a cell of the first table, edit 2 the paragraph after the
     // fifth, edit 3 a cell of the second, and each edit after it a cell of the next table.
     cells: {
-      body: () => buildTab(Array.from({ length: TABLES }, (_, table) => [
-        ...table === 0 ? [] : [para(`between ${padded(table - 1, 2)} gamma`)],
-        sized(MAX_TAB_TABLE_CELLS / TABLES / 20, 20, `t${table}r`),
-      ]).flat()).body,
+      body: () =>
+        buildTab(
+          Array.from({ length: TABLES }, (_, table) => [
+            ...(table === 0 ? [] : [para(`between ${padded(table - 1, 2)} gamma`)]),
+            sized(MAX_TAB_TABLE_CELLS / TABLES / 20, 20, `t${table}r`),
+          ]).flat(),
+        ).body,
       texts: (i: number) => {
         if (i === 2) return ["between 04 gamma", "between 04 edited"] as const;
         let word = `t${i === 1 ? 0 : i - 2}r1c1`;
@@ -6899,8 +8172,12 @@ describe("Google Doc replay cost", () => {
   function documentOf(shape: Shape): DocsModel {
     let docs = new DocsModel();
     docs.setBody(MAIN_TAB, DOCUMENTS[shape].body());
-    docs.addTab(SECOND_TAB, "Notes", MAIN_TAB,
-      Array.from({ length: 20 }, (_, line) => `note ${padded(line, 2)} beta`).join("\n"));
+    docs.addTab(
+      SECOND_TAB,
+      "Notes",
+      MAIN_TAB,
+      Array.from({ length: 20 }, (_, line) => `note ${padded(line, 2)} beta`).join("\n"),
+    );
     docs.install();
     return docs;
   }
@@ -6908,8 +8185,9 @@ describe("Google Doc replay cost", () => {
   /** A collaborator rewrites the paragraph reading `from` to a text as long, so no index moves. */
   function rewrite(docs: DocsModel, [from, to]: string[]): void {
     let { body } = docs.bodyTab(MAIN_TAB);
-    let text = body.content.flatMap(element => element.paragraph?.elements ?? [])
-      .find(part => part.textRun?.content === `${from}\n`)?.textRun;
+    let text = body.content
+      .flatMap((element) => element.paragraph?.elements ?? [])
+      .find((part) => part.textRun?.content === `${from}\n`)?.textRun;
     if (!text || from.length !== to.length) throw new Error(`No paragraph to rewrite: ${from}`);
     text.content = `${to}\n`;
     docs.externalBody(MAIN_TAB, body);
@@ -6919,15 +8197,18 @@ describe("Google Doc replay cost", () => {
   async function queued(facet: string): Promise<{ id: number; reason?: string }[]> {
     if (run.drive) {
       let ids = await rawHooks().driveQueued(`drive:${facet}`, DRIVE_DOC);
-      return ids.map(id => ({ id }));
+      return ids.map((id) => ({ id }));
     }
-    let keys = (await hooks().storedKeys(facet, "doc"))
-      .filter(key => key.startsWith("pending:action:"));
-    let records = await Promise.all(keys.map(async key => {
-      let { kv = "{}" } = await hooks().storedValue(facet, "doc", key);
-      let { invalidatedReason: reason } = JSON.parse(kv) as { invalidatedReason?: string };
-      return { id: Number(key.slice("pending:action:".length)), ...reason ? { reason } : {} };
-    }));
+    let keys = (await hooks().storedKeys(facet, "doc")).filter((key) =>
+      key.startsWith("pending:action:"),
+    );
+    let records = await Promise.all(
+      keys.map(async (key) => {
+        let { kv = "{}" } = await hooks().storedValue(facet, "doc", key);
+        let { invalidatedReason: reason } = JSON.parse(kv) as { invalidatedReason?: string };
+        return { id: Number(key.slice("pending:action:".length)), ...(reason ? { reason } : {}) };
+      }),
+    );
     return records.toSorted((a, b) => a.id - b.id);
   }
 
@@ -6936,25 +8217,38 @@ describe("Google Doc replay cost", () => {
   afterAll(() => {
     if (measured.length === 0) return;
     let header = ["document, host", "phase", ...MEASURES, "pending"];
-    let lines = measured.flatMap(({ name, rows }) => rows.map(row =>
-      [name, row.phase, ...MEASURES.map(column => String(row[column])), String(row.pending)]));
+    let lines = measured.flatMap(({ name, rows }) =>
+      rows.map((row) => [
+        name,
+        row.phase,
+        ...MEASURES.map((column) => String(row[column])),
+        String(row.pending),
+      ]),
+    );
     let widths = header.map((title, column) =>
-      Math.max(title.length, ...lines.map(line => line[column].length)));
+      Math.max(title.length, ...lines.map((line) => line[column].length)),
+    );
     let print = (line: string[]) =>
-      line.map((cell, column) => column < 2 ? cell.padEnd(widths[column])
-        : cell.padStart(widths[column])).join("  ");
-    console.log([
-      "Google Doc replay cost",
-      `${N} edits of the large tab queued behind one of the other tab. rowsWritten is the rows ` +
-      "the Doc store wrote, as storage bills them, without the pending records' own writes; " +
-      "runsDecoded and runsRendered are the runs it parsed from their rows and rendered, " +
-      "runsKeyed the runs whose rendering's key it worked out from a stored summary, " +
-      "resultsStored and resultsFound the edits' results it stored and found stored; pending " +
-      "is the edits queued that no replay has dropped. The fake Google applies an approved batch with the same model, " +
-      "so the approval rows hold its clone and re-indexes, and it answers each read with the " +
-      "fields asked of it, which responseBytes counts.",
-      print(header), ...lines.map(print),
-    ].join("\n"));
+      line
+        .map((cell, column) =>
+          column < 2 ? cell.padEnd(widths[column]) : cell.padStart(widths[column]),
+        )
+        .join("  ");
+    console.log(
+      [
+        "Google Doc replay cost",
+        `${N} edits of the large tab queued behind one of the other tab. rowsWritten is the rows ` +
+          "the Doc store wrote, as storage bills them, without the pending records' own writes; " +
+          "runsDecoded and runsRendered are the runs it parsed from their rows and rendered, " +
+          "runsKeyed the runs whose rendering's key it worked out from a stored summary, " +
+          "resultsStored and resultsFound the edits' results it stored and found stored; pending " +
+          "is the edits queued that no replay has dropped. The fake Google applies an approved batch with the same model, " +
+          "so the approval rows hold its clone and re-indexes, and it answers each read with the " +
+          "fields asked of it, which responseBytes counts.",
+        print(header),
+        ...lines.map(print),
+      ].join("\n"),
+    );
   });
 
   /** Runs the queue over `shape`'s document in the current run's host: the row of each phase. */
@@ -6968,11 +8262,17 @@ describe("Google Doc replay cost", () => {
     let { texts, dropped, last } = DOCUMENTS[shape];
     let totals = (): Record<Measure, number> => ({
       ...replayCost,
-      documentFetches: docs.documentFetches, revisionProbes: docs.revisionProbes,
-      fetches: docs.fetches, requestBytes: docs.requestBytes, responseBytes: docs.responseBytes,
-      rowsWritten: docStoreCost.rowsWritten, runsDecoded: docStoreCost.runsDecoded,
-      runsRendered: docStoreCost.runsRendered, runsKeyed: docStoreCost.runsKeyed,
-      resultsStored: docStoreCost.resultsStored, resultsFound: docStoreCost.resultsFound,
+      documentFetches: docs.documentFetches,
+      revisionProbes: docs.revisionProbes,
+      fetches: docs.fetches,
+      requestBytes: docs.requestBytes,
+      responseBytes: docs.responseBytes,
+      rowsWritten: docStoreCost.rowsWritten,
+      runsDecoded: docStoreCost.runsDecoded,
+      runsRendered: docStoreCost.runsRendered,
+      runsKeyed: docStoreCost.runsKeyed,
+      resultsStored: docStoreCost.resultsStored,
+      resultsFound: docStoreCost.resultsFound,
     });
     /** The edits queued that no replay has dropped, oldest first. */
     let active = async () =>
@@ -6983,8 +8283,9 @@ describe("Google Doc replay cost", () => {
       let before = totals();
       await body();
       let after = totals();
-      let spent = Object.fromEntries(MEASURES.map(column =>
-        [column, after[column] - before[column]])) as Record<Measure, number>;
+      let spent = Object.fromEntries(
+        MEASURES.map((column) => [column, after[column] - before[column]]),
+      ) as Record<Measure, number>;
       rows.push({ phase: name, ...spent, pending: (await active()).length });
     };
     let read = () => hooks().readContent(facet, MAIN_TAB);
@@ -7003,7 +8304,7 @@ describe("Google Doc replay cost", () => {
         await read();
       }
     });
-    expect(await queued(facet)).toEqual(ids.map(id => ({ id })));
+    expect(await queued(facet)).toEqual(ids.map((id) => ({ id })));
     let [other, first, stale, rejected] = ids;
 
     await phase("reads", async () => {
@@ -7016,20 +8317,26 @@ describe("Google Doc replay cost", () => {
       await read();
     });
     // A bound Doc keeps the dropped edit with its reason, and a Drive binding fails it.
-    expect(await queued(facet)).toEqual(ids.flatMap(id => id !== stale ? [{ id }]
-      : run.drive ? [] : [{ id, reason: expect.stringContaining("oldMarkdown was not found") }]));
+    expect(await queued(facet)).toEqual(
+      ids.flatMap((id) =>
+        id !== stale
+          ? [{ id }]
+          : run.drive
+            ? []
+            : [{ id, reason: expect.stringContaining("oldMarkdown was not found") }],
+      ),
+    );
 
     await phase("rejection", () => Promise.resolve(hooks().rejectAction(facet, rejected)));
     // A Drive binding fails the change that names a table with the cell replacement before it.
     let failed = run.drive && shape === "cells" ? [ids[N]] : [];
-    expect(await active())
-      .toEqual(ids.filter(id => ![stale, rejected, ...failed].includes(id)));
+    expect(await active()).toEqual(ids.filter((id) => ![stale, rejected, ...failed].includes(id)));
 
     await phase("read after rejection", read);
     await phase("approval (other tab)", async () =>
-      expect(await hooks().applyAction(facet, other)).toBeNull());
-    await phase("approval", async () =>
-      expect(await hooks().applyAction(facet, first)).toBeNull());
+      expect(await hooks().applyAction(facet, other)).toBeNull(),
+    );
+    await phase("approval", async () => expect(await hooks().applyAction(facet, first)).toBeNull());
     await phase("read after approval", read);
 
     measured.push({ name: `${shape}, ${run.name}`, rows });
@@ -7148,75 +8455,87 @@ describe("Google Doc replay cost", () => {
   const EXPECTED: Record<string, Record<string, number[]>> = {
     "paragraphs, bound directly": {
       "cold read": [0, 0, 0, 0, 1, 0, 0, 1, 0, 1, 0, 4278245, 653, 0, 126, 0, 0, 0, 0],
-      "queue": [0, 0, 5, 17, 10, 0, 252, 0, 0, 0, 0, 0, 536, 5, 10, 0, 5, 17, 5],
-      "reads": [0, 0, 0, 12, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 12, 5],
+      queue: [0, 0, 5, 17, 10, 0, 252, 0, 0, 0, 0, 0, 536, 5, 10, 0, 5, 17, 5],
+      reads: [0, 0, 0, 12, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 12, 5],
       "dropped edit": [0, 0, 3, 4, 1, 0, 164, 1, 1, 2, 0, 4278272, 1173, 3, 7, 1, 4, 0, 4],
-      "rejection": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 260, 0, 0, 0, 0, 0, 3],
+      rejection: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 260, 0, 0, 0, 0, 0, 3],
       "read after rejection": [0, 0, 1, 2, 1, 0, 44, 0, 1, 1, 0, 27, 133, 1, 2, 0, 1, 1, 3],
       "approval (other tab)": [0, 1, 2, 2, 1, 0, 28, 1, 0, 3, 599, 4278584, 17, 0, 1, 0, 0, 3, 2],
-      "approval": [0, 1, 3, 1, 1, 0, 128, 1, 0, 3, 610, 4278737, 650, 1, 3, 1, 1, 1, 1],
+      approval: [0, 1, 3, 1, 1, 0, 128, 1, 0, 3, 610, 4278737, 650, 1, 3, 1, 1, 1, 1],
       "read after approval": [0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1],
     },
     "cells, bound directly": {
       "cold read": [0, 0, 0, 0, 1, 0, 0, 1, 0, 1, 0, 1273180, 128, 0, 21, 0, 0, 0, 0],
-      "queue": [0, 0, 4, 17, 10, 0, 109, 0, 0, 0, 0, 0, 116, 37, 42, 0, 5, 17, 5],
-      "reads": [0, 0, 0, 12, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 12, 5],
+      queue: [0, 0, 4, 17, 10, 0, 109, 0, 0, 0, 0, 0, 116, 37, 42, 0, 5, 17, 5],
+      reads: [0, 0, 0, 12, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 12, 5],
       "dropped edit": [0, 0, 2, 4, 1, 0, 73, 1, 1, 2, 0, 1273207, 228, 25, 29, 1, 4, 0, 4],
-      "rejection": [0, 0, 0, 7, 2, 0, 1, 0, 0, 0, 0, 0, 71, 9, 10, 0, 1, 6, 3],
+      rejection: [0, 0, 0, 7, 2, 0, 1, 0, 0, 0, 0, 0, 71, 9, 10, 0, 1, 6, 3],
       "read after rejection": [0, 0, 0, 2, 1, 0, 0, 0, 1, 1, 0, 27, 1, 0, 0, 0, 0, 2, 3],
       "approval (other tab)": [0, 1, 2, 2, 1, 0, 28, 1, 0, 3, 599, 1273519, 17, 0, 1, 0, 0, 3, 2],
-      "approval": [0, 1, 2, 1, 1, 0, 47, 1, 0, 3, 515, 1273665, 125, 9, 11, 1, 1, 1, 1],
+      approval: [0, 1, 2, 1, 1, 0, 47, 1, 0, 3, 515, 1273665, 125, 9, 11, 1, 1, 1, 1],
       "read after approval": [0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1],
     },
     "paragraphs, opened from a read and write Drive binding": {
       "cold read": [0, 0, 0, 0, 1, 0, 0, 1, 0, 2, 0, 4278370, 1668, 252, 252, 0, 0, 0, 0],
-      "queue": [0, 0, 5, 17, 10, 10, 252, 5, 0, 20, 2475, 21393915, 541, 1265, 10, 0, 5, 17, 5],
-      "reads": [0, 0, 0, 12, 3, 0, 0, 0, 0, 3, 0, 375, 0, 0, 0, 0, 0, 12, 5],
+      queue: [0, 0, 5, 17, 10, 10, 252, 5, 0, 20, 2475, 21393915, 541, 1265, 10, 0, 5, 17, 5],
+      reads: [0, 0, 0, 12, 3, 0, 0, 0, 0, 3, 0, 375, 0, 0, 0, 0, 0, 12, 5],
       "dropped edit": [0, 0, 3, 4, 1, 0, 164, 1, 1, 3, 0, 4278397, 1813, 255, 8, 2, 4, 0, 4],
-      "rejection": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3],
+      rejection: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3],
       "read after rejection": [0, 0, 2, 2, 1, 0, 100, 0, 0, 1, 0, 125, 264, 2, 4, 0, 2, 0, 3],
       "approval (other tab)": [0, 1, 2, 2, 1, 0, 28, 1, 0, 5, 1589, 4279160, 10, 0, 1, 0, 0, 3, 2],
-      "approval": [0, 1, 3, 1, 1, 0, 128, 2, 0, 6, 1600, 8557708, 533, 1, 4, 1, 1, 1, 1],
+      approval: [0, 1, 3, 1, 1, 0, 128, 2, 0, 6, 1600, 8557708, 533, 1, 4, 1, 1, 1, 1],
       "read after approval": [0, 0, 1, 1, 1, 0, 44, 1, 0, 2, 0, 4278673, 798, 253, 6, 2, 1, 0, 1],
     },
     "cells, opened from a read and write Drive binding": {
       "cold read": [0, 0, 0, 0, 1, 0, 0, 1, 0, 2, 0, 1273305, 303, 42, 42, 0, 0, 0, 0],
-      "queue": [0, 0, 4, 17, 10, 10, 109, 5, 0, 20, 2475, 6368590, 121, 247, 42, 0, 5, 17, 5],
-      "reads": [0, 0, 0, 12, 3, 0, 0, 0, 0, 3, 0, 375, 0, 0, 0, 0, 0, 12, 5],
+      queue: [0, 0, 4, 17, 10, 10, 109, 5, 0, 20, 2475, 6368590, 121, 247, 42, 0, 5, 17, 5],
+      reads: [0, 0, 0, 12, 3, 0, 0, 0, 0, 3, 0, 375, 0, 0, 0, 0, 0, 12, 5],
       "dropped edit": [0, 0, 2, 4, 1, 0, 73, 1, 1, 3, 0, 1273332, 331, 67, 30, 2, 4, 0, 4],
-      "rejection": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2],
+      rejection: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2],
       "read after rejection": [0, 0, 1, 1, 1, 0, 36, 1, 0, 2, 0, 1273305, 28, 47, 6, 0, 1, 0, 2],
       "approval (other tab)": [0, 1, 2, 1, 1, 0, 28, 1, 0, 5, 1589, 1274095, 10, 0, 1, 0, 0, 2, 1],
-      "approval": [0, 1, 2, 0, 0, 0, 46, 1, 0, 5, 1505, 1274092, 34, 0, 1, 0, 0, 1, 0],
+      approval: [0, 1, 2, 0, 0, 0, 46, 1, 0, 5, 1505, 1274092, 34, 0, 1, 0, 0, 1, 0],
       "read after approval": [0, 0, 0, 0, 1, 0, 0, 1, 0, 2, 0, 1273604, 117, 42, 4, 2, 0, 0, 0],
     },
   };
 
-  describe.each(RUNS)("$name", r => {
+  describe.each(RUNS)("$name", (r) => {
     inRun(r);
 
     it.each(["paragraphs", "cells"] as const)(
-      "replays a queue on the document of %s for the counts recorded", async shape => {
+      "replays a queue on the document of %s for the counts recorded",
+      async (shape) => {
         let rows = await measure(shape);
-        expect(Object.fromEntries(rows.map(row =>
-          [row.phase, [...MEASURES.map(column => row[column]), row.pending]])))
-          .toEqual(EXPECTED[`${shape}, ${r.name}`]);
-      });
+        expect(
+          Object.fromEntries(
+            rows.map((row) => [row.phase, [...MEASURES.map((column) => row[column]), row.pending]]),
+          ),
+        ).toEqual(EXPECTED[`${shape}, ${r.name}`]);
+      },
+    );
   });
 
   /** What `body` adds to the store's counts (widenings too), model clones and Google's reads. */
   async function costOf(docs: DocsModel, body: () => Promise<unknown>) {
     let totals = () => ({
-      runsDecoded: docStoreCost.runsDecoded, runsRendered: docStoreCost.runsRendered,
-      rowsWritten: docStoreCost.rowsWritten, resultsStored: docStoreCost.resultsStored,
-      resultsFound: docStoreCost.resultsFound, tabClones: replayCost.tabClones,
-      viewWidenings: docStoreCost.viewWidenings, documentFetches: docs.documentFetches,
+      runsDecoded: docStoreCost.runsDecoded,
+      runsRendered: docStoreCost.runsRendered,
+      rowsWritten: docStoreCost.rowsWritten,
+      resultsStored: docStoreCost.resultsStored,
+      resultsFound: docStoreCost.resultsFound,
+      tabClones: replayCost.tabClones,
+      viewWidenings: docStoreCost.viewWidenings,
+      documentFetches: docs.documentFetches,
     });
     let before = totals();
     await body();
     let after = totals();
-    return Object.fromEntries(Object.entries(after).map(([measure, count]) =>
-      [measure, count - before[measure as keyof typeof before]])) as typeof before;
+    return Object.fromEntries(
+      Object.entries(after).map(([measure, count]) => [
+        measure,
+        count - before[measure as keyof typeof before],
+      ]),
+    ) as typeof before;
   }
 
   /** The document of paragraphs, read once under a frozen clock, and what queues an edit of it. */
@@ -7248,8 +8567,14 @@ describe("Google Doc replay cost", () => {
       let cost = await costOf(docs, async () => expect(await read()).toBe(content));
 
       expect(cost).toEqual({
-        runsDecoded: 0, runsRendered: 0, rowsWritten: 0, resultsStored: 0, resultsFound: 3,
-        tabClones: 0, viewWidenings: 0, documentFetches: 0,
+        runsDecoded: 0,
+        runsRendered: 0,
+        rowsWritten: 0,
+        resultsStored: 0,
+        resultsFound: 3,
+        tabClones: 0,
+        viewWidenings: 0,
+        documentFetches: 0,
       });
       expect(replayCost.renders).toBe(renders);
     });
@@ -7262,19 +8587,25 @@ describe("Google Doc replay cost", () => {
       let from = requestsMade();
 
       let cost = await costOf(docs, async () =>
-        expect(await hooks().applyAction(facet, first)).toBeNull());
+        expect(await hooks().applyAction(facet, first)).toBeNull(),
+      );
 
       // No document is read before the write, and none after it: nothing is left pending.
       expect(docsRequestsSince(from)).toEqual(["content", "cleanup"]);
-      expect(cost).toMatchObject({ runsDecoded: 0, runsRendered: 0, resultsFound: 1, documentFetches: 0 });
+      expect(cost).toMatchObject({
+        runsDecoded: 0,
+        runsRendered: 0,
+        resultsFound: 1,
+        documentFetches: 0,
+      });
       expect(docs.text()).toContain(DOCUMENTS.paragraphs.texts(1)[1]);
     });
 
     it("a rejection decodes no run of a tab it does not change", async () => {
       let facet = "large-rejection";
       let { docs, read, queue } = await largeDocument(facet);
-      let other = (await edit(
-        facet, "replaceText", "note 07 beta", "note 07 edited", SECOND_TAB)).actionId;
+      let other = (await edit(facet, "replaceText", "note 07 beta", "note 07 edited", SECOND_TAB))
+        .actionId;
       await queue(1);
       let last = await queue(2);
       let content = await read();
@@ -7284,14 +8615,24 @@ describe("Google Doc replay cost", () => {
         await hooks().rejectAction(facet, other);
         expect(await read()).toBe(content);
       });
-      expect(cost).toMatchObject({ runsDecoded: 0, runsRendered: 0, resultsStored: 0, resultsFound: 2 });
+      expect(cost).toMatchObject({
+        runsDecoded: 0,
+        runsRendered: 0,
+        resultsStored: 0,
+        resultsFound: 2,
+      });
 
       // The large tab's last edit: the tab is read as the edit before it left it, which is stored.
       cost = await costOf(docs, async () => {
         await hooks().rejectAction(facet, last);
         expect(await read()).not.toContain(DOCUMENTS.paragraphs.texts(2)[1]);
       });
-      expect(cost).toMatchObject({ runsDecoded: 0, runsRendered: 0, resultsStored: 0, resultsFound: 1 });
+      expect(cost).toMatchObject({
+        runsDecoded: 0,
+        runsRendered: 0,
+        resultsStored: 0,
+        resultsFound: 1,
+      });
     });
 
     it("queues N edits and stores N results", async () => {
@@ -7308,7 +8649,10 @@ describe("Google Doc replay cost", () => {
       // Each edit decodes one of the tab's 125 runs, its piece's, which the model takes as decoded.
       // No tab is copied.
       expect(cost).toMatchObject({
-        resultsStored: N, runsDecoded: N, tabClones: 0, documentFetches: 0,
+        resultsStored: N,
+        runsDecoded: N,
+        tabClones: 0,
+        documentFetches: 0,
       });
     });
   });
@@ -7329,7 +8673,11 @@ describe("Google Doc replay cost", () => {
       let cost = await costOf(docs, read);
 
       expect(cost).toMatchObject({
-        runsDecoded: 0, runsRendered: 0, resultsStored: 0, resultsFound: 2, tabClones: 0,
+        runsDecoded: 0,
+        runsRendered: 0,
+        resultsStored: 0,
+        resultsFound: 2,
+        tabClones: 0,
         documentFetches: 0,
       });
     });
@@ -7341,11 +8689,18 @@ describe("Google Doc replay cost", () => {
       await queue(1);
 
       // An edit was queued since the snapshot, so the read fetches, and tries what it fetched.
-      expect(await costOf(docs, read)).toMatchObject(
-        { documentFetches: 1, tabClones: 0, resultsStored: 0, resultsFound: 1 });
+      expect(await costOf(docs, read)).toMatchObject({
+        documentFetches: 1,
+        tabClones: 0,
+        resultsStored: 0,
+        resultsFound: 1,
+      });
       // The read after it reuses the snapshot that one kept.
-      expect(await costOf(docs, read)).toMatchObject(
-        { documentFetches: 0, resultsStored: 0, resultsFound: 1 });
+      expect(await costOf(docs, read)).toMatchObject({
+        documentFetches: 0,
+        resultsStored: 0,
+        resultsFound: 1,
+      });
     });
 
     it("makes an edit prepared after an approved read once", async () => {
@@ -7354,10 +8709,15 @@ describe("Google Doc replay cost", () => {
       await queue(1);
       await read();
 
-      expect(await costOf(docs, () => queue(2))).toMatchObject(
-        { documentFetches: 0, resultsStored: 1 });
-      expect(await costOf(docs, read)).toMatchObject(
-        { documentFetches: 1, resultsStored: 0, resultsFound: 2 });
+      expect(await costOf(docs, () => queue(2))).toMatchObject({
+        documentFetches: 0,
+        resultsStored: 1,
+      });
+      expect(await costOf(docs, read)).toMatchObject({
+        documentFetches: 1,
+        resultsStored: 0,
+        resultsFound: 2,
+      });
     });
 
     it("makes an edit prepared in a trial once more at the next read, and never after", async () => {
@@ -7367,13 +8727,22 @@ describe("Google Doc replay cost", () => {
 
       // No read was approved since the first edit was queued: the preparation fetches, and runs
       // in a trial, which leaves nothing of an edit that is not pending yet.
-      expect(await costOf(docs, () => queue(2))).toMatchObject(
-        { documentFetches: 1, resultsStored: 1, resultsFound: 1 });
+      expect(await costOf(docs, () => queue(2))).toMatchObject({
+        documentFetches: 1,
+        resultsStored: 1,
+        resultsFound: 1,
+      });
       // The read finds it pending and makes it once more, for good.
-      expect(await costOf(docs, read)).toMatchObject(
-        { documentFetches: 1, resultsStored: 1, resultsFound: 1 });
-      expect(await costOf(docs, read)).toMatchObject(
-        { documentFetches: 0, resultsStored: 0, resultsFound: 2 });
+      expect(await costOf(docs, read)).toMatchObject({
+        documentFetches: 1,
+        resultsStored: 1,
+        resultsFound: 1,
+      });
+      expect(await costOf(docs, read)).toMatchObject({
+        documentFetches: 0,
+        resultsStored: 0,
+        resultsFound: 2,
+      });
     });
 
     it("makes one queued edit in the run its batch touches, through Drive", async () => {
@@ -7383,7 +8752,11 @@ describe("Google Doc replay cost", () => {
       // Prepared on the copy the first read kept, so nothing is fetched: of the tab's 125
       // runs ONE is decoded, for the piece the builders read, and the model takes it.
       expect(await costOf(docs, () => queue(1))).toMatchObject({
-        documentFetches: 0, resultsStored: 1, tabClones: 0, viewWidenings: 0, runsDecoded: 1,
+        documentFetches: 0,
+        resultsStored: 1,
+        tabClones: 0,
+        viewWidenings: 0,
+        runsDecoded: 1,
       });
     });
 
@@ -7410,8 +8783,10 @@ describe("Google Doc replay cost", () => {
       // Each of the 2N - 1 makings decodes its piece's one run, and each of the N fetches what a
       // fetch decodes. No tab is copied and no batch widens.
       expect(cost).toMatchObject({
-        documentFetches: N, tabClones: 0, viewWidenings: 0,
-        runsDecoded: (2 * N - 1) + N * fetch.runsDecoded,
+        documentFetches: N,
+        tabClones: 0,
+        viewWidenings: 0,
+        runsDecoded: 2 * N - 1 + N * fetch.runsDecoded,
       });
     });
   });
@@ -7421,157 +8796,187 @@ describe("Google Doc replay cost", () => {
 // fetches, stored as it is read, in a trial that keeps nothing. What cannot be stored fails
 // the approval and leaves the edit pending; what the renderer throws on, and what the edit
 // itself refuses, records the edit as one that cannot be applied.
-describe.each(RUNS)("an approved Google Doc edit built from the document its approval fetched, $name", r => {
-  inRun(r);
+describe.each(RUNS)(
+  "an approved Google Doc edit built from the document its approval fetched, $name",
+  (r) => {
+    inRun(r);
 
-  const BINDING = { scope: { kind: "file", fileId: "doc-1" }, access: "write" } as const;
-  /** The other tab of the document, which the edit does not name. */
-  const OTHER_TAB = "details";
-  /** One statement run on the connection's storage, and its rows. */
-  const exec = (facet: string, statement: string) => r.drive
-    ? rawHooks().driveDocStoreExec(`drive:${facet}`, BINDING, statement)
-    : hooks().docStoreExec(facet, statement);
-  /**
-   * Every row of the store's tables, in the order of their keys, but when the copy was last
-   * confirmed: an edit recorded as one that cannot be applied makes the next read confirm it.
-   */
-  const storedRows = async (facet: string): Promise<string[]> => (await Promise.all([
-    "SELECT doc, id, revision, fetched_at, stale, folder, approved, made, outline, markers, versions " +
-      "FROM doc_copy ORDER BY doc",
-    "SELECT * FROM doc_md ORDER BY run, context, carry",
-    "SELECT * FROM doc_result ORDER BY version, edit",
-    "SELECT * FROM doc_run ORDER BY id",
-    "SELECT * FROM doc_seq ORDER BY version, seq",
-    "SELECT * FROM doc_version ORDER BY doc, id",
-  ].map(async (statement, table) =>
-    (await exec(facet, statement)).map(row => `${table}: ${JSON.stringify(row)}`)))).flat();
-  /** What Google sent of the stored copy, as a digest. */
-  const baseRows = (facet: string) => r.drive
-    ? rawHooks().driveDocBaseRows(`drive:${facet}`, BINDING, "doc-1")
-    : hooks().docBaseRows(facet);
-  /**
-   * Expects that `facet`'s store holds no row it did not hold when `before` was taken, and the
-   * copy as Google sent it then. An edit that is failed takes what it alone reached with it,
-   * so rows may have gone.
-   */
-  async function expectNothingStoredSince(
-    facet: string, before: { rows: string[]; base: string },
-  ): Promise<void> {
-    let held = new Set(before.rows);
-    let rows = await storedRows(facet);
-    expect(rows.filter(row => !held.has(row))).toEqual([]);
-    // A Doc's own connection sweeps at its next read, so its rows are the same ones.
-    if (!r.drive) expect(rows).toEqual(before.rows);
-    expect(await baseRows(facet)).toBe(before.base);
-  }
-  /** The edits `facet` holds for approval that none has failed, oldest first. */
-  async function pending(facet: string): Promise<number[]> {
-    if (r.drive) return rawHooks().driveQueued(`drive:${facet}`, BINDING);
-    let keys = (await hooks().storedKeys(facet, "doc")).filter(key => key.startsWith("pending:action:"));
-    let records = await Promise.all(keys.map(async key => {
-      let { kv = "{}" } = await hooks().storedValue(facet, "doc", key);
-      let { invalidatedReason } = JSON.parse(kv) as { invalidatedReason?: string };
-      return invalidatedReason ? [] : [Number(key.slice("pending:action:".length))];
-    }));
-    return records.flat().toSorted((a, b) => a - b);
-  }
-  /** The lines logged of an edit recorded as one that cannot be applied. */
-  const unapplyableLines = (error: MockInstance<typeof console.error>) =>
-    error.mock.calls.map(([line]) => line as Record<string, unknown>)
-      .filter(line => line?.event === "google.doc.action.apply.unapplyable");
+    const BINDING = { scope: { kind: "file", fileId: "doc-1" }, access: "write" } as const;
+    /** The other tab of the document, which the edit does not name. */
+    const OTHER_TAB = "details";
+    /** One statement run on the connection's storage, and its rows. */
+    const exec = (facet: string, statement: string) =>
+      r.drive
+        ? rawHooks().driveDocStoreExec(`drive:${facet}`, BINDING, statement)
+        : hooks().docStoreExec(facet, statement);
+    /**
+     * Every row of the store's tables, in the order of their keys, but when the copy was last
+     * confirmed: an edit recorded as one that cannot be applied makes the next read confirm it.
+     */
+    const storedRows = async (facet: string): Promise<string[]> =>
+      (
+        await Promise.all(
+          [
+            "SELECT doc, id, revision, fetched_at, stale, folder, approved, made, outline, markers, versions " +
+              "FROM doc_copy ORDER BY doc",
+            "SELECT * FROM doc_md ORDER BY run, context, carry",
+            "SELECT * FROM doc_result ORDER BY version, edit",
+            "SELECT * FROM doc_run ORDER BY id",
+            "SELECT * FROM doc_seq ORDER BY version, seq",
+            "SELECT * FROM doc_version ORDER BY doc, id",
+          ].map(async (statement, table) =>
+            (await exec(facet, statement)).map((row) => `${table}: ${JSON.stringify(row)}`),
+          ),
+        )
+      ).flat();
+    /** What Google sent of the stored copy, as a digest. */
+    const baseRows = (facet: string) =>
+      r.drive
+        ? rawHooks().driveDocBaseRows(`drive:${facet}`, BINDING, "doc-1")
+        : hooks().docBaseRows(facet);
+    /**
+     * Expects that `facet`'s store holds no row it did not hold when `before` was taken, and the
+     * copy as Google sent it then. An edit that is failed takes what it alone reached with it,
+     * so rows may have gone.
+     */
+    async function expectNothingStoredSince(
+      facet: string,
+      before: { rows: string[]; base: string },
+    ): Promise<void> {
+      let held = new Set(before.rows);
+      let rows = await storedRows(facet);
+      expect(rows.filter((row) => !held.has(row))).toEqual([]);
+      // A Doc's own connection sweeps at its next read, so its rows are the same ones.
+      if (!r.drive) expect(rows).toEqual(before.rows);
+      expect(await baseRows(facet)).toBe(before.base);
+    }
+    /** The edits `facet` holds for approval that none has failed, oldest first. */
+    async function pending(facet: string): Promise<number[]> {
+      if (r.drive) return rawHooks().driveQueued(`drive:${facet}`, BINDING);
+      let keys = (await hooks().storedKeys(facet, "doc")).filter((key) =>
+        key.startsWith("pending:action:"),
+      );
+      let records = await Promise.all(
+        keys.map(async (key) => {
+          let { kv = "{}" } = await hooks().storedValue(facet, "doc", key);
+          let { invalidatedReason } = JSON.parse(kv) as { invalidatedReason?: string };
+          return invalidatedReason ? [] : [Number(key.slice("pending:action:".length))];
+        }),
+      );
+      return records.flat().toSorted((a, b) => a - b);
+    }
+    /** The lines logged of an edit recorded as one that cannot be applied. */
+    const unapplyableLines = (error: MockInstance<typeof console.error>) =>
+      error.mock.calls
+        .map(([line]) => line as Record<string, unknown>)
+        .filter((line) => line?.event === "google.doc.action.apply.unapplyable");
 
-  /** A body with a paragraph too large for one stored row. */
-  const pastRow = () => buildTab([para("Alpha"), para("a".repeat(DOC_ROW_BYTES + 1))]).body;
-  /** A tab with a list item the renderer throws on: its nesting level is -1. */
-  function unrendered(): GoogleDocsTab {
-    return buildTab(
-      [para("Alpha"), { runs: ["Listed\n"], bullet: { listId: "L1", nestingLevel: -1 } }, para("Beta")],
-      BULLET_LIST);
-  }
-  /** The message of what the renderer throws on `tab`. */
-  const rendererSays = (tab: GoogleDocsTab): string => thrownMessage(() => docTabToMarkdown(tab));
+    /** A body with a paragraph too large for one stored row. */
+    const pastRow = () => buildTab([para("Alpha"), para("a".repeat(DOC_ROW_BYTES + 1))]).body;
+    /** A tab with a list item the renderer throws on: its nesting level is -1. */
+    function unrendered(): GoogleDocsTab {
+      return buildTab(
+        [
+          para("Alpha"),
+          { runs: ["Listed\n"], bullet: { listId: "L1", nestingLevel: -1 } },
+          para("Beta"),
+        ],
+        BULLET_LIST,
+      );
+    }
+    /** The message of what the renderer throws on `tab`. */
+    const rendererSays = (tab: GoogleDocsTab): string => thrownMessage(() => docTabToMarkdown(tab));
 
-  /**
-   * A document of two tabs, read, with an append to the first queued and read again: the
-   * copy a write is built from is stored. With the rows stored then.
-   */
-  async function queuedOnTwoTabs(facet: string) {
-    vi.spyOn(console, "warn").mockImplementation(() => {});
-    let logged = vi.spyOn(console, "error").mockImplementation(() => {});
-    let docs = new DocsModel();
-    docs.setText(MAIN_TAB, "Alpha\nBeta");
-    docs.addTab(OTHER_TAB, "Details", MAIN_TAB, "Notes");
-    docs.install();
-    expect(await hooks().readContent(facet, MAIN_TAB)).toBe("Alpha\n\nBeta\n");
-    let actionId = await hooks().submitAppend(facet, "Appended", MAIN_TAB);
-    expect(await hooks().readContent(facet, MAIN_TAB)).toBe("Alpha\n\nBeta\n\nAppended\n");
-    return { docs, actionId, logged, rows: await storedRows(facet) };
-  }
-  /** The rows `facet`'s store holds, and the digest of the copy as Google sent it. */
-  const stored = async (facet: string) =>
-    ({ rows: await storedRows(facet), base: await baseRows(facet) });
-
-  it.each([
-    ["the edit's tab", MAIN_TAB],
-    ["the other tab", OTHER_TAB],
-  ])("leaves the edit pending when the document its approval fetched cannot be stored: a paragraph past a row in %s",
-    async (_name, tabId) => {
-      let facet = `fallback-unstored-${tabId}`;
-      let { docs, actionId, logged, rows } = await queuedOnTwoTabs(facet);
-      docs.setBody(tabId, pastRow());
-      let from = requestsMade();
-      let answer = await hooks().applyAction(facet, actionId);
-      expect(answer).toContain(`A paragraph of tab "${tabId}" of this Google Doc is too large to keep a copy of: `);
-      expect(answer).not.toContain("Pending Google Doc edit could not be applied");
-      // The batch pinned to the copy, which Google refused, and the read: no batch after it.
-      expect(docsRequestsSince(from)).toEqual(["content", "read"]);
-      expect(docs.contentBatches).toBe(0);
-      expect(await pending(facet)).toEqual([actionId]);
-      expect(unapplyableLines(logged)).toEqual([]);
-      expect(await storedRows(facet)).toEqual(rows);
-
-      // Approved again once the document can be stored, the edit applies.
-      docs.setText(tabId, tabId === MAIN_TAB ? "Alpha\nBeta again" : "Notes again");
-      from = requestsMade();
-      expect(await hooks().applyAction(facet, actionId)).toBeNull();
-      expect(docsRequestsSince(from).slice(0, 3)).toEqual(["read", "content", "cleanup"]);
-      expect(docs.contentBatches).toBe(1);
-      expect(docs.text(MAIN_TAB)).toBe(tabId === MAIN_TAB ? "Alpha\nBeta again\nAppended" : "Alpha\nBeta\nAppended");
+    /**
+     * A document of two tabs, read, with an append to the first queued and read again: the
+     * copy a write is built from is stored. With the rows stored then.
+     */
+    async function queuedOnTwoTabs(facet: string) {
+      vi.spyOn(console, "warn").mockImplementation(() => {});
+      let logged = vi.spyOn(console, "error").mockImplementation(() => {});
+      let docs = new DocsModel();
+      docs.setText(MAIN_TAB, "Alpha\nBeta");
+      docs.addTab(OTHER_TAB, "Details", MAIN_TAB, "Notes");
+      docs.install();
+      expect(await hooks().readContent(facet, MAIN_TAB)).toBe("Alpha\n\nBeta\n");
+      let actionId = await hooks().submitAppend(facet, "Appended", MAIN_TAB);
+      expect(await hooks().readContent(facet, MAIN_TAB)).toBe("Alpha\n\nBeta\n\nAppended\n");
+      return { docs, actionId, logged, rows: await storedRows(facet) };
+    }
+    /** The rows `facet`'s store holds, and the digest of the copy as Google sent it. */
+    const stored = async (facet: string) => ({
+      rows: await storedRows(facet),
+      base: await baseRows(facet),
     });
 
-  // The edit's own tab is held in doc-actions.test.ts.
-  it.each([
-    ["the other tab", OTHER_TAB],
-  ])("records the edit as unapplyable when the renderer throws on the document its approval fetched: a list item in %s",
-    async (_name, tabId) => {
-      let facet = `fallback-unrendered-${tabId}`;
-      let { docs, actionId, logged } = await queuedOnTwoTabs(facet);
-      let behind = await hooks().submitAppend(facet, "Behind", MAIN_TAB);
-      expect(await hooks().readContent(facet, MAIN_TAB)).toBe("Alpha\n\nBeta\n\nAppended\n\nBehind\n");
-      let before = await stored(facet);
-      let says = rendererSays(unrendered());
-      docs.setBody(tabId, unrendered().body, BULLET_LIST);
-      let from = requestsMade();
+    it.each([
+      ["the edit's tab", MAIN_TAB],
+      ["the other tab", OTHER_TAB],
+    ])(
+      "leaves the edit pending when the document its approval fetched cannot be stored: a paragraph past a row in %s",
+      async (_name, tabId) => {
+        let facet = `fallback-unstored-${tabId}`;
+        let { docs, actionId, logged, rows } = await queuedOnTwoTabs(facet);
+        docs.setBody(tabId, pastRow());
+        let from = requestsMade();
+        let answer = await hooks().applyAction(facet, actionId);
+        expect(answer).toContain(
+          `A paragraph of tab "${tabId}" of this Google Doc is too large to keep a copy of: `,
+        );
+        expect(answer).not.toContain("Pending Google Doc edit could not be applied");
+        // The batch pinned to the copy, which Google refused, and the read: no batch after it.
+        expect(docsRequestsSince(from)).toEqual(["content", "read"]);
+        expect(docs.contentBatches).toBe(0);
+        expect(await pending(facet)).toEqual([actionId]);
+        expect(unapplyableLines(logged)).toEqual([]);
+        expect(await storedRows(facet)).toEqual(rows);
 
-      expect(await hooks().applyAction(facet, actionId)).toBe(says);
-      expect(docsRequestsSince(from)).toEqual(["content", "read"]);
-      expect(unapplyableLines(logged)).toHaveLength(1);
-      expect(unapplyableLines(logged)[0]).toMatchObject({ actionId });
-      // Approving it again repeats the reason, and asks Google nothing.
-      from = requestsMade();
-      expect(await hooks().applyAction(facet, actionId)).toBe(run.unapplied(says));
-      expect(docsRequestsSince(from)).toEqual([]);
-      expect(docs.contentBatches).toBe(0);
-      await expectNothingStoredSince(facet, before);
-      // The edit queued behind it is not held back by it.
-      expect(await pending(facet)).toEqual([behind]);
-      expect(await hooks().applyAction(facet, behind)).not.toBe(run.outOfOrder(actionId, behind));
-    });
+        // Approved again once the document can be stored, the edit applies.
+        docs.setText(tabId, tabId === MAIN_TAB ? "Alpha\nBeta again" : "Notes again");
+        from = requestsMade();
+        expect(await hooks().applyAction(facet, actionId)).toBeNull();
+        expect(docsRequestsSince(from).slice(0, 3)).toEqual(["read", "content", "cleanup"]);
+        expect(docs.contentBatches).toBe(1);
+        expect(docs.text(MAIN_TAB)).toBe(
+          tabId === MAIN_TAB ? "Alpha\nBeta again\nAppended" : "Alpha\nBeta\nAppended",
+        );
+      },
+    );
 
-  // The trial removes what neither the stored copy nor a queued edit reaches, so it is told
-  // of every queued edit: what a read stored of them, in either tab, is there after it.
-  it("keeps what the queued edits reach in the store when the document its approval fetched refuses the edit",
-    async () => {
+    // The edit's own tab is held in doc-actions.test.ts.
+    it.each([["the other tab", OTHER_TAB]])(
+      "records the edit as unapplyable when the renderer throws on the document its approval fetched: a list item in %s",
+      async (_name, tabId) => {
+        let facet = `fallback-unrendered-${tabId}`;
+        let { docs, actionId, logged } = await queuedOnTwoTabs(facet);
+        let behind = await hooks().submitAppend(facet, "Behind", MAIN_TAB);
+        expect(await hooks().readContent(facet, MAIN_TAB)).toBe(
+          "Alpha\n\nBeta\n\nAppended\n\nBehind\n",
+        );
+        let before = await stored(facet);
+        let says = rendererSays(unrendered());
+        docs.setBody(tabId, unrendered().body, BULLET_LIST);
+        let from = requestsMade();
+
+        expect(await hooks().applyAction(facet, actionId)).toBe(says);
+        expect(docsRequestsSince(from)).toEqual(["content", "read"]);
+        expect(unapplyableLines(logged)).toHaveLength(1);
+        expect(unapplyableLines(logged)[0]).toMatchObject({ actionId });
+        // Approving it again repeats the reason, and asks Google nothing.
+        from = requestsMade();
+        expect(await hooks().applyAction(facet, actionId)).toBe(run.unapplied(says));
+        expect(docsRequestsSince(from)).toEqual([]);
+        expect(docs.contentBatches).toBe(0);
+        await expectNothingStoredSince(facet, before);
+        // The edit queued behind it is not held back by it.
+        expect(await pending(facet)).toEqual([behind]);
+        expect(await hooks().applyAction(facet, behind)).not.toBe(run.outOfOrder(actionId, behind));
+      },
+    );
+
+    // The trial removes what neither the stored copy nor a queued edit reaches, so it is told
+    // of every queued edit: what a read stored of them, in either tab, is there after it.
+    it("keeps what the queued edits reach in the store when the document its approval fetched refuses the edit", async () => {
       let facet = "fallback-refused";
       vi.spyOn(console, "warn").mockImplementation(() => {});
       let logged = vi.spyOn(console, "error").mockImplementation(() => {});
@@ -7591,7 +8996,8 @@ describe.each(RUNS)("an approved Google Doc edit built from the document its app
       let from = requestsMade();
       expect(await hooks().applyAction(facet, actionId)).toBe(
         `replaceText: oldMarkdown was not found in the current simulated tab "${MAIN_TAB}". ` +
-        `Make sure the text exactly matches content returned by getContent("${MAIN_TAB}").`);
+          `Make sure the text exactly matches content returned by getContent("${MAIN_TAB}").`,
+      );
       // The trial stored the document and ran to its end: the edit refused the copy it gave.
       expect(docsRequestsSince(from)).toEqual(["content", "read"]);
       expect(docs.contentBatches).toBe(0);
@@ -7600,329 +9006,380 @@ describe.each(RUNS)("an approved Google Doc edit built from the document its app
       await expectNothingStoredSince(facet, before);
     });
 
-  it.each<[string, () => { body: GoogleDocsTab["body"]; lists?: GoogleDocsTab["lists"] }]>([
-    ["a list item the renderer throws on", () => ({ body: unrendered().body, lists: BULLET_LIST })],
-  ])("records an edit whose tab is gone with its own refusal, where the document holds %s",
-    async (name, other) => {
-      let facet = `fallback-tab-gone-${name.length}`;
+    it.each<[string, () => { body: GoogleDocsTab["body"]; lists?: GoogleDocsTab["lists"] }]>([
+      [
+        "a list item the renderer throws on",
+        () => ({ body: unrendered().body, lists: BULLET_LIST }),
+      ],
+    ])(
+      "records an edit whose tab is gone with its own refusal, where the document holds %s",
+      async (name, other) => {
+        let facet = `fallback-tab-gone-${name.length}`;
+        vi.spyOn(console, "warn").mockImplementation(() => {});
+        let logged = vi.spyOn(console, "error").mockImplementation(() => {});
+        let docs = new DocsModel();
+        docs.setText(MAIN_TAB, "Alpha\nBeta");
+        docs.addTab(OTHER_TAB, "Details", MAIN_TAB, "Notes");
+        docs.addTab("metrics", "Metrics", MAIN_TAB, "Counted");
+        docs.install();
+        expect(await hooks().readContent(facet, "metrics")).toBe("Counted\n");
+        let actionId = await hooks().submitAppend(facet, "Appended", "metrics");
+        expect(await hooks().readContent(facet, "metrics")).toBe("Counted\n\nAppended\n");
+        let before = await stored(facet);
+
+        // The edit's tab is deleted, and a tab that is still there cannot be stored or rendered.
+        docs.removeTab("metrics");
+        let { body, lists } = other();
+        docs.setBody(OTHER_TAB, body, lists);
+        let from = requestsMade();
+        let refusal =
+          'appendText: no tab with ID "metrics" exists in this document. ' +
+          "Call listTabs() to refresh the tab list.";
+        expect(await hooks().applyAction(facet, actionId)).toBe(refusal);
+        expect(docsRequestsSince(from)).toEqual(["content", "read"]);
+        expect(docs.contentBatches).toBe(0);
+        expect(unapplyableLines(logged)).toHaveLength(1);
+        expect(await pending(facet)).toEqual([]);
+        expect(await hooks().applyAction(facet, actionId)).toBe(run.unapplied(refusal));
+        await expectNothingStoredSince(facet, before);
+      },
+    );
+
+    // A BATCH PAST ITS PIECE, AND A PIECE THAT CANNOT BE MADE, refuse the edit: each recurs at every
+    // rebuild in the same version, so neither may fail a read, rejection or approval as faults do.
+    // A spy on the store's `piece` makes them.
+    const MODEL_FAULT = (operation: string) =>
+      `${operation}: this change cannot be shown as it will read once applied, so it cannot be ` +
+      "made through this connection. Make it in Google Docs.";
+    /** Makes every piece the store answers leave out what its batch names, or fail to be made. */
+    function faultyPieces(fault: "leaves" | "unmade") {
+      let piece = DocStore.prototype.piece;
+      return vi.spyOn(DocStore.prototype, "piece").mockImplementation(function (
+        this: DocStore,
+        version,
+        at,
+      ) {
+        if (fault === "unmade") throw new DocPieceError("A piece that cannot be made.");
+        let made = piece.call(this, version, at);
+        let { inner } = made.at;
+        return {
+          ...made,
+          at: { ...made.at, first: false, inner: { from: inner.to, to: inner.to } },
+        };
+      });
+    }
+    /** The lines logged for `event`. */
+    const linesOf = (error: MockInstance<typeof console.error>, event: string) =>
+      error.mock.calls
+        .map(([line]) => line as Record<string, unknown>)
+        .filter((line) => line?.event === event);
+
+    it.each([
+      ["a batch that leaves the piece it was built from", "leaves", "google.doc.piece.overreach"],
+      ["a piece that cannot be made", "unmade", "google.doc.prepare.model-refused"],
+    ] as const)(
+      "records as unapplyable an edit whose build from the fetched document gives %s",
+      async (_name, fault, event) => {
+        let facet = `fallback-piece-${fault}`;
+        vi.spyOn(console, "warn").mockImplementation(() => {});
+        let logged = vi.spyOn(console, "error").mockImplementation(() => {});
+        let docs = new DocsModel();
+        docs.setText(MAIN_TAB, "Alpha\nBeta");
+        docs.addTab(OTHER_TAB, "Details", MAIN_TAB, "Notes");
+        docs.install();
+        expect(await hooks().readContent(facet, MAIN_TAB)).toBe("Alpha\n\nBeta\n");
+        // A replacement in the tab's first paragraph: its batch names an index before the
+        // start of the piece's last element, which is all the narrowed piece keeps.
+        let actionId = await hooks().submitReplace(facet, "Alpha", "Gamma", MAIN_TAB);
+        let behind = await hooks().submitAppend(facet, "Appended", OTHER_TAB);
+        expect(await hooks().readContent(facet, MAIN_TAB)).toBe("Gamma\n\nBeta\n");
+        expect(await hooks().readContent(facet, OTHER_TAB)).toBe("Notes\n\nAppended\n");
+        // No result is stored for the edit in the copy's version: the approval builds it.
+        await exec(facet, "DELETE FROM doc_result");
+        let from = requestsMade();
+
+        let pieces = faultyPieces(fault);
+        let answer = await hooks().applyAction(facet, actionId);
+        pieces.mockRestore();
+
+        // The copy answers nothing for it, so the approval reads the document, and the edit
+        // built from what it fetched is refused in the words of a change that cannot be shown.
+        expect(answer).toBe(MODEL_FAULT("replaceText"));
+        expect(docsRequestsSince(from)).toEqual(["read"]);
+        expect(docs.contentBatches).toBe(0);
+        let marked = linesOf(logged, event);
+        expect(marked).toHaveLength(1);
+        if (fault === "leaves")
+          expect(marked[0]).toMatchObject({ operation: "replaceText", side: "before" });
+        else
+          expect(marked[0]).toMatchObject({ operation: "replaceText", outcome: "DocPieceError" });
+        expect(unapplyableLines(logged)).toHaveLength(1);
+        expect(unapplyableLines(logged)[0]).toMatchObject({ actionId });
+        // Nothing of the document is in what was logged.
+        expect(JSON.stringify(marked)).not.toMatch(/Alpha|Beta|Gamma/);
+        expect(
+          linesOf(
+            logged,
+            fault === "leaves" ? "google.doc.prepare.model-refused" : "google.doc.piece.overreach",
+          ),
+        ).toEqual([]);
+        // The edit behind it stops waiting, and approving the refused one again repeats the reason.
+        expect(await pending(facet)).toEqual([behind]);
+        expect(await hooks().applyAction(facet, actionId)).toBe(
+          run.unapplied(MODEL_FAULT("replaceText")),
+        );
+      },
+    );
+
+    it("answers a read whose replay builds a batch past its piece, and drops that edit alone", async () => {
+      let facet = "read-overreach";
       vi.spyOn(console, "warn").mockImplementation(() => {});
       let logged = vi.spyOn(console, "error").mockImplementation(() => {});
       let docs = new DocsModel();
       docs.setText(MAIN_TAB, "Alpha\nBeta");
-      docs.addTab(OTHER_TAB, "Details", MAIN_TAB, "Notes");
-      docs.addTab("metrics", "Metrics", MAIN_TAB, "Counted");
-      docs.install();
-      expect(await hooks().readContent(facet, "metrics")).toBe("Counted\n");
-      let actionId = await hooks().submitAppend(facet, "Appended", "metrics");
-      expect(await hooks().readContent(facet, "metrics")).toBe("Counted\n\nAppended\n");
-      let before = await stored(facet);
-
-      // The edit's tab is deleted, and a tab that is still there cannot be stored or rendered.
-      docs.removeTab("metrics");
-      let { body, lists } = other();
-      docs.setBody(OTHER_TAB, body, lists);
-      let from = requestsMade();
-      let refusal = 'appendText: no tab with ID "metrics" exists in this document. ' +
-        "Call listTabs() to refresh the tab list.";
-      expect(await hooks().applyAction(facet, actionId)).toBe(refusal);
-      expect(docsRequestsSince(from)).toEqual(["content", "read"]);
-      expect(docs.contentBatches).toBe(0);
-      expect(unapplyableLines(logged)).toHaveLength(1);
-      expect(await pending(facet)).toEqual([]);
-      expect(await hooks().applyAction(facet, actionId)).toBe(run.unapplied(refusal));
-      await expectNothingStoredSince(facet, before);
-    });
-
-  // A BATCH PAST ITS PIECE, AND A PIECE THAT CANNOT BE MADE, refuse the edit: each recurs at every
-  // rebuild in the same version, so neither may fail a read, rejection or approval as faults do.
-  // A spy on the store's `piece` makes them.
-  const MODEL_FAULT = (operation: string) =>
-    `${operation}: this change cannot be shown as it will read once applied, so it cannot be ` +
-    "made through this connection. Make it in Google Docs.";
-  /** Makes every piece the store answers leave out what its batch names, or fail to be made. */
-  function faultyPieces(fault: "leaves" | "unmade") {
-    let piece = DocStore.prototype.piece;
-    return vi.spyOn(DocStore.prototype, "piece").mockImplementation(function (this: DocStore, version, at) {
-      if (fault === "unmade") throw new DocPieceError("A piece that cannot be made.");
-      let made = piece.call(this, version, at);
-      let { inner } = made.at;
-      return { ...made, at: { ...made.at, first: false, inner: { from: inner.to, to: inner.to } } };
-    });
-  }
-  /** The lines logged for `event`. */
-  const linesOf = (error: MockInstance<typeof console.error>, event: string) =>
-    error.mock.calls.map(([line]) => line as Record<string, unknown>).filter(line => line?.event === event);
-
-  it.each([
-    ["a batch that leaves the piece it was built from", "leaves", "google.doc.piece.overreach"],
-    ["a piece that cannot be made", "unmade", "google.doc.prepare.model-refused"],
-  ] as const)("records as unapplyable an edit whose build from the fetched document gives %s",
-    async (_name, fault, event) => {
-      let facet = `fallback-piece-${fault}`;
-      vi.spyOn(console, "warn").mockImplementation(() => {});
-      let logged = vi.spyOn(console, "error").mockImplementation(() => {});
-      let docs = new DocsModel();
-      docs.setText(MAIN_TAB, "Alpha\nBeta");
-      docs.addTab(OTHER_TAB, "Details", MAIN_TAB, "Notes");
       docs.install();
       expect(await hooks().readContent(facet, MAIN_TAB)).toBe("Alpha\n\nBeta\n");
-      // A replacement in the tab's first paragraph: its batch names an index before the
-      // start of the piece's last element, which is all the narrowed piece keeps.
-      let actionId = await hooks().submitReplace(facet, "Alpha", "Gamma", MAIN_TAB);
-      let behind = await hooks().submitAppend(facet, "Appended", OTHER_TAB);
-      expect(await hooks().readContent(facet, MAIN_TAB)).toBe("Gamma\n\nBeta\n");
-      expect(await hooks().readContent(facet, OTHER_TAB)).toBe("Notes\n\nAppended\n");
-      // No result is stored for the edit in the copy's version: the approval builds it.
+      let replaced = await hooks().submitReplace(facet, "Beta", "Gamma", MAIN_TAB);
+      let appended = await hooks().submitAppend(facet, "Appended", MAIN_TAB);
+      expect(await hooks().readContent(facet, MAIN_TAB)).toBe("Alpha\n\nGamma\n\nAppended\n");
+
+      // The document changes at Google, so the next read fetches and makes the edits again.
+      docs.setText(MAIN_TAB, "Alpha\nBeta\nNew");
+      passSnapshotTtl();
+      let pieces = faultyPieces("leaves");
+      let content = await hooks().readContent(facet, MAIN_TAB);
+      pieces.mockRestore();
+
+      // The read answers the tab as fetched with the edit behind the refused one made in it:
+      // an append names no index before its piece.
+      expect(content).toBe("Alpha\n\nBeta\n\nNew\n\nAppended\n");
+      let marked = linesOf(logged, "google.doc.piece.overreach");
+      expect(marked).toHaveLength(1);
+      expect(marked[0]).toMatchObject({
+        actionId: replaced,
+        operation: "replaceText",
+        side: "before",
+      });
+      expect(await pending(facet)).toEqual([appended]);
+      // A second read builds nothing again: the record carries its reason.
+      expect(await hooks().readContent(facet, MAIN_TAB)).toBe(content);
+      expect(linesOf(logged, "google.doc.piece.overreach")).toHaveLength(1);
+    });
+
+    // A COPY THAT LOST A ROW is storage's fault, and is told as one wherever the row is met.
+    /** Removes, beneath the store, every run of the copy and every stored rendering. */
+    const loseRuns = async (facet: string) => {
+      await exec(facet, "DELETE FROM doc_md");
+      await exec(facet, "DELETE FROM doc_run WHERE json NOT LIKE '%\"lists\"%'");
+    };
+
+    it("answers a read with an edit pending over a copy that lost a row from a fresh fetch", async () => {
+      let facet = "unreadable-read";
+      vi.spyOn(console, "warn").mockImplementation(() => {});
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      let docs = new DocsModel();
+      docs.setText(MAIN_TAB, "Alpha\nBeta");
+      docs.install();
+      expect(await hooks().readContent(facet, MAIN_TAB)).toBe("Alpha\n\nBeta\n");
+      let actionId = await hooks().submitReplace(facet, "Beta", "Gamma", MAIN_TAB);
+      await loseRuns(facet);
       await exec(facet, "DELETE FROM doc_result");
+
+      // The read's replay meets the missing row, and the copy is dropped. A bound Doc's read
+      // says so, and the next one fetches and replays; through Drive the read fetches again
+      // itself. The edit stays pending either way.
+      let first = await Promise.resolve(hooks().readContent(facet, MAIN_TAB)).catch(
+        (error: Error) => error.message,
+      );
+      let second = await hooks().readContent(facet, MAIN_TAB);
+      if (r.drive) expect(first).toBe("Alpha\n\nGamma\n");
+      else expect(first).toContain(DOC_COPY_UNREADABLE);
+      expect(second).toBe("Alpha\n\nGamma\n");
+      expect(await pending(facet)).toEqual([actionId]);
+    });
+
+    it("falls back to a fetch where the copy an approval builds from lost a row", async () => {
+      let facet = "unreadable-approval";
+      vi.spyOn(console, "warn").mockImplementation(() => {});
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      let docs = new DocsModel();
+      docs.setText(MAIN_TAB, "Alpha\nBeta");
+      docs.install();
+      expect(await hooks().readContent(facet, MAIN_TAB)).toBe("Alpha\n\nBeta\n");
+      let actionId = await hooks().submitReplace(facet, "Beta", "Gamma", MAIN_TAB);
+      expect(await hooks().readContent(facet, MAIN_TAB)).toBe("Alpha\n\nGamma\n");
+      await exec(facet, "DELETE FROM doc_result");
+      await loseRuns(facet);
       let from = requestsMade();
 
-      let pieces = faultyPieces(fault);
+      // The copy answers nothing, so the approval reads the document and builds from that.
+      expect(await hooks().applyAction(facet, actionId)).toBeNull();
+      expect(docsRequestsSince(from).slice(0, 2)).toEqual(["read", "content"]);
+      expect(docs.text(MAIN_TAB)).toBe("Alpha\nGamma");
+      // The copy stored now reads back.
+      expect(await hooks().readContent(facet, MAIN_TAB)).toBe("Alpha\n\nGamma\n");
+    });
+
+    it("fails an approval whose fetched copy loses a row as it is read, and lands it when approved again", async () => {
+      let facet = "unreadable-trial";
+      vi.spyOn(console, "warn").mockImplementation(() => {});
+      let logged = vi.spyOn(console, "error").mockImplementation(() => {});
+      let docs = new DocsModel();
+      docs.setText(MAIN_TAB, "Alpha\nBeta");
+      docs.install();
+      expect(await hooks().readContent(facet, MAIN_TAB)).toBe("Alpha\n\nBeta\n");
+      let actionId = await hooks().submitReplace(facet, "Beta", "Gamma", MAIN_TAB);
+      expect(await hooks().readContent(facet, MAIN_TAB)).toBe("Alpha\n\nGamma\n");
+      await exec(facet, "DELETE FROM doc_result");
+      // The document moved at Google, so the batch pinned to the copy is refused and the
+      // approval builds from the document it fetches, in a trial.
+      docs.setText(MAIN_TAB, "Alpha\nBeta\nNew");
+
+      // Inside the trial, once Google was asked, the copy does not read back: what the store
+      // throws for a missing row, where the piece is made.
+      let piece = DocStore.prototype.piece;
+      let from = requestsMade();
+      let pieces = vi.spyOn(DocStore.prototype, "piece").mockImplementation(function (
+        this: DocStore,
+        version,
+        at,
+      ) {
+        if (requestsMade() > from) throw new Error(DOC_COPY_UNREADABLE);
+        return piece.call(this, version, at);
+      });
       let answer = await hooks().applyAction(facet, actionId);
       pieces.mockRestore();
 
-      // The copy answers nothing for it, so the approval reads the document, and the edit
-      // built from what it fetched is refused in the words of a change that cannot be shown.
-      expect(answer).toBe(MODEL_FAULT("replaceText"));
-      expect(docsRequestsSince(from)).toEqual(["read"]);
+      expect(answer).toContain(DOC_COPY_UNREADABLE);
+      expect(unapplyableLines(logged)).toEqual([]);
+      expect(await pending(facet)).toEqual([actionId]);
       expect(docs.contentBatches).toBe(0);
-      let marked = linesOf(logged, event);
-      expect(marked).toHaveLength(1);
-      if (fault === "leaves") expect(marked[0]).toMatchObject({ operation: "replaceText", side: "before" });
-      else expect(marked[0]).toMatchObject({ operation: "replaceText", outcome: "DocPieceError" });
-      expect(unapplyableLines(logged)).toHaveLength(1);
-      expect(unapplyableLines(logged)[0]).toMatchObject({ actionId });
-      // Nothing of the document is in what was logged.
-      expect(JSON.stringify(marked)).not.toMatch(/Alpha|Beta|Gamma/);
-      expect(linesOf(logged, fault === "leaves" ? "google.doc.prepare.model-refused" : "google.doc.piece.overreach"))
-        .toEqual([]);
-      // The edit behind it stops waiting, and approving the refused one again repeats the reason.
-      expect(await pending(facet)).toEqual([behind]);
-      expect(await hooks().applyAction(facet, actionId)).toBe(run.unapplied(MODEL_FAULT("replaceText")));
+      expect(await hooks().applyAction(facet, actionId)).toBeNull();
+      expect(docs.text(MAIN_TAB)).toBe("Alpha\nGamma\nNew");
     });
 
-  it("answers a read whose replay builds a batch past its piece, and drops that edit alone", async () => {
-    let facet = "read-overreach";
-    vi.spyOn(console, "warn").mockImplementation(() => {});
-    let logged = vi.spyOn(console, "error").mockImplementation(() => {});
-    let docs = new DocsModel();
-    docs.setText(MAIN_TAB, "Alpha\nBeta");
-    docs.install();
-    expect(await hooks().readContent(facet, MAIN_TAB)).toBe("Alpha\n\nBeta\n");
-    let replaced = await hooks().submitReplace(facet, "Beta", "Gamma", MAIN_TAB);
-    let appended = await hooks().submitAppend(facet, "Appended", MAIN_TAB);
-    expect(await hooks().readContent(facet, MAIN_TAB)).toBe("Alpha\n\nGamma\n\nAppended\n");
+    it("builds an approval's write from the copy and keeps no row until the write lands", async () => {
+      let facet = "copy-built-write";
+      vi.spyOn(console, "warn").mockImplementation(() => {});
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      let docs = new DocsModel();
+      docs.setText(MAIN_TAB, "Alpha\nBeta");
+      docs.install();
+      expect(await hooks().readContent(facet, MAIN_TAB)).toBe("Alpha\n\nBeta\n");
+      let actionId = await hooks().submitReplace(facet, "Beta", "Gamma", MAIN_TAB);
+      expect(await hooks().readContent(facet, MAIN_TAB)).toBe("Alpha\n\nGamma\n");
+      // No result is stored for the edit in the copy's version, whose renderings are all
+      // stored: the approval builds its write from the piece of the tab around the edit.
+      await exec(facet, "DELETE FROM doc_result");
+      let built = vi.spyOn(DocStore.prototype, "piece");
+      let fetched = docs.fetch.bind(docs);
+      let written = docStoreCost.rowsWritten,
+        atWrite: number | undefined;
+      vi.spyOn(docs, "fetch").mockImplementation((input, init) => {
+        if (docsRequestKind(input, init) === "content") atWrite ??= docStoreCost.rowsWritten;
+        return fetched(input, init);
+      });
+      let from = requestsMade();
 
-    // The document changes at Google, so the next read fetches and makes the edits again.
-    docs.setText(MAIN_TAB, "Alpha\nBeta\nNew");
-    passSnapshotTtl();
-    let pieces = faultyPieces("leaves");
-    let content = await hooks().readContent(facet, MAIN_TAB);
-    pieces.mockRestore();
+      expect(await hooks().applyAction(facet, actionId)).toBeNull();
 
-    // The read answers the tab as fetched with the edit behind the refused one made in it:
-    // an append names no index before its piece.
-    expect(content).toBe("Alpha\n\nBeta\n\nNew\n\nAppended\n");
-    let marked = linesOf(logged, "google.doc.piece.overreach");
-    expect(marked).toHaveLength(1);
-    expect(marked[0]).toMatchObject({ actionId: replaced, operation: "replaceText", side: "before" });
-    expect(await pending(facet)).toEqual([appended]);
-    // A second read builds nothing again: the record carries its reason.
-    expect(await hooks().readContent(facet, MAIN_TAB)).toBe(content);
-    expect(linesOf(logged, "google.doc.piece.overreach")).toHaveLength(1);
-  });
-
-  // A COPY THAT LOST A ROW is storage's fault, and is told as one wherever the row is met.
-  /** Removes, beneath the store, every run of the copy and every stored rendering. */
-  const loseRuns = async (facet: string) => {
-    await exec(facet, "DELETE FROM doc_md");
-    await exec(facet, "DELETE FROM doc_run WHERE json NOT LIKE '%\"lists\"%'");
-  };
-
-  it("answers a read with an edit pending over a copy that lost a row from a fresh fetch", async () => {
-    let facet = "unreadable-read";
-    vi.spyOn(console, "warn").mockImplementation(() => {});
-    vi.spyOn(console, "error").mockImplementation(() => {});
-    let docs = new DocsModel();
-    docs.setText(MAIN_TAB, "Alpha\nBeta");
-    docs.install();
-    expect(await hooks().readContent(facet, MAIN_TAB)).toBe("Alpha\n\nBeta\n");
-    let actionId = await hooks().submitReplace(facet, "Beta", "Gamma", MAIN_TAB);
-    await loseRuns(facet);
-    await exec(facet, "DELETE FROM doc_result");
-
-    // The read's replay meets the missing row, and the copy is dropped. A bound Doc's read
-    // says so, and the next one fetches and replays; through Drive the read fetches again
-    // itself. The edit stays pending either way.
-    let first = await Promise.resolve(hooks().readContent(facet, MAIN_TAB))
-      .catch((error: Error) => error.message);
-    let second = await hooks().readContent(facet, MAIN_TAB);
-    if (r.drive) expect(first).toBe("Alpha\n\nGamma\n");
-    else expect(first).toContain(DOC_COPY_UNREADABLE);
-    expect(second).toBe("Alpha\n\nGamma\n");
-    expect(await pending(facet)).toEqual([actionId]);
-  });
-
-  it("falls back to a fetch where the copy an approval builds from lost a row", async () => {
-    let facet = "unreadable-approval";
-    vi.spyOn(console, "warn").mockImplementation(() => {});
-    vi.spyOn(console, "error").mockImplementation(() => {});
-    let docs = new DocsModel();
-    docs.setText(MAIN_TAB, "Alpha\nBeta");
-    docs.install();
-    expect(await hooks().readContent(facet, MAIN_TAB)).toBe("Alpha\n\nBeta\n");
-    let actionId = await hooks().submitReplace(facet, "Beta", "Gamma", MAIN_TAB);
-    expect(await hooks().readContent(facet, MAIN_TAB)).toBe("Alpha\n\nGamma\n");
-    await exec(facet, "DELETE FROM doc_result");
-    await loseRuns(facet);
-    let from = requestsMade();
-
-    // The copy answers nothing, so the approval reads the document and builds from that.
-    expect(await hooks().applyAction(facet, actionId)).toBeNull();
-    expect(docsRequestsSince(from).slice(0, 2)).toEqual(["read", "content"]);
-    expect(docs.text(MAIN_TAB)).toBe("Alpha\nGamma");
-    // The copy stored now reads back.
-    expect(await hooks().readContent(facet, MAIN_TAB)).toBe("Alpha\n\nGamma\n");
-  });
-
-  it("fails an approval whose fetched copy loses a row as it is read, and lands it when approved again", async () => {
-    let facet = "unreadable-trial";
-    vi.spyOn(console, "warn").mockImplementation(() => {});
-    let logged = vi.spyOn(console, "error").mockImplementation(() => {});
-    let docs = new DocsModel();
-    docs.setText(MAIN_TAB, "Alpha\nBeta");
-    docs.install();
-    expect(await hooks().readContent(facet, MAIN_TAB)).toBe("Alpha\n\nBeta\n");
-    let actionId = await hooks().submitReplace(facet, "Beta", "Gamma", MAIN_TAB);
-    expect(await hooks().readContent(facet, MAIN_TAB)).toBe("Alpha\n\nGamma\n");
-    await exec(facet, "DELETE FROM doc_result");
-    // The document moved at Google, so the batch pinned to the copy is refused and the
-    // approval builds from the document it fetches, in a trial.
-    docs.setText(MAIN_TAB, "Alpha\nBeta\nNew");
-
-    // Inside the trial, once Google was asked, the copy does not read back: what the store
-    // throws for a missing row, where the piece is made.
-    let piece = DocStore.prototype.piece;
-    let from = requestsMade();
-    let pieces = vi.spyOn(DocStore.prototype, "piece").mockImplementation(function (this: DocStore, version, at) {
-      if (requestsMade() > from) throw new Error(DOC_COPY_UNREADABLE);
-      return piece.call(this, version, at);
+      // The batch is the first request: no document was read to build it.
+      expect(docsRequestsSince(from)[0]).toBe("content");
+      expect(built).toHaveBeenCalled();
+      // Made and checked as a replay makes it, in a transaction that is undone: its two rows, the
+      // deleted result among them, are not kept, and nothing else is written.
+      expect(atWrite! - written).toBe(2);
+      expect(docs.text(MAIN_TAB)).toBe("Alpha\nGamma");
+      built.mockRestore();
     });
-    let answer = await hooks().applyAction(facet, actionId);
-    pieces.mockRestore();
 
-    expect(answer).toContain(DOC_COPY_UNREADABLE);
-    expect(unapplyableLines(logged)).toEqual([]);
-    expect(await pending(facet)).toEqual([actionId]);
-    expect(docs.contentBatches).toBe(0);
-    expect(await hooks().applyAction(facet, actionId)).toBeNull();
-    expect(docs.text(MAIN_TAB)).toBe("Alpha\nGamma\nNew");
-  });
+    /** A tab with a table, read, with two replacements and a table change queued, in that order. */
+    async function queuedBeforeATable(facet: string) {
+      vi.spyOn(console, "warn").mockImplementation(() => {});
+      let logged = vi.spyOn(console, "error").mockImplementation(() => {});
+      let docs = docsWithBody(
+        buildTab([
+          para("Zebra"),
+          para("Yak"),
+          grid(["Quokka", "Wombat"], ["Numbat", "Bilby"]),
+          para("Dingo"),
+        ]).body,
+      );
+      await hooks().readContent(facet, MAIN_TAB);
+      let first = (await edit(facet, "replaceText", "Zebra", "Okapi", MAIN_TAB)).actionId;
+      let second = (await edit(facet, "replaceText", "Yak", "Gnu", MAIN_TAB)).actionId;
+      let rows = (await edit(facet, "insertTableRows", { table: 0, cells: [["a", "b"]] }, MAIN_TAB))
+        .actionId;
+      expect(await hooks().readContent(facet, MAIN_TAB)).toContain("Okapi\n\nGnu\n");
+      return { docs, logged, first, second, rows };
+    }
 
-  it("builds an approval's write from the copy and keeps no row until the write lands", async () => {
-    let facet = "copy-built-write";
-    vi.spyOn(console, "warn").mockImplementation(() => {});
-    vi.spyOn(console, "error").mockImplementation(() => {});
-    let docs = new DocsModel();
-    docs.setText(MAIN_TAB, "Alpha\nBeta");
-    docs.install();
-    expect(await hooks().readContent(facet, MAIN_TAB)).toBe("Alpha\n\nBeta\n");
-    let actionId = await hooks().submitReplace(facet, "Beta", "Gamma", MAIN_TAB);
-    expect(await hooks().readContent(facet, MAIN_TAB)).toBe("Alpha\n\nGamma\n");
-    // No result is stored for the edit in the copy's version, whose renderings are all
-    // stored: the approval builds its write from the piece of the tab around the edit.
-    await exec(facet, "DELETE FROM doc_result");
-    let built = vi.spyOn(DocStore.prototype, "piece");
-    let fetched = docs.fetch.bind(docs);
-    let written = docStoreCost.rowsWritten, atWrite: number | undefined;
-    vi.spyOn(docs, "fetch").mockImplementation((input, init) => {
-      if (docsRequestKind(input, init) === "content") atWrite ??= docStoreCost.rowsWritten;
-      return fetched(input, init);
-    });
-    let from = requestsMade();
+    // A bound Doc's rejection replays the queue where a change that names a table is behind
+    // the rejected edit; a Drive binding fails that change with the rejection.
+    it.skipIf(r.drive)(
+      "rejects an edit though the edit behind it then builds a batch past its piece",
+      async () => {
+        let facet = "reject-overreach";
+        let { logged, first, second, rows } = await queuedBeforeATable(facet);
 
-    expect(await hooks().applyAction(facet, actionId)).toBeNull();
+        let pieces = faultyPieces("leaves");
+        await hooks().rejectAction(facet, first);
+        pieces.mockRestore();
 
-    // The batch is the first request: no document was read to build it.
-    expect(docsRequestsSince(from)[0]).toBe("content");
-    expect(built).toHaveBeenCalled();
-    // Made and checked as a replay makes it, in a transaction that is undone: its two rows, the
-    // deleted result among them, are not kept, and nothing else is written.
-    expect(atWrite! - written).toBe(2);
-    expect(docs.text(MAIN_TAB)).toBe("Alpha\nGamma");
-    built.mockRestore();
-  });
+        // The rejected edit is gone. The replacement behind it, made again, left its piece and
+        // is dropped with the fixed reason; the fold goes on, and the table change behind that,
+        // built from the piece around its table, left its piece too and is dropped the same way.
+        expect(await pending(facet)).toEqual([]);
+        expect(linesOf(logged, "google.doc.piece.overreach")).toMatchObject([
+          { actionId: second, operation: "replaceText", side: "before" },
+          { actionId: rows, operation: "insertTableRows", side: "before" },
+        ]);
+        expect(await hooks().applyAction(facet, second)).toContain(MODEL_FAULT("replaceText"));
+        expect(await hooks().applyAction(facet, rows)).toContain(MODEL_FAULT("insertTableRows"));
+        // The copy was not dropped: a read answers from it, with no document fetched.
+        let from = requestsMade();
+        let content = await hooks().readContent(facet, MAIN_TAB);
+        expect(content).toContain("Zebra\n\nYak\n");
+        expect(content).not.toContain("<td><p>a</p></td>");
+        expect(docsRequestsSince(from).filter((request) => request === "read")).toEqual([]);
+        await hooks().rejectAction(facet, second);
+        await hooks().rejectAction(facet, rows);
+        expect(await pending(facet)).toEqual([]);
+      },
+    );
 
-  /** A tab with a table, read, with two replacements and a table change queued, in that order. */
-  async function queuedBeforeATable(facet: string) {
-    vi.spyOn(console, "warn").mockImplementation(() => {});
-    let logged = vi.spyOn(console, "error").mockImplementation(() => {});
-    let docs = docsWithBody(buildTab([
-      para("Zebra"), para("Yak"), grid(["Quokka", "Wombat"], ["Numbat", "Bilby"]), para("Dingo"),
-    ]).body);
-    await hooks().readContent(facet, MAIN_TAB);
-    let first = (await edit(facet, "replaceText", "Zebra", "Okapi", MAIN_TAB)).actionId;
-    let second = (await edit(facet, "replaceText", "Yak", "Gnu", MAIN_TAB)).actionId;
-    let rows = (await edit(facet, "insertTableRows", { table: 0, cells: [["a", "b"]] }, MAIN_TAB)).actionId;
-    expect(await hooks().readContent(facet, MAIN_TAB)).toContain("Okapi\n\nGnu\n");
-    return { docs, logged, first, second, rows };
-  }
+    it.skipIf(r.drive)(
+      "rejects an edit though its replay meets a row the copy lost, and drops the copy",
+      async () => {
+        let facet = "reject-unreadable";
+        let { first, second, rows } = await queuedBeforeATable(facet);
+        // Every run of the copy is there and none reads back: the rows a rejection checks
+        // before it replays are found, and the piece of the edit made again is what meets them.
+        await exec(
+          facet,
+          "UPDATE doc_run SET json = 'not a run' WHERE json NOT LIKE '%\"lists\"%'",
+        );
 
-  // A bound Doc's rejection replays the queue where a change that names a table is behind
-  // the rejected edit; a Drive binding fails that change with the rejection.
-  it.skipIf(r.drive)("rejects an edit though the edit behind it then builds a batch past its piece", async () => {
-    let facet = "reject-overreach";
-    let { logged, first, second, rows } = await queuedBeforeATable(facet);
+        await hooks().rejectAction(facet, first);
 
-    let pieces = faultyPieces("leaves");
-    await hooks().rejectAction(facet, first);
-    pieces.mockRestore();
-
-    // The rejected edit is gone. The replacement behind it, made again, left its piece and
-    // is dropped with the fixed reason; the fold goes on, and the table change behind that,
-    // built from the piece around its table, left its piece too and is dropped the same way.
-    expect(await pending(facet)).toEqual([]);
-    expect(linesOf(logged, "google.doc.piece.overreach")).toMatchObject([
-      { actionId: second, operation: "replaceText", side: "before" },
-      { actionId: rows, operation: "insertTableRows", side: "before" },
-    ]);
-    expect(await hooks().applyAction(facet, second)).toContain(MODEL_FAULT("replaceText"));
-    expect(await hooks().applyAction(facet, rows)).toContain(MODEL_FAULT("insertTableRows"));
-    // The copy was not dropped: a read answers from it, with no document fetched.
-    let from = requestsMade();
-    let content = await hooks().readContent(facet, MAIN_TAB);
-    expect(content).toContain("Zebra\n\nYak\n");
-    expect(content).not.toContain("<td><p>a</p></td>");
-    expect(docsRequestsSince(from).filter(request => request === "read")).toEqual([]);
-    await hooks().rejectAction(facet, second);
-    await hooks().rejectAction(facet, rows);
-    expect(await pending(facet)).toEqual([]);
-  });
-
-  it.skipIf(r.drive)("rejects an edit though its replay meets a row the copy lost, and drops the copy", async () => {
-    let facet = "reject-unreadable";
-    let { first, second, rows } = await queuedBeforeATable(facet);
-    // Every run of the copy is there and none reads back: the rows a rejection checks
-    // before it replays are found, and the piece of the edit made again is what meets them.
-    await exec(facet, "UPDATE doc_run SET json = 'not a run' WHERE json NOT LIKE '%\"lists\"%'");
-
-    await hooks().rejectAction(facet, first);
-
-    // The rejection succeeds, and what its replay marked before it met the run is undone: the
-    // replacement behind stays pending, and so does the table change behind that, since the
-    // rejected edit changed no table.
-    expect(await pending(facet)).toEqual([second, rows]);
-    // The copy is dropped: the next read fetches the document, once, and replays the queue.
-    let from = requestsMade();
-    let content = await hooks().readContent(facet, MAIN_TAB);
-    expect(content).toContain("Zebra\n\nGnu\n");
-    expect(content).toContain("<td><p>a</p></td>");
-    expect(docsRequestsSince(from).filter(request => request === "read")).toHaveLength(1);
-  });
-});
+        // The rejection succeeds, and what its replay marked before it met the run is undone: the
+        // replacement behind stays pending, and so does the table change behind that, since the
+        // rejected edit changed no table.
+        expect(await pending(facet)).toEqual([second, rows]);
+        // The copy is dropped: the next read fetches the document, once, and replays the queue.
+        let from = requestsMade();
+        let content = await hooks().readContent(facet, MAIN_TAB);
+        expect(content).toContain("Zebra\n\nGnu\n");
+        expect(content).toContain("<td><p>a</p></td>");
+        expect(docsRequestsSince(from).filter((request) => request === "read")).toHaveLength(1);
+      },
+    );
+  },
+);
 
 // What the store holds of a Doc's pending edits across a marker's removal, preparations that are
 // never queued, and a deploy that changes the code that derives a stored result.
-describe.each(RUNS)("what the store keeps of a Google Doc's pending edits, $name", r => {
+describe.each(RUNS)("what the store keeps of a Google Doc's pending edits, $name", (r) => {
   inRun(r);
 
   /** The Drive binding the hooks open the document through in the run through Drive. */
@@ -7930,67 +9387,80 @@ describe.each(RUNS)("what the store keeps of a Google Doc's pending edits, $name
   /** The key of the document in its connection's store. */
   const KEY = r.drive ? "doc-1" : "doc";
   /** How many rows each table of the store holds. */
-  const rowsOf = (facet: string): Promise<Record<string, number>> => r.drive
-    ? rawHooks().driveDocStoreRows(`drive:${facet}`, BINDING, "doc-1")
-    : hooks().docStoreRows(facet);
+  const rowsOf = (facet: string): Promise<Record<string, number>> =>
+    r.drive
+      ? rawHooks().driveDocStoreRows(`drive:${facet}`, BINDING, "doc-1")
+      : hooks().docStoreRows(facet);
   /** One statement run on the connection's storage, and its rows. */
-  const exec = (facet: string, statement: string, ...bindings: (string | number)[]) => r.drive
-    ? rawHooks().driveDocStoreExec(`drive:${facet}`, BINDING, statement, ...bindings)
-    : hooks().docStoreExec(facet, statement, ...bindings);
-  const headOf = (facet: string) => r.drive
-    ? rawHooks().driveDocStoreHead(`drive:${facet}`, BINDING, "doc-1")
-    : hooks().docCopyHead(facet);
-  const baseRows = (facet: string) => r.drive
-    ? rawHooks().driveDocBaseRows(`drive:${facet}`, BINDING, "doc-1")
-    : hooks().docBaseRows(facet);
+  const exec = (facet: string, statement: string, ...bindings: (string | number)[]) =>
+    r.drive
+      ? rawHooks().driveDocStoreExec(`drive:${facet}`, BINDING, statement, ...bindings)
+      : hooks().docStoreExec(facet, statement, ...bindings);
+  const headOf = (facet: string) =>
+    r.drive
+      ? rawHooks().driveDocStoreHead(`drive:${facet}`, BINDING, "doc-1")
+      : hooks().docCopyHead(facet);
+  const baseRows = (facet: string) =>
+    r.drive
+      ? rawHooks().driveDocBaseRows(`drive:${facet}`, BINDING, "doc-1")
+      : hooks().docBaseRows(facet);
   const frozen = () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2026-03-02T09:00:00Z"));
   };
   /** What the store made, found and wrote, and what Google was asked, so far. */
   const counts = (docs: DocsModel) => ({
-    stored: docStoreCost.resultsStored, found: docStoreCost.resultsFound,
-    written: docStoreCost.rowsWritten, fetches: docs.documentFetches, probes: docs.revisionProbes,
+    stored: docStoreCost.resultsStored,
+    found: docStoreCost.resultsFound,
+    written: docStoreCost.rowsWritten,
+    fetches: docs.documentFetches,
+    probes: docs.revisionProbes,
   });
   const since = (docs: DocsModel, before: ReturnType<typeof counts>) => {
     let after = counts(docs);
-    return Object.fromEntries(Object.entries(after).map(([name, count]) =>
-      [name, count - before[name as keyof typeof before]])) as ReturnType<typeof counts>;
+    return Object.fromEntries(
+      Object.entries(after).map(([name, count]) => [
+        name,
+        count - before[name as keyof typeof before],
+      ]),
+    ) as ReturnType<typeof counts>;
   };
 
   // A version's name leaves the tab's write markers out, so a tab fetched again with a marker
   // gone is the version it was, and what the pending edits made in it is found.
-  it.skipIf(r.drive)("makes no pending edit again when a fetch brings a tab unchanged under " +
-    "another marker", async () => {
-    let docs = new DocsModel();
-    docs.setText(MAIN_TAB, "base");
-    // The first write's marker stays in the document: its cleanup fails.
-    docs.cleanupFailures = 1;
-    docs.install();
-    vi.spyOn(console, "warn").mockImplementation(() => {});
-    let facet = "store-marker-removed";
-    let first = await hooks().submitAppend(facet, "one");
-    await hooks().submitAppend(facet, "two");
-    await hooks().submitAppend(facet, "three");
-    let content = await hooks().readContent(facet);
-    expect(content).toBe("base\n\none\n\ntwo\n\nthree\n");
+  it.skipIf(r.drive)(
+    "makes no pending edit again when a fetch brings a tab unchanged under " + "another marker",
+    async () => {
+      let docs = new DocsModel();
+      docs.setText(MAIN_TAB, "base");
+      // The first write's marker stays in the document: its cleanup fails.
+      docs.cleanupFailures = 1;
+      docs.install();
+      vi.spyOn(console, "warn").mockImplementation(() => {});
+      let facet = "store-marker-removed";
+      let first = await hooks().submitAppend(facet, "one");
+      await hooks().submitAppend(facet, "two");
+      await hooks().submitAppend(facet, "three");
+      let content = await hooks().readContent(facet);
+      expect(content).toBe("base\n\none\n\ntwo\n\nthree\n");
 
-    // The tab as Google returned it is another version than the one the model made: the two
-    // edits still pending are made in it, once.
-    let before = counts(docs);
-    expect(await hooks().applyAction(facet, first)).toBeNull();
-    expect(await hooks().readContent(facet)).toBe(content);
-    expect(since(docs, before).stored).toBe(2);
-    expect((await hooks().docCopyHead(facet))!.writeMarkers[0]).toHaveLength(1);
+      // The tab as Google returned it is another version than the one the model made: the two
+      // edits still pending are made in it, once.
+      let before = counts(docs);
+      expect(await hooks().applyAction(facet, first)).toBeNull();
+      expect(await hooks().readContent(facet)).toBe(content);
+      expect(since(docs, before).stored).toBe(2);
+      expect((await hooks().docCopyHead(facet))!.writeMarkers[0]).toHaveLength(1);
 
-    // The marker goes and the revision moves with it: the read fetches the same tab.
-    docs.clearMarkers();
-    passSnapshotTtl();
-    before = counts(docs);
-    expect(await hooks().readContent(facet)).toBe(content);
-    expect(since(docs, before)).toMatchObject({ fetches: 1, stored: 0, found: 2 });
-    expect((await hooks().docCopyHead(facet))!.writeMarkers[0]).toEqual([]);
-  });
+      // The marker goes and the revision moves with it: the read fetches the same tab.
+      docs.clearMarkers();
+      passSnapshotTtl();
+      before = counts(docs);
+      expect(await hooks().readContent(facet)).toBe(content);
+      expect(since(docs, before)).toMatchObject({ fetches: 1, stored: 0, found: 2 });
+      expect((await hooks().docCopyHead(facet))!.writeMarkers[0]).toEqual([]);
+    },
+  );
 
   // A preparation stores what it makes before the edit is queued, and the call may still fail:
   // here the approval queue refuses the read that authorizes a new table's position.
@@ -8004,13 +9474,15 @@ describe.each(RUNS)("what the store keeps of a Google Doc's pending edits, $name
 
     let one: Record<string, number> | undefined;
     for (let attempt = 0; attempt < 5; attempt++) {
-      await expect(Promise.resolve(hooks().submitEdit(
-        facet, "insertTable", [table(`nw00${attempt}`)], { refuseRead: true })))
-        .rejects.toThrow("Reads of this document are refused.");
+      await expect(
+        Promise.resolve(
+          hooks().submitEdit(facet, "insertTable", [table(`nw00${attempt}`)], { refuseRead: true }),
+        ),
+      ).rejects.toThrow("Reads of this document are refused.");
       // One result and one version beside the copy's, whatever the calls before left.
       let rows = await rowsOf(facet);
       expect(rows).toMatchObject({ doc_result: 1, doc_version: kept.doc_version + 1 });
-      expect(rows).toEqual(one ??= rows);
+      expect(rows).toEqual((one ??= rows));
     }
 
     // A call that succeeds queues its edit, whose result the next read finds.
@@ -8047,7 +9519,8 @@ describe.each(RUNS)("what the store keeps of a Google Doc's pending edits, $name
       "UPDATE doc_md SET made = 'other'",
       "UPDATE doc_version SET derived = json_set(derived, '$.made', 'other')",
       "UPDATE doc_copy SET made = 'other'",
-    ]) await exec(facet, statement);
+    ])
+      await exec(facet, statement);
     // What Google sent, kept byte for byte.
     let base = await baseRows(facet);
 
@@ -8062,27 +9535,44 @@ describe.each(RUNS)("what the store keeps of a Google Doc's pending edits, $name
     // A rejection sweeps: no row another digest made is left to be read.
     await hooks().rejectAction(facet, ids[COUNT - 1]);
     for (let table of ["doc_result", "doc_md"]) {
-      expect(await exec(facet, `SELECT count(*) AS rows FROM ${table} WHERE made = 'other'`))
-        .toEqual([{ rows: 0 }]);
+      expect(
+        await exec(facet, `SELECT count(*) AS rows FROM ${table} WHERE made = 'other'`),
+      ).toEqual([{ rows: 0 }]);
     }
-    expect(await exec(facet, "SELECT made FROM doc_copy WHERE doc = ?", KEY))
-      .toEqual([{ made: DOC_DERIVED }]);
+    expect(await exec(facet, "SELECT made FROM doc_copy WHERE doc = ?", KEY)).toEqual([
+      { made: DOC_DERIVED },
+    ]);
     expect(await baseRows(facet)).toBe(base);
     // Whether the model indexes a tab is said again where a fold asked it: of the tab with
     // pending edits, and not of the other, whose record no one read.
     let { versions } = (await headOf(facet))!;
-    let derivedBy = async (id: string) => (await exec(
-      facet, "SELECT json_extract(derived, '$.made') AS made FROM doc_version WHERE doc = ? AND id = ?",
-      KEY, id))[0].made;
-    expect([await derivedBy(versions[0]), await derivedBy(versions[1])]).toEqual([DOC_DERIVED, "other"]);
+    let derivedBy = async (id: string) =>
+      (
+        await exec(
+          facet,
+          "SELECT json_extract(derived, '$.made') AS made FROM doc_version WHERE doc = ? AND id = ?",
+          KEY,
+          id,
+        )
+      )[0].made;
+    expect([await derivedBy(versions[0]), await derivedBy(versions[1])]).toEqual([
+      DOC_DERIVED,
+      "other",
+    ]);
   });
 });
 
 describe("Google Doc edits through a read and write Drive binding", () => {
   inRun(THROUGH_DRIVE);
 
-  type Binding = { scope: { kind: "account" } | { kind: "folder"; folderId: string } |
-    { kind: "file"; fileId: string }; access?: "write"; deployment?: "read" };
+  type Binding = {
+    scope:
+      | { kind: "account" }
+      | { kind: "folder"; folderId: string }
+      | { kind: "file"; fileId: string };
+    access?: "write";
+    deployment?: "read";
+  };
   const DRIVE_DOC: Binding = { scope: { kind: "file", fileId: "doc-1" }, access: "write" };
   const READ_ONLY_DEPLOYMENT: Binding = { ...DRIVE_DOC, deployment: "read" };
   const ROOT = "folder-root";
@@ -8106,10 +9596,13 @@ describe("Google Doc edits through a read and write Drive binding", () => {
   /** The stored record of action `id` of the Drive facet `facet`, as `binding` holds it. */
   async function record(facet: string, id: number, binding = DRIVE_DOC) {
     let stored = await rawHooks().driveStored(`drive:${facet}`, binding, `drive:action:${id}`);
-    return stored === null ? null : JSON.parse(stored) as {
-      state: string; error?: string;
-      action: { kind: string; payload: { change: { writeId: string } } };
-    };
+    return stored === null
+      ? null
+      : (JSON.parse(stored) as {
+          state: string;
+          error?: string;
+          action: { kind: string; payload: { change: { writeId: string } } };
+        });
   }
 
   // The snapshot the binding's sessions share builds a write under the rules that let a read
@@ -8136,22 +9629,25 @@ describe("Google Doc edits through a read and write Drive binding", () => {
   it.each([
     ["suggestEdit", ["doc-1", "Draft", "Final"]],
     ["comment", ["doc-1", "Really?", { quote: "Draft" }]],
-  ] as const)("reads the document for an approved edit once the binding's own %s has been applied", async (method, args) => {
-    let warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    let docs = draft();
-    let facet = `drive-copy-own-${method}`;
-    let appended = await hooks().submitAppend(facet, "Appended");
-    expect(await hooks().readContent(facet)).toBe("Draft\n\nAppended\n");
-    let own = await rawHooks().callDrive(`drive:${facet}`, DRIVE_DOC, method, [...args]);
-    expect(own.error).toBeUndefined();
-    expect(await hooks().applyAction(facet, own.actionId!)).toBeNull();
+  ] as const)(
+    "reads the document for an approved edit once the binding's own %s has been applied",
+    async (method, args) => {
+      let warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+      let docs = draft();
+      let facet = `drive-copy-own-${method}`;
+      let appended = await hooks().submitAppend(facet, "Appended");
+      expect(await hooks().readContent(facet)).toBe("Draft\n\nAppended\n");
+      let own = await rawHooks().callDrive(`drive:${facet}`, DRIVE_DOC, method, [...args]);
+      expect(own.error).toBeUndefined();
+      expect(await hooks().applyAction(facet, own.actionId!)).toBeNull();
 
-    let from = requestsMade();
-    expect(await hooks().applyAction(facet, appended)).toBeNull();
-    expect(docsRequestsSince(from)).toEqual(["read", "content", "cleanup"]);
-    expect(copyRefusals(warn)).toEqual([]);
-    expect(docs.contentBatches).toBe(1);
-  });
+      let from = requestsMade();
+      expect(await hooks().applyAction(facet, appended)).toBeNull();
+      expect(docsRequestsSince(from)).toEqual(["read", "content", "cleanup"]);
+      expect(copyRefusals(warn)).toEqual([]);
+      expect(docs.contentBatches).toBe(1);
+    },
+  );
 
   const pending = async (facet: string) =>
     (await reading<GoogleDocPendingChanges>(facet, "getPendingChanges", MAIN_TAB)).value;
@@ -8166,25 +9662,41 @@ describe("Google Doc edits through a read and write Drive binding", () => {
     let facet = "drive-preview";
 
     let id = await hooks().submitAppend(facet, "added");
-    expect(await hooks().lastActionLocation).toEqual({ anchor: "docs:doc-1", label: "Test document" });
+    expect(await hooks().lastActionLocation).toEqual({
+      anchor: "docs:doc-1",
+      label: "Test document",
+    });
     // No preview of the connection, which reaches many files: one of whichever file it is sent
     // to, the three kinds' previews behind an entry that opens the file and starts its kind's.
     expect(await hooks().describe(facet)).not.toHaveProperty("hasGadgetUi");
     let files = await hooks().previewUi(facet);
     expect(files.map(({ path }) => path)).toEqual([
-      "client.js", "docs.js", ...PREVIEW_PATHS.slice(1, -1), "sheets.js", "window.js", "slides.js", "slide.js", "shapes.js",
+      "client.js",
+      "docs.js",
+      ...PREVIEW_PATHS.slice(1, -1),
+      "sheets.js",
+      "window.js",
+      "slides.js",
+      "slide.js",
+      "shapes.js",
       "ui/chrome.js",
     ]);
     expect(files[0].code).toContain("openGoogleDoc");
 
-    expect(await pending(facet)).toEqual({ tabId: MAIN_TAB, changes: [{ id, type: "appendText", markdown: "added" }] });
+    expect(await pending(facet)).toEqual({
+      tabId: MAIN_TAB,
+      changes: [{ id, type: "appendText", markdown: "added" }],
+    });
     let { version, objects } = await drawing(facet);
     expect(objects).toMatchObject({ photo: { readable: true } });
     expect(await pendingDrawing(facet)).toMatchObject({
-      tabId: MAIN_TAB, version, edits: [{ blocks: [{ runs: [{ text: "added" }] }] }],
+      tabId: MAIN_TAB,
+      version,
+      edits: [{ blocks: [{ runs: [{ text: "added" }] }] }],
     });
-    expect(await hooks().readImages(facet, MAIN_TAB, ["photo"], () => {}))
-      .toEqual([{ mimeType: "image/png", text: "bytes of photo" }]);
+    expect(await hooks().readImages(facet, MAIN_TAB, ["photo"], () => {})).toEqual([
+      { mimeType: "image/png", text: "bytes of photo" },
+    ]);
   });
 
   // A Drive source keeps no copy to ask after: it lets go of the one its reads share.
@@ -8234,10 +9746,12 @@ describe("Google Doc edits through a read and write Drive binding", () => {
       let request = new Request(input, init);
       let url = new URL(request.url);
       if (!inside && url.hostname === "docs.googleapis.com") {
-        if (url.pathname.endsWith(":batchUpdate") &&
-            (await request.clone().text()).includes("deleteNamedRange")) {
+        if (
+          url.pathname.endsWith(":batchUpdate") &&
+          (await request.clone().text()).includes("deleteNamedRange")
+        ) {
           cleaning = true;
-          await readDuring("cleanup", await record(facet, appended) === null);
+          await readDuring("cleanup", (await record(facet, appended)) === null);
         } else if (cleaning && request.method === "GET" && !url.searchParams.has("fields")) {
           cleaning = false;
           await readDuring("refresh");
@@ -8272,7 +9786,11 @@ describe("Google Doc edits through a read and write Drive binding", () => {
     docs.setText(MAIN_TAB, "Draft\nOnce");
     docs.addMarker(`gadgets-write-${writeId}`, "marker-landed");
     await rawHooks().writeDriveStored(
-      `drive:${facet}`, DRIVE_DOC, RECEIPT, JSON.stringify({ actionId: id, markerId: "marker-landed" }));
+      `drive:${facet}`,
+      DRIVE_DOC,
+      RECEIPT,
+      JSON.stringify({ actionId: id, markerId: "marker-landed" }),
+    );
     await rawHooks().restartDrive(`drive:${facet}`);
 
     expect(await hooks().applyAction(facet, id)).toBeNull();
@@ -8292,8 +9810,9 @@ describe("Google Doc edits through a read and write Drive binding", () => {
     // Queued before the first applies, so no session starts while no edit of the Doc waits.
     let second = await hooks().submitAppend(facet, "second");
     expect(await hooks().applyAction(facet, first)).toBeNull();
-    expect(JSON.parse((await rawHooks().driveStored(`drive:${facet}`, DRIVE_DOC, RECEIPT))!))
-      .toMatchObject({ actionId: first });
+    expect(
+      JSON.parse((await rawHooks().driveStored(`drive:${facet}`, DRIVE_DOC, RECEIPT))!),
+    ).toMatchObject({ actionId: first });
     expect(docs.markers.size).toBe(1);
 
     expect(await hooks().applyAction(facet, second)).toBeNull();
@@ -8342,9 +9861,15 @@ describe("Google Doc edits through a read and write Drive binding", () => {
     docs.canEdit = false;
 
     expect(await hooks().applyAction(facet, id)).toMatch(/cannot edit that file/);
-    expect((await pending(facet)).changes).toEqual([{
-      id, stale: true, type: "replaceText", oldMarkdown: "target", newMarkdown: "changed",
-    }]);
+    expect((await pending(facet)).changes).toEqual([
+      {
+        id,
+        stale: true,
+        type: "replaceText",
+        oldMarkdown: "target",
+        newMarkdown: "changed",
+      },
+    ]);
   });
 
   // Listed by either note of it: the one written with the refusal is for an activation lost
@@ -8356,9 +9881,15 @@ describe("Google Doc edits through a read and write Drive binding", () => {
     docs.externalEdit(MAIN_TAB, "rewritten");
 
     expect(await hooks().applyAction(facet, id)).toMatch(/oldMarkdown was not found/);
-    expect((await pending(facet)).changes).toEqual([{
-      id, stale: true, type: "replaceText", oldMarkdown: "target", newMarkdown: "changed",
-    }]);
+    expect((await pending(facet)).changes).toEqual([
+      {
+        id,
+        stale: true,
+        type: "replaceText",
+        oldMarkdown: "target",
+        newMarkdown: "changed",
+      },
+    ]);
   });
 
   it("lists as stale an edit of a Doc that the proof repeated in its turn refuses for good", async () => {
@@ -8371,9 +9902,15 @@ describe("Google Doc edits through a read and write Drive binding", () => {
 
     expect(await hooks().applyAction(facet, id)).toMatch(/cannot edit that file/);
     expect(asked).toBe(2);
-    expect((await pending(facet)).changes).toEqual([{
-      id, stale: true, type: "replaceText", oldMarkdown: "target", newMarkdown: "changed",
-    }]);
+    expect((await pending(facet)).changes).toEqual([
+      {
+        id,
+        stale: true,
+        type: "replaceText",
+        oldMarkdown: "target",
+        newMarkdown: "changed",
+      },
+    ]);
   });
 
   // The engine's run holds the write with a promise the test releases, which hangs a Drive binding's
@@ -8385,7 +9922,10 @@ describe("Google Doc edits through a read and write Drive binding", () => {
     let model = globalThis.fetch;
     let write: "unsent" | "sending" | "sent" = "unsent";
     vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
-      if (new URL(new Request(input, init).url).pathname.endsWith(":batchUpdate") && write === "unsent") {
+      if (
+        new URL(new Request(input, init).url).pathname.endsWith(":batchUpdate") &&
+        write === "unsent"
+      ) {
         write = "sending";
         await scheduler.wait(100);
         let response = await model(input, init);
@@ -8396,7 +9936,9 @@ describe("Google Doc edits through a read and write Drive binding", () => {
     });
     let first = hooks().applyAction(facet, id);
     let settled = false;
-    void first.then(() => { settled = true; });
+    void first.then(() => {
+      settled = true;
+    });
     await vi.waitUntil(() => write !== "unsent" || settled, { interval: 1, timeout: 5000 });
     // An approval that failed before writing says why, rather than timing out.
     if (write === "unsent") expect(await first).toBeNull();
@@ -8425,8 +9967,13 @@ describe("Google Doc edits through a read and write Drive binding", () => {
       return model(input, init);
     });
     let { outcomes, submitted } = await rawHooks().callDriveNativeTwice(
-      `drive:${facet}`, DRIVE_DOC, "openGoogleDoc", "doc-1",
-      ["appendText", "one"], ["appendText", "two"]);
+      `drive:${facet}`,
+      DRIVE_DOC,
+      "openGoogleDoc",
+      "doc-1",
+      ["appendText", "one"],
+      ["appendText", "two"],
+    );
 
     expect(outcomes).toEqual([{}, {}]);
     expect(proofs).toBe(2);
@@ -8447,8 +9994,13 @@ describe("Google Doc edits through a read and write Drive binding", () => {
     serveFakes([drive, docsProvider(docs)]);
     let facet = "drive-doc-other-tab-dropped";
     let stale = await rawHooks().callDriveNative(
-      `drive:${facet}`, FOLDER, "openGoogleDoc", "doc-1", "replaceText",
-      ["shared", "changed", "details"]);
+      `drive:${facet}`,
+      FOLDER,
+      "openGoogleDoc",
+      "doc-1",
+      "replaceText",
+      ["shared", "changed", "details"],
+    );
     expect(stale.error).toBeUndefined();
     // A collaborator leaves that edit nothing to replace, and no read has seen it.
     docs.externalEdit("details", "other text");
@@ -8475,14 +10027,32 @@ describe("Google Doc edits through a read and write Drive binding", () => {
     });
     let state = async () => (await record(facet, stale.actionId!, FOLDER))?.state;
 
-    let reading = Promise.resolve(rawHooks().callDriveNativeAfter(
-      `drive:${facet}`, FOLDER, "openGoogleDoc", "doc-1", "getContent", ["details"], [],
-      async () => { awaited = "read"; }));
+    let reading = Promise.resolve(
+      rawHooks().callDriveNativeAfter(
+        `drive:${facet}`,
+        FOLDER,
+        "openGoogleDoc",
+        "doc-1",
+        "getContent",
+        ["details"],
+        [],
+        async () => {
+          awaited = "read";
+        },
+      ),
+    );
     await held.read.promise;
     awaited = "fetch";
-    let writing = Promise.resolve(rawHooks().callDriveNative(
-      `drive:${facet}`, FOLDER, "openGoogleDoc", "doc-1", "replaceText",
-      ["shared", "mine", MAIN_TAB]));
+    let writing = Promise.resolve(
+      rawHooks().callDriveNative(
+        `drive:${facet}`,
+        FOLDER,
+        "openGoogleDoc",
+        "doc-1",
+        "replaceText",
+        ["shared", "mine", MAIN_TAB],
+      ),
+    );
     await held.write.promise;
     // The write's check replayed its own tab alone: the other tab's edit is still queued.
     expect(await state()).toBe("pending");
@@ -8523,17 +10093,35 @@ describe("Google Doc edits through a read and write Drive binding", () => {
       unmergeTableCells: [{ table: 0, row: 0, column: 0 }],
     };
     let reads = new Set([
-      "constructor", "getMetadata", "listTabs", "getContent", "getPendingChanges", "readDrawing",
-      "readPendingDrawing", "readImage", "readFont", "getRenderingTypes",
+      "constructor",
+      "getMetadata",
+      "listTabs",
+      "getContent",
+      "getPendingChanges",
+      "readDrawing",
+      "readPendingDrawing",
+      "readImage",
+      "readFont",
+      "getRenderingTypes",
     ]);
-    let writes = Object.getOwnPropertyNames(GoogleDocEditSessionImpl.prototype)
-      .filter(name => !reads.has(name));
+    let writes = Object.getOwnPropertyNames(GoogleDocEditSessionImpl.prototype).filter(
+      (name) => !reads.has(name),
+    );
     expect(writes.toSorted()).toEqual(Object.keys(args).toSorted());
 
     for (let method of writes) {
       let refused = await rawHooks().callDriveNativeAfter(
-        facet, FOLDER, "openGoogleDoc", "doc-1", method, args[method], [],
-        async () => { drive.files.get("doc-1")!.parents = ["elsewhere"]; });
+        facet,
+        FOLDER,
+        "openGoogleDoc",
+        "doc-1",
+        method,
+        args[method],
+        [],
+        async () => {
+          drive.files.get("doc-1")!.parents = ["elsewhere"];
+        },
+      );
       drive.files.get("doc-1")!.parents = [ROOT];
       expect(refused.error, method).toBe(OUT_OF_SCOPE);
       expect(refused.actionId, method).toBeUndefined();
@@ -8542,7 +10130,13 @@ describe("Google Doc edits through a read and write Drive binding", () => {
 
     // One queued before the file left fails for good at approval, with nothing sent.
     let queued = await rawHooks().callDriveNative(
-      facet, FOLDER, "openGoogleDoc", "doc-1", "appendText", ["More"]);
+      facet,
+      FOLDER,
+      "openGoogleDoc",
+      "doc-1",
+      "appendText",
+      ["More"],
+    );
     expect(queued.error).toBeUndefined();
     let fetched = docs.fetches;
     drive.files.get("doc-1")!.parents = ["elsewhere"];
@@ -8560,10 +10154,18 @@ describe("Google Doc edits through a read and write Drive binding", () => {
       "doc-1": { name: "Test document", mimeType: DRIVE_DOC_MIME, parents: [ROOT] },
     });
     serveFakes([drive, docsProvider(docs)]);
-    docs.onImage = () => { drive.files.get("doc-1")!.parents = ["elsewhere"]; };
+    docs.onImage = () => {
+      drive.files.get("doc-1")!.parents = ["elsewhere"];
+    };
 
     let read = await rawHooks().callDriveNative(
-      "drive:drive-doc-image-left-folder", FOLDER, "openGoogleDoc", "doc-1", "readImage", ["photo", MAIN_TAB]);
+      "drive:drive-doc-image-left-folder",
+      FOLDER,
+      "openGoogleDoc",
+      "doc-1",
+      "readImage",
+      ["photo", MAIN_TAB],
+    );
 
     expect(read.error).toBe("The requested file is outside this Drive binding.");
     expect(docs.imageFetches).toBe(1);
@@ -8574,11 +10176,20 @@ describe("Google Doc edits through a read and write Drive binding", () => {
   it("opens a Doc with no comment method: the binding's own comment writes reach it", async () => {
     draft();
     for (let [method, args] of [
-      ["listComments", []], ["comment", ["Hi", { quote: "Draft" }]],
-      ["suggestEdit", ["Draft", "Final"]], ["reply", ["c1", "Hi"]], ["resolve", ["c1"]],
+      ["listComments", []],
+      ["comment", ["Hi", { quote: "Draft" }]],
+      ["suggestEdit", ["Draft", "Final"]],
+      ["reply", ["c1", "Hi"]],
+      ["resolve", ["c1"]],
     ] as const) {
       let called = await rawHooks().callDriveNative(
-        "drive:drive-doc-comments", DRIVE_DOC, "openGoogleDoc", "doc-1", method, [...args]);
+        "drive:drive-doc-comments",
+        DRIVE_DOC,
+        "openGoogleDoc",
+        "doc-1",
+        method,
+        [...args],
+      );
       expect(called.error, method).toMatch(`does not implement the method "${method}"`);
     }
   });
@@ -8587,7 +10198,8 @@ describe("Google Doc edits through a read and write Drive binding", () => {
     draft();
     let big = "x".repeat(60_000);
     await expect(hooks().submitAppend("drive-doc-big", big)).rejects.toThrow(
-      /^This change is too large to queue \(\d+ bytes, limit 102400\)\. Split it up\.$/);
+      /^This change is too large to queue \(\d+ bytes, limit 102400\)\. Split it up\.$/,
+    );
     expect(await rawHooks().submitAppend("standalone-doc-big", big)).toBeTypeOf("number");
   });
 
@@ -8620,7 +10232,9 @@ describe("Google Doc edits through a read and write Drive binding", () => {
     let rendered = (await hooks().readContent(facet)).slice(content.indexOf(item)).trimEnd();
     expect(rendered).toMatch(/^b\n\nplain\n\n\d+\. c$/);
     expect(change.display).toEqual({
-      tab: `"Main" (${MAIN_TAB})`, context: { before: "", after: third }, rendered,
+      tab: `"Main" (${MAIN_TAB})`,
+      context: { before: "", after: third },
+      rendered,
     });
     expect(fields).toEqual([
       cardField("Old", item + third, "markdown"),
@@ -8634,18 +10248,23 @@ describe("Google Doc edits through a read and write Drive binding", () => {
     let { item } = paddedList(30_000, 12_000);
     let facet = "drive-doc-card-too-big";
     let content = await hooks().readContent(facet);
-    expect(2 * JSON.stringify({ oldMarkdown: item, newMarkdown: "b\n\nplain" }).length)
-      .toBeLessThan(70_000);
+    expect(
+      2 * JSON.stringify({ oldMarkdown: item, newMarkdown: "b\n\nplain" }).length,
+    ).toBeLessThan(70_000);
 
     await expect(hooks().submitReplace(facet, item, "b\n\nplain")).rejects.toThrow(
-      /^This change is too large to queue \(\d+ bytes, limit 102400\)\. Split it up\.$/);
+      /^This change is too large to queue \(\d+ bytes, limit 102400\)\. Split it up\.$/,
+    );
 
     expect(await hooks().lastActionDescription).toBe("");
-    expect(await rawHooks().driveStoredKeys(`drive:${facet}`, DRIVE_DOC, "drive:action:")).toEqual([]);
+    expect(await rawHooks().driveStoredKeys(`drive:${facet}`, DRIVE_DOC, "drive:action:")).toEqual(
+      [],
+    );
     expect(await hooks().readContent(facet)).toBe(content);
     // The Doc's own binding stores the same edit.
-    expect(await rawHooks().submitReplace("standalone-doc-card-big", item, "b\n\nplain"))
-      .toBeTypeOf("number");
+    expect(
+      await rawHooks().submitReplace("standalone-doc-card-big", item, "b\n\nplain"),
+    ).toBeTypeOf("number");
   });
 
   it("fails at the next read an edit left behind a rejected one that it was built on", async () => {
@@ -8665,7 +10284,8 @@ describe("Google Doc edits through a read and write Drive binding", () => {
       state: "failed",
       error: droppedByRead(
         `replaceText: oldMarkdown was not found in the current simulated tab "${MAIN_TAB}". ` +
-        `Make sure the text exactly matches content returned by getContent("${MAIN_TAB}").`),
+          `Make sure the text exactly matches content returned by getContent("${MAIN_TAB}").`,
+      ),
     });
     expect((await record(facet, third))!.state).toBe("pending");
   });
@@ -8685,7 +10305,8 @@ describe("Google Doc edits through a read and write Drive binding", () => {
 
     expect(await record(facet, second)).toMatchObject({
       state: "failed",
-      error: `Pending Google Doc edits could not be replayed after edit ${first} was applied: ` +
+      error:
+        `Pending Google Doc edits could not be replayed after edit ${first} was applied: ` +
         `replaceText: oldMarkdown was not found in the current simulated tab "${MAIN_TAB}". ` +
         `Make sure the text exactly matches content returned by getContent("${MAIN_TAB}"). ` +
         "This edit was dropped from the document. Reject it and retry if it is still needed.",
@@ -8733,17 +10354,23 @@ describe("Google Doc edits through a read and write Drive binding", () => {
       docs.setText(MAIN_TAB, `Text ${at + 1}`);
       return docs;
     });
-    let drive = new DriveFiles(Object.fromEntries(models.map(({ documentId }) =>
-      [documentId, { name: documentId, mimeType: DRIVE_DOC_MIME, parents: ["my-root"] }])));
+    let drive = new DriveFiles(
+      Object.fromEntries(
+        models.map(({ documentId }) => [
+          documentId,
+          { name: documentId, mimeType: DRIVE_DOC_MIME, parents: ["my-root"] },
+        ]),
+      ),
+    );
     serveFakes([drive, docsProvider(...models)]);
-    let call = (docs: DocsModel, method: string, ...args: unknown[]) => rawHooks().callDriveNative(
-      facet, ACCOUNT, "openGoogleDoc", docs.documentId, method, args);
+    let call = (docs: DocsModel, method: string, ...args: unknown[]) =>
+      rawHooks().callDriveNative(facet, ACCOUNT, "openGoogleDoc", docs.documentId, method, args);
     return { models, call };
   }
 
   it("keeps the sources of the documents opened most recently", async () => {
     let { models, call } = documentsPastSources("drive:drive-doc-sources-kept");
-    let fetches = () => models.map(docs => docs.documentFetches);
+    let fetches = () => models.map((docs) => docs.documentFetches);
     for (let [at, docs] of models.entries()) {
       expect((await call(docs, "getContent")).value).toBe(`Text ${at + 1}\n`);
     }
@@ -8785,10 +10412,18 @@ describe("Google Doc edits through a read and write Drive binding", () => {
     // The newest edit queued stays the same one, so only the second write counted tells the
     // session that its snapshot is behind the document.
     let read = await rawHooks().callDriveNativeAfter(
-      facet, ACCOUNT, "openGoogleDoc", first.documentId, "getContent", [], [], async () => {
+      facet,
+      ACCOUNT,
+      "openGoogleDoc",
+      first.documentId,
+      "getContent",
+      [],
+      [],
+      async () => {
         for (let docs of others) await call(docs, "getContent");
         expect(await rawHooks().applyDrive(facet, ACCOUNT, two)).toBeNull();
-      });
+      },
+    );
     expect(first.text()).toBe("Text 1\nOne\nTwo");
     expect(read.value).toBe(pending);
   });
@@ -8810,28 +10445,50 @@ describe("Google Doc edits through a read and write Drive binding", () => {
       }
       return held;
     };
-    let first = tableOf([["Task", "Owner"], ["Fix login", "Ana"]]);
+    let first = tableOf([
+      ["Task", "Owner"],
+      ["Fix login", "Ana"],
+    ]);
 
     await rawHooks().holdDoc(`drive:${facet}`);
     try {
-      expect(await read()).toEqual(["Intro\n", `Aside\n\n${tableOf([["Task", "Owner"]])}\n\nEnd\n`]);
+      expect(await read()).toEqual([
+        "Intro\n",
+        `Aside\n\n${tableOf([["Task", "Owner"]])}\n\nEnd\n`,
+      ]);
       let opening = await hooks().submitReplace(facet, "Intro", "Opening", MAIN_TAB);
       let row = await edit(
-        facet, "insertTableRows", { table: 0, cells: [["Fix login", "Ana"]] }, SECOND);
+        facet,
+        "insertTableRows",
+        { table: 0, cells: [["Fix login", "Ana"]] },
+        SECOND,
+      );
       let table = await edit(
-        facet, "insertTable", { rows: 1, columns: 2, cells: [["Risk", "Level"]], after: "End" },
-        SECOND);
+        facet,
+        "insertTable",
+        { rows: 1, columns: 2, cells: [["Risk", "Level"]], after: "End" },
+        SECOND,
+      );
       expect(table.returned).toBe(1);
       let aside = await hooks().submitAppend(facet, "Two", SECOND);
       let risk = await edit(
-        facet, "insertTableRows", { table: 1, cells: [["Outage", "High"]] }, SECOND);
-      let shade = await edit(facet, "setTableCellStyle",
-        { table: 1, row: 0, column: 0, style: { background: "#ffcc00" } }, SECOND);
+        facet,
+        "insertTableRows",
+        { table: 1, cells: [["Outage", "High"]] },
+        SECOND,
+      );
+      let shade = await edit(
+        facet,
+        "setTableCellStyle",
+        { table: 1, row: 0, column: 0, style: { background: "#ffcc00" } },
+        SECOND,
+      );
       // Replaces text the first replacement wrote.
       let start = await hooks().submitReplace(facet, "Opening", "Start", MAIN_TAB);
       let one = await hooks().submitAppend(facet, "One", MAIN_TAB);
       /** The second tab's new table as it reads with its row and its cell's shading. */
-      let shaded = /<td style="[^"]*#ffcc00[^"]*"><p>Risk<\/p><\/td>\n {4}<td[^>]*><p>Level<\/p><\/td>\n {2}<\/tr>\n {2}<tr>\n {4}<td[^>]*><p>Outage<\/p><\/td>/;
+      let shaded =
+        /<td style="[^"]*#ffcc00[^"]*"><p>Risk<\/p><\/td>\n {4}<td[^>]*><p>Level<\/p><\/td>\n {2}<\/tr>\n {2}<tr>\n {4}<td[^>]*><p>Outage<\/p><\/td>/;
       let queued = await read();
       expect(queued[0]).toBe("Start\n\nOne\n");
       expect(queued[1]).toContain(`Aside\n\n${first}\n\nEnd\n`);
@@ -8855,7 +10512,8 @@ describe("Google Doc edits through a read and write Drive binding", () => {
       // The new table goes, and with it the two changes that named it.
       expect(await hooks().rejectAction(facet, table.actionId)).toEqual({ restart: true });
       for (let [id, method] of [
-        [risk.actionId, "insertTableRows"], [shade.actionId, "setTableCellStyle"],
+        [risk.actionId, "insertTableRows"],
+        [shade.actionId, "setTableCellStyle"],
       ] as const) {
         let failed = (await record(facet, id))!;
         expect(failed.state).toBe("failed");
@@ -8891,8 +10549,12 @@ describe("Google Doc edits through a read and write Drive binding", () => {
     let withRow = `Before\n\n${tableOf([...TABLE_ROWS, ["Ship docs", "Open"]])}\n\nAfter\n`;
 
     let facet = "drive-doc-table-reject";
-    let above = await edit(
-      facet, "insertTable", { rows: 1, columns: 1, cells: [["New"]], after: "Before" });
+    let above = await edit(facet, "insertTable", {
+      rows: 1,
+      columns: 1,
+      cells: [["New"]],
+      after: "Before",
+    });
     let rows = await edit(facet, "insertTableRows", { ...row, table: 1 });
     expect(await hooks().rejectAction(facet, above.actionId)).toEqual({ restart: true });
     let failed = (await record(facet, rows.actionId))!;
@@ -8940,8 +10602,8 @@ describe("Google Doc edits through a read and write Drive binding", () => {
       "doc-1": { name: "Test document", mimeType: DRIVE_DOC_MIME, parents: [ROOT] },
     });
     serveFakes([drive, docsProvider(docs)]);
-    let queue = (method: string, ...args: unknown[]) => rawHooks().callDriveNative(
-      `drive:${facet}`, FOLDER, "openGoogleDoc", "doc-1", method, args);
+    let queue = (method: string, ...args: unknown[]) =>
+      rawHooks().callDriveNative(`drive:${facet}`, FOLDER, "openGoogleDoc", "doc-1", method, args);
     let cell = await queue("replaceText", "<p>Open</p>", "<p>Done</p>");
     let rows = await queue("insertTableRows", { table: 0, cells: [["Ship docs", "Open"]] });
     expect([cell.error, rows.error]).toEqual([undefined, undefined]);
@@ -8953,7 +10615,9 @@ describe("Google Doc edits through a read and write Drive binding", () => {
    * failed, the row for the change it stood behind, and no Docs request since `fetched`.
    */
   async function expectRefusedWithRowBehind(
-    facet: string, queued: Awaited<ReturnType<typeof queueInFolder>>, answer: string | null,
+    facet: string,
+    queued: Awaited<ReturnType<typeof queueInFolder>>,
+    answer: string | null,
     fetched: number,
   ) {
     let { docs, drive, cell, rows } = queued;
@@ -8967,8 +10631,9 @@ describe("Google Doc edits through a read and write Drive binding", () => {
 
     // Back within reach, the row is not approved over a table the replacement never changed.
     drive.files.get("doc-1")!.parents = [ROOT];
-    expect(await rawHooks().applyDrive(`drive:${facet}`, FOLDER, rows))
-      .toContain(gate("insertTableRows"));
+    expect(await rawHooks().applyDrive(`drive:${facet}`, FOLDER, rows)).toContain(
+      gate("insertTableRows"),
+    );
     expect(docs.contentBatches).toBe(0);
   }
 
@@ -9017,10 +10682,13 @@ describe("Google Doc edits through a read and write Drive binding", () => {
     let facet = "drive-doc-table-reads";
     driveFacets.add(`drive:${facet}`);
 
-    let added = await rawHooks().submitEdit(
-      `drive:${facet}`, "insertTable", [{ rows: 1, columns: 1, cells: [["New"]] }]);
-    expect(await rawHooks().lastObservations)
-      .toEqual([DRIVE_OPEN, `Read tab "Main" (${MAIN_TAB}) to change it.`]);
+    let added = await rawHooks().submitEdit(`drive:${facet}`, "insertTable", [
+      { rows: 1, columns: 1, cells: [["New"]] },
+    ]);
+    expect(await rawHooks().lastObservations).toEqual([
+      DRIVE_OPEN,
+      `Read tab "Main" (${MAIN_TAB}) to change it.`,
+    ]);
     expect((await rawHooks().lastObservations)[1]).toMatch(DRIVE_PREPARE);
     let shown = [...(await hooks().readContent(facet)).matchAll(/<table>[\s\S]*?<\/table>/g)];
     expect(shown[added.returned!][0]).toBe(tableOf([["New"]]));
@@ -9029,16 +10697,21 @@ describe("Google Doc edits through a read and write Drive binding", () => {
     let refused = "drive-doc-table-reads-refused";
     driveFacets.add(`drive:${refused}`);
     for (let [method, ...args] of [
-      ["insertTable", { rows: 1, columns: 1 }], ["insertTableRows", { table: 0 }],
+      ["insertTable", { rows: 1, columns: 1 }],
+      ["insertTableRows", { table: 0 }],
       ["appendText", "added"],
     ] as const) {
-      await expect(Promise.resolve(rawHooks().submitEdit(
-        `drive:${refused}`, method, args, { refuseRead: true },
-      )), method).rejects.toThrow("Reads of this document are refused.");
+      await expect(
+        Promise.resolve(
+          rawHooks().submitEdit(`drive:${refused}`, method, args, { refuseRead: true }),
+        ),
+        method,
+      ).rejects.toThrow("Reads of this document are refused.");
       expect(await rawHooks().lastActionDescription, method).toBe("");
     }
-    expect(await rawHooks().driveStoredKeys(`drive:${refused}`, DRIVE_DOC, "drive:action:"))
-      .toEqual([]);
+    expect(
+      await rawHooks().driveStoredKeys(`drive:${refused}`, DRIVE_DOC, "drive:action:"),
+    ).toEqual([]);
   });
 
   it("keeps a deployment's read-only setting: no editable Doc, no kind, and a queued edit waits", async () => {
@@ -9048,11 +10721,20 @@ describe("Google Doc edits through a read and write Drive binding", () => {
     await rawHooks().restartDrive(`drive:${facet}`);
 
     let opened = await rawHooks().callDriveNative(
-      `drive:${facet}`, READ_ONLY_DEPLOYMENT, "openGoogleDoc", "doc-1", "appendText", ["Again"]);
+      `drive:${facet}`,
+      READ_ONLY_DEPLOYMENT,
+      "openGoogleDoc",
+      "doc-1",
+      "appendText",
+      ["Again"],
+    );
     expect(opened.error).toMatch('does not implement the method "appendText"');
-    expect(await rawHooks().driveAutoApprovable(`drive:${facet}`, READ_ONLY_DEPLOYMENT)).toEqual([]);
-    expect(await rawHooks().applyDrive(`drive:${facet}`, READ_ONLY_DEPLOYMENT, id))
-      .toBe(DEPLOYMENT_READ_ONLY);
+    expect(await rawHooks().driveAutoApprovable(`drive:${facet}`, READ_ONLY_DEPLOYMENT)).toEqual(
+      [],
+    );
+    expect(await rawHooks().applyDrive(`drive:${facet}`, READ_ONLY_DEPLOYMENT, id)).toBe(
+      DEPLOYMENT_READ_ONLY,
+    );
     expect(docs.contentBatches).toBe(0);
 
     await rawHooks().restartDrive(`drive:${facet}`);
@@ -9074,7 +10756,13 @@ describe("Google Doc edits through a read and write Drive binding", () => {
 
     // The read fetches, and its keep sweeps with the three edits still pending.
     let read = await rawHooks().callDriveNative(
-      `drive:${facet}`, READ_ONLY_DEPLOYMENT, "openGoogleDoc", "doc-1", "getContent", []);
+      `drive:${facet}`,
+      READ_ONLY_DEPLOYMENT,
+      "openGoogleDoc",
+      "doc-1",
+      "getContent",
+      [],
+    );
     expect(read.error).toBeUndefined();
     expect(await rows()).toEqual(queued);
 
@@ -9099,10 +10787,15 @@ describe("Google Doc edits through a read and write Drive binding", () => {
     });
     serveFakes([drive, docsProvider(one, two)]);
     let facet = "drive:drive-two-docs";
-    let queue = async (fileId: string, text: string) => (await rawHooks().callDriveNative(
-      facet, ACCOUNT, "openGoogleDoc", fileId, "appendText", [text])).actionId!;
-    let read = async (fileId: string) => (await rawHooks().callDriveNative(
-      facet, ACCOUNT, "openGoogleDoc", fileId, "getContent", [])).value as string;
+    let queue = async (fileId: string, text: string) =>
+      (
+        await rawHooks().callDriveNative(facet, ACCOUNT, "openGoogleDoc", fileId, "appendText", [
+          text,
+        ])
+      ).actionId!;
+    let read = async (fileId: string) =>
+      (await rawHooks().callDriveNative(facet, ACCOUNT, "openGoogleDoc", fileId, "getContent", []))
+        .value as string;
     let a1 = await queue("doc-1", "A1");
     let b1 = await queue("doc-2", "B1");
     let a2 = await queue("doc-1", "A2");
@@ -9116,8 +10809,9 @@ describe("Google Doc edits through a read and write Drive binding", () => {
     expect([one.contentBatches, two.contentBatches]).toEqual([0, 1]);
     expect(await rawHooks().applyDrive(facet, ACCOUNT, a1)).toBeNull();
     // The first Doc's marker cleanup failed: its receipt stays, and only its.
-    expect(await rawHooks().driveStoredKeys(facet, ACCOUNT, "driveDocs:receipt:"))
-      .toEqual(["driveDocs:receipt:doc-1"]);
+    expect(await rawHooks().driveStoredKeys(facet, ACCOUNT, "driveDocs:receipt:")).toEqual([
+      "driveDocs:receipt:doc-1",
+    ]);
     expect(await rawHooks().applyDrive(facet, ACCOUNT, a2)).toBeNull();
     expect(await rawHooks().driveStoredKeys(facet, ACCOUNT, "driveDocs:receipt:")).toEqual([]);
     expect(one.text()).toContain("A2");
@@ -9150,7 +10844,9 @@ describe("Google Doc edits through a read and write Drive binding", () => {
       });
       serveFakes([drive, docsProvider(docs)]);
       /** Moves a file or a folder into folder `into`. */
-      let move = (id: string, into: string) => { drive.files.get(id)!.parents = [into]; };
+      let move = (id: string, into: string) => {
+        drive.files.get(id)!.parents = [into];
+      };
       return { docs, drive, move };
     }
 
@@ -9161,17 +10857,26 @@ describe("Google Doc edits through a read and write Drive binding", () => {
       let call = (method: string, args: unknown[] = [], path: string[] = [], file = "doc-1") =>
         rawHooks().callDriveNative(facet, binding, "openGoogleDoc", file, method, args, path);
       return {
-        facet, call,
+        facet,
+        call,
         /** What a fresh session, opened through the folders of `path`, reads of `file`, or its refusal. */
         read: async (path: string[] = [], file = "doc-1") => {
           let { value, error } = await call("getContent", [], path, file);
-          return error ?? value as unknown as string;
+          return error ?? (value as unknown as string);
         },
         /** `read`, with `before` run between the Doc's open and its read. */
         readAfter: async (before: () => void, path: string[] = []) => {
           let { value, error } = await rawHooks().callDriveNativeAfter(
-            facet, binding, "openGoogleDoc", "doc-1", "getContent", [], path, async () => before());
-          return error ?? value as unknown as string;
+            facet,
+            binding,
+            "openGoogleDoc",
+            "doc-1",
+            "getContent",
+            [],
+            path,
+            async () => before(),
+          );
+          return error ?? (value as unknown as string);
         },
         head: () => rawHooks().driveDocStoreHead(facet, binding, "doc-1"),
         rows: (file = "doc-1") => rawHooks().driveDocStoreRows(facet, binding, file),
@@ -9191,18 +10896,24 @@ describe("Google Doc edits through a read and write Drive binding", () => {
     it.each([
       ["a read and write binding", FOLDER],
       ["a read-only connection", READ_ONLY_FOLDER],
-    ])("stores the copy of a Doc opened through %s in the connection's storage, under the " +
-        "file's id, once its read is authorized", async (name, binding) => {
-      let { docs } = library();
-      let files = connection(`drive-store-${name.length}`, binding);
-      expect(await files.tables()).toEqual([]);
-      expect(await files.read()).toBe("Draft\n");
-      expect(await files.head()).toMatchObject({ stale: false, outline: [{ tabId: MAIN_TAB }] });
-      expect(await files.rows()).toMatchObject({
-        doc_copy: 1, doc_version: 1, "doc_copy of the file": 1, "doc_version of the file": 1,
-      });
-      expect(docs.documentFetches).toBe(1);
-    });
+    ])(
+      "stores the copy of a Doc opened through %s in the connection's storage, under the " +
+        "file's id, once its read is authorized",
+      async (name, binding) => {
+        let { docs } = library();
+        let files = connection(`drive-store-${name.length}`, binding);
+        expect(await files.tables()).toEqual([]);
+        expect(await files.read()).toBe("Draft\n");
+        expect(await files.head()).toMatchObject({ stale: false, outline: [{ tabId: MAIN_TAB }] });
+        expect(await files.rows()).toMatchObject({
+          doc_copy: 1,
+          doc_version: 1,
+          "doc_copy of the file": 1,
+          "doc_version of the file": 1,
+        });
+        expect(docs.documentFetches).toBe(1);
+      },
+    );
 
     it("leaves no row of a Doc whose first read the scope check refuses", async () => {
       let { docs, move } = library();
@@ -9218,7 +10929,7 @@ describe("Google Doc edits through a read and write Drive binding", () => {
       expect(docs.documentFetches).toBe(1);
       let rows = await files.rows();
       expect(Object.keys(rows).length).toBeGreaterThan(0);
-      expect(Object.values(rows).every(count => count === 0)).toBe(true);
+      expect(Object.values(rows).every((count) => count === 0)).toBe(true);
       expect(await files.head()).toBeNull();
     });
 
@@ -9230,7 +10941,10 @@ describe("Google Doc edits through a read and write Drive binding", () => {
       let files = connection("drive-store-folder", FOLDER);
       expect(await files.read([SUB])).toBe("Draft\n");
       let head = await files.head();
-      expect(head).toMatchObject({ folder: SUB, approvedAt: now - now % DOC_COPY_APPROVAL_GRAIN_MS });
+      expect(head).toMatchObject({
+        folder: SUB,
+        approvedAt: now - (now % DOC_COPY_APPROVAL_GRAIN_MS),
+      });
       // The first read rendered the tab in its trial, which left no row; the read after it
       // stores that rendering, and one more says what the record says already.
       expect(await files.read([SUB])).toBe("Draft\n");
@@ -9243,14 +10957,17 @@ describe("Google Doc edits through a read and write Drive binding", () => {
       let file = connection("drive-store-file", DRIVE_DOC);
       expect(await file.read()).toBe("Draft\n");
       let unplaced = await file.head();
-      expect(unplaced?.approvedAt).toBe(now - now % DOC_COPY_APPROVAL_GRAIN_MS);
+      expect(unplaced?.approvedAt).toBe(now - (now % DOC_COPY_APPROVAL_GRAIN_MS));
       expect("folder" in unplaced!).toBe(false);
     });
 
     it("creates no table on a connection that stored no Doc when an open is refused", async () => {
       let { move } = library();
       move("doc-1", "elsewhere");
-      for (let [name, binding] of [["write", FOLDER], ["read", READ_ONLY_FOLDER]] as const) {
+      for (let [name, binding] of [
+        ["write", FOLDER],
+        ["read", READ_ONLY_FOLDER],
+      ] as const) {
         let files = connection(`drive-store-no-table-${name}`, binding);
         expect(await files.tables()).toEqual([]);
         expect(await files.read()).toBe(OUTSIDE);
@@ -9268,63 +10985,72 @@ describe("Google Doc edits through a read and write Drive binding", () => {
       ] as const;
       const CONTENT_READ = "Read Google Doc content";
       const queue = (
-        files: ReturnType<typeof connection>, method: "comment" | "suggestEdit",
+        files: ReturnType<typeof connection>,
+        method: "comment" | "suggestEdit",
         args: readonly unknown[],
       ) => rawHooks().callDrive(files.facet, FOLDER, method, [...args]);
       const titles = (called: { reports: { title: string }[] }) =>
         called.reports.map(({ title }) => title);
 
-      it.each(QUOTING)("reads the connection's copy for %s, with no request of the Doc " +
-          "inside the TTL", async (name, method, args) => {
-        let { docs, drive } = library();
-        let files = connection(`drive-quote-fresh-${name.length}`, FOLDER);
-        expect(await files.read()).toBe("Draft\n");
-        // What the same write asks of Drive on a connection that never read the file.
-        let control = connection(`drive-quote-fresh-control-${name.length}`, FOLDER);
-        let asked = drive.requests.length;
-        expect((await queue(control, method, args)).error).toBeUndefined();
-        let unread = drive.requests.slice(asked);
+      it.each(QUOTING)(
+        "reads the connection's copy for %s, with no request of the Doc " + "inside the TTL",
+        async (name, method, args) => {
+          let { docs, drive } = library();
+          let files = connection(`drive-quote-fresh-${name.length}`, FOLDER);
+          expect(await files.read()).toBe("Draft\n");
+          // What the same write asks of Drive on a connection that never read the file.
+          let control = connection(`drive-quote-fresh-control-${name.length}`, FOLDER);
+          let asked = drive.requests.length;
+          expect((await queue(control, method, args)).error).toBeUndefined();
+          let unread = drive.requests.slice(asked);
 
-        let from = requestsMade();
-        asked = drive.requests.length;
-        let queued = await queue(files, method, args);
-        expect(queued.error).toBeUndefined();
-        expect(queued.actionId).toBeDefined();
-        expect(docsReadsSince(from)).toEqual([]);
-        expect(drive.requests.slice(asked)).toEqual(unread);
-        expect(titles(queued)).toContain(CONTENT_READ);
-        expect(docs.documentFetches).toBe(2);
-      });
+          let from = requestsMade();
+          asked = drive.requests.length;
+          let queued = await queue(files, method, args);
+          expect(queued.error).toBeUndefined();
+          expect(queued.actionId).toBeDefined();
+          expect(docsReadsSince(from)).toEqual([]);
+          expect(drive.requests.slice(asked)).toEqual(unread);
+          expect(titles(queued)).toContain(CONTENT_READ);
+          expect(docs.documentFetches).toBe(2);
+        },
+      );
 
       // A suggestion changes what the text reads as, so the copy read before it is not served
       // after it; a comment changes no text, and the copy is.
-      it.each(QUOTING)("reads the Doc again after the connection posts %s only if it is a " +
-          "suggestion", async (name, method, args) => {
-        let { docs } = library();
-        let files = connection(`drive-fresh-after-${name.length}`, FOLDER);
-        expect(await files.read()).toBe("Draft\n");
-        let queued = await queue(files, method, args);
-        expect(await rawHooks().applyDrive(files.facet, FOLDER, queued.actionId!)).toBeNull();
-        let before = docs.documentFetches;
-        expect(await files.read()).toBe("Draft\n");
-        expect(docs.documentFetches - before).toBe(method === "suggestEdit" ? 1 : 0);
-      });
+      it.each(QUOTING)(
+        "reads the Doc again after the connection posts %s only if it is a " + "suggestion",
+        async (name, method, args) => {
+          let { docs } = library();
+          let files = connection(`drive-fresh-after-${name.length}`, FOLDER);
+          expect(await files.read()).toBe("Draft\n");
+          let queued = await queue(files, method, args);
+          expect(await rawHooks().applyDrive(files.facet, FOLDER, queued.actionId!)).toBeNull();
+          let before = docs.documentFetches;
+          expect(await files.read()).toBe("Draft\n");
+          expect(docs.documentFetches - before).toBe(method === "suggestEdit" ? 1 : 0);
+        },
+      );
 
-      it.each(QUOTING)("fetches once for a first %s, and keeps the copy once its read is " +
-          "authorized", async (name, method, args) => {
-        let { docs } = library();
-        let files = connection(`drive-quote-first-${name.length}`, FOLDER);
-        let from = requestsMade();
-        let queued = await queue(files, method, args);
-        expect(queued.error).toBeUndefined();
-        expect(docsReadsSince(from)).toEqual(["read"]);
-        expect(await files.head()).toMatchObject({
-          stale: false, folder: ROOT, outline: [{ tabId: MAIN_TAB }],
-        });
-        // The copy the lookup kept serves the read after it.
-        expect(await files.read()).toBe("Draft\n");
-        expect(docs.documentFetches).toBe(1);
-      });
+      it.each(QUOTING)(
+        "fetches once for a first %s, and keeps the copy once its read is " + "authorized",
+        async (name, method, args) => {
+          let { docs } = library();
+          let files = connection(`drive-quote-first-${name.length}`, FOLDER);
+          let from = requestsMade();
+          let queued = await queue(files, method, args);
+          expect(queued.error).toBeUndefined();
+          expect(docsReadsSince(from)).toEqual(["read"]);
+          expect(await files.head()).toMatchObject({
+            stale: false,
+            folder: ROOT,
+            outline: [{ tabId: MAIN_TAB }],
+          });
+          // The copy the lookup kept serves the read after it.
+          expect(await files.read()).toBe("Draft\n");
+          expect(docs.documentFetches).toBe(1);
+        },
+      );
 
       it("stores nothing of the Doc for a comment whose scope check refuses", async () => {
         let { docs, move } = library();
@@ -9343,7 +11069,7 @@ describe("Google Doc edits through a read and write Drive binding", () => {
         expect(docs.documentFetches).toBe(1);
         let rows = await files.rows();
         expect(Object.keys(rows).length).toBeGreaterThan(0);
-        expect(Object.values(rows).every(count => count === 0)).toBe(true);
+        expect(Object.values(rows).every((count) => count === 0)).toBe(true);
         expect(await files.head()).toBeNull();
       });
 
@@ -9365,34 +11091,37 @@ describe("Google Doc edits through a read and write Drive binding", () => {
       describe("in a Doc the connection cannot keep a copy of", () => {
         const pastRow = () => buildTab([para("Draft"), para("a".repeat(DOC_ROW_BYTES + 1))]).body;
 
-        it("refuses a comment's quote and a suggestion with the read's own error, " +
-            "authorizes no read of the Doc's content and stores nothing", async () => {
-          let { docs } = library();
-          docs.setBody(MAIN_TAB, pastRow());
-          let files = connection("drive-quote-past-row", FOLDER);
-          let read = await files.read();
-          expect(read).toContain(
-            `A paragraph of tab "${MAIN_TAB}" of this Google Doc is too large to keep a copy of: `);
-          // What a comment with no quote, which reads no document, reports.
-          let plain = await queue(files, "comment", ["doc-1", "Note"]);
-          expect(plain.error).toBeUndefined();
-          expect(docs.documentFetches).toBe(1);
+        it(
+          "refuses a comment's quote and a suggestion with the read's own error, " +
+            "authorizes no read of the Doc's content and stores nothing",
+          async () => {
+            let { docs } = library();
+            docs.setBody(MAIN_TAB, pastRow());
+            let files = connection("drive-quote-past-row", FOLDER);
+            let read = await files.read();
+            expect(read).toContain(
+              `A paragraph of tab "${MAIN_TAB}" of this Google Doc is too large to keep a copy of: `,
+            );
+            // What a comment with no quote, which reads no document, reports.
+            let plain = await queue(files, "comment", ["doc-1", "Note"]);
+            expect(plain.error).toBeUndefined();
+            expect(docs.documentFetches).toBe(1);
 
-          for (let [, method, args] of QUOTING) {
-            let fetches = docs.documentFetches;
-            let refused = await queue(files, method, args);
-            expect(refused.error).toBe(read);
-            expect(refused.actionId).toBeUndefined();
-            // The comment target's own observations, and none of the Doc's content.
-            expect(titles(refused)).toEqual(titles(plain));
-            expect(titles(refused)).not.toContain(CONTENT_READ);
-            expect(docs.documentFetches).toBe(fetches + 1);
-          }
-          expect(await files.head()).toBeNull();
-          expect(Object.values(await files.rows()).every(count => count === 0)).toBe(true);
-          expect(await rawHooks().driveQueued(files.facet, FOLDER)).toEqual([plain.actionId]);
-        });
-
+            for (let [, method, args] of QUOTING) {
+              let fetches = docs.documentFetches;
+              let refused = await queue(files, method, args);
+              expect(refused.error).toBe(read);
+              expect(refused.actionId).toBeUndefined();
+              // The comment target's own observations, and none of the Doc's content.
+              expect(titles(refused)).toEqual(titles(plain));
+              expect(titles(refused)).not.toContain(CONTENT_READ);
+              expect(docs.documentFetches).toBe(fetches + 1);
+            }
+            expect(await files.head()).toBeNull();
+            expect(Object.values(await files.rows()).every((count) => count === 0)).toBe(true);
+            expect(await rawHooks().driveQueued(files.facet, FOLDER)).toEqual([plain.actionId]);
+          },
+        );
       });
     });
 
@@ -9405,11 +11134,16 @@ describe("Google Doc edits through a read and write Drive binding", () => {
       const NO_ROW = { "doc_copy of the file": 0, "doc_version of the file": 0 };
       let info: MockInstance<typeof console.info>;
       /** The removals the connection logged, each line whole. */
-      const removals = () => info.mock.calls.map(([line]) => line as Record<string, unknown>)
-        .filter(line => String(line.event).startsWith("google.doc.copy."));
+      const removals = () =>
+        info.mock.calls
+          .map(([line]) => line as Record<string, unknown>)
+          .filter((line) => String(line.event).startsWith("google.doc.copy."));
       const unreachable = (fileId: string, reason: string) => ({
-        component: "gatekeeper.google.drive.editors", vendorId: "google",
-        event: "google.doc.copy.unreachable", fileId, reason,
+        component: "gatekeeper.google.drive.editors",
+        vendorId: "google",
+        event: "google.doc.copy.unreachable",
+        fileId,
+        reason,
         message: "removed a Google Doc's stored copy",
       });
 
@@ -9425,7 +11159,11 @@ describe("Google Doc edits through a read and write Drive binding", () => {
         let second = new DocsModel();
         second.documentId = "doc-2";
         second.setText(MAIN_TAB, "Second");
-        fakes.drive.files.set("doc-2", { name: "Second", mimeType: DRIVE_DOC_MIME, parents: [ROOT] });
+        fakes.drive.files.set("doc-2", {
+          name: "Second",
+          mimeType: DRIVE_DOC_MIME,
+          parents: [ROOT],
+        });
         serveFakes([fakes.drive, docsProvider(fakes.docs, second)]);
         /** Runs `call`, which must be refused, and answers the requests Drive was sent for it. */
         let refused = async (call: () => Promise<string>) => {
@@ -9435,13 +11173,15 @@ describe("Google Doc edits through a read and write Drive binding", () => {
         };
         /** The batched scope reads among `requests` that ask for folder `id` and nothing else. */
         let lookups = (requests: string[], id: string) =>
-          requests.filter(request => request === `BATCH ${id}`).length;
+          requests.filter((request) => request === `BATCH ${id}`).length;
         return { ...fakes, second, refused, lookups };
       }
 
       /** Storage holds what a connection that read the second file alone holds. */
       async function expectNeverRead(
-        files: ReturnType<typeof connection>, name: string, binding: Binding,
+        files: ReturnType<typeof connection>,
+        name: string,
+        binding: Binding,
       ) {
         expect(await files.head()).toBeNull();
         expect(await files.rows()).toMatchObject(NO_ROW);
@@ -9450,33 +11190,45 @@ describe("Google Doc edits through a read and write Drive binding", () => {
         // Once more, as the connection read it: the read after the first stores the rendering.
         expect(await control.read([], "doc-2")).toBe("Second\n");
         expect(await files.rows("doc-2")).toEqual(await control.rows("doc-2"));
-        expect(await rawHooks().driveDocBaseRows(files.facet, binding, "doc-2"))
-          .toBe(await rawHooks().driveDocBaseRows(control.facet, binding, "doc-2"));
-        for (let table of ["doc_copy", "doc_version", "doc_seq", "doc_run", "doc_md", "doc_result"]) {
-          expect(await files.exec(`SELECT count(*) AS rows FROM ${table}`), table)
-            .toEqual(await control.exec(`SELECT count(*) AS rows FROM ${table}`));
+        expect(await rawHooks().driveDocBaseRows(files.facet, binding, "doc-2")).toBe(
+          await rawHooks().driveDocBaseRows(control.facet, binding, "doc-2"),
+        );
+        for (let table of [
+          "doc_copy",
+          "doc_version",
+          "doc_seq",
+          "doc_run",
+          "doc_md",
+          "doc_result",
+        ]) {
+          expect(await files.exec(`SELECT count(*) AS rows FROM ${table}`), table).toEqual(
+            await control.exec(`SELECT count(*) AS rows FROM ${table}`),
+          );
         }
       }
 
-      it.each(BINDINGS)("when the file has left the folder and is read again (%s)", async (name, binding) => {
-        let { move, refused, lookups } = twoDocs();
-        let facet = `drive-reach-left-${name.length}`;
-        // What the same refusal asks of Drive on a connection that stores no copy of the file.
-        let unread = connection(`${facet}-unread`, binding);
-        let base = await refused(() => unread.readAfter(() => move("doc-1", "elsewhere")));
-        move("doc-1", ROOT);
+      it.each(BINDINGS)(
+        "when the file has left the folder and is read again (%s)",
+        async (name, binding) => {
+          let { move, refused, lookups } = twoDocs();
+          let facet = `drive-reach-left-${name.length}`;
+          // What the same refusal asks of Drive on a connection that stores no copy of the file.
+          let unread = connection(`${facet}-unread`, binding);
+          let base = await refused(() => unread.readAfter(() => move("doc-1", "elsewhere")));
+          move("doc-1", ROOT);
 
-        let files = connection(facet, binding);
-        for (let file of ["doc-1", "doc-2", "doc-2"]) await files.read([], file);
-        expect(await files.head()).toMatchObject({ folder: ROOT });
-        let requests = await refused(() => files.readAfter(() => move("doc-1", "elsewhere")));
+          let files = connection(facet, binding);
+          for (let file of ["doc-1", "doc-2", "doc-2"]) await files.read([], file);
+          expect(await files.head()).toMatchObject({ folder: ROOT });
+          let requests = await refused(() => files.readAfter(() => move("doc-1", "elsewhere")));
 
-        // One request more than the refusal alone makes: the file's parent folder.
-        expect(lookups(requests, "elsewhere")).toBe(1);
-        expect(requests.filter(request => request !== "BATCH elsewhere")).toEqual(base);
-        expect(removals()).toEqual([unreachable("doc-1", "moved-out")]);
-        await expectNeverRead(files, facet, binding);
-      });
+          // One request more than the refusal alone makes: the file's parent folder.
+          expect(lookups(requests, "elsewhere")).toBe(1);
+          expect(requests.filter((request) => request !== "BATCH elsewhere")).toEqual(base);
+          expect(removals()).toEqual([unreachable("doc-1", "moved-out")]);
+          await expectNeverRead(files, facet, binding);
+        },
+      );
 
       it("removes the stored copy, and keeps nothing of the document just fetched, when the file leaves while it is fetched", async () => {
         let { docs, move, refused, lookups } = twoDocs();
@@ -9500,20 +11252,23 @@ describe("Google Doc edits through a read and write Drive binding", () => {
         await expectNeverRead(files, facet, READ_ONLY_FOLDER);
       });
 
-      it.each(BINDINGS)("asks Drive once, and keeps the copy, when the file moved to another folder of the binding (%s)", async (name, binding) => {
-        let { move, refused, lookups } = twoDocs(SUB);
-        let files = connection(`drive-reach-moved-within-${name.length}`, binding);
-        expect(await files.read([SUB])).toBe("Draft\n");
-        let stored = await files.stored();
-        move("doc-1", OTHER);
+      it.each(BINDINGS)(
+        "asks Drive once, and keeps the copy, when the file moved to another folder of the binding (%s)",
+        async (name, binding) => {
+          let { move, refused, lookups } = twoDocs(SUB);
+          let files = connection(`drive-reach-moved-within-${name.length}`, binding);
+          expect(await files.read([SUB])).toBe("Draft\n");
+          let stored = await files.stored();
+          move("doc-1", OTHER);
 
-        // The old folder's session is refused: the file's parent is a folder of the binding.
-        let requests = await refused(() => files.read([SUB]));
+          // The old folder's session is refused: the file's parent is a folder of the binding.
+          let requests = await refused(() => files.read([SUB]));
 
-        expect(lookups(requests, OTHER)).toBe(1);
-        expect(await files.stored()).toEqual(stored);
-        expect(removals()).toEqual([]);
-      });
+          expect(lookups(requests, OTHER)).toBe(1);
+          expect(await files.stored()).toEqual(stored);
+          expect(removals()).toEqual([]);
+        },
+      );
 
       it("asks nothing of other files", async () => {
         let { drive, move, refused } = twoDocs();
@@ -9530,7 +11285,10 @@ describe("Google Doc edits through a read and write Drive binding", () => {
         // The root session's path, the refused file, the root's shortcuts, and that file's
         // parent: no request names the other stored Doc or the folder it stands in.
         expect(requests).toEqual([
-          `BATCH ${ROOT}`, "GET /drive/v3/files/doc-1", `SHORTCUTS ${ROOT}`, "BATCH elsewhere",
+          `BATCH ${ROOT}`,
+          "GET /drive/v3/files/doc-1",
+          `SHORTCUTS ${ROOT}`,
+          "BATCH elsewhere",
         ]);
         expect(drive.requests.length).toBeGreaterThan(requests.length);
         expect(removals()).toEqual([unreachable("doc-1", "moved-out")]);
@@ -9539,8 +11297,20 @@ describe("Google Doc edits through a read and write Drive binding", () => {
       });
 
       it.each([
-        ["in the trash", "trashed", (drive: DriveFiles) => { drive.files.get("doc-1")!.trashed = true; }],
-        ["the account cannot see", "invisible", (drive: DriveFiles) => { drive.files.delete("doc-1"); }],
+        [
+          "in the trash",
+          "trashed",
+          (drive: DriveFiles) => {
+            drive.files.get("doc-1")!.trashed = true;
+          },
+        ],
+        [
+          "the account cannot see",
+          "invisible",
+          (drive: DriveFiles) => {
+            drive.files.delete("doc-1");
+          },
+        ],
       ] as const)("removes the copy of a file %s with no lookup", async (_name, reason, change) => {
         let { drive, refused } = twoDocs();
         let facet = `drive-reach-${reason}`;
@@ -9638,28 +11408,31 @@ describe("Google Doc edits through a read and write Drive binding", () => {
       it.each([
         ["a read and write binding", "first", FOLDER],
         ["a read-only connection", "second", READ_ONLY_FOLDER],
-      ] as const)("whichever session is refused first after the file moved to another folder " +
-          "of the binding (%s, the old folder's session refused %s)", async (name, order, binding) => {
-        let { docs, move } = library(SUB);
-        let files = connection(`drive-store-moved-${name.length}-${order}`, binding);
-        expect(await files.read([SUB])).toBe("Draft\n");
-        let fetches = docs.documentFetches;
-        move("doc-1", OTHER);
+      ] as const)(
+        "whichever session is refused first after the file moved to another folder " +
+          "of the binding (%s, the old folder's session refused %s)",
+        async (name, order, binding) => {
+          let { docs, move } = library(SUB);
+          let files = connection(`drive-store-moved-${name.length}-${order}`, binding);
+          expect(await files.read([SUB])).toBe("Draft\n");
+          let fetches = docs.documentFetches;
+          move("doc-1", OTHER);
 
-        /** The session under the old folder is refused, and the copy is as it was. */
-        let refused = async () => {
-          let stored = await files.stored();
-          expect(await files.read([SUB])).toBe(OUTSIDE);
-          expect(await files.stored()).toEqual(stored);
-        };
-        if (order === "first") await refused();
-        expect(await files.read([OTHER])).toBe("Draft\n");
-        if (order === "second") await refused();
-        // The binding's sessions share one source of the file, which no refusal emptied; a
-        // read-only session has a source of its own, which fetches at its first read.
-        expect(docs.documentFetches - fetches).toBe(binding === FOLDER ? 0 : 1);
-        expect((await files.head())?.folder).toBe(OTHER);
-      });
+          /** The session under the old folder is refused, and the copy is as it was. */
+          let refused = async () => {
+            let stored = await files.stored();
+            expect(await files.read([SUB])).toBe(OUTSIDE);
+            expect(await files.stored()).toEqual(stored);
+          };
+          if (order === "first") await refused();
+          expect(await files.read([OTHER])).toBe("Draft\n");
+          if (order === "second") await refused();
+          // The binding's sessions share one source of the file, which no refusal emptied; a
+          // read-only session has a source of its own, which fetches at its first read.
+          expect(docs.documentFetches - fetches).toBe(binding === FOLDER ? 0 : 1);
+          expect((await files.head())?.folder).toBe(OTHER);
+        },
+      );
 
       it.each([
         ["the file", DRIVE_DOC, "Google Drive API request failed: 404 (notFound)"],
@@ -9710,15 +11483,20 @@ describe("Google Doc edits through a read and write Drive binding", () => {
       const NO_ROW = { "doc_copy of the file": 0, "doc_version of the file": 0 };
       let info: MockInstance<typeof console.info>;
       /** The removals the connection logged, each line whole. */
-      const removals = () => info.mock.calls.map(([line]) => line as Record<string, unknown>)
-        .filter(line => String(line.event).startsWith("google.doc.copy."));
+      const removals = () =>
+        info.mock.calls
+          .map(([line]) => line as Record<string, unknown>)
+          .filter((line) => String(line.event).startsWith("google.doc.copy."));
       const evicted = (fileId: string, reason: string) => ({
-        component: "gatekeeper.google.drive.editors", vendorId: "google",
-        event: "google.doc.copy.evicted", fileId, reason,
+        component: "gatekeeper.google.drive.editors",
+        vendorId: "google",
+        event: "google.doc.copy.evicted",
+        fileId,
+        reason,
         message: "removed a Google Doc's stored copy",
       });
       const copies = async (files: ReturnType<typeof connection>) =>
-        (await files.exec("SELECT doc FROM doc_copy ORDER BY doc")).map(row => row.doc);
+        (await files.exec("SELECT doc FROM doc_copy ORDER BY doc")).map((row) => row.doc);
 
       /**
        * `library()`, with a second Doc, doc-2, reading "Second", in the bound folder (`second`
@@ -9732,66 +11510,82 @@ describe("Google Doc edits through a read and write Drive binding", () => {
         let second = new DocsModel();
         second.documentId = "doc-2";
         second.setText(MAIN_TAB, "Second");
-        fakes.drive.files.set("doc-2", { name: "Second", mimeType: DRIVE_DOC_MIME, parents: [ROOT] });
+        fakes.drive.files.set("doc-2", {
+          name: "Second",
+          mimeType: DRIVE_DOC_MIME,
+          parents: [ROOT],
+        });
         serveFakes([fakes.drive, docsProvider(fakes.docs, second)]);
         return { ...fakes, second };
       }
 
-      it.each([BINDINGS[0]])("a keep that brings %s to 201 documents removes the copy read first", async (name, binding) => {
-        let { docs, second } = twoDocs();
-        let files = connection(`drive-cap-count-${name.length}`, binding);
-        expect(await files.read()).toBe("Draft\n");
-        await files.exec(SEED, MAX_DRIVE_DOC_COPIES - 1, 1, "doc-1");
-        expect(await files.exec("SELECT count(*) AS copies FROM doc_copy")).toEqual([{ copies: MAX_DRIVE_DOC_COPIES }]);
+      it.each([BINDINGS[0]])(
+        "a keep that brings %s to 201 documents removes the copy read first",
+        async (name, binding) => {
+          let { docs, second } = twoDocs();
+          let files = connection(`drive-cap-count-${name.length}`, binding);
+          expect(await files.read()).toBe("Draft\n");
+          await files.exec(SEED, MAX_DRIVE_DOC_COPIES - 1, 1, "doc-1");
+          expect(await files.exec("SELECT count(*) AS copies FROM doc_copy")).toEqual([
+            { copies: MAX_DRIVE_DOC_COPIES },
+          ]);
 
-        expect(await files.read([], "doc-2")).toBe("Second\n");
+          expect(await files.read([], "doc-2")).toBe("Second\n");
 
-        // The first file's copy went, every row of it: storage holds what a connection that
-        // read the second file alone, beside the same records, holds.
-        expect(removals()).toEqual([evicted("doc-1", "count")]);
-        expect(await files.rows()).toMatchObject(NO_ROW);
-        let control = connection(`drive-cap-count-control-${name.length}`, binding);
-        expect(await control.read([], "doc-2")).toBe("Second\n");
-        await control.exec(SEED, MAX_DRIVE_DOC_COPIES - 1, 1, "doc-2");
-        expect(await files.rows("doc-2")).toEqual(await control.rows("doc-2"));
-        expect(await files.rows("doc-2")).toMatchObject({
-          doc_copy: MAX_DRIVE_DOC_COPIES, "doc_copy of the file": 1, "doc_version of the file": 1,
-        });
-        // One fetch a read so far, the control's included.
-        expect([docs.documentFetches, second.documentFetches]).toEqual([1, 2]);
+          // The first file's copy went, every row of it: storage holds what a connection that
+          // read the second file alone, beside the same records, holds.
+          expect(removals()).toEqual([evicted("doc-1", "count")]);
+          expect(await files.rows()).toMatchObject(NO_ROW);
+          let control = connection(`drive-cap-count-control-${name.length}`, binding);
+          expect(await control.read([], "doc-2")).toBe("Second\n");
+          await control.exec(SEED, MAX_DRIVE_DOC_COPIES - 1, 1, "doc-2");
+          expect(await files.rows("doc-2")).toEqual(await control.rows("doc-2"));
+          expect(await files.rows("doc-2")).toMatchObject({
+            doc_copy: MAX_DRIVE_DOC_COPIES,
+            "doc_copy of the file": 1,
+            "doc_version of the file": 1,
+          });
+          // One fetch a read so far, the control's included.
+          expect([docs.documentFetches, second.documentFetches]).toEqual([1, 2]);
 
-        // The first file read again fetches once and reads the same; its keep removes the
-        // copy whose approval is then the oldest, the second file's.
-        info.mockClear();
-        expect(await files.read()).toBe("Draft\n");
-        expect([docs.documentFetches, second.documentFetches]).toEqual([2, 2]);
-        expect(removals()).toEqual([evicted("doc-2", "count")]);
-        expect(await files.rows()).toMatchObject({
-          doc_copy: MAX_DRIVE_DOC_COPIES, "doc_copy of the file": 1, "doc_version of the file": 1,
-        });
-        expect(await files.rows("doc-2")).toMatchObject(NO_ROW);
-      });
+          // The first file read again fetches once and reads the same; its keep removes the
+          // copy whose approval is then the oldest, the second file's.
+          info.mockClear();
+          expect(await files.read()).toBe("Draft\n");
+          expect([docs.documentFetches, second.documentFetches]).toEqual([2, 2]);
+          expect(removals()).toEqual([evicted("doc-2", "count")]);
+          expect(await files.rows()).toMatchObject({
+            doc_copy: MAX_DRIVE_DOC_COPIES,
+            "doc_copy of the file": 1,
+            "doc_version of the file": 1,
+          });
+          expect(await files.rows("doc-2")).toMatchObject(NO_ROW);
+        },
+      );
 
-      it.each([BINDINGS[1]])("a keep that finds %s over 512 MiB removes the copy read first", async (name, binding) => {
-        let { docs, second } = twoDocs();
-        let files = connection(`drive-cap-bytes-${name.length}`, binding);
-        expect(await files.read()).toBe("Draft\n");
-        // One record that says its copy is the whole cap: no megabyte of content is written.
-        await files.exec(SEED, 1, MAX_DRIVE_DOC_COPY_BYTES, "doc-1");
-        expect(await copies(files)).toEqual(["doc-1", "seeded-1"]);
+      it.each([BINDINGS[1]])(
+        "a keep that finds %s over 512 MiB removes the copy read first",
+        async (name, binding) => {
+          let { docs, second } = twoDocs();
+          let files = connection(`drive-cap-bytes-${name.length}`, binding);
+          expect(await files.read()).toBe("Draft\n");
+          // One record that says its copy is the whole cap: no megabyte of content is written.
+          await files.exec(SEED, 1, MAX_DRIVE_DOC_COPY_BYTES, "doc-1");
+          expect(await copies(files)).toEqual(["doc-1", "seeded-1"]);
 
-        expect(await files.read([], "doc-2")).toBe("Second\n");
+          expect(await files.read([], "doc-2")).toBe("Second\n");
 
-        // Three records, far under the count, and over the bytes: the oldest approval goes,
-        // and then the seeded record, since the connection is still over. The file kept stays.
-        expect(removals()).toEqual([evicted("doc-1", "bytes"), evicted("seeded-1", "bytes")]);
-        expect(await copies(files)).toEqual(["doc-2"]);
-        expect(await files.rows()).toMatchObject(NO_ROW);
-        let control = connection(`drive-cap-bytes-control-${name.length}`, binding);
-        expect(await control.read([], "doc-2")).toBe("Second\n");
-        expect(await files.rows("doc-2")).toEqual(await control.rows("doc-2"));
-        expect([docs.documentFetches, second.documentFetches]).toEqual([1, 2]);
-      });
+          // Three records, far under the count, and over the bytes: the oldest approval goes,
+          // and then the seeded record, since the connection is still over. The file kept stays.
+          expect(removals()).toEqual([evicted("doc-1", "bytes"), evicted("seeded-1", "bytes")]);
+          expect(await copies(files)).toEqual(["doc-2"]);
+          expect(await files.rows()).toMatchObject(NO_ROW);
+          let control = connection(`drive-cap-bytes-control-${name.length}`, binding);
+          expect(await control.read([], "doc-2")).toBe("Second\n");
+          expect(await files.rows("doc-2")).toEqual(await control.rows("doc-2"));
+          expect([docs.documentFetches, second.documentFetches]).toEqual([1, 2]);
+        },
+      );
 
       it("a read at the cap that the scope check refuses evicts nothing", async () => {
         let { second, move } = twoDocs();
@@ -9813,7 +11607,10 @@ describe("Google Doc edits through a read and write Drive binding", () => {
         // holds its 200 records, the first file's rows as they were.
         expect(second.documentFetches).toBe(1);
         expect(await files.stored()).toEqual(stored);
-        expect(stored.rows).toMatchObject({ doc_copy: MAX_DRIVE_DOC_COPIES, "doc_copy of the file": 1 });
+        expect(stored.rows).toMatchObject({
+          doc_copy: MAX_DRIVE_DOC_COPIES,
+          "doc_copy of the file": 1,
+        });
         expect(await files.rows("doc-2")).toMatchObject(NO_ROW);
         expect(removals()).toEqual([]);
       });
@@ -9827,22 +11624,34 @@ describe("Google Doc edits through a read and write Drive binding", () => {
         ["a read-only connection", READ_ONLY_FOLDER],
       ] as const;
       const START = Date.UTC(2026, 0, 1, 10, 20);
-      const HOUR = DOC_COPY_APPROVAL_GRAIN_MS, DAY = 24 * HOUR;
+      const HOUR = DOC_COPY_APPROVAL_GRAIN_MS,
+        DAY = 24 * HOUR;
       /** Seven days and an hour: past the expiry of a copy approved in the hour of `START`. */
       const PAST = DRIVE_DOC_COPY_EXPIRY_MS + HOUR;
-      const hourOf = (clock: number) => clock - clock % HOUR;
+      const hourOf = (clock: number) => clock - (clock % HOUR);
       /** What the hooks answer of a connection whose tables hold no row. */
       const EMPTY = {
-        doc_copy: 0, doc_md: 0, doc_result: 0, doc_run: 0, doc_seq: 0, doc_version: 0,
-        "doc_copy of the file": 0, "doc_version of the file": 0,
+        doc_copy: 0,
+        doc_md: 0,
+        doc_result: 0,
+        doc_run: 0,
+        doc_seq: 0,
+        doc_version: 0,
+        "doc_copy of the file": 0,
+        "doc_version of the file": 0,
       };
       let info: MockInstance<typeof console.info>;
       /** The removals the connection logged, each line whole. */
-      const removals = () => info.mock.calls.map(([line]) => line as Record<string, unknown>)
-        .filter(line => String(line.event).startsWith("google.doc.copy."));
+      const removals = () =>
+        info.mock.calls
+          .map(([line]) => line as Record<string, unknown>)
+          .filter((line) => String(line.event).startsWith("google.doc.copy."));
       const expired = (fileId: string) => ({
-        component: "gatekeeper.google.drive.editors", vendorId: "google",
-        event: "google.doc.copy.expired", fileId, reason: "unapproved",
+        component: "gatekeeper.google.drive.editors",
+        vendorId: "google",
+        event: "google.doc.copy.expired",
+        fileId,
+        reason: "unapproved",
         message: "removed a Google Doc's stored copy",
       });
 
@@ -9858,7 +11667,11 @@ describe("Google Doc edits through a read and write Drive binding", () => {
         let second = new DocsModel();
         second.documentId = "doc-2";
         second.setText(MAIN_TAB, "Second");
-        fakes.drive.files.set("doc-2", { name: "Second", mimeType: DRIVE_DOC_MIME, parents: [ROOT] });
+        fakes.drive.files.set("doc-2", {
+          name: "Second",
+          mimeType: DRIVE_DOC_MIME,
+          parents: [ROOT],
+        });
         serveFakes([fakes.drive, docsProvider(fakes.docs, second), COMMENTS]);
         return { ...fakes, second };
       }
@@ -9870,8 +11683,14 @@ describe("Google Doc edits through a read and write Drive binding", () => {
           let { content } = await request.json<{ content: string }>();
           let at = new Date().toISOString();
           return Response.json({
-            id: "comment-1", content, author: { displayName: "Test user", me: true },
-            createdTime: at, modifiedTime: at, resolved: false, deleted: false, replies: [],
+            id: "comment-1",
+            content,
+            author: { displayName: "Test user", me: true },
+            createdTime: at,
+            modifiedTime: at,
+            resolved: false,
+            deleted: false,
+            replies: [],
           });
         },
       };
@@ -9881,65 +11700,83 @@ describe("Google Doc edits through a read and write Drive binding", () => {
         expect(entry.error).toBeUndefined();
       };
 
-      it.each([BINDINGS[0]])("goes from %s at the next request, one that reads no Doc", async (name, binding) => {
-        let { docs } = aged();
-        let files = connection(`drive-expiry-other-use-${name.length}`, binding);
-        expect(await files.read()).toBe("Draft\n");
+      it.each([BINDINGS[0]])(
+        "goes from %s at the next request, one that reads no Doc",
+        async (name, binding) => {
+          let { docs } = aged();
+          let files = connection(`drive-expiry-other-use-${name.length}`, binding);
+          expect(await files.read()).toBe("Draft\n");
 
-        // An hour short of the limit, a request removes nothing.
-        vi.setSystemTime(START + DRIVE_DOC_COPY_EXPIRY_MS - HOUR);
-        await use(files, binding);
-        expect(await files.rows()).toMatchObject({ "doc_copy of the file": 1 });
-        expect(removals()).toEqual([]);
+          // An hour short of the limit, a request removes nothing.
+          vi.setSystemTime(START + DRIVE_DOC_COPY_EXPIRY_MS - HOUR);
+          await use(files, binding);
+          expect(await files.rows()).toMatchObject({ "doc_copy of the file": 1 });
+          expect(removals()).toEqual([]);
 
-        vi.setSystemTime(START + PAST);
-        await use(files, binding);
+          vi.setSystemTime(START + PAST);
+          await use(files, binding);
 
-        // Every row of the file is gone, and nothing was fetched for it.
-        expect(await files.rows()).toEqual(EMPTY);
-        expect(await files.head()).toBeNull();
-        expect(removals()).toEqual([expired("doc-1")]);
-        expect(docs.documentFetches).toBe(1);
+          // Every row of the file is gone, and nothing was fetched for it.
+          expect(await files.rows()).toEqual(EMPTY);
+          expect(await files.head()).toBeNull();
+          expect(removals()).toEqual([expired("doc-1")]);
+          expect(docs.documentFetches).toBe(1);
 
-        // A later request finds nothing more to remove.
-        vi.setSystemTime(START + PAST + HOUR);
-        await use(files, binding);
-        expect(removals()).toEqual([expired("doc-1")]);
-      });
+          // A later request finds nothing more to remove.
+          vi.setSystemTime(START + PAST + HOUR);
+          await use(files, binding);
+          expect(removals()).toEqual([expired("doc-1")]);
+        },
+      );
 
-      it.each([BINDINGS[1]])("goes from %s at the next read of the file itself, which fetches once", async (name, binding) => {
-        let { docs } = aged();
-        let files = connection(`drive-expiry-own-read-${name.length}`, binding);
-        expect(await files.read()).toBe("Draft\n");
-        let first = await files.head();
+      it.each([BINDINGS[1]])(
+        "goes from %s at the next read of the file itself, which fetches once",
+        async (name, binding) => {
+          let { docs } = aged();
+          let files = connection(`drive-expiry-own-read-${name.length}`, binding);
+          expect(await files.read()).toBe("Draft\n");
+          let first = await files.head();
 
-        vi.setSystemTime(START + PAST);
-        expect(await files.read()).toBe("Draft\n");
+          vi.setSystemTime(START + PAST);
+          expect(await files.read()).toBe("Draft\n");
 
-        expect(removals()).toEqual([expired("doc-1")]);
-        expect(docs.documentFetches).toBe(2);
-        // The copy kept is this read's: fetched and approved at this clock.
-        expect(await files.head()).toMatchObject({
-          id: first!.id, fetchedAt: START + PAST, approvedAt: hourOf(START + PAST), stale: false,
-        });
-        expect(await files.rows()).toMatchObject({ doc_copy: 1, "doc_version of the file": 1 });
-      });
+          expect(removals()).toEqual([expired("doc-1")]);
+          expect(docs.documentFetches).toBe(2);
+          // The copy kept is this read's: fetched and approved at this clock.
+          expect(await files.head()).toMatchObject({
+            id: first!.id,
+            fetchedAt: START + PAST,
+            approvedAt: hourOf(START + PAST),
+            stale: false,
+          });
+          expect(await files.rows()).toMatchObject({ doc_copy: 1, "doc_version of the file": 1 });
+        },
+      );
 
-      it.each([BINDINGS[0]])("goes from %s at a read of a session started before the limit", async (name, binding) => {
-        let { docs } = aged();
-        let files = connection(`drive-expiry-open-session-${name.length}`, binding);
-        expect(await files.read()).toBe("Draft\n");
+      it.each([BINDINGS[0]])(
+        "goes from %s at a read of a session started before the limit",
+        async (name, binding) => {
+          let { docs } = aged();
+          let files = connection(`drive-expiry-open-session-${name.length}`, binding);
+          expect(await files.read()).toBe("Draft\n");
 
-        // The session is started and the Doc opened at `START`, where nothing is due: the
-        // pass that removes the copy is the read's own.
-        expect(await files.readAfter(() => { vi.setSystemTime(START + PAST); })).toBe("Draft\n");
+          // The session is started and the Doc opened at `START`, where nothing is due: the
+          // pass that removes the copy is the read's own.
+          expect(
+            await files.readAfter(() => {
+              vi.setSystemTime(START + PAST);
+            }),
+          ).toBe("Draft\n");
 
-        expect(removals()).toEqual([expired("doc-1")]);
-        expect(docs.documentFetches).toBe(2);
-        expect(await files.head()).toMatchObject({
-          fetchedAt: START + PAST, approvedAt: hourOf(START + PAST), stale: false,
-        });
-      });
+          expect(removals()).toEqual([expired("doc-1")]);
+          expect(docs.documentFetches).toBe(2);
+          expect(await files.head()).toMatchObject({
+            fetchedAt: START + PAST,
+            approvedAt: hourOf(START + PAST),
+            stale: false,
+          });
+        },
+      );
 
       it("goes at an approval, whose write is built from a fetch", async () => {
         let { docs } = aged();
@@ -9990,12 +11827,18 @@ describe("Google Doc edits through a read and write Drive binding", () => {
           let files = connection(`drive-expiry-comment-${_decision.length}`, FOLDER);
           expect(await files.read()).toBe("Draft\n");
           // A comment with no quote fetches no document.
-          let queued = await rawHooks().callDrive(files.facet, FOLDER, "comment", ["doc-1", "Note"]);
+          let queued = await rawHooks().callDrive(files.facet, FOLDER, "comment", [
+            "doc-1",
+            "Note",
+          ]);
           expect(queued.error).toBeUndefined();
           expect(docs.documentFetches).toBe(1);
           // A connection that queued the same comment and never read the file.
           let control = connection(`drive-expiry-comment-control-${_decision.length}`, FOLDER);
-          let unread = await rawHooks().callDrive(control.facet, FOLDER, "comment", ["doc-1", "Note"]);
+          let unread = await rawHooks().callDrive(control.facet, FOLDER, "comment", [
+            "doc-1",
+            "Note",
+          ]);
 
           vi.setSystemTime(START + PAST);
           let answered = await decide(files.facet, queued.actionId!);
@@ -10026,56 +11869,59 @@ describe("Google Doc edits through a read and write Drive binding", () => {
       });
 
       // The binding's sessions share the file's source, which confirms the copy's revision.
-      it.each([
-        ["a read and write binding", FOLDER, 1],
-      ] as const)("is renewed in %s by a read", async (name, binding, fetches) => {
-        let { docs } = aged();
-        let files = connection(`drive-expiry-renewed-${name.length}`, binding);
-        expect(await files.read()).toBe("Draft\n");
+      it.each([["a read and write binding", FOLDER, 1]] as const)(
+        "is renewed in %s by a read",
+        async (name, binding, fetches) => {
+          let { docs } = aged();
+          let files = connection(`drive-expiry-renewed-${name.length}`, binding);
+          expect(await files.read()).toBe("Draft\n");
 
-        vi.setSystemTime(START + 6 * DAY);
-        expect(await files.read()).toBe("Draft\n");
-        expect(docs.documentFetches).toBe(fetches);
-        expect((await files.head())?.approvedAt).toBe(hourOf(START + 6 * DAY));
+          vi.setSystemTime(START + 6 * DAY);
+          expect(await files.read()).toBe("Draft\n");
+          expect(docs.documentFetches).toBe(fetches);
+          expect((await files.head())?.approvedAt).toBe(hourOf(START + 6 * DAY));
 
-        // Eight days after the first read, and two after the second: the copy stays.
-        vi.setSystemTime(START + 8 * DAY);
-        await use(files, binding);
-        expect(await files.rows()).toMatchObject({ "doc_copy of the file": 1 });
-        expect(removals()).toEqual([]);
+          // Eight days after the first read, and two after the second: the copy stays.
+          vi.setSystemTime(START + 8 * DAY);
+          await use(files, binding);
+          expect(await files.rows()).toMatchObject({ "doc_copy of the file": 1 });
+          expect(removals()).toEqual([]);
 
-        // Seven days after the read that renewed it, to the hour.
-        vi.setSystemTime(hourOf(START + 13 * DAY) - 1);
-        await use(files, binding);
-        expect(removals()).toEqual([]);
-        vi.setSystemTime(hourOf(START + 13 * DAY));
-        await use(files, binding);
-        expect(removals()).toEqual([expired("doc-1")]);
-        expect(await files.rows()).toEqual(EMPTY);
-        expect(docs.documentFetches).toBe(fetches);
-      });
+          // Seven days after the read that renewed it, to the hour.
+          vi.setSystemTime(hourOf(START + 13 * DAY) - 1);
+          await use(files, binding);
+          expect(removals()).toEqual([]);
+          vi.setSystemTime(hourOf(START + 13 * DAY));
+          await use(files, binding);
+          expect(removals()).toEqual([expired("doc-1")]);
+          expect(await files.rows()).toEqual(EMPTY);
+          expect(docs.documentFetches).toBe(fetches);
+        },
+      );
 
-      it.each([BINDINGS[1]])("keeps the hour of its pass in %s only once it stores a Doc", async (name, binding) => {
-        aged();
-        let files = connection(`drive-expiry-key-${name.length}`, binding);
-        let passed = () => rawHooks().driveStored(files.facet, binding, DOC_COPY_EXPIRY_PASS_KEY);
+      it.each([BINDINGS[1]])(
+        "keeps the hour of its pass in %s only once it stores a Doc",
+        async (name, binding) => {
+          aged();
+          let files = connection(`drive-expiry-key-${name.length}`, binding);
+          let passed = () => rawHooks().driveStored(files.facet, binding, DOC_COPY_EXPIRY_PASS_KEY);
 
-        // A connection that stores no Doc: no table is made for the pass, and no key written.
-        await use(files, binding);
-        expect(await files.tables()).toEqual([]);
-        expect(await passed()).toBeNull();
+          // A connection that stores no Doc: no table is made for the pass, and no key written.
+          await use(files, binding);
+          expect(await files.tables()).toEqual([]);
+          expect(await passed()).toBeNull();
 
-        // The Doc is stored in an hour the connection has passed, with nothing to pass over.
-        expect(await files.read()).toBe("Draft\n");
-        expect(await passed()).toBeNull();
+          // The Doc is stored in an hour the connection has passed, with nothing to pass over.
+          expect(await files.read()).toBe("Draft\n");
+          expect(await passed()).toBeNull();
 
-        // The next hour's first request passes over the copy, and writes its hour.
-        vi.setSystemTime(START + HOUR);
-        await use(files, binding);
-        expect(await passed()).toBe(JSON.stringify(hourOf(START + HOUR)));
-        expect(removals()).toEqual([]);
-      });
-
+          // The next hour's first request passes over the copy, and writes its hour.
+          vi.setSystemTime(START + HOUR);
+          await use(files, binding);
+          expect(await passed()).toBe(JSON.stringify(hourOf(START + HOUR)));
+          expect(removals()).toEqual([]);
+        },
+      );
     });
 
     it("leaves the stored copy as it was when a read fails for a reason that is not its scope", async () => {
@@ -10123,7 +11969,10 @@ describe("Google Doc edits through a read and write Drive binding", () => {
       let after = await files.head();
       expect(after?.stale).toBe(false);
       expect(after?.id).not.toBe(before?.id);
-      expect(await files.rows()).toMatchObject({ "doc_copy of the file": 1, "doc_version of the file": 1 });
+      expect(await files.rows()).toMatchObject({
+        "doc_copy of the file": 1,
+        "doc_version of the file": 1,
+      });
     });
 
     // What an edit made goes with its decision, whether or not the file is opened again: the
@@ -10133,8 +11982,10 @@ describe("Google Doc edits through a read and write Drive binding", () => {
       const cleanupRows = async (files: ReturnType<typeof connection>) => {
         let rows = await files.rows();
         return {
-          results: rows.doc_result, versions: rows["doc_version of the file"],
-          runs: rows.doc_run, renderings: rows.doc_md,
+          results: rows.doc_result,
+          versions: rows["doc_version of the file"],
+          runs: rows.doc_run,
+          renderings: rows.doc_md,
         };
       };
       /** A connection that read doc-1 and kept it, with the rendering of its tab stored. */
@@ -10157,7 +12008,10 @@ describe("Google Doc edits through a read and write Drive binding", () => {
         let actionId = await appendAndRead(files, "More");
         // The edit's result, the version it gives, and that version's run and rendering.
         expect(await cleanupRows(files)).toEqual({
-          results: 1, versions: kept.versions + 1, runs: kept.runs + 1, renderings: kept.renderings + 1,
+          results: 1,
+          versions: kept.versions + 1,
+          runs: kept.runs + 1,
+          renderings: kept.renderings + 1,
         });
         let fetches = docs.documentFetches;
 
@@ -10179,7 +12033,10 @@ describe("Google Doc edits through a read and write Drive binding", () => {
 
         // The first edit's result and the version it gives stay.
         expect(await cleanupRows(files)).toEqual({
-          results: 1, versions: kept.versions + 1, runs: kept.runs + 1, renderings: kept.renderings + 1,
+          results: 1,
+          versions: kept.versions + 1,
+          runs: kept.runs + 1,
+          renderings: kept.renderings + 1,
         });
         // The read after it makes the third edit once, in the version the first gives, over the
         // snapshot it holds: the newest edit queued is the one it was fetched after.
@@ -10221,33 +12078,42 @@ describe("Google Doc edits through a read and write Drive binding", () => {
 
 // What a session takes in hand on a tab of 2,000 paragraphs with a table in its middle: the
 // store's counters and peaks around each call, and the requests the Docs API was sent.
-describe.each(RUNS)("what a Google Doc session takes in hand, $name", r => {
+describe.each(RUNS)("what a Google Doc session takes in hand, $name", (r) => {
   inRun(r);
 
   const LINES = 2_000;
   /** The runs the tab is kept as. */
   const TAB_RUNS = 36;
   const lineOf = (at: number) =>
-    `line ${String(at).padStart(4, "0")} ${"lorem ipsum dolor sit amet ".repeat(4)}`.slice(0, 99) + ".";
+    `line ${String(at).padStart(4, "0")} ${"lorem ipsum dolor sit amet ".repeat(4)}`.slice(0, 99) +
+    ".";
   const REPLACEMENT = ["line 0700", "Changed 0700"] as const;
 
   /** The fake Google holding the tab, under a frozen clock: the copy's revision pins. */
   function document(): DocsModel {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2026-03-02T09:00:00Z"));
-    return docsWithBody(buildTab([
-      ...Array.from({ length: LINES / 2 }, (_, at) => para(lineOf(at))), grid(["Task", "Owner"]),
-      ...Array.from({ length: LINES / 2 }, (_, at) => para(lineOf(LINES / 2 + at))),
-    ]).body);
+    return docsWithBody(
+      buildTab([
+        ...Array.from({ length: LINES / 2 }, (_, at) => para(lineOf(at))),
+        grid(["Task", "Owner"]),
+        ...Array.from({ length: LINES / 2 }, (_, at) => para(lineOf(LINES / 2 + at))),
+      ]).body,
+    );
   }
 
   type Taken = {
-    runsDecoded: number; runsRendered: number; pieceWidenings: number;
-    peakRun: number; peakMarkdown: number; requests: string[];
+    runsDecoded: number;
+    runsRendered: number;
+    pieceWidenings: number;
+    peakRun: number;
+    peakMarkdown: number;
+    requests: string[];
   };
   /** What `step` moved of the store's counters, and the requests the Docs API was sent. */
   async function taken(step: () => Promise<unknown>): Promise<Taken> {
-    let before = { ...docStoreCost }, from = requestsMade();
+    let before = { ...docStoreCost },
+      from = requestsMade();
     docStoreCost.peakRunBytesInHand = 0;
     docStoreCost.peakMarkdownCharsInHand = 0;
     await step();
@@ -10255,14 +12121,23 @@ describe.each(RUNS)("what a Google Doc session takes in hand, $name", r => {
       runsDecoded: docStoreCost.runsDecoded - before.runsDecoded,
       runsRendered: docStoreCost.runsRendered - before.runsRendered,
       pieceWidenings: docStoreCost.pieceWidenings - before.pieceWidenings,
-      peakRun: docStoreCost.peakRunBytesInHand, peakMarkdown: docStoreCost.peakMarkdownCharsInHand,
+      peakRun: docStoreCost.peakRunBytesInHand,
+      peakMarkdown: docStoreCost.peakMarkdownCharsInHand,
       requests: docsRequestsSince(from),
     };
   }
-  const counts = ({ runsDecoded, runsRendered, pieceWidenings, requests }: Taken) =>
-    ({ runsDecoded, runsRendered, pieceWidenings, requests });
-  const counted = (runsDecoded: number, runsRendered: number, pieceWidenings = 0, requests: string[] = []) =>
-    ({ runsDecoded, runsRendered, pieceWidenings, requests });
+  const counts = ({ runsDecoded, runsRendered, pieceWidenings, requests }: Taken) => ({
+    runsDecoded,
+    runsRendered,
+    pieceWidenings,
+    requests,
+  });
+  const counted = (
+    runsDecoded: number,
+    runsRendered: number,
+    pieceWidenings = 0,
+    requests: string[] = [],
+  ) => ({ runsDecoded, runsRendered, pieceWidenings, requests });
   /**
    * A step that builds an edit holds one run's JSON at a time and, as Markdown, the runs of
    * its piece or its text and a run: a run of several elements is at most `RUN_SIZES.most`
@@ -10286,29 +12161,44 @@ describe.each(RUNS)("what a Google Doc session takes in hand, $name", r => {
       first = (await edit(facet, "replaceText", ...REPLACEMENT, MAIN_TAB)).actionId;
     });
     let appended = await taken(() => edit(facet, "appendText", "More", MAIN_TAB));
-    let row = await taken(() => edit(facet, "insertTableRows", { table: 0, cells: [["a", "b"]] }, MAIN_TAB));
-    let table = await taken(() => edit(
-      facet, "insertTable", { rows: 1, columns: 1, cells: [["new"]], after: lineOf(300) }, MAIN_TAB));
-    expect([replaced, appended, row, table].map(counts)).toEqual(r.drive
-      ? [
-        counted(1, 2), counted(TAB_RUNS + 1, 2, 0, ["read"]),
-        counted(TAB_RUNS + 1 + 4, 2 + 5, 2, ["read"]), counted(TAB_RUNS + 4 + 2, 5 + 5, 2, ["read"]),
-      ]
-      : [counted(1, 2), counted(1, 2), counted(1 + 3, 1 + 3 + 1, 2), counted(1 + 2, 1 + 3 + 2)]);
+    let row = await taken(() =>
+      edit(facet, "insertTableRows", { table: 0, cells: [["a", "b"]] }, MAIN_TAB),
+    );
+    let table = await taken(() =>
+      edit(
+        facet,
+        "insertTable",
+        { rows: 1, columns: 1, cells: [["new"]], after: lineOf(300) },
+        MAIN_TAB,
+      ),
+    );
+    expect([replaced, appended, row, table].map(counts)).toEqual(
+      r.drive
+        ? [
+            counted(1, 2),
+            counted(TAB_RUNS + 1, 2, 0, ["read"]),
+            counted(TAB_RUNS + 1 + 4, 2 + 5, 2, ["read"]),
+            counted(TAB_RUNS + 4 + 2, 5 + 5, 2, ["read"]),
+          ]
+        : [counted(1, 2), counted(1, 2), counted(1 + 3, 1 + 3 + 1, 2), counted(1 + 2, 1 + 3 + 2)],
+    );
     expectPiece(replaced, 1, REPLACEMENT[1].length, content.length);
     expectPiece(appended, 1, 4, content.length);
     expectPiece(row, 3, 2, content.length);
     expectPiece(table, 2, lineOf(300).length, content.length);
 
     let pending = await taken(read);
-    expect(counts(pending)).toEqual(r.drive ? counted(TAB_RUNS + 1, 4, 0, ["read"]) : counted(0, 0));
+    expect(counts(pending)).toEqual(
+      r.drive ? counted(TAB_RUNS + 1, 4, 0, ["read"]) : counted(0, 0),
+    );
     let rejection = await taken(() => Promise.resolve(hooks().rejectAction(facet, first)));
     let after = await taken(read);
     // The append, the row and the table, made again: 1 + 4 + 1 runs decoded, and each with
     // the runs cut from its slice rendered (2 + 5 + 4).
     let replayed = counted(1 + 4 + 1, 2 + 5 + 4, 2);
-    expect([rejection, after].map(counts)).toEqual(r.drive
-      ? [counted(0, 0), replayed] : [replayed, counted(0, 0, 0, ["probe"])]);
+    expect([rejection, after].map(counts)).toEqual(
+      r.drive ? [counted(0, 0), replayed] : [replayed, counted(0, 0, 0, ["probe"])],
+    );
     // The read through Drive that replays them also answers the tab's Markdown.
     if (!r.drive) expectPiece(rejection, 3, lineOf(300).length, content.length);
     expect((r.drive ? after : rejection).peakRun).toBeLessThanOrEqual(2 * RUN_SIZES.most);
@@ -10316,16 +12206,25 @@ describe.each(RUNS)("what a Google Doc session takes in hand, $name", r => {
 
   // An add of a tab reads the document: its request is built from the tabs' identities, with
   // no run of the stored copy decoded and none rendered.
-  it.runIf(!r.drive)("the approval of an add of a tab reads no stored run and renders none", async () => {
-    let facet = "piece-add-tab";
-    document();
-    await hooks().readContent(facet, MAIN_TAB);
-    let added = await addTab(facet, "Notes");
+  it.runIf(!r.drive)(
+    "the approval of an add of a tab reads no stored run and renders none",
+    async () => {
+      let facet = "piece-add-tab";
+      document();
+      await hooks().readContent(facet, MAIN_TAB);
+      let added = await addTab(facet, "Notes");
 
-    let approval = await taken(async () => expect(await hooks().applyAction(facet, added.actionId)).toBeNull());
+      let approval = await taken(async () =>
+        expect(await hooks().applyAction(facet, added.actionId)).toBeNull(),
+      );
 
-    expect(approval).toEqual({ ...counted(0, 0, 0, ["read", "content", "cleanup"]), peakRun: 0, peakMarkdown: 0 });
-  });
+      expect(approval).toEqual({
+        ...counted(0, 0, 0, ["read", "content", "cleanup"]),
+        peakRun: 0,
+        peakMarkdown: 0,
+      });
+    },
+  );
 
   // The collaborator's edit changes the tab's last paragraph, so Google refuses the pin: one
   // `documents.get`, stored as read (rendering its one run not stored yet), and the batch made from
@@ -10340,9 +12239,13 @@ describe.each(RUNS)("what a Google Doc session takes in hand, $name", r => {
     await read();
     docs.externalEdit();
 
-    let fallback = await taken(async () => expect(await hooks().applyAction(facet, actionId)).toBeNull());
+    let fallback = await taken(async () =>
+      expect(await hooks().applyAction(facet, actionId)).toBeNull(),
+    );
 
-    expect(counts(fallback)).toEqual(counted(1, 1 + 1 + 1, 0, ["content", "read", "content", "cleanup"]));
+    expect(counts(fallback)).toEqual(
+      counted(1, 1 + 1 + 1, 0, ["content", "read", "content", "cleanup"]),
+    );
     expectPiece(fallback, 1, REPLACEMENT[1].length, content.length);
     expect(docs.text()).toContain(REPLACEMENT[1]);
   });

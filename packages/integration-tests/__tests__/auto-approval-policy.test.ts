@@ -11,23 +11,38 @@
 // `writeValue()` submits an awaited `set-value` action with the given verdict, and `applyAction`
 // succeeds, so the submit -> apply round trip is the real one.
 
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
 import type { RpcStub } from "capnweb";
 import type {
-  ActionLogEntry, AuthenticatedApi, Overseer, PublicApi,
+  ActionLogEntry,
+  AuthenticatedApi,
+  Overseer,
+  PublicApi,
 } from "@gadgets/workshop-shared/api";
 import {
-  startTestGatekeeperHarness, TEST_VENDOR_ID, testActionState, type Harness,
+  startTestGatekeeperHarness,
+  TEST_VENDOR_ID,
+  testActionState,
+  type Harness,
 } from "../src/harness.js";
 import type { TestSession } from "../fixtures/gatekeeper-test/src/test-gatekeeper.js";
 import {
-  accountLabel, connect, listConnectedAccounts, nextUsernames, signUp, waitFor,
-  withOwnerWorkspace, type ConnectedAccount,
+  accountLabel,
+  connect,
+  listConnectedAccounts,
+  nextUsernames,
+  signUp,
+  waitFor,
+  withOwnerWorkspace,
+  type ConnectedAccount,
 } from "../src/rpc-client.js";
 import { NetworkInterceptor } from "../src/network-interceptor.js";
 import { openAgentSession } from "../src/agent-session.js";
 import {
-  SCRIPTED_MODEL_ID, scriptedModelRouter, type ChatCompletionStep, type RoutedScriptedModel,
+  SCRIPTED_MODEL_ID,
+  scriptedModelRouter,
+  type ChatCompletionStep,
+  type RoutedScriptedModel,
 } from "../src/mock-model.js";
 
 // The kind the fixture tags every write with (and advertises via getAutoApprovableActions).
@@ -64,7 +79,7 @@ async function provisionAccount(api: RpcStub<AuthenticatedApi>): Promise<Connect
   await api.provisionAmbientAccount(TEST_VENDOR_ID);
   return waitFor("the test account to be provisioned", async () => {
     const accounts = await listConnectedAccounts(api);
-    return accounts.find(a => a.vendorId === TEST_VENDOR_ID) ?? null;
+    return accounts.find((a) => a.vendorId === TEST_VENDOR_ID) ?? null;
   });
 }
 
@@ -83,11 +98,13 @@ async function newWorkspace(publicApi: RpcStub<PublicApi>, thingName: string): P
   const account = await provisionAccount(aliceApi);
   const overseer = await aliceApi.newWorkspace();
   const gatekeeper = await overseer.newGatekeeper(
-      account.id, `https://gadgets-test.example/things/${thingName}`);
+    account.id,
+    `https://gadgets-test.example/things/${thingName}`,
+  );
   if (!gatekeeper) throw new Error("Failed to create the test connection");
   return {
     overseer,
-    session: await gatekeeper.openSession() as RpcStub<TestSession>,
+    session: (await gatekeeper.openSession()) as RpcStub<TestSession>,
     gatekeeperId: await gatekeeper.getId(),
     label: accountLabel(account),
   };
@@ -96,25 +113,28 @@ async function newWorkspace(publicApi: RpcStub<PublicApi>, thingName: string): P
 async function listWrites(ws: Workspace): Promise<Array<ActionLogEntry & { type: "action" }>> {
   // listActions pages newest-first; sort back to creation order, which the tests reason in.
   const { entries } = await ws.overseer.listActions();
-  return entries.filter(
+  return entries
+    .filter(
       (a): a is ActionLogEntry & { type: "action" } =>
-          a.type === "action" && a.gatekeeperId === ws.gatekeeperId)
-      .toSorted((a, b) => a.id - b.id);
+        a.type === "action" && a.gatekeeperId === ws.gatekeeperId,
+    )
+    .toSorted((a, b) => a.id - b.id);
 }
 
 // An apply at submit runs via ctx.waitUntil, so "did not auto-approve" needs a settle window.
 // One further RPC round trip plus a beat is far beyond its synchronous storage work.
 async function settle(ws: Workspace): Promise<void> {
   await ws.overseer.listActions();
-  await new Promise(resolve => setTimeout(resolve, 300));
+  await new Promise((resolve) => setTimeout(resolve, 300));
 }
 
 describe("auto-approval policy", () => {
   it.concurrent("applies a staged action at once, with no human involved", async () => {
-    await withSession(async publicApi => {
+    await withSession(async (publicApi) => {
       const ws = await newWorkspace(publicApi, "auto-happy");
-      await expect(ws.session.writeValue(1, { autoApprovable: true }))
-          .resolves.toEqual(expect.any(Number));
+      await expect(ws.session.writeValue(1, { autoApprovable: true })).resolves.toEqual(
+        expect.any(Number),
+      );
 
       const applied = await waitFor("the write to be auto-approved", async () => {
         const [write] = await listWrites(ws);
@@ -124,9 +144,8 @@ describe("auto-approval policy", () => {
     });
   });
 
-  it.concurrent("a pre-latch auto-approval rule stops firing once the workspace reads sensitive data",
-      async () => {
-    await withSession(async publicApi => {
+  it.concurrent("a pre-latch auto-approval rule stops firing once the workspace reads sensitive data", async () => {
+    await withSession(async (publicApi) => {
       const ws = await newWorkspace(publicApi, "pre-latch");
       // The catalog lists only connections some gadget binds (pure storage writes; no gadget code
       // runs), so bind this one to make its rule visible below. Unshared, so no restart.
@@ -146,7 +165,9 @@ describe("auto-approval policy", () => {
       // revocable in the UI.
       await expect(ws.overseer.listPreApprovableActions()).resolves.toEqual([
         expect.objectContaining({
-          gatekeeperId: ws.gatekeeperId, actionKind: SET_VALUE, alreadyEnabled: true,
+          gatekeeperId: ws.gatekeeperId,
+          actionKind: SET_VALUE,
+          alreadyEnabled: true,
         }),
       ]);
 
@@ -159,10 +180,10 @@ describe("auto-approval policy", () => {
     });
   });
 
-  it.concurrent("switching a chat to Review returns eligible writes to manual approval",
-      async () => {
+  it.concurrent("switching a chat to Review returns eligible writes to manual approval", async () => {
     const model = models.script([
-      executeCode("await env.TEST_AMBIENT.readValue()"), { text: "Read." },
+      executeCode("await env.TEST_AMBIENT.readValue()"),
+      { text: "Read." },
       executeCode("await env.TEST_AMBIENT.writeValue(1, {autoApprovable: true})"),
       { text: "Written." },
       executeCode("await env.TEST_AMBIENT.writeValue(2, {autoApprovable: true})"),
@@ -171,10 +192,12 @@ describe("auto-approval policy", () => {
     await using agent = await openAgent(model, "autooff");
     const label = accountLabel(agent.connectedAccount(TEST_VENDOR_ID));
     await agent.runTurn("Read the test value.");
-    await withOwnerWorkspace(harness.url, agent.username, async overseer => {
+    await withOwnerWorkspace(harness.url, agent.username, async (overseer) => {
       await agent.runTurn("Set the test value to 1.");
-      await waitFor("the first write to be applied", async () =>
-        (await actionState(label)).applyCount === 1 || null);
+      await waitFor(
+        "the first write to be applied",
+        async () => (await actionState(label)).applyCount === 1 || null,
+      );
       const [first] = await chatWrites(overseer);
       expect(first).toMatchObject({ state: "approved", autoApproved: true });
 
@@ -183,8 +206,11 @@ describe("auto-approval policy", () => {
       await agent.runTurn("Set the test value to 2.");
       const [, held] = await chatWrites(overseer);
       expect(held.state).toBe("pending");
-      await expect(actionState(label)).resolves.toEqual(
-          { pending: [{ id: 2, value: 2 }], value: 1, applyCount: 1 });
+      await expect(actionState(label)).resolves.toEqual({
+        pending: [{ id: 2, value: 2 }],
+        value: 1,
+        applyCount: 1,
+      });
 
       await agent.approveActionsAndWait([held.id]);
       const [, approved] = await chatWrites(overseer);
@@ -194,30 +220,46 @@ describe("auto-approval policy", () => {
     });
   });
 
-  it.concurrent("an eligible write waits behind a manual one, and enabling a rule applies neither",
-      async () => {
+  it.concurrent("an eligible write waits behind a manual one, and enabling a rule applies neither", async () => {
     const model = models.script([
       executeCode(
-          "await env.TEST_AMBIENT.writeValue(1), " +
-          "await env.TEST_AMBIENT.writeValue(2, {autoApprovable: true})"),
+        "await env.TEST_AMBIENT.writeValue(1), " +
+          "await env.TEST_AMBIENT.writeValue(2, {autoApprovable: true})",
+      ),
     ]);
     await using agent = await openAgent(model, "autopending");
     const label = accountLabel(agent.connectedAccount(TEST_VENDOR_ID));
     await agent.runTurn("Set the test value to 1, then 2.");
-    await withOwnerWorkspace(harness.url, agent.username, async overseer => {
-      expect((await chatWrites(overseer)).map(write => write.state))
-          .toEqual(["pending", "pending"]);
-      await expect(actionState(label)).resolves.toEqual(
-          { pending: [{ id: 1, value: 1 }, { id: 2, value: 2 }], applyCount: 0 });
+    await withOwnerWorkspace(harness.url, agent.username, async (overseer) => {
+      expect((await chatWrites(overseer)).map((write) => write.state)).toEqual([
+        "pending",
+        "pending",
+      ]);
+      await expect(actionState(label)).resolves.toEqual({
+        pending: [
+          { id: 1, value: 1 },
+          { id: 2, value: 2 },
+        ],
+        applyCount: 0,
+      });
 
-      await overseer.setAutoApprovedActionKind((await chatWrites(overseer))[0].gatekeeperId!,
-          SET_VALUE);
+      await overseer.setAutoApprovedActionKind(
+        (await chatWrites(overseer))[0].gatekeeperId!,
+        SET_VALUE,
+      );
 
       await settle({ overseer } as Workspace);
-      expect((await chatWrites(overseer)).map(write => write.state))
-          .toEqual(["pending", "pending"]);
-      await expect(actionState(label)).resolves.toEqual(
-          { pending: [{ id: 1, value: 1 }, { id: 2, value: 2 }], applyCount: 0 });
+      expect((await chatWrites(overseer)).map((write) => write.state)).toEqual([
+        "pending",
+        "pending",
+      ]);
+      await expect(actionState(label)).resolves.toEqual({
+        pending: [
+          { id: 1, value: 1 },
+          { id: 2, value: 2 },
+        ],
+        applyCount: 0,
+      });
     });
   });
 });
@@ -233,12 +275,15 @@ const executeCode = (code: string): ChatCompletionStep => ({
 // An agent with the ambient test connection, whose writes are its chat's.
 const openAgent = (model: RoutedScriptedModel, usernamePrefix: string) =>
   openAgentSession(harness.url, {
-    modelId: SCRIPTED_MODEL_ID, userModel: model.userModel, ambientVendorIds: [TEST_VENDOR_ID],
+    modelId: SCRIPTED_MODEL_ID,
+    userModel: model.userModel,
+    ambientVendorIds: [TEST_VENDOR_ID],
     usernamePrefix,
   });
 
 async function chatWrites(overseer: RpcStub<Overseer>) {
   const { entries } = await overseer.listActions({ filter: "action" });
-  return entries.filter((entry): entry is ActionLogEntry & { type: "action" } =>
-    entry.type === "action").toSorted((a, b) => a.id - b.id);
+  return entries
+    .filter((entry): entry is ActionLogEntry & { type: "action" } => entry.type === "action")
+    .toSorted((a, b) => a.id - b.id);
 }

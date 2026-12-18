@@ -3,8 +3,8 @@
 // card to be on screen, and the viewer they open draws with APIs jsdom lacks.
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, expect, it } from "vitest";
-import { page, userEvent } from "vitest/browser";
+import { afterEach, expect, it } from "vite-plus/test";
+import { page, userEvent } from "vite-plus/test/browser";
 import { Toasty } from "@cloudflare/kumo";
 import { ThemeProvider } from "../../../../ThemeContext";
 import { MAX_PREVIEW_BYTES } from "../../attachments/previewFormat";
@@ -20,29 +20,44 @@ afterEach(async () => {
   host?.remove();
 });
 
-const file = (name: string, mimeType: string, text: string, uploadState: ComposerAttachment["uploadState"]) =>
-  ({ id: name, name, mimeType, blob: new Blob([text], { type: mimeType }), uploadState }) satisfies ComposerAttachment;
+const file = (
+  name: string,
+  mimeType: string,
+  text: string,
+  uploadState: ComposerAttachment["uploadState"],
+) =>
+  ({
+    id: name,
+    name,
+    mimeType,
+    blob: new Blob([text], { type: mimeType }),
+    uploadState,
+  }) satisfies ComposerAttachment;
 
 it("shows the start of a dropped text file on its card and opens the whole file", async () => {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-  await act(async () => root!.render(
-    <ThemeProvider>
-      <Toasty>
-        <ComposerAttachmentTray
-          attachments={[
-            file("notes.md", "text/markdown", "# Roadmap\n\nShip previews first.\n", "ready"),
-            file("failed.csv", "text/csv", "name,team\nJane,Platform\n", "error"),
-          ]}
-          onRemove={() => {}}
-        />
-      </Toasty>
-    </ThemeProvider>,
-  ));
+  await act(async () =>
+    root!.render(
+      <ThemeProvider>
+        <Toasty>
+          <ComposerAttachmentTray
+            attachments={[
+              file("notes.md", "text/markdown", "# Roadmap\n\nShip previews first.\n", "ready"),
+              file("failed.csv", "text/csv", "name,team\nJane,Platform\n", "error"),
+            ]}
+            onRemove={() => {}}
+          />
+        </Toasty>
+      </ThemeProvider>,
+    ),
+  );
 
   // The thumbnail is decoration to assistive tech, so it is read from the DOM, not by role.
-  const card = page.getByRole("listitem").filter({ has: page.getByRole("button", { name: "Preview notes.md" }) });
+  const card = page
+    .getByRole("listitem")
+    .filter({ has: page.getByRole("button", { name: "Preview notes.md" }) });
   await expect.poll(() => card.element().textContent).toContain("# Roadmap");
 
   await userEvent.click(page.getByRole("button", { name: "Preview notes.md" }));
@@ -70,19 +85,26 @@ it("reads no file too large to preview for its card's thumbnail", async () => {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-  await act(async () => root!.render(
-    <ThemeProvider>
-      <Toasty>
-        <ComposerAttachmentTray
-          attachments={[{ ...large, blob }, file("team.csv", "text/csv", "name,team\nJane,Platform\n", "ready")]}
-          onRemove={() => {}}
-        />
-      </Toasty>
-    </ThemeProvider>,
-  ));
+  await act(async () =>
+    root!.render(
+      <ThemeProvider>
+        <Toasty>
+          <ComposerAttachmentTray
+            attachments={[
+              { ...large, blob },
+              file("team.csv", "text/csv", "name,team\nJane,Platform\n", "ready"),
+            ]}
+            onRemove={() => {}}
+          />
+        </Toasty>
+      </ThemeProvider>,
+    ),
+  );
 
   // Both cards are on screen, so the small one's thumbnail drawing shows the large one's was due.
-  const small = page.getByRole("listitem").filter({ has: page.getByRole("button", { name: "Preview team.csv" }) });
+  const small = page
+    .getByRole("listitem")
+    .filter({ has: page.getByRole("button", { name: "Preview team.csv" }) });
   await expect.poll(() => small.element().textContent).toContain("Platform");
   expect(reads).toBe(0);
 

@@ -20,12 +20,11 @@
     "./zip": "./src/zip.ts"
   },
   "scripts": {
-    "test:run": "vitest run",
-    "test:watch": "vitest"
+    "test:run": "vp test run",
+    "test:watch": "vp test"
   },
   "devDependencies": {
     "@gadgets/scripts": "workspace:*",
-    "typescript": "catalog:",
-    "vitest": "catalog:"
+    "typescript": "catalog:"
   }
 }

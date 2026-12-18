@@ -2,21 +2,34 @@
 // named by its content alone, and a tab's stored runs rendered in order render as the tab.
 
 import { createHash } from "node:crypto";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import type { GoogleDocsTab, ParagraphElement, StructuralElement } from "../src/docs-api";
 import { wholeFootnoteNumber } from "../src/docs-content";
 import { applyDocsRequests } from "../src/docs-model";
 import { cutRuns, decodeRun, endsRun, RUN_SIZES } from "../src/docs-runs";
 import type { CutRun, RunSizes } from "../src/docs-runs";
 import {
-  advanceCarry, docTabToMarkdown, initialCarry, renderRun, runCarryKey,
+  advanceCarry,
+  docTabToMarkdown,
+  initialCarry,
+  renderRun,
+  runCarryKey,
 } from "../src/markdown-converter";
 import type { RenderCarry, RenderedRun } from "../src/markdown-converter";
 import { buildTab, cellOf, diceOf, footnote, grid, para } from "./doc-fixture";
 import type { BlockSpec } from "./doc-fixture";
 import {
-  advancedCopy, appendRun, carryOf, expectSame, expectSameRendering, fuzzedTabs, INITIAL_CARRY,
-  largeTabs, noRuns, recordedTabs, throughJson,
+  advancedCopy,
+  appendRun,
+  carryOf,
+  expectSame,
+  expectSameRendering,
+  fuzzedTabs,
+  INITIAL_CARRY,
+  largeTabs,
+  noRuns,
+  recordedTabs,
+  throughJson,
 } from "./render-run-tabs";
 import type { NamedTab } from "./render-run-tabs";
 
@@ -47,9 +60,10 @@ const FUZZED_SEED = 20261117;
 const CORPUS: { part: string; tabs: () => NamedTab[] }[] = [
   { part: "the recordings", tabs: () => RECORDED },
   ...Array.from({ length: 6 }, (_, shard) => ({
-    part: `fuzzed tabs, shard ${shard}`, tabs: () => fuzzedTabs(FUZZED_SEED + shard, 100),
+    part: `fuzzed tabs, shard ${shard}`,
+    tabs: () => fuzzedTabs(FUZZED_SEED + shard, 100),
   })),
-  ...LARGE.map(tab => ({ part: tab.name, tabs: () => [tab] })),
+  ...LARGE.map((tab) => ({ part: tab.name, tabs: () => [tab] })),
 ];
 
 /** A run of a tab, and where it stands in it. */
@@ -67,7 +81,7 @@ function placedRuns(content: Iterable<StructuralElement>, sizes: RunSizes): Plac
   let placed: PlacedRun[] = [];
   for (let run of cutRuns(content, sizes)) {
     let start: unknown = run.elements[0]?.startIndex;
-    first ??= Number.isInteger(start) ? start as number : 0;
+    first ??= Number.isInteger(start) ? (start as number) : 0;
     placed.push({ ...run, first, footnoteBase });
     first += run.size;
     footnoteBase += run.footnotes;
@@ -77,7 +91,9 @@ function placedRuns(content: Iterable<StructuralElement>, sizes: RunSizes): Plac
 
 /** `run` decoded at its place, which it must be a stored run for. */
 function decodedRun(
-  run: PlacedRun, exact = false, footnotes = run.footnoteBase,
+  run: PlacedRun,
+  exact = false,
+  footnotes = run.footnoteBase,
 ): StructuralElement[] {
   let decoded = decodeRun(run.json, { first: run.first, footnotes, exact });
   if (!decoded) throw new Error("A run cutRuns made does not decode");
@@ -87,7 +103,7 @@ function decodedRun(
 
 /** `runs` decoded in order, each at its place, and joined. */
 function decodedBody(runs: readonly PlacedRun[], exact = false): StructuralElement[] {
-  return runs.flatMap(run => decodedRun(run, exact));
+  return runs.flatMap((run) => decodedRun(run, exact));
 }
 
 /** `content` as it reads back: without a start index of 0 on a section break that opens it. */
@@ -135,7 +151,7 @@ describe.each(CUTS)("a tab cut into runs, $cut", ({ sizes }) => {
 
   it.each(CORPUS)(
     "a run's JSON is the JSON of its stored elements, and it carries its elements and says " +
-    "what it holds: $part",
+      "what it holds: $part",
     ({ tabs }) => {
       for (let { name, tab } of tabs()) {
         let { content } = tab.body;
@@ -153,12 +169,14 @@ describe.each(CUTS)("a tab cut into runs, $cut", ({ sizes }) => {
           let last = run.elements.at(-1)!;
           expect(run.size, where).toBe(last.endIndex - run.first);
           expect(run.footnotes, where).toBe(footnotesIn(run.elements));
-          expect(run.holds, where)
-            .toBe(opening.table ? "table" : opening.paragraph ? "paragraph" : "element");
+          expect(run.holds, where).toBe(
+            opening.table ? "table" : opening.paragraph ? "paragraph" : "element",
+          );
         }
         expect(at, name).toBe(content.length);
       }
-    });
+    },
+  );
 
   it.each(CORPUS)("the body is read once, as it comes: $part", ({ tabs }) => {
     for (let { name, tab } of tabs()) {
@@ -176,9 +194,9 @@ describe.each(CUTS)("a tab cut into runs, $cut", ({ sizes }) => {
           },
         }),
       };
-      let cut = Array.from(cutRuns(once, sizes), run => run.json);
+      let cut = Array.from(cutRuns(once, sizes), (run) => run.json);
       expect(ended, name).toBe(true);
-      expect(cut, name).toEqual(Array.from(cutRuns(tab.body.content, sizes), run => run.json));
+      expect(cut, name).toEqual(Array.from(cutRuns(tab.body.content, sizes), (run) => run.json));
     }
   });
 
@@ -188,19 +206,26 @@ describe.each(CUTS)("a tab cut into runs, $cut", ({ sizes }) => {
       for (let { name, tab } of tabs()) {
         for (let run of cutRuns(tab.body.content, sizes)) {
           if (run.elements.length === 1) continue;
-          expect(run.elements.some(element => element.table), name).toBe(false);
+          expect(
+            run.elements.some((element) => element.table),
+            name,
+          ).toBe(false);
           expect(run.json.length, name).toBeLessThanOrEqual(sizes.most);
           expect(run.elements.length, name).toBeLessThanOrEqual(sizes.elements);
         }
       }
-    });
+    },
+  );
 
   it("an empty body is one run of no element", () => {
-    expect([...cutRuns([], sizes)])
-      .toEqual([{ json: "[]", elements: [], size: 0, footnotes: 0, holds: "element" }]);
+    expect([...cutRuns([], sizes)]).toEqual([
+      { json: "[]", elements: [], size: 0, footnotes: 0, holds: "element" },
+    ]);
     for (let exact of [false, true]) {
-      expect(decodeRun("[]", { first: 0, footnotes: 0, exact }))
-        .toEqual({ elements: [], footnotes: 0 });
+      expect(decodeRun("[]", { first: 0, footnotes: 0, exact })).toEqual({
+        elements: [],
+        footnotes: 0,
+      });
     }
     let tab: GoogleDocsTab = { ...buildTab([]), body: { content: [] } };
     let rendered = renderRun([], tab, initialCarry(), { mdStart: 0 });
@@ -223,7 +248,9 @@ function paragraphAt(text: string, startIndex: unknown, endIndex: unknown): Stru
 
 /** A copy of `elements`, every index moved by `by` and every whole footnote number by `notes`. */
 function moved(
-  elements: readonly StructuralElement[], by: number, notes: number,
+  elements: readonly StructuralElement[],
+  by: number,
+  notes: number,
 ): StructuralElement[] {
   return JSON.parse(JSON.stringify(elements), (key, held: unknown) => {
     if ((key === "startIndex" || key === "endIndex") && typeof held === "number") return held + by;
@@ -236,9 +263,11 @@ function moved(
 /** A footnote reference numbered `footnoteNumber`, or with no number, one index long at `at`. */
 function referenceAt(at: number, footnoteNumber?: string): ParagraphElement {
   return {
-    startIndex: at, endIndex: at + 1,
+    startIndex: at,
+    endIndex: at + 1,
     footnoteReference: {
-      footnoteId: `f${at}`, ...(footnoteNumber === undefined ? {} : { footnoteNumber }),
+      footnoteId: `f${at}`,
+      ...(footnoteNumber === undefined ? {} : { footnoteNumber }),
     },
   };
 }
@@ -251,42 +280,53 @@ function tableOfNotes(endIndex: number, notes: number): StructuralElement {
   let content = [{ startIndex: 3, endIndex: endIndex - 1, paragraph }];
   let tableCells = [{ startIndex: 2, endIndex: endIndex - 1, content }];
   return {
-    startIndex: 0, endIndex,
+    startIndex: 0,
+    endIndex,
     table: { tableRows: [{ startIndex: 1, endIndex: endIndex - 1, tableCells }] },
   };
 }
 
 /** Sizes under which no run ends by its content: by `most` and the count of `elements` alone. */
-const byMaximum = (most: number, elements = Infinity): RunSizes =>
-  ({ least: Infinity, target: Infinity, most, elements });
+const byMaximum = (most: number, elements = Infinity): RunSizes => ({
+  least: Infinity,
+  target: Infinity,
+  most,
+  elements,
+});
 
 describe("the stored form of a run", () => {
   it.each<{ body: string; content: StructuralElement[] }>([
     {
       body: "whose second paragraph holds no end index",
       content: [
-        { endIndex: 1, sectionBreak: {} } as StructuralElement, paragraphAt("one\n", 1, 5),
-        paragraphAt("two\n", 5, undefined), paragraphAt("three\n", 9, 15),
+        { endIndex: 1, sectionBreak: {} } as StructuralElement,
+        paragraphAt("one\n", 1, 5),
+        paragraphAt("two\n", 5, undefined),
+        paragraphAt("three\n", 9, 15),
       ],
     },
     {
       body: "whose last element holds no end index",
       content: [
-        { endIndex: 1, sectionBreak: {} } as StructuralElement, paragraphAt("one\n", 1, 5),
+        { endIndex: 1, sectionBreak: {} } as StructuralElement,
+        paragraphAt("one\n", 1, 5),
         paragraphAt("two\n", 5, undefined),
       ],
     },
     {
       body: "whose first element holds neither index",
       content: [
-        paragraphAt("one\n", undefined, undefined), paragraphAt("two\n", 5, 9),
+        paragraphAt("one\n", undefined, undefined),
+        paragraphAt("two\n", 5, 9),
         paragraphAt("three\n", 9, 15),
       ],
     },
     {
       body: "that holds an end index of 1.5",
       content: [
-        paragraphAt("one\n", 1.5, 1.5), paragraphAt("two\n", 2, 6), paragraphAt("three\n", 6, 1.5),
+        paragraphAt("one\n", 1.5, 1.5),
+        paragraphAt("two\n", 2, 6),
+        paragraphAt("three\n", 6, 1.5),
         paragraphAt("four\n", 12, 17),
       ],
     },
@@ -304,17 +344,20 @@ describe("the stored form of a run", () => {
     }
     // One element a run: as long as its element says, or of no length where it holds no end.
     let start: unknown = content[0].startIndex;
-    let end = Number.isInteger(start) ? start as number : 0;
-    expect(placedRuns(content, ONE_EACH).map(run => run.size)).toEqual(content.map(element => {
-      let before = end;
-      if (Number.isInteger(element.endIndex)) end = element.endIndex;
-      return end - before;
-    }));
+    let end = Number.isInteger(start) ? (start as number) : 0;
+    expect(placedRuns(content, ONE_EACH).map((run) => run.size)).toEqual(
+      content.map((element) => {
+        let before = end;
+        if (Number.isInteger(element.endIndex)) end = element.endIndex;
+        return end - before;
+      }),
+    );
   });
 
   it("positions are counted from the run", () => {
     let blocks: BlockSpec[] = [
-      { runs: ["First", footnote(1), ".\n"] }, para("Plain."),
+      { runs: ["First", footnote(1), ".\n"] },
+      para("Plain."),
       { table: [[cellOf({ runs: ["In a cell", footnote(2), ".\n"] }), "beside"]] },
       { runs: ["Odd", { footnote: { id: "odd", number: "007" } }, footnote(3), ".\n"] },
       ...Array.from({ length: 12 }, (_, at) => ({ runs: [label(at), footnote(4 + at), "\n"] })),
@@ -329,7 +372,7 @@ describe("the stored form of a run", () => {
       let [, ...nearRuns] = placedRuns(near, sizes);
       let [, ...farRuns] = placedRuns(far, sizes);
       expect(nearRuns.length).toBeGreaterThan(sizes === RUN_SIZES ? 0 : 5);
-      expect(farRuns.map(run => run.json)).toEqual(nearRuns.map(run => run.json));
+      expect(farRuns.map((run) => run.json)).toEqual(nearRuns.map((run) => run.json));
       expect(farRuns[0].first).toBe(1_000_001);
       expect(farRuns[0].footnoteBase).toBe(40);
       expect(decodedBody(farRuns)).toEqual(far.slice(1));
@@ -339,21 +382,26 @@ describe("the stored form of a run", () => {
 
   it("a stretch cut with a footnote base stores each number counted from the references before its run", () => {
     let body = buildTab([
-      { runs: ["First", footnote(1), ".\n"] }, para("Plain."),
+      { runs: ["First", footnote(1), ".\n"] },
+      para("Plain."),
       { table: [[cellOf({ runs: ["In a cell", footnote(2), ".\n"] }), "beside"]] },
       ...Array.from({ length: 12 }, (_, at) => ({ runs: [label(at), footnote(3 + at), "\n"] })),
     ]).body.content;
     for (let sizes of [ONE_EACH]) {
       let whole = placedRuns(body, sizes);
       expect(whole.length).toBeGreaterThan(5);
-      let elements = 0, based = 0;
+      let elements = 0,
+        based = 0;
       for (let [place, run] of whole.entries()) {
         // The elements from this run's boundary on, cut as a stretch of their own.
         let stretch = [...cutRuns(body.slice(elements), sizes, run.footnoteBase)];
-        expect(stretch.map(cut => cut.json), `from run ${place}`)
-          .toEqual(whole.slice(place).map(cut => cut.json));
-        expect(stretch.map(cut => [cut.size, cut.footnotes]))
-          .toEqual(whole.slice(place).map(cut => [cut.size, cut.footnotes]));
+        expect(
+          stretch.map((cut) => cut.json),
+          `from run ${place}`,
+        ).toEqual(whole.slice(place).map((cut) => cut.json));
+        expect(stretch.map((cut) => [cut.size, cut.footnotes])).toEqual(
+          whole.slice(place).map((cut) => [cut.size, cut.footnotes]),
+        );
         if (run.footnoteBase > 0 && run.footnotes > 0) {
           // With no base the same elements are stored under other numbers.
           based++;
@@ -367,15 +415,27 @@ describe("the stored form of a run", () => {
 
   it("an element larger than the maximum is alone", () => {
     let large = "x".repeat(70_000);
-    let table: BlockSpec =
-      { table: Array.from({ length: 40 }, (_, row) => [`${row} ${"y".repeat(2_000)}`]) };
+    let table: BlockSpec = {
+      table: Array.from({ length: 40 }, (_, row) => [`${row} ${"y".repeat(2_000)}`]),
+    };
     let tab = buildTab([
-      para("Before."), para(large), para("Between."), table, para("After."), para(large),
+      para("Before."),
+      para(large),
+      para("Between."),
+      table,
+      para("After."),
+      para(large),
     ]);
     let runs = placedRuns(tab.body.content, RUN_SIZES);
-    expect(runs.map(run => run.elements.length)).toEqual([2, 1, 1, 1, 1, 1]);
-    expect(runs.map(run => run.holds))
-      .toEqual(["element", "paragraph", "paragraph", "table", "paragraph", "paragraph"]);
+    expect(runs.map((run) => run.elements.length)).toEqual([2, 1, 1, 1, 1, 1]);
+    expect(runs.map((run) => run.holds)).toEqual([
+      "element",
+      "paragraph",
+      "paragraph",
+      "table",
+      "paragraph",
+      "paragraph",
+    ]);
     for (let run of [runs[1], runs[3], runs[5]]) {
       expect(run.json.length).toBeGreaterThan(RUN_SIZES.most);
     }
@@ -393,7 +453,10 @@ describe("the stored form of a run", () => {
       // One character less holds one element less.
       let short = placedRuns(content, byMaximum(json.length - 1));
       expect(short[0].elements.length).toBe(count - 1);
-      for (let [runs, most] of [[fits, json.length], [short, json.length - 1]] as const) {
+      for (let [runs, most] of [
+        [fits, json.length],
+        [short, json.length - 1],
+      ] as const) {
         for (let run of runs) {
           if (run.elements.length > 1) expect(run.json.length).toBeLessThanOrEqual(most);
         }
@@ -408,10 +471,12 @@ describe("the stored form of a run", () => {
       { startIndex: 6, endIndex: 8, tableCells: [{ startIndex: 7, endIndex: 8 }] },
     ];
     let content = [
-      { endIndex: 1, sectionBreak: {} }, { startIndex: 1, endIndex: 2, paragraph: {} },
+      { endIndex: 1, sectionBreak: {} },
+      { startIndex: 1, endIndex: 2, paragraph: {} },
       { startIndex: 2, endIndex: 4, table: {} },
       { startIndex: 4, endIndex: 9, table: { tableRows: rows } },
-      { startIndex: 9, endIndex: 10, tableOfContents: {} }, { startIndex: 10, endIndex: 11 },
+      { startIndex: 9, endIndex: 10, tableOfContents: {} },
+      { startIndex: 10, endIndex: 11 },
     ] as StructuralElement[];
     for (let sizes of [ONE_EACH, RUN_SIZES]) {
       let runs = placedRuns(content, sizes);
@@ -438,7 +503,7 @@ const CHANGES: {
 }[] = [
   {
     change: "one paragraph's text changed in the middle",
-    edit: content => {
+    edit: (content) => {
       let at = content.length >> 1;
       let old = content[at];
       let put = paragraphOf(old, "Changed in the middle.\n", old.startIndex);
@@ -448,17 +513,19 @@ const CHANGES: {
   },
   {
     change: "a paragraph put in after the tenth",
-    edit: content => {
+    edit: (content) => {
       // The section break that opens the body stands before the first paragraph.
       let put = paragraphOf(content[11], "Put in.\n", content[11].startIndex);
       return [
-        ...content.slice(0, 11), put, ...moved(content.slice(11), put.endIndex - put.startIndex, 0),
+        ...content.slice(0, 11),
+        put,
+        ...moved(content.slice(11), put.endIndex - put.startIndex, 0),
       ];
     },
   },
   {
     change: "a paragraph removed near the start",
-    edit: content => {
+    edit: (content) => {
       let old = content[5];
       return [...content.slice(0, 5), ...moved(content.slice(6), old.startIndex - old.endIndex, 0)];
     },
@@ -477,7 +544,7 @@ function changedRuns(before: readonly string[], after: readonly string[]): numbe
 
 /** The SHA-256 of each run's JSON, which names the run where it is stored. */
 function runIds(content: Iterable<StructuralElement>, sizes: RunSizes): string[] {
-  return Array.from(cutRuns(content, sizes), run => sha256(run.json));
+  return Array.from(cutRuns(content, sizes), (run) => sha256(run.json));
 }
 
 /** WHAT MUST NOT BE DONE: the hash with every digit left out, those of the text too. */
@@ -486,7 +553,9 @@ const endsRunWithoutDigits: typeof endsRun = (json, sizes) =>
 
 /** The rule of `cutRuns` for a body of paragraphs, with `ends` in place of `endsRun`. */
 function cutBy(
-  ends: typeof endsRun, content: readonly StructuralElement[], sizes: RunSizes,
+  ends: typeof endsRun,
+  content: readonly StructuralElement[],
+  sizes: RunSizes,
 ): string[] {
   let runs: string[] = [];
   let run = "";
@@ -506,8 +575,11 @@ function cutBy(
 }
 
 /** The stored element `json` with every number that counts from its run another number. */
-const elsewhere = (json: string) => json.replace(
-  /"(startIndex|endIndex|footnoteNumber)":-?\d+/g, (_, key: string) => `"${key}":-987654`);
+const elsewhere = (json: string) =>
+  json.replace(
+    /"(startIndex|endIndex|footnoteNumber)":-?\d+/g,
+    (_, key: string) => `"${key}":-987654`,
+  );
 
 /** The body of a tab of `first` and then `count` empty paragraphs. */
 const emptyParagraphs = (count: number, ...first: BlockSpec[]) =>
@@ -526,12 +598,12 @@ function fewTexts(without: readonly number[] = []): StructuralElement[] {
 
 /** How many of `runs` are cut by size: within 400 characters of the maximum. */
 function atTheMaximum(runs: readonly string[], sizes: RunSizes): number {
-  return runs.filter(run => run.length > sizes.most - 400).length;
+  return runs.filter((run) => run.length > sizes.most - 400).length;
 }
 
 describe("the cut by content", () => {
   it("a run of the 20,000-paragraph tab holds 32 KiB on average", () => {
-    let runs = Array.from(cutRuns(LINES.body.content, RUN_SIZES), run => run.json);
+    let runs = Array.from(cutRuns(LINES.body.content, RUN_SIZES), (run) => run.json);
     let mean = runs.reduce((sum, json) => sum + json.length, 0) / runs.length;
     expect(runs.length).toBeGreaterThan(100);
     expect(mean).toBeGreaterThan(24 * 1024);
@@ -560,8 +632,11 @@ describe("the cut by content", () => {
   it("the changes are bodies the model indexes as they are", () => {
     for (let { change, edit } of CHANGES) {
       let edited = edit(LINES.body.content);
-      expectSame(applyDocsRequests({ ...LINES, body: { content: edited } }, []).body.content,
-        edited, () => change);
+      expectSame(
+        applyDocsRequests({ ...LINES, body: { content: edited } }, []).body.content,
+        edited,
+        () => change,
+      );
     }
   });
 
@@ -578,8 +653,9 @@ describe("the cut by content", () => {
     // early moves every cut after it.
     let bySize = cutBy(endsRunWithoutDigits, content, RUN_SIZES);
     expect(atTheMaximum(bySize, RUN_SIZES)).toBe(bySize.length - 1);
-    expect(changedRuns(bySize, cutBy(endsRunWithoutDigits, put, RUN_SIZES)))
-      .toBeGreaterThan(bySize.length / 2);
+    expect(changedRuns(bySize, cutBy(endsRunWithoutDigits, put, RUN_SIZES))).toBeGreaterThan(
+      bySize.length / 2,
+    );
   });
 
   it("a number outside a string moves no cut, and a digit of the text does", () => {
@@ -600,15 +676,17 @@ describe("the cut by content", () => {
     }
 
     // Each paragraph against the next, which differs in the last digit (or more, one in ten).
-    let stored = Array.from(cutRuns(LINES.body.content, ONE_EACH), run => run.json);
-    let apart = (ends: typeof endsRun) => stored.filter((json, at) =>
-      at > 1 && ends(json, RUN_SIZES) !== ends(stored[at - 1], RUN_SIZES)).length;
+    let stored = Array.from(cutRuns(LINES.body.content, ONE_EACH), (run) => run.json);
+    let apart = (ends: typeof endsRun) =>
+      stored.filter(
+        (json, at) => at > 1 && ends(json, RUN_SIZES) !== ends(stored[at - 1], RUN_SIZES),
+      ).length;
     expect(apart(endsRun)).toBeGreaterThan(100);
     expect(apart(endsRunWithoutDigits)).toBe(0);
   });
 
   it("a stretch of the same element is one stored run", () => {
-    let runs = Array.from(cutRuns(emptyParagraphs(5_000), RUN_SIZES), run => run.json);
+    let runs = Array.from(cutRuns(emptyParagraphs(5_000), RUN_SIZES), (run) => run.json);
     expect(runs.length).toBeGreaterThan(8);
     // Every run between the first, which opens the body, and the last, which holds the rest.
     let between = new Set(runs.slice(1, -1));
@@ -617,19 +695,21 @@ describe("the cut by content", () => {
 
     let ids = new Set(runs.map(sha256));
     let after = runIds(emptyParagraphs(5_000, para("Put in.")), RUN_SIZES);
-    expect(after.filter(id => !ids.has(id)).length).toBeLessThanOrEqual(3);
-    expect(after.filter(id => ids.has(id)).length).toBeGreaterThan(8);
+    expect(after.filter((id) => !ids.has(id)).length).toBeLessThanOrEqual(3);
+    expect(after.filter((id) => ids.has(id)).length).toBeGreaterThan(8);
   });
 
   it("a long stretch drawn from a few elements is cut by size, and a paragraph taken out of it moves the cuts after it as far as the next table", () => {
     let content = fewTexts();
     // No element of the stretch ends a run, whatever its place.
-    let stored = Array.from(cutRuns(content, ONE_EACH), run => run.json.slice(1, -1));
+    let stored = Array.from(cutRuns(content, ONE_EACH), (run) => run.json.slice(1, -1));
     expect(new Set(stored.map(elsewhere)).size).toBeLessThan(12);
-    expect(stored.filter(json => !json.includes('"table"') && endsRun(json, RUN_SIZES))).toEqual([]);
+    expect(stored.filter((json) => !json.includes('"table"') && endsRun(json, RUN_SIZES))).toEqual(
+      [],
+    );
 
-    let before = Array.from(cutRuns(content, RUN_SIZES), run => run.json);
-    let table = before.findIndex(json => json.includes('"table"'));
+    let before = Array.from(cutRuns(content, RUN_SIZES), (run) => run.json);
+    let table = before.findIndex((json) => json.includes('"table"'));
     let stretch = before.slice(0, table);
     expect(stretch.length).toBeGreaterThan(50);
     // Every run of the stretch but its last holds the maximum, and no two are the same run.
@@ -637,8 +717,8 @@ describe("the cut by content", () => {
     expect(new Set(stretch).size).toBe(stretch.length);
 
     // The sixth paragraph taken out: most runs of the stretch are other runs.
-    let after = Array.from(cutRuns(fewTexts([5]), RUN_SIZES), run => run.json);
-    let tableAfter = after.findIndex(json => json.includes('"table"'));
+    let after = Array.from(cutRuns(fewTexts([5]), RUN_SIZES), (run) => run.json);
+    let tableAfter = after.findIndex((json) => json.includes('"table"'));
     expect(changedRuns(stretch, after.slice(0, tableAfter))).toBeGreaterThan(stretch.length / 2);
     // The table ends a run wherever it stands: every run from it on is the run it was.
     expect(before.length - table).toBeGreaterThan(10);
@@ -671,8 +751,10 @@ describe("the section break that opens a body", () => {
       for (let sizes of [RUN_SIZES, ONE_EACH]) {
         let runs = placedRuns(made, sizes);
         // The model indexes these tabs as Google does: every run is the run of Google's tab.
-        expect(runs.map(run => run.json), name)
-          .toEqual(Array.from(cutRuns(tab.body.content, sizes), run => run.json));
+        expect(
+          runs.map((run) => run.json),
+          name,
+        ).toEqual(Array.from(cutRuns(tab.body.content, sizes), (run) => run.json));
         expect(decodedRun(runs[0], true)[0].startIndex, name).toBe(0);
         // The model writes the start index after the keys Google sent, and so does the decoder.
         expect(JSON.stringify(decodedBody(runs, true)), name).toBe(JSON.stringify(made));
@@ -687,7 +769,7 @@ describe("the section break that opens a body", () => {
     expect(made.body.content[0].startIndex).toBe(0);
     let before = runIds(sent.body.content, RUN_SIZES);
     let after = placedRuns(made.body.content, RUN_SIZES);
-    expect(after.slice(0, -1).map(run => sha256(run.json))).toEqual(before.slice(0, -1));
+    expect(after.slice(0, -1).map((run) => sha256(run.json))).toEqual(before.slice(0, -1));
     expect(sha256(after.at(-1)!.json)).not.toBe(before.at(-1));
     expectSame(decodedBody(after, true), made.body.content, () => "the tab the model made");
   });
@@ -730,7 +812,10 @@ describe("the section break that opens a body", () => {
 
     // Only the body's first element opens it: one at index 0 after an unindexed element keeps it.
     let atZero = { startIndex: 0, endIndex: 1, sectionBreak: {} } as StructuralElement;
-    let unplaced = [{ sectionBreak: {} } as StructuralElement, paragraphAt("", undefined, undefined)];
+    let unplaced = [
+      { sectionBreak: {} } as StructuralElement,
+      paragraphAt("", undefined, undefined),
+    ];
     for (let opening of unplaced) {
       let body = [opening, atZero];
       for (let sizes of [ONE_EACH, RUN_SIZES]) {
@@ -772,11 +857,13 @@ function storedFootnoteNumbers(json: string): unknown[] {
 
 /** A paragraph from `startIndex` that holds one footnote reference for each of `numbers`. */
 function paragraphOfNotes(
-  startIndex: number, numbers: readonly (string | undefined)[],
+  startIndex: number,
+  numbers: readonly (string | undefined)[],
 ): StructuralElement {
   let elements = numbers.map((number, at) => referenceAt(startIndex + at, number));
   return {
-    startIndex, endIndex: startIndex + numbers.length,
+    startIndex,
+    endIndex: startIndex + numbers.length,
     paragraph: { elements, paragraphStyle: { namedStyleType: "NORMAL_TEXT" } },
   };
 }
@@ -797,7 +884,7 @@ describe("a footnote's number", () => {
       held += numbers.length;
     }
     expect(held).toBeGreaterThan(2_500);
-    let counted = runs.filter(run => run.footnotes > 0 && run.footnoteBase > 0);
+    let counted = runs.filter((run) => run.footnotes > 0 && run.footnoteBase > 0);
     expect(counted.length).toBeGreaterThan(10);
   });
 
@@ -807,16 +894,21 @@ describe("a footnote's number", () => {
       let joined = noRuns();
       let carry = initialCarry();
       for (let placed of placedRuns(noted.body.content, RUN_SIZES)) {
-        let run = renderRun(decodedRun(placed, false, base(placed)), noted, carry,
-          { mdStart: joined.markdown.length });
+        let run = renderRun(decodedRun(placed, false, base(placed)), noted, carry, {
+          mdStart: joined.markdown.length,
+        });
         appendRun(joined, run);
         advanceCarry(carry, run.summary);
       }
       return joined;
     };
-    expectSameRendering(rendered(run => run.footnoteBase), whole, "each run at its base");
+    expectSameRendering(
+      rendered((run) => run.footnoteBase),
+      whole,
+      "each run at its base",
+    );
     // THE TEETH of the base: one off, and the tab reads other numbers.
-    let off = rendered(run => run.footnoteBase + (run.footnoteBase > 0 ? 1 : 0));
+    let off = rendered((run) => run.footnoteBase + (run.footnoteBase > 0 ? 1 : 0));
     expect(off.markdown).not.toBe(whole.markdown);
     expect(off.markdown.length).toBeGreaterThanOrEqual(whole.markdown.length);
   });
@@ -840,23 +932,29 @@ describe("a footnote's number", () => {
       let [, run] = placedRuns([tableOfNotes(9, base), paragraph], RUN_SIZES);
       expect(run.footnoteBase).toBe(base);
       let stored = storedFootnoteNumbers(run.json);
-      expect(stored).toEqual(texts.map(text => Number(text) - base));
+      expect(stored).toEqual(texts.map((text) => Number(text) - base));
       for (let number of stored) expect(typeof number).toBe("number");
       expect(JSON.stringify(decodedRun(run))).toBe(JSON.stringify([paragraph]));
       // The same run, listed after other references, reads the numbers that many higher.
-      expect(decodedRun(run, false, base + 3))
-        .toEqual([paragraphOfNotes(9, texts.map(text => String(Number(text) + 3)))]);
+      expect(decodedRun(run, false, base + 3)).toEqual([
+        paragraphOfNotes(
+          9,
+          texts.map((text) => String(Number(text) + 3)),
+        ),
+      ]);
     }
   });
 });
 
 describe("decodeRun", () => {
   it.each(["not JSON", '[{"paragraph":', "", '{"a":1}', '"text"', "5", "null", "true"])(
-    "answers nothing for what is not a stored run: %j", json => {
+    "answers nothing for what is not a stored run: %j",
+    (json) => {
       for (let exact of [false, true]) {
         expect(decodeRun(json, { first: 0, footnotes: 0, exact })).toBeUndefined();
       }
-    });
+    },
+  );
 
   it("never lets out the text of what it could not read", () => {
     let secret = '[{"paragraph":{"elements":[{"textRun":{"content":"a secret of the document';
@@ -869,8 +967,9 @@ describe("decodeRun", () => {
 
   it("as the model's gives a start index to a section break only", () => {
     let at = { first: 4, footnotes: 0, exact: true };
-    expect(decodeRun('[{"endIndex":3,"sectionBreak":{}}]', at)!.elements)
-      .toEqual([{ endIndex: 7, sectionBreak: {}, startIndex: 4 }]);
+    expect(decodeRun('[{"endIndex":3,"sectionBreak":{}}]', at)!.elements).toEqual([
+      { endIndex: 7, sectionBreak: {}, startIndex: 4 },
+    ]);
     for (let json of ['[{"endIndex":3,"paragraph":{}}]', '[{"endIndex":3,"table":{}}]', "[{}]"]) {
       expect(Object.keys(decodeRun(json, at)!.elements[0]), json).not.toContain("startIndex");
     }
@@ -882,8 +981,9 @@ describe("decodeRun", () => {
 
 /** WHAT MUST NOT BE DONE: a second notion of a numbered footnote, digits only. */
 function holdsDigitsOnly(elements: readonly StructuralElement[]): boolean {
-  return storedFootnoteNumbers(JSON.stringify(elements))
-    .some(number => typeof number === "string" && /^\d+$/.test(number));
+  return storedFootnoteNumbers(JSON.stringify(elements)).some(
+    (number) => typeof number === "string" && /^\d+$/.test(number),
+  );
 }
 
 /**
@@ -891,7 +991,8 @@ function holdsDigitsOnly(elements: readonly StructuralElement[]): boolean {
  * base 7 higher, its Markdown moves iff `numbered` says so, and its key iff the Markdown does.
  */
 function footnoteKeyFailure(
-  tab: GoogleDocsTab, sizes: RunSizes,
+  tab: GoogleDocsTab,
+  sizes: RunSizes,
   numbered = (rendered: RenderedRun, _: readonly StructuralElement[]) =>
     rendered.summary.numberedFootnotes > 0,
 ): string | undefined {
@@ -900,8 +1001,9 @@ function footnoteKeyFailure(
     let elements = decodedRun(run);
     let rendered = renderRun(elements, tab, carry, { mdStart: 0 });
     let later: RenderCarry = { ...carry, footnoteBase: carry.footnoteBase + 7 };
-    let laterRendered = renderRun(
-      decodedRun(run, false, later.footnoteBase), tab, later, { mdStart: 0 });
+    let laterRendered = renderRun(decodedRun(run, false, later.footnoteBase), tab, later, {
+      mdStart: 0,
+    });
     let moves = laterRendered.markdown !== rendered.markdown;
     let keyMoves =
       runCarryKey(laterRendered.summary, later) !== runCarryKey(rendered.summary, carry);
@@ -928,15 +1030,22 @@ describe.each(CUTS)("a tab's stored runs rendered, $cut", ({ sizes }) => {
         for (let run of runs) {
           let carry = advance ? pass : carryOf(copy);
           expect(carry.footnoteBase, name).toBe(run.footnoteBase);
-          let rendered = renderRun(decodedRun(run, false, carry.footnoteBase), tab, carry,
-            { mdStart: joined.markdown.length });
+          let rendered = renderRun(decodedRun(run, false, carry.footnoteBase), tab, carry, {
+            mdStart: joined.markdown.length,
+          });
           appendRun(joined, rendered);
           if (advance) advanceCarry(pass, rendered.summary);
           else copy = advancedCopy(copy, rendered.summary);
         }
         expect(joined.extendsProtected, name).toBe(false);
-        expectSameRendering(joined, whole, () => `${name}, entered with ${
-          advance ? "the carry moved in place" : "the carry a copying advance gives"}`);
+        expectSameRendering(
+          joined,
+          whole,
+          () =>
+            `${name}, entered with ${
+              advance ? "the carry moved in place" : "the carry a copying advance gives"
+            }`,
+        );
       }
     }
   });
@@ -947,7 +1056,8 @@ describe.each(CUTS)("a tab's stored runs rendered, $cut", ({ sizes }) => {
       for (let { name, tab } of tabs()) {
         expect(footnoteKeyFailure(tab, sizes), name).toBeUndefined();
       }
-    });
+    },
+  );
 });
 
 describe("the runs of the corpus", () => {
@@ -956,7 +1066,7 @@ describe("the runs of the corpus", () => {
       let runs = placedRuns(tab.body.content, RUN_SIZES);
       expect(runs.length, name).toBeGreaterThan(10);
       // Runs of many elements: each but the first entered with a non-initial carry.
-      if (!runs.some(run => run.holds === "table")) {
+      if (!runs.some((run) => run.holds === "table")) {
         expect(tab.body.content.length / runs.length, name).toBeGreaterThan(50);
       }
     }
@@ -966,7 +1076,7 @@ describe("the runs of the corpus", () => {
     let seen = new Set<string>();
     let again = 0;
     for (let { tab } of fuzzedTabs(FUZZED_SEED, 100)) {
-      for (let json of new Set(Array.from(cutRuns(tab.body.content, FORCED), run => run.json))) {
+      for (let json of new Set(Array.from(cutRuns(tab.body.content, FORCED), (run) => run.json))) {
         if (seen.has(json)) again++;
         seen.add(json);
       }
@@ -975,8 +1085,9 @@ describe("the runs of the corpus", () => {
   });
 
   it("hold footnotes of every kind, and a second notion of a numbered one fails them", () => {
-    let fuzzed = Array.from({ length: 6 }, (_, shard) => fuzzedTabs(FUZZED_SEED + shard, 100))
-      .flat();
+    let fuzzed = Array.from({ length: 6 }, (_, shard) =>
+      fuzzedTabs(FUZZED_SEED + shard, 100),
+    ).flat();
     let kinds = { whole: 0, negative: 0, zero: 0, padded: 0, text: 0, none: 0 };
     let failed = { negative: 0, padded: 0 };
     for (let { tab } of fuzzed) {
@@ -1017,21 +1128,26 @@ const PINNED_TARGETS = [3, 5, 11, 23, 47, 97, 127, 149, 173, 199, 251, 307, 401,
 
 /** What `endsRun` answers for `json` under each pinned target, as a 1 or a 0 each. */
 function pinnedAnswers(json: string): string {
-  return PINNED_TARGETS
-    .map(target => endsRun(json, { ...FORCED, target }) ? "1" : "0").join("");
+  return PINNED_TARGETS.map((target) => (endsRun(json, { ...FORCED, target }) ? "1" : "0")).join(
+    "",
+  );
 }
 
 /** A stored paragraph of `text`, its indexes written after its text. */
-const line = (text: string, startIndex: number, endIndex: number) => JSON.stringify({
-  paragraph: { elements: [{ textRun: { content: text }, startIndex, endIndex }] },
-  startIndex, endIndex,
-});
+const line = (text: string, startIndex: number, endIndex: number) =>
+  JSON.stringify({
+    paragraph: { elements: [{ textRun: { content: text }, startIndex, endIndex }] },
+    startIndex,
+    endIndex,
+  });
 
 /** A stored footnote reference numbered `footnoteNumber`, one index long from `startIndex`. */
-const note = (footnoteNumber: unknown, startIndex: number) => JSON.stringify({
-  startIndex, endIndex: startIndex + 1,
-  footnoteReference: { footnoteId: "kix.a1", footnoteNumber },
-});
+const note = (footnoteNumber: unknown, startIndex: number) =>
+  JSON.stringify({
+    startIndex,
+    endIndex: startIndex + 1,
+    footnoteReference: { footnoteId: "kix.a1", footnoteNumber },
+  });
 
 describe("endsRun", () => {
   // A CHANGE HERE MOVES EVERY RUN'S ID and recuts every stored tab: only change it on purpose.
@@ -1057,8 +1173,9 @@ describe("endsRun", () => {
     let json = line("Line 00007.\n", 0, 12);
     // What counts is the room between the least size and the target.
     for (let target of PINNED_TARGETS) {
-      expect(endsRun(json, { ...FORCED, least: 300, target: target + 300 }))
-        .toBe(endsRun(json, { ...FORCED, target }));
+      expect(endsRun(json, { ...FORCED, least: 300, target: target + 300 })).toBe(
+        endsRun(json, { ...FORCED, target }),
+      );
     }
     // An element as long as that room, or longer, always ends its run.
     expect(endsRun(json, { ...FORCED, target: 60 })).toBe(true);
@@ -1072,18 +1189,21 @@ describe("endsRun", () => {
   it("counts every unit it hashes, the backslash of an escape among them", () => {
     // 111 units are hashed, one the backslash of its escape: the answer turns on that one unit.
     let json = line("C:\\", 0, 3);
-    let answers = [167, 283, 199, 398].map(target => endsRun(json, { ...FORCED, target }));
+    let answers = [167, 283, 199, 398].map((target) => endsRun(json, { ...FORCED, target }));
     expect(answers).toEqual([true, true, false, false]);
   });
 
   it("leaves a string where JSON does", () => {
     // A scanner wrong about escaped backslashes or quotes would hash the indexes as text.
     expect(pinnedAnswers(line("C:\\", 45, 48))).toBe(pinnedAnswers(line("C:\\", 0, 3)));
-    expect(pinnedAnswers(line('She said "12" twice.\n', 300, 321)))
-      .toBe(pinnedAnswers(line('She said "12" twice.\n', 0, 21)));
-    expect(pinnedAnswers(line('She said "13" twice.\n', 0, 21)))
-      .not.toBe(pinnedAnswers(line('She said "12" twice.\n', 0, 21)));
-    expect(pinnedAnswers(line("Line 00008.\n", 0, 12)))
-      .not.toBe(pinnedAnswers(line("Line 00007.\n", 0, 12)));
+    expect(pinnedAnswers(line('She said "12" twice.\n', 300, 321))).toBe(
+      pinnedAnswers(line('She said "12" twice.\n', 0, 21)),
+    );
+    expect(pinnedAnswers(line('She said "13" twice.\n', 0, 21))).not.toBe(
+      pinnedAnswers(line('She said "12" twice.\n', 0, 21)),
+    );
+    expect(pinnedAnswers(line("Line 00008.\n", 0, 12))).not.toBe(
+      pinnedAnswers(line("Line 00007.\n", 0, 12)),
+    );
   });
 });

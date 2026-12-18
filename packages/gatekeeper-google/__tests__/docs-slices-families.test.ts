@@ -1,13 +1,19 @@
 // The model on a slice held to the whole tab for one request of each kind at each place of three
 // small tabs, from every stretch. The ranges a range kind takes are thinned, a table of two widths.
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import type { GoogleDocsRequest } from "../src/docs-api";
 import { hasModelIndexes } from "../src/docs-model";
 import type { ModelOptions } from "../src/docs-model";
 import {
-  expectEverySlice, FAMILY_KINDS, familyOf, INSERTION_KINDS, MIXED_PLACES, RANGE_KINDS,
-  SLICE_TABS, TABLE_KINDS,
+  expectEverySlice,
+  FAMILY_KINDS,
+  familyOf,
+  INSERTION_KINDS,
+  MIXED_PLACES,
+  RANGE_KINDS,
+  SLICE_TABS,
+  TABLE_KINDS,
 } from "./docs-slice-shadow";
 import type { FamilyKind, SliceTabName } from "./docs-slice-shadow";
 import { WIDER } from "./wider-run";
@@ -24,12 +30,14 @@ const NAMES = Object.keys(SLICE_TABS) as SliceTabName[];
 const RANGED: readonly FamilyKind[] = RANGE_KINDS;
 
 /** Each test of the family: a tab, a kind and, for a range kind, each of the two options. */
-const FAMILY = NAMES.flatMap(name => FAMILY_KINDS.flatMap(kind => [
-  { name, kind, options: {} as ModelOptions, title: `${kind} in ${name}` },
-  ...RANGED.includes(kind)
-    ? [{ name, kind, options: UNLINK, title: `${kind} in ${name}, a link cleared restyles` }]
-    : [],
-]));
+const FAMILY = NAMES.flatMap((name) =>
+  FAMILY_KINDS.flatMap((kind) => [
+    { name, kind, options: {} as ModelOptions, title: `${kind} in ${name}` },
+    ...(RANGED.includes(kind)
+      ? [{ name, kind, options: UNLINK, title: `${kind} in ${name}, a link cleared restyles` }]
+      : []),
+  ]),
+);
 
 // What the family's tests add to, for the test after them.
 const ran = new Map<string, number>();
@@ -41,7 +49,9 @@ function clearsLinkedStart(request: GoogleDocsRequest): boolean {
   if (!("updateTextStyle" in request)) return false;
   let { range, textStyle, fields } = request.updateTextStyle;
   let linked = SLICE_TABS.MIXED.body.content[MIXED_PLACES.linked];
-  return fields === "link" && textStyle.link === undefined && range.startIndex === linked.startIndex;
+  return (
+    fields === "link" && textStyle.link === undefined && range.startIndex === linked.startIndex
+  );
 }
 
 describe("a family of requests, from every slice", () => {
@@ -59,11 +69,17 @@ describe("a family of requests, from every slice", () => {
     expect(longBreak.endIndex - longBreak.startIndex).toBe(2);
     expect(mixed[MIXED_PLACES.longBreak + 1].paragraph?.bullet).toBeUndefined();
     expect(mixed[MIXED_PLACES.table].table).toBeDefined();
-    expect(mixed[MIXED_PLACES.pair].paragraph?.elements[0].textRun?.content.codePointAt(0)).toBe(0x1f600);
-    expect(mixed[MIXED_PLACES.tabbed].paragraph?.elements[0].textRun?.content.startsWith("\t\t")).toBe(true);
+    expect(mixed[MIXED_PLACES.pair].paragraph?.elements[0].textRun?.content.codePointAt(0)).toBe(
+      0x1f600,
+    );
+    expect(
+      mixed[MIXED_PLACES.tabbed].paragraph?.elements[0].textRun?.content.startsWith("\t\t"),
+    ).toBe(true);
     expect(mixed[MIXED_PLACES.linked].paragraph?.elements[0].textRun?.textStyle.link).toBeDefined();
-    expect(mixed[MIXED_PLACES.linked - 1].paragraph?.elements.at(-1)?.textRun)
-      .toEqual({ content: "\n", textStyle: { bold: true } });
+    expect(mixed[MIXED_PLACES.linked - 1].paragraph?.elements.at(-1)?.textRun).toEqual({
+      content: "\n",
+      textStyle: { bold: true },
+    });
   });
 
   it.each(FAMILY)("$title", ({ name, kind, options }) => {
@@ -72,7 +88,12 @@ describe("a family of requests, from every slice", () => {
     let requests = familyOf(tab, kind, unlink ? RANGES.unlink : RANGES.plain);
     let applied = 0;
     for (let request of requests) {
-      let counted = expectEverySlice(tab, [request], options, () => `${name}: ${JSON.stringify(request)}`);
+      let counted = expectEverySlice(
+        tab,
+        [request],
+        options,
+        () => `${name}: ${JSON.stringify(request)}`,
+      );
       corpus.stretches += counted.ran;
       corpus.nothing += counted.nothing;
       if (counted.applied) applied++;
@@ -86,14 +107,22 @@ describe("a family of requests, from every slice", () => {
   it("ran enough requests of every kind on every tab, from stretches that hold nothing too", () => {
     for (let name of NAMES) {
       for (let kind of INSERTION_KINDS) {
-        expect(ran.get(`${name}, ${kind}, plain`), `${name}, ${kind}`).toBeGreaterThanOrEqual(FLOORS.insertion);
+        expect(ran.get(`${name}, ${kind}, plain`), `${name}, ${kind}`).toBeGreaterThanOrEqual(
+          FLOORS.insertion,
+        );
       }
       for (let kind of RANGE_KINDS) {
-        expect(ran.get(`${name}, ${kind}, plain`), `${name}, ${kind}`).toBeGreaterThanOrEqual(FLOORS.plain);
-        expect(ran.get(`${name}, ${kind}, unlink`), `${name}, ${kind}`).toBeGreaterThanOrEqual(FLOORS.unlink);
+        expect(ran.get(`${name}, ${kind}, plain`), `${name}, ${kind}`).toBeGreaterThanOrEqual(
+          FLOORS.plain,
+        );
+        expect(ran.get(`${name}, ${kind}, unlink`), `${name}, ${kind}`).toBeGreaterThanOrEqual(
+          FLOORS.unlink,
+        );
       }
       for (let kind of TABLE_KINDS) {
-        expect(ran.get(`${name}, ${kind}, plain`), `${name}, ${kind}`).toBeGreaterThanOrEqual(FLOORS.table);
+        expect(ran.get(`${name}, ${kind}, plain`), `${name}, ${kind}`).toBeGreaterThanOrEqual(
+          FLOORS.table,
+        );
       }
     }
     expect(ran.size).toBe(66);

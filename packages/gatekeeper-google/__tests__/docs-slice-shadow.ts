@@ -5,19 +5,37 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import ts from "typescript6";
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vite-plus/test";
 import type { GoogleDocsRequest, GoogleDocsTab, StructuralElement } from "../src/docs-api";
 import * as docsContent from "../src/docs-content";
 import {
-  applyDocsRequests, applyDocsRequestsToSlice, batchReach, MODEL_LIST_ID,
+  applyDocsRequests,
+  applyDocsRequestsToSlice,
+  batchReach,
+  MODEL_LIST_ID,
 } from "../src/docs-model";
 import type { ModelOptions, ModelTextStyle, SliceResult, TabSlice } from "../src/docs-model";
 import { buildTab, diceOf, presetLevels } from "./doc-fixture";
 import type { BlockSpec, Dice, TableSpec } from "./doc-fixture";
 import {
-  at, BULLETED, bullets, cellAt, deleteBullets, deleteColumn, deleteRange, deleteRow, insertTable,
-  insertText, LINK_A, mergeCells, NUMBERED, points, recordedSequenceCalls, styleParagraphs,
-  styleText, unmergeCells,
+  at,
+  BULLETED,
+  bullets,
+  cellAt,
+  deleteBullets,
+  deleteColumn,
+  deleteRange,
+  deleteRow,
+  insertTable,
+  insertText,
+  LINK_A,
+  mergeCells,
+  NUMBERED,
+  points,
+  recordedSequenceCalls,
+  styleParagraphs,
+  styleText,
+  unmergeCells,
 } from "./docs-model-draws";
 import type { RecordedCall } from "./docs-model-draws";
 import { throughJson } from "./render-run-tabs";
@@ -58,9 +76,9 @@ type Frame = {
 const frames = new WeakMap<GoogleDocsTab, Frame>();
 
 /** Every paragraph of `content`, those of table cells included, in document order. */
-function* paragraphsOf(content: readonly StructuralElement[]): Generator<
-  NonNullable<StructuralElement["paragraph"]>
-> {
+function* paragraphsOf(
+  content: readonly StructuralElement[],
+): Generator<NonNullable<StructuralElement["paragraph"]>> {
   for (let element of content) {
     if (element.paragraph) yield element.paragraph;
     for (let row of element.table?.tableRows ?? []) {
@@ -99,14 +117,20 @@ function frameOf(tab: GoogleDocsTab): Frame {
   let ingested = asIngested(tab);
   let { content } = ingested.body;
   let footnotesBefore = [0];
-  for (let element of content) footnotesBefore.push(footnotesBefore.at(-1)! + footnotesIn([element]));
+  for (let element of content)
+    footnotesBefore.push(footnotesBefore.at(-1)! + footnotesIn([element]));
   let frame: Frame = {
     tab: ingested,
-    texts: content.map(element => JSON.stringify(element)),
-    ends: content.map(element => element.endIndex),
+    texts: content.map((element) => JSON.stringify(element)),
+    ends: content.map((element) => element.endIndex),
     footnotesBefore,
-    named: content.map(element => [...new Set([...paragraphsOf([element])]
-      .flatMap(paragraph => paragraph.bullet ? [paragraph.bullet.listId] : []))]),
+    named: content.map((element) => [
+      ...new Set(
+        [...paragraphsOf([element])].flatMap((paragraph) =>
+          paragraph.bullet ? [paragraph.bullet.listId] : [],
+        ),
+      ),
+    ]),
     lists: JSON.stringify(ingested.lists),
     shifted: new Map(),
   };
@@ -123,12 +147,17 @@ export function ingestedTab(tab: GoogleDocsTab): GoogleDocsTab {
 /** The position of the element of the tab that holds `index`: its last where none does. */
 export function elementHolding(tab: GoogleDocsTab, index: number): number {
   let { ends } = frameOf(tab);
-  let position = ends.findIndex(end => end > index);
+  let position = ends.findIndex((end) => end > index);
   return position === -1 ? ends.length - 1 : position;
 }
 
 /** A fresh `TabSlice` of the elements `[from, to)` of `tab`, decoded from JSON as a stored run is. */
-export function sliceOf(tab: GoogleDocsTab, from: number, to: number, lists: ListsHanded): TabSlice {
+export function sliceOf(
+  tab: GoogleDocsTab,
+  from: number,
+  to: number,
+  lists: ListsHanded,
+): TabSlice {
   let frame = frameOf(tab);
   let whole = frame.tab;
   if (from < 0 || from >= to || to > frame.texts.length) {
@@ -162,8 +191,11 @@ export function isSliceEdge(
 ): thrown is { name: "SliceEdgeError"; side: "before" | "after"; index: number } {
   if (typeof thrown !== "object" || thrown === null) return false;
   let { name, side, index } = thrown as { name?: unknown; side?: unknown; index?: unknown };
-  return name === "SliceEdgeError" && (side === "before" || side === "after") &&
-    typeof index === "number";
+  return (
+    name === "SliceEdgeError" &&
+    (side === "before" || side === "after") &&
+    typeof index === "number"
+  );
 }
 
 /** The refusal `thrown` is. Anything thrown that is no `Error` is thrown on. */
@@ -194,7 +226,7 @@ function shiftedText(frame: Frame, position: number, moved: number, notes: numbe
   if (moved === 0 && notes === 0) return frame.texts[position];
   let key = `${moved},${notes}`;
   let texts = frame.shifted.get(key);
-  if (!texts) frame.shifted.set(key, texts = []);
+  if (!texts) frame.shifted.set(key, (texts = []));
   let text = texts[position];
   if (text === undefined) {
     let element: unknown = JSON.parse(frame.texts[position]);
@@ -211,8 +243,13 @@ type Applied =
 
 /** The widening loop on elements: on a slice edge, widened to the element that holds the index. */
 function applied(
-  frame: Frame, requests: readonly GoogleDocsRequest[], options: ModelOptions, from: number,
-  to: number, handed: ListsHanded, apply: SliceApply,
+  frame: Frame,
+  requests: readonly GoogleDocsRequest[],
+  options: ModelOptions,
+  from: number,
+  to: number,
+  handed: ListsHanded,
+  apply: SliceApply,
 ): Applied {
   let { tab, texts } = frame;
   let widenings = 0;
@@ -225,25 +262,32 @@ function applied(
       if (!isSliceEdge(thrown)) return { refused: refusalOf(thrown), widenings };
       let holds = elementHolding(tab, thrown.index);
       if (thrown.side === "before") {
-        if (from === 0) throw new Error("a slice edge before a stretch that opens the tab", { cause: thrown });
+        if (from === 0)
+          throw new Error("a slice edge before a stretch that opens the tab", { cause: thrown });
         from = Math.min(from - 1, holds);
       } else {
-        if (to === texts.length) throw new Error("a slice edge after a stretch that ends the tab", { cause: thrown });
+        if (to === texts.length)
+          throw new Error("a slice edge after a stretch that ends the tab", { cause: thrown });
         to = Math.max(to + 1, holds + 1);
       }
       widenings++;
       continue;
     }
     // The references after the stretch stand as many places later as the stretch gained.
-    let notes = footnotesIn(slice.content) - (frame.footnotesBefore[to] - frame.footnotesBefore[from]);
+    let notes =
+      footnotesIn(slice.content) - (frame.footnotesBefore[to] - frame.footnotesBefore[from]);
     let parts = texts.slice(0, from);
     for (let element of slice.content) parts.push(JSON.stringify(element));
     for (let position = to; position < texts.length; position++) {
       parts.push(shiftedText(frame, position, made.moved, notes));
     }
-    let lists = made.lists.length === 0 ? frame.lists : JSON.stringify({
-      ...tab.lists, ...Object.fromEntries(made.lists.map(id => [id, slice.lists[id]])),
-    });
+    let lists =
+      made.lists.length === 0
+        ? frame.lists
+        : JSON.stringify({
+            ...tab.lists,
+            ...Object.fromEntries(made.lists.map((id) => [id, slice.lists[id]])),
+          });
     return { body: `[${parts.join(",")}]`, lists, widenings };
   }
 }
@@ -262,8 +306,13 @@ function tabOf(frame: Frame, made: { body: string; lists: string }): GoogleDocsT
  * together, or the refusal, and how many times the stretch was widened.
  */
 export function appliedFrom(
-  tab: GoogleDocsTab, requests: readonly GoogleDocsRequest[], options: ModelOptions, from: number,
-  to: number, lists: ListsHanded, apply: SliceApply = applyDocsRequestsToSlice,
+  tab: GoogleDocsTab,
+  requests: readonly GoogleDocsRequest[],
+  options: ModelOptions,
+  from: number,
+  to: number,
+  lists: ListsHanded,
+  apply: SliceApply = applyDocsRequestsToSlice,
 ): Outcome & { widenings: number } {
   let frame = frameOf(tab);
   let made = applied(frame, requests, options, from, to, lists, apply);
@@ -272,7 +321,9 @@ export function appliedFrom(
 
 /** What the whole tab gives for `requests`: the tab, or the refusal. */
 export function wholeOutcome(
-  tab: GoogleDocsTab, requests: readonly GoogleDocsRequest[], options: ModelOptions,
+  tab: GoogleDocsTab,
+  requests: readonly GoogleDocsRequest[],
+  options: ModelOptions,
 ): Outcome {
   try {
     return { tab: applyDocsRequests(ingestedTab(tab), requests, options) };
@@ -285,33 +336,47 @@ export function wholeOutcome(
 type Whole = { outcome: Outcome; body?: string; lists?: string };
 
 function wholeOf(
-  frame: Frame, requests: readonly GoogleDocsRequest[], options: ModelOptions,
+  frame: Frame,
+  requests: readonly GoogleDocsRequest[],
+  options: ModelOptions,
 ): Whole {
   let outcome = wholeOutcome(frame.tab, requests, options);
   return "refused" in outcome
     ? { outcome }
-    : { outcome, body: JSON.stringify(outcome.tab.body.content), lists: JSON.stringify(outcome.tab.lists) };
+    : {
+        outcome,
+        body: JSON.stringify(outcome.tab.body.content),
+        lists: JSON.stringify(outcome.tab.lists),
+      };
 }
 
 /** `value` as JSON text with the keys of every object in order. */
 function canonical(value: unknown): string {
   return JSON.stringify(value, (_, held: unknown) =>
     typeof held === "object" && held !== null && !Array.isArray(held)
-      ? Object.fromEntries(Object.entries(held).toSorted(([a], [b]) => a < b ? -1 : a > b ? 1 : 0))
-      : held);
+      ? Object.fromEntries(
+          Object.entries(held).toSorted(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
+        )
+      : held,
+  );
 }
 
 /** Whether a batch applied from a stretch gave the whole tab's refusal or tab, keys in any order. */
 function sameOutcome(whole: Whole, made: Applied): boolean {
   let { outcome } = whole;
   if ("refused" in outcome) {
-    return "refused" in made && made.refused.name === outcome.refused.name &&
-      made.refused.message === outcome.refused.message;
+    return (
+      "refused" in made &&
+      made.refused.name === outcome.refused.name &&
+      made.refused.message === outcome.refused.message
+    );
   }
   if ("refused" in made) return false;
   if (made.body === whole.body && made.lists === whole.lists) return true;
-  return canonical(JSON.parse(made.body)) === canonical(outcome.tab.body.content) &&
-    canonical(JSON.parse(made.lists)) === canonical(outcome.tab.lists);
+  return (
+    canonical(JSON.parse(made.body)) === canonical(outcome.tab.body.content) &&
+    canonical(JSON.parse(made.lists)) === canonical(outcome.tab.lists)
+  );
 }
 
 /** Every stretch `[from, to)` of `length` elements. */
@@ -325,7 +390,10 @@ export function everyStretch(length: number): [from: number, to: number][] {
 
 /** Whether the stretch `[from, to)` holds no index the batch names (`batchReach`). */
 function holdsNothing(
-  frame: Frame, reach: ReturnType<typeof batchReach>, from: number, to: number,
+  frame: Frame,
+  reach: ReturnType<typeof batchReach>,
+  from: number,
+  to: number,
 ): boolean {
   let origin = from === 0 ? 0 : frame.ends[from - 1];
   return !reach || frame.ends[to - 1] <= reach.from || origin > reach.to;
@@ -333,7 +401,8 @@ function holdsNothing(
 
 /** The position of the element that holds the lowest index `requests` name, if they name one. */
 export function namedPosition(
-  tab: GoogleDocsTab, requests: readonly GoogleDocsRequest[],
+  tab: GoogleDocsTab,
+  requests: readonly GoogleDocsRequest[],
 ): number | undefined {
   let reach = batchReach(requests);
   return reach && elementHolding(tab, reach.from);
@@ -344,8 +413,12 @@ export function namedPosition(
  * whole tab gives. Answers how many ran, how many held nothing the batch names, and whether it applied.
  */
 export function expectEverySlice(
-  tab: GoogleDocsTab, requests: readonly GoogleDocsRequest[], options: ModelOptions,
-  where: () => string, lists: ListsHanded = "model", stretches?: Stretches,
+  tab: GoogleDocsTab,
+  requests: readonly GoogleDocsRequest[],
+  options: ModelOptions,
+  where: () => string,
+  lists: ListsHanded = "model",
+  stretches?: Stretches,
 ): { ran: number; nothing: number; applied: boolean } {
   let frame = frameOf(tab);
   let whole = wholeOf(frame, requests, options);
@@ -355,7 +428,8 @@ export function expectEverySlice(
   for (let [from, to] of stretches ?? everyStretch(frame.texts.length)) {
     let made = applied(frame, requests, options, from, to, lists, applyDocsRequestsToSlice);
     if (!sameOutcome(whole, made)) {
-      let got: Outcome = "refused" in made ? { refused: made.refused } : { tab: tabOf(frame, made) };
+      let got: Outcome =
+        "refused" in made ? { refused: made.refused } : { tab: tabOf(frame, made) };
       expect(got, `${where()}, from the stretch [${from}, ${to})`).toEqual(whole.outcome);
     }
     ran++;
@@ -366,8 +440,11 @@ export function expectEverySlice(
 
 /** The walk of `expectEverySlice` with the model's entry given, counting mismatches in place of asserting. */
 export function mismatchesFromEverySlice(
-  tab: GoogleDocsTab, requests: readonly GoogleDocsRequest[], options: ModelOptions,
-  apply: SliceApply, stretches?: Stretches,
+  tab: GoogleDocsTab,
+  requests: readonly GoogleDocsRequest[],
+  options: ModelOptions,
+  apply: SliceApply,
+  stretches?: Stretches,
 ): { ran: number; widenings: number; mismatches: { from: number; to: number }[] } {
   let frame = frameOf(tab);
   let whole = wholeOf(frame, requests, options);
@@ -394,7 +471,10 @@ export function mismatchesFromEverySlice(
  * batch names (`named`), that element alone and a stretch wholly before and after it.
  */
 export function sampledSlices(
-  length: number, seed: number, count: number, named?: number,
+  length: number,
+  seed: number,
+  count: number,
+  named?: number,
 ): [from: number, to: number][] {
   let { below } = diceOf(seed);
   let stretches = new Map<string, [number, number]>();
@@ -411,7 +491,7 @@ export function sampledSlices(
       add(from, from + 1 + below(length - from));
     }
   }
-  let all = length * (length + 1) / 2;
+  let all = (length * (length + 1)) / 2;
   while (stretches.size < Math.min(count, all)) {
     let from = below(length);
     add(from, from + 1 + below(length - from));
@@ -423,7 +503,8 @@ export function sampledSlices(
 
 /** The look Google gives linked text, with the link. */
 const LINKED: ModelTextStyle = {
-  link: LINK_A, underline: true,
+  link: LINK_A,
+  underline: true,
   foregroundColor: { color: { rgbColor: { red: 0.06666667, green: 0.33333334, blue: 0.8 } } },
 };
 
@@ -471,29 +552,50 @@ const lists = (table: TableSpec): BlockSpec[] => [
   { runs: ["\tend\n"] },
 ];
 
-const preset = (numbered = false) => ({ listProperties: { nestingLevels: presetLevels(numbered) } });
+const preset = (numbered = false) => ({
+  listProperties: { nestingLevels: presetLevels(numbered) },
+});
 
 /** The three tabs' builders, with the table each holds unless another is given. */
 const TAB_SPECS = {
-  "MIXED": {
-    blocks: mixed, lists: { made: preset() },
-    table: { table: [["a\n", { paragraphs: [{ runs: ["b", reference("fn.b"), "\n"] }] }], ["c\n", "two words\n"]] },
-  },
-  "ENDS-IN-TABLE-THEN-PARAGRAPH": {
-    blocks: ends, lists: { N1: { listProperties: { nestingLevels: [{ glyphType: "DECIMAL" }] } } },
-    table: { table: [["a\n", "b\n"], [{ paragraphs: [{ runs: ["c\n"] }, { runs: ["\ttab\n"] }] }, "d\n"]] },
-  },
-  "LISTS": {
-    blocks: lists, lists: { "kix.b": preset(), "kix.n": preset(true), "model.2": preset() },
+  MIXED: {
+    blocks: mixed,
+    lists: { made: preset() },
     table: {
       table: [
-        [{ paragraphs: [{ runs: ["in cell\n"], bullet: { listId: "kix.n" } }] }, "b\n"], ["c\n", "d\n"],
+        ["a\n", { paragraphs: [{ runs: ["b", reference("fn.b"), "\n"] }] }],
+        ["c\n", "two words\n"],
       ],
     },
   },
-} satisfies Record<string, {
-  blocks: (table: TableSpec) => BlockSpec[]; lists: GoogleDocsTab["lists"]; table: TableSpec;
-}>;
+  "ENDS-IN-TABLE-THEN-PARAGRAPH": {
+    blocks: ends,
+    lists: { N1: { listProperties: { nestingLevels: [{ glyphType: "DECIMAL" }] } } },
+    table: {
+      table: [
+        ["a\n", "b\n"],
+        [{ paragraphs: [{ runs: ["c\n"] }, { runs: ["\ttab\n"] }] }, "d\n"],
+      ],
+    },
+  },
+  LISTS: {
+    blocks: lists,
+    lists: { "kix.b": preset(), "kix.n": preset(true), "model.2": preset() },
+    table: {
+      table: [
+        [{ paragraphs: [{ runs: ["in cell\n"], bullet: { listId: "kix.n" } }] }, "b\n"],
+        ["c\n", "d\n"],
+      ],
+    },
+  },
+} satisfies Record<
+  string,
+  {
+    blocks: (table: TableSpec) => BlockSpec[];
+    lists: GoogleDocsTab["lists"];
+    table: TableSpec;
+  }
+>;
 
 export type SliceTabName = keyof typeof TAB_SPECS;
 
@@ -514,9 +616,9 @@ function sliceTab(name: SliceTabName, table?: TableSpec): GoogleDocsTab {
 
 /** The three tabs, of eight to ten elements, every request is run on, here and through stored runs. */
 export const SLICE_TABS: Readonly<Record<SliceTabName, GoogleDocsTab>> = {
-  "MIXED": sliceTab("MIXED"),
+  MIXED: sliceTab("MIXED"),
   "ENDS-IN-TABLE-THEN-PARAGRAPH": sliceTab("ENDS-IN-TABLE-THEN-PARAGRAPH"),
-  "LISTS": sliceTab("LISTS"),
+  LISTS: sliceTab("LISTS"),
 };
 
 /** Where what the tests name stands in MIXED, as positions among its top-level elements. */
@@ -535,8 +637,8 @@ export function placesOf(tab: GoogleDocsTab): number[] {
   for (let element of content) {
     let { startIndex: start, endIndex: end } = element;
     for (let index of [start, start + 1, end - 1, end]) places.add(index);
-    if (element.paragraph) places.add(start + (end - start >> 1));
-    let cells = (element.table?.tableRows ?? []).flatMap(row => row.tableCells ?? []);
+    if (element.paragraph) places.add(start + ((end - start) >> 1));
+    let cells = (element.table?.tableRows ?? []).flatMap((row) => row.tableCells ?? []);
     let first = cells[0]?.content?.[0];
     let last = cells.at(-1)?.content?.[0];
     if (first) places.add(first.startIndex);
@@ -548,26 +650,45 @@ export function placesOf(tab: GoogleDocsTab): number[] {
 /** The kinds of request the model takes, by what a request of the kind names. */
 export const INSERTION_KINDS = ["insertText", "insertTable"] as const;
 export const RANGE_KINDS = [
-  "deleteContentRange", "updateTextStyle", "updateParagraphStyle", "deleteParagraphBullets",
+  "deleteContentRange",
+  "updateTextStyle",
+  "updateParagraphStyle",
+  "deleteParagraphBullets",
   "createParagraphBullets",
 ] as const;
 export const TABLE_KINDS = [
-  "insertTableRow", "insertTableColumn", "deleteTableRow", "deleteTableColumn",
-  "pinTableHeaderRows", "updateTableColumnProperties", "updateTableCellStyle",
-  "updateTableRowStyle", "mergeTableCells", "unmergeTableCells",
+  "insertTableRow",
+  "insertTableColumn",
+  "deleteTableRow",
+  "deleteTableColumn",
+  "pinTableHeaderRows",
+  "updateTableColumnProperties",
+  "updateTableCellStyle",
+  "updateTableRowStyle",
+  "mergeTableCells",
+  "unmergeTableCells",
 ] as const;
 
 /** One of the seventeen kinds of request the model takes. */
 export type FamilyKind =
-  typeof INSERTION_KINDS[number] | typeof RANGE_KINDS[number] | typeof TABLE_KINDS[number];
+  | (typeof INSERTION_KINDS)[number]
+  | (typeof RANGE_KINDS)[number]
+  | (typeof TABLE_KINDS)[number];
 
 /** Every kind, in the order the model dispatches them. */
-export const FAMILY_KINDS: readonly FamilyKind[] = [...INSERTION_KINDS.slice(0, 1), ...RANGE_KINDS,
-  ...INSERTION_KINDS.slice(1), ...TABLE_KINDS];
+export const FAMILY_KINDS: readonly FamilyKind[] = [
+  ...INSERTION_KINDS.slice(0, 1),
+  ...RANGE_KINDS,
+  ...INSERTION_KINDS.slice(1),
+  ...TABLE_KINDS,
+];
 
 const INSERTED = ["x", "one\ntwo", "\t", "\u{1F600}"];
 const TEXT_STYLES: [ModelTextStyle, string][] = [
-  [{ bold: true }, "bold"], [{}, "link"], [{ link: LINK_A }, "link"], [{ italic: true }, "bold,italic"],
+  [{ bold: true }, "bold"],
+  [{}, "link"],
+  [{ link: LINK_A }, "link"],
+  [{ italic: true }, "bold,italic"],
   [{ foregroundColor: { color: { rgbColor: { red: 1 } } } }, "foregroundColor"],
 ];
 const PARAGRAPH_STYLES: [Record<string, unknown>, string][] = [
@@ -578,35 +699,51 @@ const PARAGRAPH_STYLES: [Record<string, unknown>, string][] = [
 
 /** One request of `kind` at `index`; `variant` chooses among a kind's texts, styles and spans. */
 export function requestOf(
-  kind: FamilyKind, index: number,
-  { end = index + 1, row = 0, column = 0, variant = 0 }: {
-    end?: number; row?: number; column?: number; variant?: number;
+  kind: FamilyKind,
+  index: number,
+  {
+    end = index + 1,
+    row = 0,
+    column = 0,
+    variant = 0,
+  }: {
+    end?: number;
+    row?: number;
+    column?: number;
+    variant?: number;
   } = {},
 ): GoogleDocsRequest {
   let cell = cellAt(index, row, column);
   switch (kind) {
-    case "insertText": return insertText(index, INSERTED[variant % INSERTED.length]);
-    case "insertTable": return insertTable(index, 1 + variant % 2, 1 + variant % 2);
-    case "deleteContentRange": return deleteRange(index, end);
+    case "insertText":
+      return insertText(index, INSERTED[variant % INSERTED.length]);
+    case "insertTable":
+      return insertTable(index, 1 + (variant % 2), 1 + (variant % 2));
+    case "deleteContentRange":
+      return deleteRange(index, end);
     case "updateTextStyle":
       return styleText(index, end, ...TEXT_STYLES[variant % TEXT_STYLES.length]);
     case "updateParagraphStyle":
       return styleParagraphs(index, end, ...PARAGRAPH_STYLES[variant % PARAGRAPH_STYLES.length]);
-    case "deleteParagraphBullets": return deleteBullets(index, end);
+    case "deleteParagraphBullets":
+      return deleteBullets(index, end);
     case "createParagraphBullets":
       return bullets(index, end, variant % 2 === 0 ? BULLETED : NUMBERED);
     case "insertTableRow":
       return { insertTableRow: { tableCellLocation: cell, insertBelow: variant % 2 === 0 } };
     case "insertTableColumn":
       return { insertTableColumn: { tableCellLocation: cell, insertRight: variant % 2 === 0 } };
-    case "deleteTableRow": return { deleteTableRow: { tableCellLocation: cell } };
-    case "deleteTableColumn": return { deleteTableColumn: { tableCellLocation: cell } };
+    case "deleteTableRow":
+      return { deleteTableRow: { tableCellLocation: cell } };
+    case "deleteTableColumn":
+      return { deleteTableColumn: { tableCellLocation: cell } };
     case "pinTableHeaderRows":
       return { pinTableHeaderRows: { tableStartLocation: at(index), pinnedHeaderRowsCount: row } };
     case "updateTableColumnProperties":
       return {
         updateTableColumnProperties: {
-          tableStartLocation: at(index), columnIndices: [column],
+          tableStartLocation: at(index),
+          columnIndices: [column],
           tableColumnProperties: { widthType: "FIXED_WIDTH", width: points(40 + column) },
           fields: "widthType,width",
         },
@@ -622,21 +759,26 @@ export function requestOf(
     case "updateTableRowStyle":
       return {
         updateTableRowStyle: {
-          tableStartLocation: at(index), rowIndices: [row],
-          tableRowStyle: { minRowHeight: points(20 + row) }, fields: "minRowHeight",
+          tableStartLocation: at(index),
+          rowIndices: [row],
+          tableRowStyle: { minRowHeight: points(20 + row) },
+          fields: "minRowHeight",
         },
       };
     case "mergeTableCells":
-      return mergeCells(index, row, column, 1 + variant % 2, 1 + (variant >> 1) % 2);
-    case "unmergeTableCells": return unmergeCells(index, row, column);
+      return mergeCells(index, row, column, 1 + (variant % 2), 1 + ((variant >> 1) % 2));
+    case "unmergeTableCells":
+      return unmergeCells(index, row, column);
   }
 }
 
 /** Exactly `cap` of `all` (or all of it), spread evenly, the first and the last always. */
 function thinned<T>(all: readonly T[], cap: number): T[] {
   if (all.length <= cap) return [...all];
-  return Array.from({ length: cap }, (_, taken) =>
-    all[Math.round(taken * (all.length - 1) / (cap - 1))]);
+  return Array.from(
+    { length: cap },
+    (_, taken) => all[Math.round((taken * (all.length - 1)) / (cap - 1))],
+  );
 }
 
 /**
@@ -644,14 +786,20 @@ function thinned<T>(all: readonly T[], cap: number): T[] {
  * from each place to the places in the next elements, thinned to `ranges`, with a link cleared and
  * whole paragraphs bulleted always; at each table's every row and column and one past, for a table.
  */
-export function familyOf(tab: GoogleDocsTab, kind: FamilyKind, ranges: number): GoogleDocsRequest[] {
+export function familyOf(
+  tab: GoogleDocsTab,
+  kind: FamilyKind,
+  ranges: number,
+): GoogleDocsRequest[] {
   let { content } = ingestedTab(tab).body;
   let places = placesOf(tab);
   if (kind === "insertText" || kind === "insertTable") {
-    return places.flatMap((place, variant) =>
-      [requestOf(kind, place, { variant }), requestOf(kind, place, { variant: variant + 1 })]);
+    return places.flatMap((place, variant) => [
+      requestOf(kind, place, { variant }),
+      requestOf(kind, place, { variant: variant + 1 }),
+    ]);
   }
-  if (RANGE_KINDS.some(range => range === kind)) {
+  if (RANGE_KINDS.some((range) => range === kind)) {
     let all: [start: number, end: number][] = [];
     for (let [position, start] of places.entries()) {
       let reach = elementHolding(tab, start) + 2;
@@ -660,8 +808,9 @@ export function familyOf(tab: GoogleDocsTab, kind: FamilyKind, ranges: number): 
         if (elementHolding(tab, end - 1) <= reach) all.push([start, end]);
       }
     }
-    let requests = thinned(all, ranges)
-      .map(([start, end], variant) => requestOf(kind, start, { end, variant }));
+    let requests = thinned(all, ranges).map(([start, end], variant) =>
+      requestOf(kind, start, { end, variant }),
+    );
     if (kind === "updateTextStyle") {
       for (let { startIndex, paragraph } of content) {
         let run = paragraph?.elements[0];
@@ -673,7 +822,8 @@ export function familyOf(tab: GoogleDocsTab, kind: FamilyKind, ranges: number): 
     if (kind === "createParagraphBullets") {
       for (let { startIndex, endIndex, paragraph } of content) {
         if (!paragraph || paragraph.bullet) continue;
-        for (let glyphs of [BULLETED, NUMBERED]) requests.push(bullets(startIndex, endIndex, glyphs));
+        for (let glyphs of [BULLETED, NUMBERED])
+          requests.push(bullets(startIndex, endIndex, glyphs));
       }
     }
     return requests;
@@ -705,8 +855,12 @@ export type Pair = {
 
 /** The first requests of the pairs, by what each does to the tab's top-level elements. */
 export const PAIR_FIRSTS = [
-  "a whole table deleted", "a table's only row deleted", "a table's only column deleted",
-  "two paragraphs joined", "a line break inserted", "a table inserted",
+  "a whole table deleted",
+  "a table's only row deleted",
+  "a table's only column deleted",
+  "two paragraphs joined",
+  "a line break inserted",
+  "a table inserted",
 ] as const;
 
 /**
@@ -717,14 +871,19 @@ export function pairsCorpus(): Pair[] {
   let pairs: Pair[] = [];
   for (let [tabAt, name] of (Object.keys(TAB_SPECS) as SliceTabName[]).entries()) {
     for (let [firstAt, first] of PAIR_FIRSTS.entries()) {
-      let tab = first === "a table's only row deleted" ? sliceTab(name, { table: [["a\n", "b\n"]] })
-        : first === "a table's only column deleted" ? sliceTab(name, { table: [["a\n"], ["b\n"]] })
-          : SLICE_TABS[name];
+      let tab =
+        first === "a table's only row deleted"
+          ? sliceTab(name, { table: [["a\n", "b\n"]] })
+          : first === "a table's only column deleted"
+            ? sliceTab(name, { table: [["a\n"], ["b\n"]] })
+            : SLICE_TABS[name];
       let { content } = tab.body;
-      let table = content.find(element => element.table)!;
+      let table = content.find((element) => element.table)!;
       // The first paragraph, past the tab's first three elements, that a paragraph follows.
-      let joined = content.findIndex((element, position) =>
-        position >= 3 && element.paragraph && content[position + 1]?.paragraph);
+      let joined = content.findIndex(
+        (element, position) =>
+          position >= 3 && element.paragraph && content[position + 1]?.paragraph,
+      );
       let paragraph = content[joined];
       let [request, low, high]: [GoogleDocsRequest, number, number] =
         first === "a whole table deleted"
@@ -734,21 +893,32 @@ export function pairsCorpus(): Pair[] {
             : first === "a table's only column deleted"
               ? [deleteColumn(table.startIndex, 0), table.startIndex, table.endIndex]
               : first === "two paragraphs joined"
-                ? [deleteRange(paragraph.endIndex - 1, paragraph.endIndex), paragraph.startIndex,
-                  content[joined + 1].endIndex]
+                ? [
+                    deleteRange(paragraph.endIndex - 1, paragraph.endIndex),
+                    paragraph.startIndex,
+                    content[joined + 1].endIndex,
+                  ]
                 : first === "a line break inserted"
-                  ? [insertText(paragraph.startIndex + 1, "a\nb"), paragraph.startIndex, paragraph.endIndex]
-                  : [insertTable(paragraph.endIndex - 1, 1, 1), paragraph.startIndex, paragraph.endIndex];
+                  ? [
+                      insertText(paragraph.startIndex + 1, "a\nb"),
+                      paragraph.startIndex,
+                      paragraph.endIndex,
+                    ]
+                  : [
+                      insertTable(paragraph.endIndex - 1, 1, 1),
+                      paragraph.startIndex,
+                      paragraph.endIndex,
+                    ];
       let { below, pick }: Dice = diceOf(20261120 + 100 * tabAt + firstAt);
       let places = placesOf(tab);
       let zones = {
-        before: places.filter(place => place < low),
-        at: places.filter(place => place >= low && place <= high),
-        after: places.filter(place => place > high),
+        before: places.filter((place) => place < low),
+        at: places.filter((place) => place >= low && place <= high),
+        after: places.filter((place) => place > high),
       };
       // How far the first request moves what follows it: the body's end, after it less before.
-      let moved = applyDocsRequests(tab, [request]).body.content.at(-1)!.endIndex -
-        content.at(-1)!.endIndex;
+      let moved =
+        applyDocsRequests(tab, [request]).body.content.at(-1)!.endIndex - content.at(-1)!.endIndex;
       // The kinds in turn, so that no zone is drawn all of table kinds.
       let start = below(FAMILY_KINDS.length);
       for (let draw = 0; draw < 40; draw++) {
@@ -756,10 +926,17 @@ export function pairsCorpus(): Pair[] {
         // A place after what the first names is named where the first request leaves it.
         let index = pick(zones[zone]) + (zone === "after" ? moved : 0);
         let second = requestOf(FAMILY_KINDS[(start + draw) % FAMILY_KINDS.length], index, {
-          end: index + 1 + below(6), row: below(3), column: below(3), variant: below(8),
+          end: index + 1 + below(6),
+          row: below(3),
+          column: below(3),
+          variant: below(8),
         });
         pairs.push({
-          name, first, tab, requests: [request, second], zone,
+          name,
+          first,
+          tab,
+          requests: [request, second],
+          zone,
           label: `${name}: ${first}, then ${JSON.stringify(second)}`,
         });
       }
@@ -809,22 +986,27 @@ const REINDEX = "walkContent(this.#content, this.origin, this.opens(), storeInde
  * reads the side off the lookup, and the last two re-index from 0, with the exit check and without.
  */
 export const GUARD_MUTANTS = {
-  "lookup-before": [["if (!this.first) throw new SliceEdgeError(\"before\", index);", ";"]],
-  "lookup-after": [["if (!this.last) throw new SliceEdgeError(\"after\", index);", ";"]],
-  "element-before": [[
-    "if (position === 0 && !this.first) throw new SliceEdgeError(\"before\", this.origin - 1);", ";",
-  ]],
+  "lookup-before": [['if (!this.first) throw new SliceEdgeError("before", index);', ";"]],
+  "lookup-after": [['if (!this.last) throw new SliceEdgeError("after", index);', ";"]],
+  "element-before": [
+    [
+      'if (position === 0 && !this.first) throw new SliceEdgeError("before", this.origin - 1);',
+      ";",
+    ],
+  ],
   "body-opening": [["return this.first;", "return true;"]],
-  "side-by-lookup": [[
-    ENTRY_GUARD,
-    "    if (position === -1) { if (!this.last) throw new SliceEdgeError(\"after\", index); } " +
-    "else if (index < this.#content[position].startIndex && !this.first) " +
-    "throw new SliceEdgeError(\"before\", index);\n",
-  ]],
+  "side-by-lookup": [
+    [
+      ENTRY_GUARD,
+      '    if (position === -1) { if (!this.last) throw new SliceEdgeError("after", index); } ' +
+        "else if (index < this.#content[position].startIndex && !this.first) " +
+        'throw new SliceEdgeError("before", index);\n',
+    ],
+  ],
   "reindex-from-zero": [[REINDEX, REINDEX.replace("this.origin", "0")]],
   "reindex-from-zero, unchecked": [
     [REINDEX, REINDEX.replace("this.origin", "0")],
-    ["invariant(\"a slice whose elements do not follow one another from its origin\");", ";"],
+    ['invariant("a slice whose elements do not follow one another from its origin");', ";"],
   ],
 } as const satisfies Record<string, readonly (readonly [find: string, put: string])[]>;
 
@@ -837,9 +1019,13 @@ export const GUARD_MUTANTS = {
  * the tests and skips them outside the wider run.
  */
 export function sequencesFromEverySlice(
-  seed: number, backToFront: boolean, parity: 0 | 1, widerOnly: boolean,
+  seed: number,
+  backToFront: boolean,
+  parity: 0 | 1,
+  widerOnly: boolean,
 ): void {
-  let title = `the sequences of seed ${seed}, ${parity === 0 ? "even" : "odd"}, from every slice` +
+  let title =
+    `the sequences of seed ${seed}, ${parity === 0 ? "even" : "odd"}, from every slice` +
     (widerOnly ? " (the wider run: GOOGLE_DOCS_WIDER_TESTS=1)" : "");
   describe.skipIf(widerOnly && !WIDER)(title, () => {
     // Text, not objects: a tab is parsed where it is used.
@@ -847,19 +1033,34 @@ export function sequencesFromEverySlice(
     let counted = { calls: 0, stretches: 0, nothing: 0 };
 
     beforeAll(() => {
-      calls = recordedSequenceCalls(seed, 320, backToFront).calls
-        .filter(call => call.sequence % 2 === parity);
+      calls = recordedSequenceCalls(seed, 320, backToFront).calls.filter(
+        (call) => call.sequence % 2 === parity,
+      );
     });
 
-    it.each(Array.from({ length: 10 }, (_, share) => share))("share %i of 10", share => {
+    it.each(Array.from({ length: 10 }, (_, share) => share))("share %i of 10", (share) => {
       for (let [position, call] of calls.entries()) {
-        if ((call.sequence - parity) / 2 % 10 !== share) continue;
+        if (((call.sequence - parity) / 2) % 10 !== share) continue;
         let [tab, requests] = JSON.parse(call.json) as [GoogleDocsTab, GoogleDocsRequest[]];
         // A batch so far is held from the stretches a hole in the guard was found from: the
         // lowest element it names alone, one stretch before it, one after it, the whole tab.
-        let stretches = call.alone || WIDER ? undefined : sampledSlices(
-          tab.body.content.length, seed + position, 8, namedPosition(tab, requests));
-        let { ran, nothing } = expectEverySlice(tab, requests, {}, () => call.where, "model", stretches);
+        let stretches =
+          call.alone || WIDER
+            ? undefined
+            : sampledSlices(
+                tab.body.content.length,
+                seed + position,
+                8,
+                namedPosition(tab, requests),
+              );
+        let { ran, nothing } = expectEverySlice(
+          tab,
+          requests,
+          {},
+          () => call.where,
+          "model",
+          stretches,
+        );
         counted.calls++;
         counted.stretches += ran;
         counted.nothing += nothing;

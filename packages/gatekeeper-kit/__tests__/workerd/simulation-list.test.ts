@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import { OffsetCursor, TokenCursor } from "../../src/cursors";
 import { createSimulationView, ProvisionalIds, type SimulationRecord } from "../../src/simulation";
 import { createSimulationStore, simulatedList, type EntityStep } from "../../src/simulation-store";
@@ -31,7 +31,8 @@ const idsOf = (page: readonly { id: string }[] | null): string[] | undefined =>
 /** `items` in pages of `size`, as a provider with nothing pending serves them. */
 const pagesOf = <T>(items: readonly T[], size: number): T[][] =>
   Array.from({ length: Math.ceil(items.length / size) }, (_, page) =>
-    items.slice(page * size, (page + 1) * size));
+    items.slice(page * size, (page + 1) * size),
+  );
 
 describe("an incident listing over an OffsetCursor", () => {
   type Status = "triggered" | "acknowledged" | "resolved";
@@ -93,12 +94,16 @@ describe("an incident listing over an OffsetCursor", () => {
       stage,
       /** Stages the opening of an incident, staged at `minute`, under a fresh temporary id. */
       open: (minute: number, fields: Partial<NewIncident> = {}): string => {
-        const ref = ids.allocate(n => `~${n}`);
+        const ref = ids.allocate((n) => `~${n}`);
         stage({ kind: "createIncident", ref, serviceId: "svc-a", stagedAt: at(minute), ...fields });
         return ref;
       },
       /** Removes a staged action, as a journal does once it applied or was rejected. */
-      settle: (id: number): void => void journal.splice(journal.findIndex(e => e.id === id), 1),
+      settle: (id: number): void =>
+        void journal.splice(
+          journal.findIndex((e) => e.id === id),
+          1,
+        ),
       pending: (): readonly Staged[] => [...journal],
       /** The provider's incident listing: filtered by status before anything pending applies. */
       list: async (statuses: readonly Status[], offset: number, limit: number) => {
@@ -108,7 +113,7 @@ describe("an incident listing over an OffsetCursor", () => {
           .toSorted(newestFirst)
           .slice(offset, offset + limit);
       },
-      read: (id: string): Incident | undefined => incidents.find(incident => incident.id === id),
+      read: (id: string): Incident | undefined => incidents.find((incident) => incident.id === id),
     };
   }
   type IncidentProvider = ReturnType<typeof incidentProvider>;
@@ -116,8 +121,8 @@ describe("an incident listing over an OffsetCursor", () => {
   /** An incident a pending action opens: acknowledged if assigned to the caller alone. */
   const pendingSummary = (payload: NewIncident, me: string): Incident => ({
     id: payload.ref,
-    status: payload.assignTo?.length === 1 && payload.assignTo[0] === me
-      ? "acknowledged" : "triggered",
+    status:
+      payload.assignTo?.length === 1 && payload.assignTo[0] === me ? "acknowledged" : "triggered",
     urgency: "high",
     assignees: payload.assignTo ?? [],
     serviceId: payload.serviceId,
@@ -126,9 +131,13 @@ describe("an incident listing over an OffsetCursor", () => {
 
   /** The incidents the provider has that a pending action may move into a status filter. */
   const changedIncidents = (pending: readonly Staged[], resolve: (id: string) => string) =>
-    [...new Set(pending.flatMap(({ action }) =>
-      action.kind === "createIncident" ? [] : [resolve(action.incident.id)]))]
-      .filter(id => !isProvisional(id));
+    [
+      ...new Set(
+        pending.flatMap(({ action }) =>
+          action.kind === "createIncident" ? [] : [resolve(action.incident.id)],
+        ),
+      ),
+    ].filter((id) => !isProvisional(id));
 
   /** Incidents in `statuses`, newest first, as pending actions leave them. */
   function listIncidents(
@@ -141,10 +150,12 @@ describe("an incident listing over an OffsetCursor", () => {
     // A create targets its temporary id until the provider's takes its place, and nothing after.
     const targets = (action: IncidentAction): readonly string[] =>
       action.kind === "createIncident"
-        ? resolve(action.ref) === action.ref ? [action.ref] : []
+        ? resolve(action.ref) === action.ref
+          ? [action.ref]
+          : []
         : [resolve(action.incident.id)];
     const store = createSimulationStore<string, Incident, Incident, Staged>({
-      initial: row => row,
+      initial: (row) => row,
       reduce: (incident, { action }): EntityStep<Incident> => {
         const none = { kind: "known-no-effect" } as const;
         const applied = (value: Incident) => ({ kind: "applied", value }) as const;
@@ -176,10 +187,12 @@ describe("an incident listing over an OffsetCursor", () => {
     // The provider filters before pending changes apply, so it leaves out an incident they move
     // into the filter: each incident they act on is read afresh, and listed if they leave it
     // matching.
-    const changed = new Map(changedIncidents(host.pending(), resolve).flatMap(id => {
-      const read = host.read(id);
-      return read ? [[id, read] as const] : [];
-    }));
+    const changed = new Map(
+      changedIncidents(host.pending(), resolve).flatMap((id) => {
+        const read = host.read(id);
+        return read ? [[id, read] as const] : [];
+      }),
+    );
     // The capability's services and the pending actions as of the page being served.
     let live = new Set(host.services);
     let pending = host.pending();
@@ -189,12 +202,18 @@ describe("an incident listing over an OffsetCursor", () => {
       store,
       // Built on each call: an id resolves when a row is served, not when the page was asked for.
       view: () => createSimulationView(pending, targets),
-      id: row => row.id,
+      id: (row) => row.id,
       compare: newestFirst,
       keeps,
       // The journal as it is now: a create settled before its stand-in is admitted drops it.
-      created: () => host.pending().flatMap(({ action }) =>
-        action.kind === "createIncident" && resolve(action.ref) === action.ref ? [action.ref] : []),
+      created: () =>
+        host
+          .pending()
+          .flatMap(({ action }) =>
+            action.kind === "createIncident" && resolve(action.ref) === action.ref
+              ? [action.ref]
+              : [],
+          ),
     });
     const authorized: string[][] = [];
     const cursor = new OffsetCursor<Incident>({
@@ -208,17 +227,18 @@ describe("an incident listing over an OffsetCursor", () => {
       },
       overlay: list.overlay,
       inject: {
-        items: [...list.inject.items, ...[...changed.values()].flatMap(list.overlay)]
-          .toSorted(newestFirst),
+        items: [...list.inject.items, ...[...changed.values()].flatMap(list.overlay)].toSorted(
+          newestFirst,
+        ),
         authorize: true,
         compare: newestFirst,
-        revalidate: row => {
+        revalidate: (row) => {
           const read = changed.get(row.id);
-          return read ? list.overlay(read)[0] ?? null : list.inject.revalidate(row);
+          return read ? (list.overlay(read)[0] ?? null) : list.inject.revalidate(row);
         },
-        identity: row => resolve(row.id),
+        identity: (row) => resolve(row.id),
       },
-      authorizePage: async items => void authorized.push(items.map(({ id }) => id)),
+      authorizePage: async (items) => void authorized.push(items.map(({ id }) => id)),
     });
     return { cursor, authorized };
   }
@@ -295,8 +315,17 @@ describe("an incident listing over an OffsetCursor", () => {
     expect(idsOf(second)).toEqual(["P05", "P06", "P07", "P08"]);
     expect(second?.[1].assignees).toEqual(["bob"]);
 
-    const all = ["P01", "P02", "P03", "P04", "P05", "P06", "P07", "P08",
-      ...(await drain(cursor)).flat().map(({ id }) => id)];
+    const all = [
+      "P01",
+      "P02",
+      "P03",
+      "P04",
+      "P05",
+      "P06",
+      "P07",
+      "P08",
+      ...(await drain(cursor)).flat().map(({ id }) => id),
+    ];
     expect(all).toEqual(host.incidents.filter(({ id }) => id !== "P09").map(({ id }) => id));
   });
 
@@ -311,17 +340,46 @@ describe("an incident listing over an OffsetCursor", () => {
 
     // The create applies. The provider's row sorts where the provider's own time puts it, here
     // between P22 and P23, on a page the walk has not fetched.
-    const created = pendingSummary({
-      ref: "PNEW", serviceId: "svc-a", assignTo: [ME], stagedAt: at(55),
-    }, ME);
+    const created = pendingSummary(
+      {
+        ref: "PNEW",
+        serviceId: "svc-a",
+        assignTo: [ME],
+        stagedAt: at(55),
+      },
+      ME,
+    );
     host.incidents.push(created);
     host.ids.bind(ref, "PNEW");
     host.settle(1);
 
     const rest = (await drain(cursor)).flat();
     expect(rest.map(({ id }) => id)).toEqual([
-      "P06", "P07", "P08", "P10", "P11", "P12", "P13", "P14", "P15", "P16", "P17", "P18",
-      "P19", "P20", "P21", "P22", "PNEW", "P23", "P24", "P25", "P26", "P27", "P28", "P29", "P30",
+      "P06",
+      "P07",
+      "P08",
+      "P10",
+      "P11",
+      "P12",
+      "P13",
+      "P14",
+      "P15",
+      "P16",
+      "P17",
+      "P18",
+      "P19",
+      "P20",
+      "P21",
+      "P22",
+      "PNEW",
+      "P23",
+      "P24",
+      "P25",
+      "P26",
+      "P27",
+      "P28",
+      "P29",
+      "P30",
     ]);
     expect(rest.find(({ id }) => id === "PNEW")).toBe(created);
   });
@@ -333,23 +391,39 @@ describe("an incident listing over an OffsetCursor", () => {
     const { cursor } = listIncidents(host, ACKNOWLEDGED);
     expect(idsOf(await cursor.next())).toEqual(["P01", "P02", ref, "P03"]);
 
-    host.incidents.push(pendingSummary({
-      ref: "PNEW", serviceId: "svc-a", assignTo: [ME], stagedAt: at(55),
-    }, ME));
+    host.incidents.push(
+      pendingSummary(
+        {
+          ref: "PNEW",
+          serviceId: "svc-a",
+          assignTo: [ME],
+          stagedAt: at(55),
+        },
+        ME,
+      ),
+    );
     host.ids.bind(ref, "PNEW");
     host.settle(1);
 
     // The cursor knows the provider's row as the stand-in it served: the listing's `identity`.
     const rest = (await drain(cursor)).flat().map(({ id }) => id);
-    expect(rest).toEqual(acknowledged(host).slice(3).filter(id => id !== "PNEW"));
+    expect(rest).toEqual(
+      acknowledged(host)
+        .slice(3)
+        .filter((id) => id !== "PNEW"),
+    );
   });
 
   it("serves the provider's row alone for a create that is bound but still listed as pending", async () => {
     const host = incidentProvider();
     const ref = host.open(95, { assignTo: [ME] });
     const created: Incident = {
-      id: "PNEW", status: "acknowledged", urgency: "low", assignees: ["ann"],
-      serviceId: "svc-a", createdAt: at(99),
+      id: "PNEW",
+      status: "acknowledged",
+      urgency: "low",
+      assignees: ["ann"],
+      serviceId: "svc-a",
+      createdAt: at(99),
     };
     host.incidents.push(created);
     host.ids.bind(ref, "PNEW");
@@ -370,8 +444,12 @@ describe("an incident listing over an OffsetCursor", () => {
     host.hooks.fetching = () => {
       host.hooks.fetching = undefined;
       host.incidents.push({
-        id: "PNEW", status: "triggered", urgency: "high", assignees: [],
-        serviceId: "svc-a", createdAt: at(99),
+        id: "PNEW",
+        status: "triggered",
+        urgency: "high",
+        assignees: [],
+        serviceId: "svc-a",
+        createdAt: at(99),
       });
       host.ids.bind(ref, "PNEW");
     };
@@ -381,8 +459,12 @@ describe("an incident listing over an OffsetCursor", () => {
     expect(idsOf(first)).toEqual(["PNEW", "P01", "P02", "P03"]);
     // The id resolved as the row was served, so the pending acknowledgement is on it.
     expect(first?.[0]).toEqual({
-      id: "PNEW", status: "acknowledged", urgency: "high", assignees: [ME],
-      serviceId: "svc-a", createdAt: at(99),
+      id: "PNEW",
+      status: "acknowledged",
+      urgency: "high",
+      assignees: [ME],
+      serviceId: "svc-a",
+      createdAt: at(99),
     });
     // The stand-in, buffered between P05 and P06, is the same incident and is not served.
     expect(idsOf(await cursor.next())).toEqual(["P04", "P05", "P06", "P07"]);
@@ -394,8 +476,12 @@ describe("an incident listing over an OffsetCursor", () => {
     // The stand-in is newer than every provider row, so it sorts first on the first page.
     const ref = host.open(99);
     const real: Incident = {
-      id: "PNEW", status: "triggered", urgency: "high", assignees: [],
-      serviceId: "svc-a", createdAt: at(97),
+      id: "PNEW",
+      status: "triggered",
+      urgency: "high",
+      assignees: [],
+      serviceId: "svc-a",
+      createdAt: at(97),
     };
     // The create applies while the first page is being fetched, after that call's refresh ran,
     // and the provider's row is on that page, between P01 and P02.
@@ -453,7 +539,11 @@ describe("an incident listing over an OffsetCursor", () => {
     const rest = (await drain(cursor)).flat().map(({ id }) => id);
     expect(rest.slice(0, 4)).toEqual(["P06", "P07", "P08", "P11"]);
     expect(rest).not.toContain(ref);
-    expect(rest).toEqual(acknowledged(host).slice(4).filter(id => host.read(id)?.serviceId === "svc-a"));
+    expect(rest).toEqual(
+      acknowledged(host)
+        .slice(4)
+        .filter((id) => host.read(id)?.serviceId === "svc-a"),
+    );
   });
 });
 
@@ -470,7 +560,12 @@ describe("a message listing over a TokenCursor", () => {
     readonly pending?: Mark;
   };
   type MailAction =
-    | { kind: "moveMessages"; messages: readonly { id: string }[]; to: { id: string }; as?: "delete" }
+    | {
+        kind: "moveMessages";
+        messages: readonly { id: string }[];
+        to: { id: string };
+        as?: "delete";
+      }
     | { kind: "updateMessages"; messages: readonly { id: string }[]; change: { isRead: boolean } }
     | { kind: "createDraft"; ref: string; subject: string; submittedAt: string }
     | { kind: "updateDraft"; draftId: string; subject: string }
@@ -483,11 +578,19 @@ describe("a message listing over a TokenCursor", () => {
   const DRAFTS = "f-drafts";
   const DELETED = "f-deleted";
   const PATHS: Record<string, string> = {
-    [INBOX]: "Inbox", [ARCHIVE]: "Archive", [DRAFTS]: "Drafts", [DELETED]: "Deleted Items",
+    [INBOX]: "Inbox",
+    [ARCHIVE]: "Archive",
+    [DRAFTS]: "Drafts",
+    [DELETED]: "Deleted Items",
   };
   const newestFirst = (a: Message, b: Message): number => b.receivedAt.localeCompare(a.receivedAt);
   const message = (id: string, folderId: string, minute: number, isDraft = false): Message => ({
-    id, folderId, folder: PATHS[folderId], subject: `About ${id}`, isRead: isDraft, isDraft,
+    id,
+    folderId,
+    folder: PATHS[folderId],
+    subject: `About ${id}`,
+    isRead: isDraft,
+    isDraft,
     receivedAt: at(minute),
   });
 
@@ -501,34 +604,37 @@ describe("a message listing over a TokenCursor", () => {
     const messages: Message[] = [
       ...Array.from({ length: 20 }, (_, i) => message(numbered("M", i + 1), INBOX, 98 - 2 * i)),
       ...Array.from({ length: 5 }, (_, i) => message(numbered("A", i + 1), ARCHIVE, 48 - 2 * i)),
-      ...Array.from({ length: 6 }, (_, i) => message(numbered("D", i + 1), DRAFTS, 96 - 4 * i, true)),
+      ...Array.from({ length: 6 }, (_, i) =>
+        message(numbered("D", i + 1), DRAFTS, 96 - 4 * i, true),
+      ),
     ];
     const journal: Staged[] = [];
-    const stage = (action: MailAction): void => void journal.push({ id: journal.length + 1, action });
+    const stage = (action: MailAction): void =>
+      void journal.push({ id: journal.length + 1, action });
     return {
       ids,
       messages,
       stage,
       /** Stages a draft, submitted at `minute`, under a fresh temporary id. */
       draft: (minute: number, subject: string): string => {
-        const ref = ids.allocate(n => `~${n}`);
+        const ref = ids.allocate((n) => `~${n}`);
         stage({ kind: "createDraft", ref, subject, submittedAt: at(minute) });
         return ref;
       },
       move: (to: string, ...messageIds: string[]): void =>
-        stage({ kind: "moveMessages", messages: messageIds.map(id => ({ id })), to: { id: to } }),
+        stage({ kind: "moveMessages", messages: messageIds.map((id) => ({ id })), to: { id: to } }),
       pending: (): readonly Staged[] => [...journal],
       folderPath: async (folderId: string): Promise<string> => PATHS[folderId] ?? "",
       /** One page of a folder, newest first, with a token while there is more. */
       page: async (folderId: string, token: string | undefined, perPage: number) => {
         const from = Number(token ?? 0);
-        const rows = messages.filter(row => row.folderId === folderId).toSorted(newestFirst);
+        const rows = messages.filter((row) => row.folderId === folderId).toSorted(newestFirst);
         return {
           items: rows.slice(from, from + perPage),
           ...(from + perPage < rows.length && { nextToken: String(from + perPage) }),
         };
       },
-      read: (id: string): Message | undefined => messages.find(row => row.id === id),
+      read: (id: string): Message | undefined => messages.find((row) => row.id === id),
     };
   }
   type Mailbox = ReturnType<typeof mailbox>;
@@ -575,7 +681,7 @@ describe("a message listing over a TokenCursor", () => {
     const draftsPath = await host.folderPath(DRAFTS);
 
     const store = createSimulationStore<string, Message, Message, Staged>({
-      initial: row => row,
+      initial: (row) => row,
       // A move is compared with the folder the provider has the message in, and a mark is raised
       // by rank whatever the order of the records, so that the fold reads as the last move, the
       // strongest mark and the latest edit. One sequence it reads differently from an index of
@@ -587,10 +693,18 @@ describe("a message listing over a TokenCursor", () => {
         const none = { kind: "known-no-effect" } as const;
         const applied = (value: Message) => ({ kind: "applied", value }) as const;
         if (action.kind === "createDraft") {
-          return row !== undefined ? none : applied({
-            id: action.ref, folderId: DRAFTS, folder: draftsPath, subject: action.subject,
-            isRead: true, isDraft: true, receivedAt: action.submittedAt, pending: "draft",
-          });
+          return row !== undefined
+            ? none
+            : applied({
+                id: action.ref,
+                folderId: DRAFTS,
+                folder: draftsPath,
+                subject: action.subject,
+                isRead: true,
+                isDraft: true,
+                receivedAt: action.submittedAt,
+                pending: "draft",
+              });
         }
         if (row === undefined) return none;
         switch (action.kind) {
@@ -598,7 +712,9 @@ describe("a message listing over a TokenCursor", () => {
             const to = resolve(action.to.id);
             if (to !== base?.folderId) {
               return applied({
-                ...row, folderId: to, folder: paths.get(to) ?? "",
+                ...row,
+                folderId: to,
+                folder: paths.get(to) ?? "",
                 pending: raised(row.pending, action.as === "delete" ? "delete" : "move"),
               });
             }
@@ -606,13 +722,17 @@ describe("a message listing over a TokenCursor", () => {
             const { pending: mark, ...unmarked } = row;
             const moved = mark === "move" || mark === "delete";
             return applied({
-              ...unmarked, folderId: base.folderId, folder: base.folder,
+              ...unmarked,
+              folderId: base.folderId,
+              folder: base.folder,
               ...(mark !== undefined && !moved && { pending: mark }),
             });
           }
           case "updateMessages":
             return applied({
-              ...row, isRead: action.change.isRead, pending: raised(row.pending, "update"),
+              ...row,
+              isRead: action.change.isRead,
+              pending: raised(row.pending, "update"),
             });
           case "updateDraft":
             return row.isDraft
@@ -646,14 +766,21 @@ describe("a message listing over a TokenCursor", () => {
     const list = simulatedList({
       store,
       view: () => view,
-      id: row => row.id,
+      id: (row) => row.id,
       compare: (a, b) => lead(a) - lead(b) || newestFirst(a, b),
-      keeps: row => row.folderId === listedFolder,
+      keeps: (row) => row.folderId === listedFolder,
       // Pending drafts are in Drafts and nowhere else.
-      created: () => listedFolder !== DRAFTS ? [] : host.pending().flatMap(({ action }) =>
-        action.kind === "createDraft" && resolve(action.ref) === action.ref ? [action.ref] : []),
+      created: () =>
+        listedFolder !== DRAFTS
+          ? []
+          : host
+              .pending()
+              .flatMap(({ action }) =>
+                action.kind === "createDraft" && resolve(action.ref) === action.ref
+                  ? [action.ref]
+                  : [],
+              ),
     });
-
 
     return new TokenCursor<Message>({
       pageSize,
@@ -665,13 +792,13 @@ describe("a message listing over a TokenCursor", () => {
         list.refresh();
       },
       overlay: list.overlay,
-      inject: { ...list.inject, authorize: true, identity: row => row.id },
+      inject: { ...list.inject, authorize: true, identity: (row) => row.id },
       fetchPage: async (token, perPage) => {
         // By the token, not a flag: a first page whose fetch failed is fetched again with it.
-        const moved = token === undefined ? movedIn.flatMap(id => host.read(id) ?? []) : [];
+        const moved = token === undefined ? movedIn.flatMap((id) => host.read(id) ?? []) : [];
         const page = await host.page(listedFolder, token, perPage);
         // A message read by id is not listed again where the provider's page has it.
-        const kept = page.items.filter(row => !movedIn.includes(row.id));
+        const kept = page.items.filter((row) => !movedIn.includes(row.id));
         return { ...page, items: [...moved, ...kept] };
       },
       authorizePage: async () => {},
@@ -679,7 +806,7 @@ describe("a message listing over a TokenCursor", () => {
   }
 
   const inFolder = (host: Mailbox, folderId: string): string[] =>
-    host.messages.filter(row => row.folderId === folderId).map(({ id }) => id);
+    host.messages.filter((row) => row.folderId === folderId).map(({ id }) => id);
 
   it("marks each of the messages one pending update names", async () => {
     const host = mailbox();
@@ -694,16 +821,23 @@ describe("a message listing over a TokenCursor", () => {
 
     expect(rows.map(({ id }) => id)).toEqual(inFolder(host, INBOX));
     for (const row of rows) {
-      expect(row).toEqual(["M02", "M03", "M06"].includes(row.id)
-        ? { ...host.read(row.id), isRead: true, pending: "update" }
-        : host.read(row.id));
+      expect(row).toEqual(
+        ["M02", "M03", "M06"].includes(row.id)
+          ? { ...host.read(row.id), isRead: true, pending: "update" }
+          : host.read(row.id),
+      );
     }
   });
 
   it("leaves out a message moved or deleted out of the listed folder, and fills the page", async () => {
     const host = mailbox();
     host.move(ARCHIVE, "M02");
-    host.stage({ kind: "moveMessages", messages: [{ id: "M04" }], to: { id: DELETED }, as: "delete" });
+    host.stage({
+      kind: "moveMessages",
+      messages: [{ id: "M04" }],
+      to: { id: DELETED },
+      as: "delete",
+    });
 
     const cursor = await listMessages(host, INBOX);
     expect(idsOf(await cursor.next())).toEqual(["M01", "M03", "M05", "M06", "M07"]);
@@ -727,9 +861,14 @@ describe("a message listing over a TokenCursor", () => {
     const first = await cursor.next();
     expect(idsOf(first)).toEqual(["A02", "M01", "M02", "M03", "M04"]);
     expect(first?.[0]).toEqual({
-      ...host.read("A02"), folderId: INBOX, folder: "Inbox", pending: "move",
+      ...host.read("A02"),
+      folderId: INBOX,
+      folder: "Inbox",
+      pending: "move",
     });
-    expect((await drain(cursor)).flat().map(({ id }) => id)).toEqual(inFolder(host, INBOX).slice(4));
+    expect((await drain(cursor)).flat().map(({ id }) => id)).toEqual(
+      inFolder(host, INBOX).slice(4),
+    );
   });
 
   it("serves a message moved in on a first page fetched again after its fetch failed", async () => {
@@ -757,8 +896,10 @@ describe("a message listing over a TokenCursor", () => {
     // page lists it too, and the listing drops it there.
     const cursor = await listMessages(host, INBOX);
     const rows = (await drain(cursor)).flat();
-    expect(rows.map(({ id }) => id))
-      .toEqual(["M07", ...inFolder(host, INBOX).filter(id => id !== "M07")]);
+    expect(rows.map(({ id }) => id)).toEqual([
+      "M07",
+      ...inFolder(host, INBOX).filter((id) => id !== "M07"),
+    ]);
     expect(rows[0]).toEqual(host.read("M07"));
     expect(rows[0]).not.toHaveProperty("pending");
   });
@@ -795,16 +936,35 @@ describe("a message listing over a TokenCursor", () => {
 
     const cursor = await listMessages(host, DRAFTS);
     const rows = (await drain(cursor)).flat();
-    expect(rows.map(({ id }) => id))
-      .toEqual(["D01", later, "D02", earlier, "D03", "D04", "D05", "D06"]);
+    expect(rows.map(({ id }) => id)).toEqual([
+      "D01",
+      later,
+      "D02",
+      earlier,
+      "D03",
+      "D04",
+      "D05",
+      "D06",
+    ]);
     const standIn = {
-      folderId: DRAFTS, folder: "Drafts", isRead: true, isDraft: true,
+      folderId: DRAFTS,
+      folder: "Drafts",
+      isRead: true,
+      isDraft: true,
     };
     expect(rows[1]).toEqual({
-      ...standIn, id: later, subject: "Reply", receivedAt: at(94), pending: "send",
+      ...standIn,
+      id: later,
+      subject: "Reply",
+      receivedAt: at(94),
+      pending: "send",
     });
     expect(rows[3]).toEqual({
-      ...standIn, id: earlier, subject: "Second thoughts", receivedAt: at(90), pending: "draft",
+      ...standIn,
+      id: earlier,
+      subject: "Second thoughts",
+      receivedAt: at(90),
+      pending: "draft",
     });
   });
 
@@ -815,8 +975,10 @@ describe("a message listing over a TokenCursor", () => {
 
     // Provider pages of two, so the walk goes on past the first continuation token.
     const cursor = await listMessages(host, DRAFTS, { pageSize: 3, remotePageSize: 2 });
-    expect((await drain(cursor)).map(page => page.map(({ id }) => id))).toEqual([
-      ["A02", "D01", ref], ["D02", "D03", "D04"], ["D05", "D06"],
+    expect((await drain(cursor)).map((page) => page.map(({ id }) => id))).toEqual([
+      ["A02", "D01", ref],
+      ["D02", "D03", "D04"],
+      ["D05", "D06"],
     ]);
   });
 
@@ -851,15 +1013,16 @@ describe("a stand-in whose filter changes while a page is fetched", () => {
     const queue: readonly Queued[] = [{ id: 1, action: { ref: "~1", at: 5 } }];
     let shown = true;
     const store = createSimulationStore<string, Row, Row, Queued>({
-      initial: row => row,
-      reduce: (row, { action }) => row === undefined
-        ? { kind: "applied", value: { id: action.ref, at: action.at } }
-        : { kind: "known-no-effect" },
+      initial: (row) => row,
+      reduce: (row, { action }) =>
+        row === undefined
+          ? { kind: "applied", value: { id: action.ref, at: action.at } }
+          : { kind: "known-no-effect" },
     });
     const list = simulatedList({
       store,
       view: () => createSimulationView(queue, ({ ref }) => [ref]),
-      id: row => row.id,
+      id: (row) => row.id,
       compare: (a, b) => b.at - a.at,
       keeps: () => shown,
       created: () => ["~1"],
@@ -875,11 +1038,16 @@ describe("a stand-in whose filter changes while a page is fetched", () => {
       },
       refresh: async () => list.refresh(),
       overlay: list.overlay,
-      inject: { ...list.inject, authorize: true, identity: row => row.id },
+      inject: { ...list.inject, authorize: true, identity: (row) => row.id },
       authorizePage: async () => {},
     });
 
-    expect(await drain(cursor)).toEqual([[{ id: "r1", at: 10 }, { id: "~1", at: 5 }]]);
+    expect(await drain(cursor)).toEqual([
+      [
+        { id: "r1", at: 10 },
+        { id: "~1", at: 5 },
+      ],
+    ]);
   });
 });
 
@@ -911,13 +1079,22 @@ describe("the folds of one walk", () => {
    * and the one that answers `null` included, with the record ids `reduce` was given and the
    * row ids `initial` was given, each in call order.
    */
-  async function walk({ inPlace, refuseFirstPage }: { inPlace: boolean; refuseFirstPage: boolean }) {
-    const provided: Row[] = Array.from({ length: PROVIDER_ROWS }, (_, index) =>
-      ({ id: `r${index + 1}`, at: (PROVIDER_ROWS - index) * 10, labels: [] }));
+  async function walk({
+    inPlace,
+    refuseFirstPage,
+  }: {
+    inPlace: boolean;
+    refuseFirstPage: boolean;
+  }) {
+    const provided: Row[] = Array.from({ length: PROVIDER_ROWS }, (_, index) => ({
+      id: `r${index + 1}`,
+      at: (PROVIDER_ROWS - index) * 10,
+      labels: [],
+    }));
     const reduced: number[] = [];
     const drafted: string[] = [];
     const store = createSimulationStore<string, Row, Row, Queued>({
-      initial: row => {
+      initial: (row) => {
         drafted.push(row.id);
         return inPlace ? { ...row, labels: [...row.labels] } : row;
       },
@@ -939,7 +1116,7 @@ describe("the folds of one walk", () => {
     const list = simulatedList({
       store,
       view: () => createSimulationView(QUEUE, targets),
-      id: row => row.id,
+      id: (row) => row.id,
       compare: (a, b) => b.at - a.at,
       created: () => ["~1"],
     });
@@ -950,7 +1127,7 @@ describe("the folds of one walk", () => {
       fetchPage: async (offset, limit) => provided.slice(offset, offset + limit),
       refresh: async () => list.refresh(),
       overlay: list.overlay,
-      inject: { ...list.inject, authorize: true, identity: row => row.id },
+      inject: { ...list.inject, authorize: true, identity: (row) => row.id },
       authorizePage: async () => {
         if (authorized++ === 0 && refuseFirstPage) throw REFUSED;
       },
@@ -977,7 +1154,7 @@ describe("the folds of one walk", () => {
   }
 
   const times = <T>(list: readonly T[], item: T): number =>
-    list.filter(other => other === item).length;
+    list.filter((other) => other === item).length;
 
   // The hooks fold a stand-in once when they are made, and the cursor refreshes them at every
   // `next()`, the refused one and the one that reports the end included. A provider row is
@@ -986,41 +1163,60 @@ describe("the folds of one walk", () => {
   it.each([
     { refuseFirstPage: false, calls: 5, onRow: 1, onStandIn: 6, total: 14 },
     { refuseFirstPage: true, calls: 6, onRow: 2, onStandIn: 7, total: 18 },
-  ])("reduces a provider row's records each time its page is built, and a stand-in's when the " +
-    "hooks are made and at every next() (first page refused: $refuseFirstPage)",
-  async ({ refuseFirstPage, calls, onRow, onStandIn, total }) => {
-    for (const inPlace of [false, true]) {
-      const walked = await walk({ inPlace, refuseFirstPage });
+  ])(
+    "reduces a provider row's records each time its page is built, and a stand-in's when the " +
+      "hooks are made and at every next() (first page refused: $refuseFirstPage)",
+    async ({ refuseFirstPage, calls, onRow, onStandIn, total }) => {
+      for (const inPlace of [false, true]) {
+        const walked = await walk({ inPlace, refuseFirstPage });
 
-      expect(walked.calls).toBe(calls);
-      expect(walked.refusedCalls).toBe(refuseFirstPage ? 1 : 0);
-      expect([1, 2, 3, 4].map(id => times(walked.reduced, id))).toEqual(
-        [onRow, onRow, onStandIn, onStandIn]);
-      expect(walked.reduced).toHaveLength(total);
-      expect(walked.pages.map(page => page.map(({ id, labels }) => [id, labels]))).toEqual([
-        [["r1", ["a", "b"]], ["r2", []]],
-        [["r3", []], ["~1", ["c"]]],
-        [["r4", []], ["r5", []]],
-        [["r6", []]],
-      ]);
-    }
-  });
+        expect(walked.calls).toBe(calls);
+        expect(walked.refusedCalls).toBe(refuseFirstPage ? 1 : 0);
+        expect([1, 2, 3, 4].map((id) => times(walked.reduced, id))).toEqual([
+          onRow,
+          onRow,
+          onStandIn,
+          onStandIn,
+        ]);
+        expect(walked.reduced).toHaveLength(total);
+        expect(walked.pages.map((page) => page.map(({ id, labels }) => [id, labels]))).toEqual([
+          [
+            ["r1", ["a", "b"]],
+            ["r2", []],
+          ],
+          [
+            ["r3", []],
+            ["~1", ["c"]],
+          ],
+          [
+            ["r4", []],
+            ["r5", []],
+          ],
+          [["r6", []]],
+        ]);
+      }
+    },
+  );
 
   // The cursor gives `overlay` the row it holds each time it builds the row's page, which the
   // count of `initial` calls shows. A reducer that works in place is exact there because
   // `initial` copies: the labels are folded once into the row served, and the provider's rows
   // are left as they were fetched.
-  it("gives overlay the row a refused page held again, and serves it as it did the first time " +
-    "with a reducer that works in place", async () => {
-    const { pages, drafted, provided } = await walk({ inPlace: true, refuseFirstPage: true });
+  it(
+    "gives overlay the row a refused page held again, and serves it as it did the first time " +
+      "with a reducer that works in place",
+    async () => {
+      const { pages, drafted, provided } = await walk({ inPlace: true, refuseFirstPage: true });
 
-    expect(["r1", "r2", "r3", "r4", "r5", "r6", "~1"].map(id => times(drafted, id))).toEqual(
-      [2, 2, 1, 1, 1, 1, 0]);
-    expect(pages[0]).toEqual([
-      { id: "r1", at: 60, labels: ["a", "b"] },
-      { id: "r2", at: 50, labels: [] },
-    ]);
-    for (const row of pages.flat()) expect(provided).not.toContain(row);
-    for (const row of provided) expect(row.labels).toEqual([]);
-  });
+      expect(["r1", "r2", "r3", "r4", "r5", "r6", "~1"].map((id) => times(drafted, id))).toEqual([
+        2, 2, 1, 1, 1, 1, 0,
+      ]);
+      expect(pages[0]).toEqual([
+        { id: "r1", at: 60, labels: ["a", "b"] },
+        { id: "r2", at: 50, labels: [] },
+      ]);
+      for (const row of pages.flat()) expect(provided).not.toContain(row);
+      for (const row of provided) expect(row.labels).toEqual([]);
+    },
+  );
 });

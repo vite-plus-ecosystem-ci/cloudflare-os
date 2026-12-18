@@ -59,3 +59,4 @@ wrangler.dev.jsonc
 
 # Local Vite env overrides (dev auto-login etc.).
 .env.local
+.vitest/

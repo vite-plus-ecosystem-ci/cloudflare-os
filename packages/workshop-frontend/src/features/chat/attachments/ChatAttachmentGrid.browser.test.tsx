@@ -3,11 +3,18 @@
 // and the platform's decompression, none of which jsdom has.
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, expect, it, vi } from "vitest";
-import { page, userEvent } from "vitest/browser";
+import { afterEach, expect, it, vi } from "vite-plus/test";
+import { page, userEvent } from "vite-plus/test/browser";
 import { Toasty } from "@cloudflare/kumo";
 import {
-  buildDocx, buildPptx, buildXlsx, drawnShape, paragraph, run, slideParagraph, transform,
+  buildDocx,
+  buildPptx,
+  buildXlsx,
+  drawnShape,
+  paragraph,
+  run,
+  slideParagraph,
+  transform,
 } from "@gadgets/office-content/test-fixtures";
 import type { ChatAttachmentRef } from "@gadgets/workshop-shared/api";
 import { ThemeProvider } from "../../../ThemeContext";
@@ -33,19 +40,27 @@ const buildPdf = (text: string, mediaBox = "0 0 612 792"): Uint8Array => {
     return offset;
   });
   const xref = pdf.length;
-  pdf += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n` +
+  pdf +=
+    `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n` +
     offsets.map((offset) => `${String(offset).padStart(10, "0")} 00000 n \n`).join("") +
     `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
   return encoder.encode(pdf);
 };
 
-const ref = (name: string, mimeType: string, content?: Uint8Array, size = 2048): ChatAttachmentRef =>
-  ({ id: name, name, mimeType, size, ...(content ? { content } : {}) });
+const ref = (
+  name: string,
+  mimeType: string,
+  content?: Uint8Array,
+  size = 2048,
+): ChatAttachmentRef => ({ id: name, name, mimeType, size, ...(content ? { content } : {}) });
 
 /** A 1×1 PNG. */
-const PNG = Uint8Array.from(atob(
-  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGNgAAAAAgABSK+kcQAAAABJRU5ErkJggg=="),
-  (character) => character.charCodeAt(0));
+const PNG = Uint8Array.from(
+  atob(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGNgAAAAAgABSK+kcQAAAABJRU5ErkJggg==",
+  ),
+  (character) => character.charCodeAt(0),
+);
 
 let host: HTMLDivElement | undefined;
 let root: Root | undefined;
@@ -59,7 +74,9 @@ const mount = async (
   attachments: ChatAttachmentRef[],
   files: Record<string, Uint8Array | Error | Promise<Uint8Array>>,
 ) => {
-  const loadContent = vi.fn<(attachment: ChatAttachmentRef, signal: AbortSignal, limit?: number) => Promise<Uint8Array>>(async (attachment, _, limit) => {
+  const loadContent = vi.fn<
+    (attachment: ChatAttachmentRef, signal: AbortSignal, limit?: number) => Promise<Uint8Array>
+  >(async (attachment, _, limit) => {
     const file = files[attachment.id];
     if (file instanceof Promise) return file;
     if (file instanceof Uint8Array && limit !== undefined) return file.subarray(0, limit);
@@ -69,20 +86,24 @@ const mount = async (
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-  await act(async () => root!.render(
-    <ThemeProvider>
-      <Toasty>
-        <div className="flex flex-col items-end p-6">
-          <ChatAttachmentGrid attachments={attachments} loadContent={loadContent} />
-        </div>
-      </Toasty>
-    </ThemeProvider>,
-  ));
+  await act(async () =>
+    root!.render(
+      <ThemeProvider>
+        <Toasty>
+          <div className="flex flex-col items-end p-6">
+            <ChatAttachmentGrid attachments={attachments} loadContent={loadContent} />
+          </div>
+        </Toasty>
+      </ThemeProvider>,
+    ),
+  );
   return loadContent;
 };
 
 it("draws a PDF's pages with selectable text", async () => {
-  await mount([ref("report.pdf", "application/pdf")], { "report.pdf": buildPdf("Quarterly report") });
+  await mount([ref("report.pdf", "application/pdf")], {
+    "report.pdf": buildPdf("Quarterly report"),
+  });
   await userEvent.click(page.getByRole("button", { name: "Preview report.pdf" }));
 
   await expect.element(page.getByRole("dialog")).toBeVisible();
@@ -121,16 +142,27 @@ it("shows a glimpse of a file's content on its card", async () => {
       "people.csv": encoder.encode("name,team\nJane,Platform\n"),
       "plan.docx": await buildDocx({ body: paragraph(run("Launch plan")) }),
       // A shape needs a position to be drawn on its slide.
-      "deck.pptx": await buildPptx([{
-        shapes: drawnShape({ properties: transform(0, 0, 3_000_000, 1_000_000), body: slideParagraph("Kickoff") }),
-      }]),
+      "deck.pptx": await buildPptx([
+        {
+          shapes: drawnShape({
+            properties: transform(0, 0, 3_000_000, 1_000_000),
+            body: slideParagraph("Kickoff"),
+          }),
+        },
+      ]),
       "budget.xlsx": await buildXlsx({
-        sheets: [{ name: "Revenue", rows: '<row r="1"><c r="A1" t="inlineStr"><is><t>North</t></is></c><c r="B1"><v>1200</v></c></row>' }],
+        sheets: [
+          {
+            name: "Revenue",
+            rows: '<row r="1"><c r="A1" t="inlineStr"><is><t>North</t></is></c><c r="B1"><v>1200</v></c></row>',
+          },
+        ],
       }),
     },
   );
   // Thumbnails are decoration to assistive tech, so they are read from the DOM, not by role.
-  const card = (name: string) => page.getByRole("button", { name: `Preview ${name}` }).element().parentElement!;
+  const card = (name: string) =>
+    page.getByRole("button", { name: `Preview ${name}` }).element().parentElement!;
   await expect.poll(() => card("people.csv").textContent).toContain("Jane,Platform");
   await expect.poll(() => card("plan.docx").textContent).toContain("Launch plan");
   await expect.poll(() => card("deck.pptx").textContent).toContain("Kickoff");
@@ -141,8 +173,11 @@ it("shows a glimpse of a file's content on its card", async () => {
 
 it("shimmers a card while its thumbnail is made, and shows the file's name if none can be", async () => {
   const { promise, reject } = Promise.withResolvers<Uint8Array>();
-  const loadContent = await mount([ref("plan.docx", "application/octet-stream")], { "plan.docx": promise });
-  const card = () => page.getByRole("button", { name: "Preview plan.docx" }).element().parentElement!;
+  const loadContent = await mount([ref("plan.docx", "application/octet-stream")], {
+    "plan.docx": promise,
+  });
+  const card = () =>
+    page.getByRole("button", { name: "Preview plan.docx" }).element().parentElement!;
   await expect.poll(() => loadContent.mock.calls.length).toBe(1);
   expect(card().textContent).not.toContain("plan.docx");
   await act(async () => reject(new Error("offline")));
@@ -151,12 +186,17 @@ it("shimmers a card while its thumbnail is made, and shows the file's name if no
 
 it("steps through a message's attachments with the arrow keys and closes on Escape", async () => {
   const docx = await buildDocx({
-    body: paragraph(run("Launch plan"), '<w:pStyle w:val="Heading1"/>') + paragraph(run("Ship it.")),
-    styles: '<w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/></w:style>',
+    body:
+      paragraph(run("Launch plan"), '<w:pStyle w:val="Heading1"/>') + paragraph(run("Ship it.")),
+    styles:
+      '<w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/></w:style>',
   });
   const xlsx = await buildXlsx({
     sheets: [
-      { name: "Revenue", rows: '<row r="1"><c r="A1" t="inlineStr"><is><t>North</t></is></c><c r="B1"><v>1200</v></c></row>' },
+      {
+        name: "Revenue",
+        rows: '<row r="1"><c r="A1" t="inlineStr"><is><t>North</t></is></c><c r="B1"><v>1200</v></c></row>',
+      },
       { name: "Costs", rows: '<row r="1"><c r="A1" t="inlineStr"><is><t>Rent</t></is></c></row>' },
     ],
   });
@@ -166,7 +206,11 @@ it("steps through a message's attachments with the arrow keys and closes on Esca
       ref("plan.docx", "application/octet-stream"),
       ref("budget.xlsx", "application/octet-stream"),
     ],
-    { "people.csv": encoder.encode('name,team\n"Doe, Jane",Platform\n'), "plan.docx": docx, "budget.xlsx": xlsx },
+    {
+      "people.csv": encoder.encode('name,team\n"Doe, Jane",Platform\n'),
+      "plan.docx": docx,
+      "budget.xlsx": xlsx,
+    },
   );
   const card = page.getByRole("button", { name: "Preview people.csv" });
   await userEvent.click(card);
@@ -191,20 +235,25 @@ it("steps through a message's attachments with the arrow keys and closes on Esca
 });
 
 it("shows an SVG from a data URL, which has no origin to run its script as if opened on its own", async () => {
-  const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="10" height="10"/></svg>';
+  const svg =
+    '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="10" height="10"/></svg>';
   await mount([ref("logo.svg", "image/svg+xml")], { "logo.svg": encoder.encode(svg) });
   // Its card's thumbnail too.
-  await expect.poll(() => host!.querySelector("img")?.getAttribute("src") ?? "").toMatch(/^data:image\/svg\+xml;base64,/);
+  await expect
+    .poll(() => host!.querySelector("img")?.getAttribute("src") ?? "")
+    .toMatch(/^data:image\/svg\+xml;base64,/);
   await userEvent.click(page.getByRole("button", { name: "Preview logo.svg" }));
   const image = page.getByRole("dialog").getByRole("img", { name: "logo.svg" });
-  await expect.poll(() => image.element().getAttribute("src") ?? "").toMatch(/^data:image\/svg\+xml;base64,/);
+  await expect
+    .poll(() => image.element().getAttribute("src") ?? "")
+    .toMatch(/^data:image\/svg\+xml;base64,/);
 });
 
 it("keeps focus in the viewer when its next button reaches the last attachment", async () => {
-  await mount(
-    [ref("a.txt", "text/plain"), ref("b.txt", "text/plain")],
-    { "a.txt": encoder.encode("first"), "b.txt": encoder.encode("second") },
-  );
+  await mount([ref("a.txt", "text/plain"), ref("b.txt", "text/plain")], {
+    "a.txt": encoder.encode("first"),
+    "b.txt": encoder.encode("second"),
+  });
   await userEvent.click(page.getByRole("button", { name: "Preview a.txt" }));
   await userEvent.click(page.getByRole("button", { name: "Next attachment" }));
   await expect.element(page.getByText("second")).toBeVisible();
@@ -221,10 +270,9 @@ it("offers a download, without fetching the file, when its type has no preview",
 });
 
 it("shows an untyped file as text when that is what it holds", async () => {
-  await mount(
-    [ref("Dockerfile", "application/octet-stream")],
-    { Dockerfile: encoder.encode("FROM node:22\nRUN npm ci\n") },
-  );
+  await mount([ref("Dockerfile", "application/octet-stream")], {
+    Dockerfile: encoder.encode("FROM node:22\nRUN npm ci\n"),
+  });
   await userEvent.click(page.getByRole("button", { name: "Preview Dockerfile" }));
   await expect.element(page.getByText("FROM node:22")).toBeVisible();
 });
@@ -253,15 +301,25 @@ it("says so when a file cannot be loaded or read, and retries on reopening", asy
 
 // A message carries only small images' bytes; the card of a larger one fetches it to draw.
 it("fetches the image of a card whose message doesn't carry it", async () => {
-  const loadContent = await mount([ref("photo.png", "image/png", undefined, 6 * 1024 * 1024)],
-    { "photo.png": PNG });
+  const loadContent = await mount([ref("photo.png", "image/png", undefined, 6 * 1024 * 1024)], {
+    "photo.png": PNG,
+  });
   await expect.poll(() => host!.querySelector("img")?.getAttribute("src")).toMatch(/^blob:/);
   expect(loadContent).toHaveBeenCalledOnce();
 });
 
 it("offers a file over 25 MB for download instead of fetching it to preview", async () => {
-  const loadContent = await mount([ref("forecast.xlsx",
-    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", undefined, 80 * 1024 * 1024)], {});
+  const loadContent = await mount(
+    [
+      ref(
+        "forecast.xlsx",
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        undefined,
+        80 * 1024 * 1024,
+      ),
+    ],
+    {},
+  );
   await userEvent.click(page.getByRole("button", { name: "Preview forecast.xlsx" }));
   await expect.element(page.getByText("This file is too large to preview.")).toBeVisible();
   expect(loadContent).not.toHaveBeenCalled();
@@ -270,20 +328,37 @@ it("offers a file over 25 MB for download instead of fetching it to preview", as
 // A card shows a few lines of a text file, so it reads no more of it than that.
 it("reads only the start of a text file for its card, and all of a PDF", async () => {
   const loadContent = await mount(
-    [ref("rows.csv", "text/csv", undefined, 20 * 1024 * 1024), ref("report.pdf", "application/pdf")],
-    { "rows.csv": encoder.encode("name,team\n".repeat(1000)), "report.pdf": buildPdf("Quarterly report") },
+    [
+      ref("rows.csv", "text/csv", undefined, 20 * 1024 * 1024),
+      ref("report.pdf", "application/pdf"),
+    ],
+    {
+      "rows.csv": encoder.encode("name,team\n".repeat(1000)),
+      "report.pdf": buildPdf("Quarterly report"),
+    },
   );
   await expect.poll(() => loadContent.mock.calls.length).toBe(2);
-  const limits = Object.fromEntries(loadContent.mock.calls.map(([attachment, , limit]) => [attachment.id, limit]));
+  const limits = Object.fromEntries(
+    loadContent.mock.calls.map(([attachment, , limit]) => [attachment.id, limit]),
+  );
   expect(limits).toEqual({ "rows.csv": 4096, "report.pdf": undefined });
 });
 
 it("lets a download finish when the chat is left, and saves it once on coming back", async () => {
   let resolve!: (bytes: Uint8Array) => void;
-  const workbook = [ref("forecast.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-    undefined, 80 * 1024 * 1024)];
-  const loadContent = await mount(workbook,
-    { "forecast.xlsx": new Promise<Uint8Array>((settle) => { resolve = settle; }) });
+  const workbook = [
+    ref(
+      "forecast.xlsx",
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      undefined,
+      80 * 1024 * 1024,
+    ),
+  ];
+  const loadContent = await mount(workbook, {
+    "forecast.xlsx": new Promise<Uint8Array>((settle) => {
+      resolve = settle;
+    }),
+  });
   const saves = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
   try {
     await userEvent.click(page.getByRole("button", { name: "Preview forecast.xlsx" }));
@@ -313,7 +388,11 @@ it("lets only a download's read finish when the chat is left", async () => {
   let resolve!: (bytes: Uint8Array) => void;
   // Over 25 MB, so only the viewer reads it, and an image, so the viewer does.
   const photo = [ref("photo.png", "image/png", undefined, 40 * 1024 * 1024)];
-  const first = await mount(photo, { "photo.png": new Promise<Uint8Array>((settle) => { resolve = settle; }) });
+  const first = await mount(photo, {
+    "photo.png": new Promise<Uint8Array>((settle) => {
+      resolve = settle;
+    }),
+  });
   const saves = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
   try {
     await userEvent.click(page.getByRole("button", { name: "Preview photo.png" }));
@@ -340,7 +419,9 @@ it("lets only a download's read finish when the chat is left", async () => {
 });
 
 it("aborts its fetches when it goes", async () => {
-  const loadContent = await mount([ref("notes.txt", "text/plain")], { "notes.txt": new Promise(() => {}) });
+  const loadContent = await mount([ref("notes.txt", "text/plain")], {
+    "notes.txt": new Promise(() => {}),
+  });
   await expect.poll(() => loadContent.mock.calls.length).toBe(1);
   const [, signal] = loadContent.mock.calls[0];
   expect(signal.aborted).toBe(false);
@@ -373,9 +454,19 @@ it("stops reading a file the viewer moves on from or closes on", async () => {
 it("saves a file once however often Download is pressed while it loads, even after reopening", async () => {
   let resolve!: (bytes: Uint8Array) => void;
   const loadContent = await mount(
-    [ref("forecast.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-      undefined, 80 * 1024 * 1024)],
-    { "forecast.xlsx": new Promise<Uint8Array>((settle) => { resolve = settle; }) },
+    [
+      ref(
+        "forecast.xlsx",
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        undefined,
+        80 * 1024 * 1024,
+      ),
+    ],
+    {
+      "forecast.xlsx": new Promise<Uint8Array>((settle) => {
+        resolve = settle;
+      }),
+    },
   );
   const saves = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
   try {

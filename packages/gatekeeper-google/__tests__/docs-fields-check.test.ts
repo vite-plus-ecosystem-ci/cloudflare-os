@@ -1,13 +1,17 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { DOCUMENT_FIELDS, GoogleDocsApi } from "../src/docs-api";
 import type { GoogleDocsDocument, GoogleDocsTab } from "../src/docs-api";
 import { GoogleApiError } from "../src/google-response";
 import { buildTab, item, presetLevels } from "./doc-fixture";
 import {
-  docsGetResponse, parseFieldMask, poisonOutsideMask, rawDocsDocument, selectFields,
+  docsGetResponse,
+  parseFieldMask,
+  poisonOutsideMask,
+  rawDocsDocument,
+  selectFields,
 } from "./docs-fields";
 import { checkDocumentFields, failureText, isBearerToken, main } from "./docs-fields-check";
 
@@ -15,7 +19,8 @@ const TOKEN = "recognisable-token";
 const DOCUMENT_ID = "recognisable-document-id";
 const LIST_ID = "recognisable-list-id";
 const OTHER_LIST_ID = "recognisable-other-list-id";
-const USAGE = "usage: pnpm --filter @gadgets/google-gatekeeper check:docs-fields-mask " +
+const USAGE =
+  "usage: pnpm --filter @gadgets/google-gatekeeper check:docs-fields-mask " +
   "<token-file> <document-id>...";
 
 /**
@@ -23,17 +28,23 @@ const USAGE = "usage: pnpm --filter @gadgets/google-gatekeeper check:docs-fields
  * in, named and placed as given.
  */
 function tab(
-  name: string, position: Partial<Pick<GoogleDocsTab, "parentTabId" | "index" | "nestingLevel">> = {},
+  name: string,
+  position: Partial<Pick<GoogleDocsTab, "parentTabId" | "index" | "nestingLevel">> = {},
 ): GoogleDocsTab {
   return {
-    ...buildTab([
-      { runs: [{ text: `Recognisable text of ${name}\n`, style: { bold: true } }] },
-      item(`Recognisable item of ${name}`, LIST_ID),
-    ], {
-      [LIST_ID]: { listProperties: { nestingLevels: presetLevels(true) } },
-      [OTHER_LIST_ID]: { listProperties: { nestingLevels: presetLevels() } },
-    }),
-    tabId: `recognisable-tab-${name}`, title: `Recognisable tab title ${name}`, ...position,
+    ...buildTab(
+      [
+        { runs: [{ text: `Recognisable text of ${name}\n`, style: { bold: true } }] },
+        item(`Recognisable item of ${name}`, LIST_ID),
+      ],
+      {
+        [LIST_ID]: { listProperties: { nestingLevels: presetLevels(true) } },
+        [OTHER_LIST_ID]: { listProperties: { nestingLevels: presetLevels() } },
+      },
+    ),
+    tabId: `recognisable-tab-${name}`,
+    title: `Recognisable tab title ${name}`,
+    ...position,
   };
 }
 
@@ -67,9 +78,17 @@ function edited(edit: (document: GoogleDocsDocument) => void): unknown {
 const WHOLE = wholeAnswer(DOCUMENT);
 
 /** Google's answer to a read whose field mask it does not take. */
-const refusal = () => Response.json({
-  error: { code: 400, status: "INVALID_ARGUMENT", message: "Request contains an invalid argument." },
-}, { status: 400 });
+const refusal = () =>
+  Response.json(
+    {
+      error: {
+        code: 400,
+        status: "INVALID_ARGUMENT",
+        message: "Request contains an invalid argument.",
+      },
+    },
+    { status: 400 },
+  );
 
 /**
  * An answer Google gives only to the second request for it and to those after: the first gets a
@@ -104,8 +123,11 @@ function stubGoogle(answers: Partial<Record<Read, unknown>> = {}) {
   let fetch = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
     let url = new URL(input.toString());
     let headers = new Headers(init?.headers);
-    let read: Read = headers.has("X-Goog-FieldMask") ? "masked"
-      : url.searchParams.has("fields") ? "tab IDs" : "whole";
+    let read: Read = headers.has("X-Goog-FieldMask")
+      ? "masked"
+      : url.searchParams.has("fields")
+        ? "tab IDs"
+        : "whole";
     let given = answers[read] ?? WHOLE;
     let answer: unknown = typeof given === "function" ? given() : given;
     return answer instanceof Response ? answer.clone() : docsGetResponse(url, headers, answer);
@@ -129,7 +151,7 @@ let printed: string[] = [];
 /** Runs the script with `argv`, giving its exit code and the lines it printed. */
 async function run(...argv: string[]): Promise<{ code: number; lines: string[] }> {
   let lines: string[] = [];
-  let code = await main(argv, line => {
+  let code = await main(argv, (line) => {
     lines.push(line);
     printed.push(line);
   });
@@ -171,42 +193,68 @@ describe("the check of the field mask against Google", () => {
   });
 
   it.each([
-    ["a text run's style", (document: GoogleDocsDocument) => {
-      document.tabs[0].body.content[1].paragraph!.elements[0].textRun!.textStyle!.bold = false;
-    }, "tabs[0].tab.body.content[1].paragraph.elements[0].textRun.textStyle.bold"],
-    ["a list's nesting level", (document: GoogleDocsDocument) => {
-      document.tabs[1].lists[LIST_ID].listProperties!.nestingLevels![1].glyphType = "ROMAN";
-    }, "tabs[1].tab.lists.*.listProperties.nestingLevels[1].glyphType"],
-    ["the order of the lists", (document: GoogleDocsDocument) => {
-      let [first] = document.tabs;
-      first.lists = Object.fromEntries(Object.entries(first.lists).toReversed());
-    }, "tabs[0].tab.lists"],
-    ["a write marker", (document: GoogleDocsDocument) => {
-      document.tabs[2].namedRanges = {
-        "gadgets-write-recognisable-write": {
-          namedRanges: [{ namedRangeId: "recognisable-range-id", name: "gadgets-write-recognisable-write" }],
-        },
-      };
-    }, "tabs[2].writeMarkers[0]"],
-    ["a tab's title", (document: GoogleDocsDocument) => {
-      document.tabs[1].title = "Recognisable other tab title";
-    }, "outline[1].title"],
-  ])("names the first place the copies differ, without a key or a value: %s", async (
-    _case, edit, path,
-  ) => {
-    let masked = edited(edit);
-    stubGoogle({ masked });
+    [
+      "a text run's style",
+      (document: GoogleDocsDocument) => {
+        document.tabs[0].body.content[1].paragraph!.elements[0].textRun!.textStyle!.bold = false;
+      },
+      "tabs[0].tab.body.content[1].paragraph.elements[0].textRun.textStyle.bold",
+    ],
+    [
+      "a list's nesting level",
+      (document: GoogleDocsDocument) => {
+        document.tabs[1].lists[LIST_ID].listProperties!.nestingLevels![1].glyphType = "ROMAN";
+      },
+      "tabs[1].tab.lists.*.listProperties.nestingLevels[1].glyphType",
+    ],
+    [
+      "the order of the lists",
+      (document: GoogleDocsDocument) => {
+        let [first] = document.tabs;
+        first.lists = Object.fromEntries(Object.entries(first.lists).toReversed());
+      },
+      "tabs[0].tab.lists",
+    ],
+    [
+      "a write marker",
+      (document: GoogleDocsDocument) => {
+        document.tabs[2].namedRanges = {
+          "gadgets-write-recognisable-write": {
+            namedRanges: [
+              { namedRangeId: "recognisable-range-id", name: "gadgets-write-recognisable-write" },
+            ],
+          },
+        };
+      },
+      "tabs[2].writeMarkers[0]",
+    ],
+    [
+      "a tab's title",
+      (document: GoogleDocsDocument) => {
+        document.tabs[1].title = "Recognisable other tab title";
+      },
+      "outline[1].title",
+    ],
+  ])(
+    "names the first place the copies differ, without a key or a value: %s",
+    async (_case, edit, path) => {
+      let masked = edited(edit);
+      stubGoogle({ masked });
 
-    expect(await checkDocumentFields(TOKEN, DOCUMENT_ID)).toMatchObject({
-      maskedStatus: 200, unmaskedStatus: 200, sameRevision: true, equal: false,
-      firstDifference: path,
-    });
-    let { code, lines } = await run(tokenFile, DOCUMENT_ID);
+      expect(await checkDocumentFields(TOKEN, DOCUMENT_ID)).toMatchObject({
+        maskedStatus: 200,
+        unmaskedStatus: 200,
+        sameRevision: true,
+        equal: false,
+        firstDifference: path,
+      });
+      let { code, lines } = await run(tokenFile, DOCUMENT_ID);
 
-    expect(lines).toHaveLength(1);
-    expect(lines[0]).toContain(`; 3 tabs; copies DIFFER, first at ${path}; ${TAB_IDS}`);
-    expect(code).toBe(1);
-  });
+      expect(lines).toHaveLength(1);
+      expect(lines[0]).toContain(`; 3 tabs; copies DIFFER, first at ${path}; ${TAB_IDS}`);
+      expect(code).toBe(1);
+    },
+  );
 
   it("reports a refused mask", async () => {
     silenceLogs();
@@ -228,7 +276,7 @@ describe("the check of the field mask against Google", () => {
 
   it("says when the document changed between the two reads", async () => {
     stubGoogle({
-      whole: edited(document => {
+      whole: edited((document) => {
         document.revisionId = "recognisable-later-revision";
       }),
     });
@@ -244,7 +292,7 @@ describe("the check of the field mask against Google", () => {
   });
 
   it("counts a document with no revision as changed", async () => {
-    let unrevised = edited(document => {
+    let unrevised = edited((document) => {
       delete document.revisionId;
     });
     stubGoogle({ masked: unrevised, whole: unrevised });
@@ -267,7 +315,8 @@ describe("the check of the field mask against Google", () => {
     await vi.advanceTimersByTimeAsync(60_000);
 
     expect(await running).toEqual({
-      code: 0, lines: [`document 1: ${SIZES}; 3 tabs; copies equal; ${TAB_IDS}`],
+      code: 0,
+      lines: [`document 1: ${SIZES}; 3 tabs; copies equal; ${TAB_IDS}`],
     });
     // Each full read twice, and the tab IDs.
     expect(fetch).toHaveBeenCalledTimes(5);
@@ -276,7 +325,7 @@ describe("the check of the field mask against Google", () => {
   it("refuses to compare two reads when the full read carries no field mask", async () => {
     let fetch = stubGoogle();
     // A client that asks for the same fields in the URL: both of its reads keep their mask.
-    vi.spyOn(GoogleDocsApi.prototype, "getDocument").mockImplementation(async documentId => {
+    vi.spyOn(GoogleDocsApi.prototype, "getDocument").mockImplementation(async (documentId) => {
       let fields = encodeURIComponent(DOCUMENT_FIELDS);
       await globalThis.fetch(
         `https://docs.googleapis.com/v1/documents/${documentId}?includeTabsContent=true&fields=${fields}`,
@@ -352,7 +401,8 @@ describe("the check of the field mask against Google", () => {
     writeFileSync(twoLines, `${TOKEN}\nsecond-line\n`);
     let refused = await run(twoLines, DOCUMENT_ID);
     expect(refused).toEqual({
-      code: 2, lines: [USAGE, "the token file must hold one line: an access token"],
+      code: 2,
+      lines: [USAGE, "the token file must hold one line: an access token"],
     });
     expect(fetch).not.toHaveBeenCalled();
 
@@ -372,12 +422,23 @@ describe("the check of the field mask against Google", () => {
   it("tells a failure by the client's message, and anything else by its class", () => {
     class QuotingError extends Error {}
 
-    expect(failureText(new GoogleApiError("Google Docs get document failed [http=404]", "NOT_FOUND", [], false, 404)))
-      .toBe("Google Docs get document failed [http=404]");
-    expect(failureText(new Error("Google Docs returned an invalid tab")))
-      .toBe("Google Docs returned an invalid tab");
-    expect(failureText(new TypeError(`"Bearer ${TOKEN}" is an invalid header value.`)))
-      .toBe("TypeError");
+    expect(
+      failureText(
+        new GoogleApiError(
+          "Google Docs get document failed [http=404]",
+          "NOT_FOUND",
+          [],
+          false,
+          404,
+        ),
+      ),
+    ).toBe("Google Docs get document failed [http=404]");
+    expect(failureText(new Error("Google Docs returned an invalid tab"))).toBe(
+      "Google Docs returned an invalid tab",
+    );
+    expect(failureText(new TypeError(`"Bearer ${TOKEN}" is an invalid header value.`))).toBe(
+      "TypeError",
+    );
     expect(failureText(new Error(`fetch failed for /v1/documents/${DOCUMENT_ID}`))).toBe("Error");
     expect(failureText(new QuotingError(`Google Docs ${DOCUMENT_ID}`))).toBe("QuotingError");
     expect(failureText(`a thrown ${TOKEN}`)).toBe("an error");
@@ -402,8 +463,9 @@ describe("the check of the field mask against Google", () => {
       let headers = new Headers(init?.headers);
       expect(input.toString()).not.toContain(TOKEN);
       expect(init?.body).toBeUndefined();
-      expect([...headers].filter(([, value]) => value.includes(TOKEN)))
-        .toEqual([["authorization", `Bearer ${TOKEN}`]]);
+      expect([...headers].filter(([, value]) => value.includes(TOKEN))).toEqual([
+        ["authorization", `Bearer ${TOKEN}`],
+      ]);
       return headers.get("X-Goog-FieldMask");
     });
     // The read with the mask, the same read with the mask taken off, and the tab IDs.
@@ -413,7 +475,12 @@ describe("the check of the field mask against Google", () => {
   it("prints its usage and returns 2 without a token file or a document id", async () => {
     let fetch = stubGoogle();
 
-    for (let argv of [[], [tokenFile], [join(root, "no-such-file.txt"), DOCUMENT_ID], [root, DOCUMENT_ID]]) {
+    for (let argv of [
+      [],
+      [tokenFile],
+      [join(root, "no-such-file.txt"), DOCUMENT_ID],
+      [root, DOCUMENT_ID],
+    ]) {
       expect(await run(...argv)).toEqual({ code: 2, lines: [USAGE] });
     }
     expect(fetch).not.toHaveBeenCalled();

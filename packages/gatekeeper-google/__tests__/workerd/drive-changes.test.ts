@@ -1,11 +1,13 @@
 import { env } from "cloudflare:test";
-import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vite-plus/test";
 import { APPROVAL_READ_MAX_MS } from "../../src/drive-api";
 import type { DriveBindingScope } from "../../src/drive-session";
 import type { DriveAccess, DriveEntry, GoogleDriveFolderSession } from "../../src/drive-types";
 import type { DriveFileReadOptions } from "../../src/drive-read-types";
 import {
-  DRIVE_WRITES_GRANT, GOOGLE_DRIVE_RESOURCE, type DriveAccessLevel,
+  DRIVE_WRITES_GRANT,
+  GOOGLE_DRIVE_RESOURCE,
+  type DriveAccessLevel,
 } from "../../src/resources";
 import { DRIVE_DOCS_KINDS, DRIVE_SHEETS_KINDS, DRIVE_SLIDES_KINDS } from "../drive-edit-kinds";
 import { presentation, shape, slide, text } from "../slides-fixture";
@@ -54,7 +56,7 @@ const READ_ONLY_ACCOUNT =
 const GRANT_MISSING =
   "Changes need a permission this Google account hasn't granted, or no longer grants. In " +
   "Workshop, start adding a Google Drive connection for this account, choose all of Drive or a " +
-  "folder, then \"Read and write\", and select \"Allow changes\". The permission covers every " +
+  'folder, then "Read and write", and select "Allow changes". The permission covers every ' +
   "read and write Drive connection on the account, so the dialog can then be closed.";
 const DEPLOYMENT_READ_ONLY =
   "This deployment keeps Google Drive read-only, so no Google Drive connection can make " +
@@ -74,8 +76,8 @@ const THROUGH_SHORTCUT =
   "commented on, shared, listed for who they are shared with, or moved.";
 const ACCESS_NAME =
   "That does not name access. Pass the id of an entry listAccess() returned, or a grantee: " +
-  "{ type: \"user\", emailAddress }, { type: \"group\", emailAddress }, " +
-  "{ type: \"domain\", domain } or { type: \"anyone\" }.";
+  '{ type: "user", emailAddress }, { type: "group", emailAddress }, ' +
+  '{ type: "domain", domain } or { type: "anyone" }.';
 const SHARED_DRIVE_ROOT =
   "A shared drive's own sharing is its membership, which is neither listed nor changed here. " +
   "Its members are listed as inherited access on any file or folder in the drive.";
@@ -184,14 +186,31 @@ const COPY_SHARING =
 
 type Role = "reader" | "commenter" | "writer" | "fileOrganizer" | "organizer" | "owner";
 const RANK: Record<Role, number> = {
-  reader: 0, commenter: 1, writer: 2, fileOrganizer: 3, organizer: 4, owner: 5,
+  reader: 0,
+  commenter: 1,
+  writer: 2,
+  fileOrganizer: 3,
+  organizer: 4,
+  owner: 5,
 };
 
 type FakeFile = {
-  name: string; mimeType: string; modifiedTime: string; parents: string[]; driveId?: string;
-  trashed: boolean; canListChildren: boolean; canComment: boolean; canShare: boolean;
-  canAddChildren: boolean; canMoveItemWithinDrive: boolean; canRename: boolean; canCopy: boolean;
-  canEdit: boolean; canModifyContent: boolean; canDownload: boolean;
+  name: string;
+  mimeType: string;
+  modifiedTime: string;
+  parents: string[];
+  driveId?: string;
+  trashed: boolean;
+  canListChildren: boolean;
+  canComment: boolean;
+  canShare: boolean;
+  canAddChildren: boolean;
+  canMoveItemWithinDrive: boolean;
+  canRename: boolean;
+  canCopy: boolean;
+  canEdit: boolean;
+  canModifyContent: boolean;
+  canDownload: boolean;
   /** Set on a shortcut: the file or folder it points to. */
   shortcutTargetId?: string;
   /** A file's bytes, as text: what a download answers, and its size. */
@@ -205,8 +224,12 @@ type FakeFile = {
 
 /** Access given on one file itself. Anyone's carries no ID of its own: its form decides it. */
 type Grant = {
-  type: "user" | "group" | "domain" | "anyone"; role: Role;
-  emailAddress?: string; displayName?: string; domain?: string; allowFileDiscovery?: boolean;
+  type: "user" | "group" | "domain" | "anyone";
+  role: Role;
+  emailAddress?: string;
+  displayName?: string;
+  domain?: string;
+  allowFileDiscovery?: boolean;
   /**
    * The ID it is listed under, in place of its grantee's own: what makes a second permission of
    * one address, a list Drive is not known to send.
@@ -218,25 +241,47 @@ type Grant = {
 
 type Detail = { permissionType: "file"; role: Role; inherited: boolean };
 type WirePermission = Omit<Grant, "role" | "deleted"> & {
-  id: string; role: Role; deleted: boolean; permissionDetails: Detail[];
+  id: string;
+  role: Role;
+  deleted: boolean;
+  permissionDetails: Detail[];
 };
 
 type Answer = { status: number; reason?: string };
 
 function driveError({ status, reason }: Answer): Response {
   let message = `Request failed: ${status}.`;
-  return Response.json({
-    error: { code: status, message, errors: reason ? [{ message, domain: "global", reason }] : [] },
-  }, { status });
+  return Response.json(
+    {
+      error: {
+        code: status,
+        message,
+        errors: reason ? [{ message, domain: "global", reason }] : [],
+      },
+    },
+    { status },
+  );
 }
 
 function file(mimeType: string, parents: string[], overrides: Partial<FakeFile> = {}): FakeFile {
   let folder = mimeType === FOLDER_MIME;
   return {
-    name: "", mimeType, modifiedTime: "2026-10-20T09:00:00Z", parents, trashed: false,
-    canListChildren: folder, canComment: !folder, canShare: true, canAddChildren: folder,
-    canMoveItemWithinDrive: true, canRename: true, canCopy: !folder, canEdit: true,
-    canModifyContent: true, canDownload: true, ...overrides,
+    name: "",
+    mimeType,
+    modifiedTime: "2026-10-20T09:00:00Z",
+    parents,
+    trashed: false,
+    canListChildren: folder,
+    canComment: !folder,
+    canShare: true,
+    canAddChildren: folder,
+    canMoveItemWithinDrive: true,
+    canRename: true,
+    canCopy: !folder,
+    canEdit: true,
+    canModifyContent: true,
+    canDownload: true,
+    ...overrides,
   };
 }
 
@@ -246,7 +291,7 @@ type StalledRequest = "listing" | "download" | "batch";
 /** Google Drive's files, parents, capabilities and permissions as far as these tests need them. */
 /** Settles once `done()` holds, checked on a timer of the caller's own. */
 async function until(done: () => boolean): Promise<void> {
-  while (!done()) await new Promise(resolve => setTimeout(resolve, 1));
+  while (!done()) await new Promise((resolve) => setTimeout(resolve, 1));
 }
 
 class DriveProvider {
@@ -273,7 +318,10 @@ class DriveProvider {
   readonly requests: { call: string; token: string }[] = [];
   /** Every write, with its query and body. */
   readonly writes: {
-    call: string; query: Record<string, string>; body: Record<string, unknown>; token: string;
+    call: string;
+    query: Record<string, string>;
+    body: Record<string, unknown>;
+    token: string;
   }[] = [];
   /**
    * How the next write answers: a status, and a reason when one is given, having changed nothing;
@@ -293,7 +341,10 @@ class DriveProvider {
   #native = 0;
   /** Every upload Drive finished: the file it made or replaced, and the bytes it took, as text. */
   readonly uploads: {
-    fileId: string; metadata: Record<string, unknown>; contentType: string; content: string;
+    fileId: string;
+    metadata: Record<string, unknown>;
+    contentType: string;
+    content: string;
   }[] = [];
   /**
    * How the next upload's last chunk answers: `lost` finishes the upload, then loses the answer, as
@@ -311,9 +362,15 @@ class DriveProvider {
   /** IDs files were made under, which Drive never gives a new file again. */
   readonly #used = new Set<string>();
   /** The open upload sessions, by their ID. */
-  readonly #sessions = new Map<string, {
-    replace?: string; metadata: Record<string, unknown>; contentType: string; received: Uint8Array[];
-  }>();
+  readonly #sessions = new Map<
+    string,
+    {
+      replace?: string;
+      metadata: Record<string, unknown>;
+      contentType: string;
+      received: Uint8Array[];
+    }
+  >();
   /** How many upload sessions were opened, and how many revisions uploads made. */
   #opened = 0;
   #made = 0;
@@ -327,8 +384,10 @@ class DriveProvider {
   /** The request held before it answers, once, and whether it was reached and released. */
   #stall?: { request: StalledRequest; reading?: string; reached: boolean; released: boolean };
   #people = new Map<string, string>([
-    ["me@example.com", "perm-A"], ["other@partner.example", "perm-B"],
-    ["bob@example.com", "perm-bob"], ["carol@example.com", "perm-carol"],
+    ["me@example.com", "perm-A"],
+    ["other@partner.example", "perm-B"],
+    ["bob@example.com", "perm-bob"],
+    ["carol@example.com", "perm-carol"],
     ["team@example.com", "perm-team"],
   ]);
   /** Every comment posted, in the wire shape, by its file's ID and its own. */
@@ -349,12 +408,21 @@ class DriveProvider {
   hold(call: string): { reached: Promise<void>; release: () => void } {
     let state = { reached: false, released: false };
     this.#holds.set(call, state);
-    return { reached: until(() => state.reached), release: () => { state.released = true; } };
+    return {
+      reached: until(() => state.reached),
+      release: () => {
+        state.released = true;
+      },
+    };
   }
 
   install(): this {
-    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) =>
-      this.#handle(new Request(input, init))));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) =>
+        this.#handle(new Request(input, init)),
+      ),
+    );
     return this;
   }
 
@@ -399,25 +467,30 @@ class DriveProvider {
   post(fileId: string, content: string): { id: string } {
     let now = new Date().toISOString();
     let comment = {
-      id: `doco.${String(this.#posted.size + 1).padStart(22, "A")}`, content, htmlContent: content,
-      author: { displayName: "Test User", me: true }, createdTime: now, modifiedTime: now,
-      deleted: false, replies: [],
+      id: `doco.${String(this.#posted.size + 1).padStart(22, "A")}`,
+      content,
+      htmlContent: content,
+      author: { displayName: "Test User", me: true },
+      createdTime: now,
+      modifiedTime: now,
+      deleted: false,
+      replies: [],
     };
-    this.comments.set(fileId, [...this.comments.get(fileId) ?? [], content]);
+    this.comments.set(fileId, [...(this.comments.get(fileId) ?? []), content]);
     this.#posted.set(`${fileId}/${comment.id}`, comment);
     return comment;
   }
 
   /** What is given on `fileId` itself, as `[ID, role]`. */
   direct(fileId: string): [string, Role][] {
-    return this.#direct(fileId).map(grant => [this.#id(grant), grant.role]);
+    return this.#direct(fileId).map((grant) => [this.#id(grant), grant.role]);
   }
 
   /** `fileId`'s permissions as Drive lists them. */
   access(fileId: string): WirePermission[] {
-    let direct = new Map(this.#direct(fileId).map(grant => [this.#key(grant), grant]));
+    let direct = new Map(this.#direct(fileId).map((grant) => [this.#key(grant), grant]));
     let inherited = this.#inherited(fileId);
-    return [...new Set([...inherited.keys(), ...direct.keys()])].flatMap(key => {
+    return [...new Set([...inherited.keys(), ...direct.keys()])].flatMap((key) => {
       let above = inherited.get(key);
       let own = direct.get(key);
       let shown = own ?? above?.grant;
@@ -427,24 +500,30 @@ class DriveProvider {
         ...(own ? [{ permissionType: "file" as const, role: own.role, inherited: false }] : []),
       ];
       let { role: _role, deleted, ...grantee } = shown;
-      return [{
-        ...grantee, id: this.#id(shown), deleted: deleted === true, permissionDetails: details,
-        role: details.map(detail => detail.role).reduce((top, role) =>
-          RANK[role] > RANK[top] ? role : top),
-      }];
+      return [
+        {
+          ...grantee,
+          id: this.#id(shown),
+          deleted: deleted === true,
+          permissionDetails: details,
+          role: details
+            .map((detail) => detail.role)
+            .reduce((top, role) => (RANK[role] > RANK[top] ? role : top)),
+        },
+      ];
     });
   }
 
   /** Changes whether a link on `fileId` can be found by searching, and with it the ID it is listed under. */
   setLinkForm(fileId: string, discoverable: boolean): void {
-    let link = this.#direct(fileId).find(grant => grant.type === "anyone");
+    let link = this.#direct(fileId).find((grant) => grant.type === "anyone");
     if (!link) throw new Error(`No link on ${fileId}`);
     link.allowFileDiscovery = discoverable;
   }
 
   #direct(fileId: string): Grant[] {
     let list = this.grants.get(fileId);
-    if (!list) this.grants.set(fileId, list = []);
+    if (!list) this.grants.set(fileId, (list = []));
     return list;
   }
 
@@ -455,9 +534,12 @@ class DriveProvider {
     }
     let name = emailAddress.split("@")[0];
     return {
-      type: emailAddress === TEAM.emailAddress ? "group" : "user", emailAddress,
-      displayName: emailAddress === ACCOUNT_A.emailAddress ? "Test User"
-        : name.charAt(0).toUpperCase() + name.slice(1),
+      type: emailAddress === TEAM.emailAddress ? "group" : "user",
+      emailAddress,
+      displayName:
+        emailAddress === ACCOUNT_A.emailAddress
+          ? "Test User"
+          : name.charAt(0).toUpperCase() + name.slice(1),
     };
   }
 
@@ -477,8 +559,11 @@ class DriveProvider {
   #inherited(fileId: string): Map<string, { grant: Grant; role: Role }> {
     let found = new Map<string, { grant: Grant; role: Role }>();
     let seen = new Set<string>();
-    for (let above = this.files.get(fileId)?.parents[0]; above !== undefined && !seen.has(above);
-        above = this.files.get(above)?.parents[0]) {
+    for (
+      let above = this.files.get(fileId)?.parents[0];
+      above !== undefined && !seen.has(above);
+      above = this.files.get(above)?.parents[0]
+    ) {
       seen.add(above);
       if (!this.files.has(above)) break;
       for (let grant of this.#direct(above)) {
@@ -496,7 +581,10 @@ class DriveProvider {
    */
   #fileJson(id: string, held: FakeFile, fields: string | null = null) {
     return {
-      id, name: held.name || id, mimeType: held.mimeType, modifiedTime: held.modifiedTime,
+      id,
+      name: held.name || id,
+      mimeType: held.mimeType,
+      modifiedTime: held.modifiedTime,
       ...(held.parents.length ? { parents: held.parents } : {}),
       ...(held.driveId ? { driveId: held.driveId } : {}),
       ...(held.shortcutTargetId ? { shortcutDetails: { targetId: held.shortcutTargetId } } : {}),
@@ -506,22 +594,32 @@ class DriveProvider {
       ...(held.sha256Checksum ? { sha256Checksum: held.sha256Checksum } : {}),
       trashed: held.trashed,
       capabilities: {
-        canListChildren: held.canListChildren, canComment: held.canComment,
-        canShare: held.canShare, canAddChildren: held.canAddChildren,
-        canMoveItemWithinDrive: held.canMoveItemWithinDrive, canRename: held.canRename,
-        canCopy: held.canCopy, canEdit: held.canEdit, canModifyContent: held.canModifyContent,
-        ...(fields === null || fields.includes("canDownload") ? { canDownload: held.canDownload } : {}),
+        canListChildren: held.canListChildren,
+        canComment: held.canComment,
+        canShare: held.canShare,
+        canAddChildren: held.canAddChildren,
+        canMoveItemWithinDrive: held.canMoveItemWithinDrive,
+        canRename: held.canRename,
+        canCopy: held.canCopy,
+        canEdit: held.canEdit,
+        canModifyContent: held.canModifyContent,
+        ...(fields === null || fields.includes("canDownload")
+          ? { canDownload: held.canDownload }
+          : {}),
       },
     };
   }
 
   async #batch(body: string): Promise<Response> {
     let boundary = "changes_batch";
-    let asked = [...body.matchAll(/GET \/drive\/v3\/files\/([^?]+)\?(\S*)/g)]
-      .map(match => ({
-        id: decodeURIComponent(match[1]), fields: new URLSearchParams(match[2]).get("fields"),
-      }));
-    await this.#stalled("batch", asked.map(({ id }) => id));
+    let asked = [...body.matchAll(/GET \/drive\/v3\/files\/([^?]+)\?(\S*)/g)].map((match) => ({
+      id: decodeURIComponent(match[1]),
+      fields: new URLSearchParams(match[2]).get("fields"),
+    }));
+    await this.#stalled(
+      "batch",
+      asked.map(({ id }) => id),
+    );
     let parts = asked.map(({ id, fields }, index) => {
       let held = this.files.get(id);
       // As Drive does, a name only for a part whose mask asks for one.
@@ -529,9 +627,14 @@ class DriveProvider {
       let { name: _name, ...unnamed } = json ?? { name: "" };
       let shown = json && (fields?.split(",").includes("name") ? json : unnamed);
       return [
-        `--${boundary}`, "Content-Type: application/http", `Content-ID: <response-item-${index}>`,
-        "", held ? "HTTP/1.1 200 OK" : "HTTP/1.1 404 Not Found", "Content-Type: application/json",
-        "", shown ? JSON.stringify(shown) : "{}",
+        `--${boundary}`,
+        "Content-Type: application/http",
+        `Content-ID: <response-item-${index}>`,
+        "",
+        held ? "HTTP/1.1 200 OK" : "HTTP/1.1 404 Not Found",
+        "Content-Type: application/json",
+        "",
+        shown ? JSON.stringify(shown) : "{}",
       ].join("\r\n");
     });
     return new Response(`${parts.join("\r\n")}\r\n--${boundary}--\r\n`, {
@@ -576,27 +679,43 @@ class DriveProvider {
     let query = url.searchParams.get("q") ?? "";
     if (call === "GET /drive/v3/files" && query.includes(SHORTCUT_MIME)) {
       let parent = /'([^']+)' in parents/.exec(query)?.[1];
-      let files = [...this.files].filter(([, held]) => held.mimeType === SHORTCUT_MIME &&
-        !held.trashed && parent !== undefined && held.parents.includes(parent));
+      let files = [...this.files].filter(
+        ([, held]) =>
+          held.mimeType === SHORTCUT_MIME &&
+          !held.trashed &&
+          parent !== undefined &&
+          held.parents.includes(parent),
+      );
       return Response.json({ files: files.map(([id, held]) => this.#fileJson(id, held, fields)) });
     }
     // A file looked for by the token it carries, in the shared drive a drive corpus names, or a
     // folder's live children, those of one name when the query names it. Files in the trash match
     // only a query that does not leave them out.
     let byToken =
-      /appProperties has \{ key='(gadgetsCopyToken|gadgetsUploadToken)' and value='([^']+)' \}/.exec(query);
+      /appProperties has \{ key='(gadgetsCopyToken|gadgetsUploadToken)' and value='([^']+)' \}/.exec(
+        query,
+      );
     let parent = /'([^']+)' in parents/.exec(query)?.[1];
     let named = /name = '((?:[^'\\]|\\.)*)'/.exec(query)?.[1].replace(/\\(.)/g, "$1");
     let live = query.includes("trashed = false");
-    let inDrive = url.searchParams.get("corpora") === "drive" ? url.searchParams.get("driveId") : undefined;
+    let inDrive =
+      url.searchParams.get("corpora") === "drive" ? url.searchParams.get("driveId") : undefined;
     if (call === "GET /drive/v3/files" && (byToken !== null || parent !== undefined)) {
-      let files = [...this.files].filter(([id, held]) => !(live && held.trashed) && (byToken === null
-        ? held.parents.includes(parent ?? "") && (named === undefined || (held.name || id) === named)
-        : !this.searchLags && held.appProperties?.[byToken[1]] === byToken[2] &&
-          (inDrive === undefined || held.driveId === inDrive)));
+      let files = [...this.files].filter(
+        ([id, held]) =>
+          !(live && held.trashed) &&
+          (byToken === null
+            ? held.parents.includes(parent ?? "") &&
+              (named === undefined || (held.name || id) === named)
+            : !this.searchLags &&
+              held.appProperties?.[byToken[1]] === byToken[2] &&
+              (inDrive === undefined || held.driveId === inDrive)),
+      );
       if (byToken !== null) {
         // Drive promises no order without `orderBy`: this one answers a search by token newest first.
-        return Response.json({ files: files.toReversed().map(([id, held]) => this.#fileJson(id, held, fields)) });
+        return Response.json({
+          files: files.toReversed().map(([id, held]) => this.#fileJson(id, held, fields)),
+        });
       }
       await this.#stalled("listing");
       let start = Number(url.searchParams.get("pageToken") ?? 0);
@@ -607,8 +726,9 @@ class DriveProvider {
       });
     }
     let match =
-      /^\/drive\/v3\/files\/([^/]+)(?:\/(permissions|comments|copy|revisions|export)(?:\/([^/]+))?)?$/
-        .exec(url.pathname);
+      /^\/drive\/v3\/files\/([^/]+)(?:\/(permissions|comments|copy|revisions|export)(?:\/([^/]+))?)?$/.exec(
+        url.pathname,
+      );
     if (!match) throw new Error(`Unexpected provider request: ${call}`);
     let [, rawFileId, collection, rawItemId] = match;
     let asked = decodeURIComponent(rawFileId);
@@ -627,7 +747,7 @@ class DriveProvider {
         return failed ? driveError(failed) : Response.json(this.#fileJson(fileId, held, fields));
       }
       if (request.method !== "PATCH") throw new Error(`Unexpected provider request: ${call}`);
-      let body = await request.json() as Record<string, unknown>;
+      let body = (await request.json()) as Record<string, unknown>;
       if (typeof body.name === "string") {
         let name = body.name;
         // Drive refuses to rename the top level of My Drive, which says it can be renamed.
@@ -645,14 +765,14 @@ class DriveProvider {
       return this.#write(call, url, token, {}, () => {
         // A parent already swapped is left as it is.
         if (add !== null && !held.parents.includes(add)) {
-          held.parents = [...held.parents.filter(parent => parent !== remove), add];
+          held.parents = [...held.parents.filter((parent) => parent !== remove), add];
         }
         return Response.json({ id: fileId, parents: held.parents });
       });
     }
 
     if (collection === "copy") {
-      let body = await request.json() as Record<string, unknown>;
+      let body = (await request.json()) as Record<string, unknown>;
       return this.#write(call, url, token, body, () => this.#copy(held, body));
     }
 
@@ -662,7 +782,7 @@ class DriveProvider {
 
     if (collection === "revisions") {
       let revision = decodeURIComponent(rawItemId ?? "");
-      let body = await request.json() as Record<string, unknown>;
+      let body = (await request.json()) as Record<string, unknown>;
       let refused = this.nextKeep;
       this.nextKeep = undefined;
       if (refused) return driveError(refused);
@@ -679,9 +799,10 @@ class DriveProvider {
         return posted ? Response.json(posted) : driveError({ status: 404, reason: "notFound" });
       }
       if (request.method === "GET") return Response.json({ comments: [] });
-      let body = await request.json() as Record<string, unknown>;
+      let body = (await request.json()) as Record<string, unknown>;
       return this.#write(call, url, token, body, () =>
-        Response.json(this.post(fileId, String(body.content ?? ""))));
+        Response.json(this.post(fileId, String(body.content ?? ""))),
+      );
     }
 
     // Google refuses a file's permissions, read or written, to an account that cannot share it.
@@ -696,15 +817,17 @@ class DriveProvider {
           ...(this.endless.has(fileId) ? { nextPageToken: `page-${this.requests.length}` } : {}),
         });
       }
-      let body = await request.json() as Record<string, unknown>;
+      let body = (await request.json()) as Record<string, unknown>;
       return this.#write(call, url, token, body, () =>
-        held.canShare ? this.#create(fileId, body) : cannotShare());
+        held.canShare ? this.#create(fileId, body) : cannotShare(),
+      );
     }
     let permissionId = decodeURIComponent(rawItemId);
     if (request.method === "PATCH") {
-      let body = await request.json() as Record<string, unknown>;
+      let body = (await request.json()) as Record<string, unknown>;
       return this.#write(call, url, token, body, () =>
-        this.#update(fileId, permissionId, body.role as Role));
+        this.#update(fileId, permissionId, body.role as Role),
+      );
     }
     if (request.method === "DELETE") {
       return this.#write(call, url, token, {}, () => this.#delete(fileId, permissionId));
@@ -713,7 +836,11 @@ class DriveProvider {
   }
 
   async #write(
-    call: string, url: URL, token: string, body: Record<string, unknown>, make: () => Response,
+    call: string,
+    url: URL,
+    token: string,
+    body: Record<string, unknown>,
+    make: () => Response,
   ): Promise<Response> {
     this.writes.push({ call, query: Object.fromEntries(url.searchParams), body, token });
     let outcome = this.nextWrite;
@@ -736,13 +863,19 @@ class DriveProvider {
     let mimeType = typeof body.mimeType === "string" ? body.mimeType : source.mimeType;
     let { appProperties: kept, driveId: _driveId, ...copied } = source;
     let patch = (body.appProperties ?? {}) as Record<string, string | null>;
-    let appProperties = Object.fromEntries(Object.entries({ ...kept, ...patch })
-      .filter((entry): entry is [string, string] => entry[1] !== null));
+    let appProperties = Object.fromEntries(
+      Object.entries({ ...kept, ...patch }).filter(
+        (entry): entry is [string, string] => entry[1] !== null,
+      ),
+    );
     let parents = body.parents as string[];
     // The copy is in the drive of the folder it goes into.
     let driveId = this.files.get(parents[0] ?? "")?.driveId;
     this.files.set(id, {
-      ...copied, name: String(body.name), mimeType, parents,
+      ...copied,
+      name: String(body.name),
+      mimeType,
+      parents,
       modifiedTime: new Date().toISOString(),
       ...(driveId ? { driveId } : {}),
       ...(Object.keys(appProperties).length ? { appProperties } : {}),
@@ -763,7 +896,7 @@ class DriveProvider {
       let path = /^\/upload\/drive\/v3\/files(?:\/([^/]+))?$/.exec(url.pathname);
       if (!path) throw new Error(`Unexpected provider request: ${request.method} ${url.pathname}`);
       let replace = path[1] === undefined ? undefined : decodeURIComponent(path[1]);
-      let metadata = await request.json() as Record<string, unknown>;
+      let metadata = (await request.json()) as Record<string, unknown>;
       if (replace !== undefined && !this.files.has(replace)) {
         return driveError({ status: 404, reason: "notFound" });
       }
@@ -773,12 +906,16 @@ class DriveProvider {
       }
       let opened = String(++this.#opened);
       this.#sessions.set(opened, {
-        ...(replace === undefined ? {} : { replace }), metadata,
-        contentType: request.headers.get("X-Upload-Content-Type") ?? "", received: [],
+        ...(replace === undefined ? {} : { replace }),
+        metadata,
+        contentType: request.headers.get("X-Upload-Content-Type") ?? "",
+        received: [],
       });
-      return new Response(null, { headers: {
-        Location: `https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&upload_id=${opened}`,
-      } });
+      return new Response(null, {
+        headers: {
+          Location: `https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&upload_id=${opened}`,
+        },
+      });
     }
     let session = this.#sessions.get(sessionId);
     if (request.method === "DELETE") {
@@ -787,12 +924,14 @@ class DriveProvider {
     }
     if (!session) return new Response(null, { status: 404 });
     let range = /^bytes (?:\*|\d+-\d+)\/(\*|\d+)$/.exec(request.headers.get("Content-Range") ?? "");
-    if (request.method !== "PUT" || !range) throw new Error(`Unexpected upload request: ${request.method}`);
+    if (request.method !== "PUT" || !range)
+      throw new Error(`Unexpected upload request: ${request.method}`);
     session.received.push(new Uint8Array(await request.arrayBuffer()));
     let bytes = new Uint8Array(await new Blob(session.received).arrayBuffer());
     if (range[1] === "*" || bytes.length < Number(range[1])) {
       return new Response(null, {
-        status: 308, headers: bytes.length ? { Range: `bytes=0-${bytes.length - 1}` } : {},
+        status: 308,
+        headers: bytes.length ? { Range: `bytes=0-${bytes.length - 1}` } : {},
       });
     }
     this.#sessions.delete(sessionId);
@@ -804,9 +943,11 @@ class DriveProvider {
     let content = new TextDecoder().decode(bytes);
     let revision = `rev-${++this.#made}`;
     let binary = {
-      content, headRevisionId: revision,
+      content,
+      headRevisionId: revision,
       sha256Checksum: [...new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))]
-        .map(byte => byte.toString(16).padStart(2, "0")).join(""),
+        .map((byte) => byte.toString(16).padStart(2, "0"))
+        .join(""),
     };
     let fileId = replace ?? asked ?? `upload-${this.#made}`;
     let made = this.files.get(fileId);
@@ -818,13 +959,18 @@ class DriveProvider {
       let parents = metadata.parents as string[];
       // The file is in the drive of the folder it goes into, as a copy is.
       let driveId = this.files.get(parents[0] ?? "")?.driveId;
-      this.files.set(fileId, file(mimeType, parents, {
-        name: String(metadata.name), modifiedTime: new Date().toISOString(),
-        ...(driveId ? { driveId } : {}),
-        ...(converted ? {} : binary),
-        ...(metadata.appProperties
-          ? { appProperties: metadata.appProperties as Record<string, string> } : {}),
-      }));
+      this.files.set(
+        fileId,
+        file(mimeType, parents, {
+          name: String(metadata.name),
+          modifiedTime: new Date().toISOString(),
+          ...(driveId ? { driveId } : {}),
+          ...(converted ? {} : binary),
+          ...(metadata.appProperties
+            ? { appProperties: metadata.appProperties as Record<string, string> }
+            : {}),
+        }),
+      );
       this.give(fileId, { ...this.#person("me@example.com"), role: "owner" });
     }
     this.#used.add(fileId);
@@ -844,37 +990,45 @@ class DriveProvider {
     let start = Number(asked[1]);
     let end = Math.min(Number(asked[2]), content.length - 1);
     return new Response(content.slice(start, end + 1), {
-      status: 206, headers: { "Content-Range": `bytes ${start}-${end}/${content.length}` },
+      status: 206,
+      headers: { "Content-Range": `bytes ${start}-${end}/${content.length}` },
     });
   }
 
   /** The permission of `fileId` Drive lists under `permissionId`, anyone's under either of its IDs. */
   #listed(fileId: string, permissionId: string): WirePermission | undefined {
     let link = permissionId === "anyone" || permissionId === "anyoneWithLink";
-    return this.access(fileId).find(permission =>
-      link ? permission.type === "anyone" : permission.id === permissionId);
+    return this.access(fileId).find((permission) =>
+      link ? permission.type === "anyone" : permission.id === permissionId,
+    );
   }
 
   #given(fileId: string, permission: WirePermission): Grant | undefined {
-    return this.#direct(fileId).find(grant => this.#id(grant) === permission.id);
+    return this.#direct(fileId).find((grant) => this.#id(grant) === permission.id);
   }
 
   /** An upsert that only raises: a role, and whether a link can be found by searching. */
   #create(fileId: string, body: Record<string, unknown>): Response {
     let type = body.type as Grant["type"];
     let role = body.role as Role;
-    let asked: Grant = type === "anyone"
-      ? { type, role, allowFileDiscovery: body.allowFileDiscovery === true }
-      : type === "domain"
-        ? { type, role, domain: String(body.domain), allowFileDiscovery: body.allowFileDiscovery === true }
-        : { ...this.#person(String(body.emailAddress)), type, role };
-    let given = this.#direct(fileId).find(grant => this.#key(grant) === this.#key(asked));
+    let asked: Grant =
+      type === "anyone"
+        ? { type, role, allowFileDiscovery: body.allowFileDiscovery === true }
+        : type === "domain"
+          ? {
+              type,
+              role,
+              domain: String(body.domain),
+              allowFileDiscovery: body.allowFileDiscovery === true,
+            }
+          : { ...this.#person(String(body.emailAddress)), type, role };
+    let given = this.#direct(fileId).find((grant) => this.#key(grant) === this.#key(asked));
     let above = this.#inherited(fileId).get(this.#key(asked));
     if (given) {
       if (RANK[role] > RANK[given.role]) given.role = role;
       if (asked.allowFileDiscovery) given.allowFileDiscovery = true;
     } else if (!above || RANK[role] > RANK[above.role]) {
-      this.#direct(fileId).push(given = asked);
+      this.#direct(fileId).push((given = asked));
     }
     return Response.json(this.#listed(fileId, this.#id(given ?? above?.grant ?? asked)));
   }
@@ -883,7 +1037,7 @@ class DriveProvider {
     let listed = this.#listed(fileId, permissionId);
     let given = listed && this.#given(fileId, listed);
     if (!listed) return driveError({ status: 404, reason: "notFound" });
-    let above = listed.permissionDetails.find(detail => detail.inherited)?.role;
+    let above = listed.permissionDetails.find((detail) => detail.inherited)?.role;
     if (above !== undefined && RANK[role] < RANK[above]) {
       return driveError({ status: 403, reason: "cannotModifyInheritedPermission" });
     }
@@ -902,7 +1056,7 @@ class DriveProvider {
     let given = listed && this.#given(fileId, listed);
     if (!listed) return driveError({ status: 404, reason: "notFound" });
     // Google removes nothing of a permission a parent also gives.
-    if (!given || listed.permissionDetails.some(detail => detail.inherited)) {
+    if (!given || listed.permissionDetails.some((detail) => detail.inherited)) {
       return driveError({ status: 403, reason: "cannotDeletePermission" });
     }
     let grants = this.#direct(fileId);
@@ -1017,29 +1171,34 @@ afterEach(async () => {
 });
 
 /** The requests that read or changed a file's permissions. */
-const permissionCalls = () => provider.calls().filter(call => call.includes("/permissions"));
+const permissionCalls = () => provider.calls().filter((call) => call.includes("/permissions"));
 /** The writes sent as `call`. */
-const sent = (call: string) => provider.writes.filter(write => write.call === call);
+const sent = (call: string) => provider.writes.filter((write) => write.call === call);
 const CREATE_ON_DOC = "POST /drive/v3/files/doc-1/permissions";
 const COMMENT_ON_DOC = "POST /drive/v3/files/doc-1/comments";
 
 /** What a sharing call's scope proof reports. */
-const SHARING_OF = (...subresources: string[]) =>
-  ({ title: "Open Google Drive sharing", subresources });
+const SHARING_OF = (...subresources: string[]) => ({
+  title: "Open Google Drive sharing",
+  subresources,
+});
 /** What a move's scope proof reports. */
-const MOVE_OF = (...subresources: string[]) =>
-  ({ title: "Check Google Drive move", subresources });
+const MOVE_OF = (...subresources: string[]) => ({ title: "Check Google Drive move", subresources });
 /** The moves sent for `fileId`, by the parents each asked for. */
-const movesOf = (fileId: string) => sent(`PATCH /drive/v3/files/${fileId}`)
-  .filter(({ body }) => body.name === undefined)
-  .map(({ query }) => [query.addParents, query.removeParents]);
+const movesOf = (fileId: string) =>
+  sent(`PATCH /drive/v3/files/${fileId}`)
+    .filter(({ body }) => body.name === undefined)
+    .map(({ query }) => [query.addParents, query.removeParents]);
 /** The renames sent for `fileId`, by the name each asked for. */
-const renamesOf = (fileId: string) => sent(`PATCH /drive/v3/files/${fileId}`)
-  .filter(({ body }) => body.name !== undefined)
-  .map(({ body }) => body.name);
+const renamesOf = (fileId: string) =>
+  sent(`PATCH /drive/v3/files/${fileId}`)
+    .filter(({ body }) => body.name !== undefined)
+    .map(({ body }) => body.name);
 /** What a rename's scope proof reports. */
-const RENAME_OF = (...subresources: string[]) =>
-  ({ title: "Rename a Google Drive file", subresources });
+const RENAME_OF = (...subresources: string[]) => ({
+  title: "Rename a Google Drive file",
+  subresources,
+});
 const RENAMES = { tag: "driveRenames", label: "Drive renames" };
 const nameOf = (fileId: string) => provider.files.get(fileId)?.name;
 /** Puts `fileId` in the trash, or changes anything else of it, as a person does in Drive. */
@@ -1052,7 +1211,7 @@ const parentsOf = (fileId: string) => provider.files.get(fileId)?.parents;
 
 /** A queued action's field `label`, as its approval shows it. */
 function field(action: { fields?: { label: string }[] }, label: string): unknown {
-  let found = action.fields?.find(candidate => candidate.label === label);
+  let found = action.fields?.find((candidate) => candidate.label === label);
   return found && "value" in found ? found.value : undefined;
 }
 
@@ -1090,8 +1249,11 @@ describe("access level", () => {
       expect(move.actionId).toBeUndefined();
       expect(move.observations).toEqual([]);
     }
-    expect(`${MOVE_NEEDS_A_FOLDER} ${READ_ONLY_ACCOUNT}`
-      .endsWith("https://drive.google.com/drive/my-drive?access=write")).toBe(true);
+    expect(
+      `${MOVE_NEEDS_A_FOLDER} ${READ_ONLY_ACCOUNT}`.endsWith(
+        "https://drive.google.com/drive/my-drive?access=write",
+      ),
+    ).toBe(true);
     expect(provider.requests).toEqual([]);
   });
 
@@ -1107,8 +1269,9 @@ describe("access level", () => {
       expect(refused.actionId).toBeUndefined();
       expect(refused.observations).toEqual([]);
     }
-    expect((await drive.call("listAccess", "doc-1")).error)
-      .toBe(`${LISTING_TAKES_WRITES} ${GRANT_MISSING}`);
+    expect((await drive.call("listAccess", "doc-1")).error).toBe(
+      `${LISTING_TAKES_WRITES} ${GRANT_MISSING}`,
+    );
     expect(provider.requests).toEqual([]);
   });
 
@@ -1116,17 +1279,27 @@ describe("access level", () => {
     let readWrite = binding();
     let readOnly = binding(ACCOUNT, null);
 
-    for (let name of ["interface DriveSharing", "move(", "interface DriveRenames", "rename(", "copyFile("]) {
+    for (let name of [
+      "interface DriveSharing",
+      "move(",
+      "interface DriveRenames",
+      "rename(",
+      "copyFile(",
+    ]) {
       expect(await readWrite.types(), name).toContain(name);
       expect(await readOnly.types(), name).not.toContain(name);
     }
     // Neither sharing nor moves is offered for auto-approval; renames, copies, exports and uploads
     // are.
     expect(await readWrite.autoApprovable()).toEqual([
-      { tag: "driveComments", label: "Drive comments" }, RENAMES, COPIES,
+      { tag: "driveComments", label: "Drive comments" },
+      RENAMES,
+      COPIES,
       { tag: "driveExportCopies", label: "Drive exported copies" },
-      { tag: "driveUploads", label: "Drive uploads" }, ...DRIVE_SLIDES_KINDS,
-      ...DRIVE_SHEETS_KINDS, ...DRIVE_DOCS_KINDS,
+      { tag: "driveUploads", label: "Drive uploads" },
+      ...DRIVE_SLIDES_KINDS,
+      ...DRIVE_SHEETS_KINDS,
+      ...DRIVE_DOCS_KINDS,
     ]);
     expect(await readOnly.autoApprovable()).toEqual([]);
   });
@@ -1142,16 +1315,22 @@ describe("access level", () => {
       await drive.call("share", "doc-1", { type: "user", email: "bob@example.com" }, "reader"),
       await drive.call("unshare", "doc-1", 7),
     ];
-    let expiring = await drive.call(
-      "share", "doc-1", ANYONE, "reader", { expirationTime: "2027-01-01" });
+    let expiring = await drive.call("share", "doc-1", ANYONE, "reader", {
+      expirationTime: "2027-01-01",
+    });
     let addressed = await drive.call(
-      "share", "doc-1", { type: "anyone", emailAddress: "x@y.z" }, "reader");
+      "share",
+      "doc-1",
+      { type: "anyone", emailAddress: "x@y.z" },
+      "reader",
+    );
 
     // The RPC validator answers these in its own words.
     for (let refused of invalid) expect(refused.error).toEqual(expect.any(String));
     expect(expiring.error).toBe(
       "share() has no option expirationTime. Its options are notify, message and discoverable: " +
-      "access given here does not expire, and ownership is not transferred.");
+        "access given here does not expire, and ownership is not transferred.",
+    );
     expect(addressed.error).toBe("A grantee of type anyone has no emailAddress.");
     for (let refused of [...invalid, expiring, addressed]) {
       expect(refused.actionId).toBeUndefined();
@@ -1162,7 +1341,9 @@ describe("access level", () => {
   it("says what names access when handed an entry or an address", async () => {
     provider.give("doc-1", { ...BOB, role: "reader" });
     let drive = binding();
-    let entry = (await drive.access("doc-1")).find(listed => listed.emailAddress === BOB.emailAddress);
+    let entry = (await drive.access("doc-1")).find(
+      (listed) => listed.emailAddress === BOB.emailAddress,
+    );
     if (!entry) throw new Error("Bob's access was not listed");
     provider.forget();
 
@@ -1188,7 +1369,11 @@ describe("access level", () => {
 
 describe("sharing", () => {
   const ME = {
-    id: "perm-A", type: "user", emailAddress: "me@example.com", displayName: "Test User", me: true,
+    id: "perm-A",
+    type: "user",
+    emailAddress: "me@example.com",
+    displayName: "Test User",
+    me: true,
   };
   const FOLDER_SHARED =
     "This is a folder: everything in it is shared too. Access they already have to something " +
@@ -1210,12 +1395,16 @@ describe("sharing", () => {
       { ...ME, role: "writer", inherited: true },
       { ...ME, role: "owner" },
       {
-        id: "perm-bob", type: "user", role: "reader", emailAddress: "bob@example.com",
+        id: "perm-bob",
+        type: "user",
+        role: "reader",
+        emailAddress: "bob@example.com",
         displayName: "Bob",
       },
     ]);
     expect(listed.value).toHaveLength(
-      provider.access("doc-1").flatMap(permission => permission.permissionDetails).length);
+      provider.access("doc-1").flatMap((permission) => permission.permissionDetails).length,
+    );
 
     let folder = binding(FOLDER);
     let child = await folder.call("listAccess", "doc-1");
@@ -1223,10 +1412,12 @@ describe("sharing", () => {
 
     let units = ["drive/folder/folder-root", "drive/file/doc-1"];
     expect(child.reports).toEqual([
-      SHARING_OF(...units), { title: "Read Google Drive sharing", subresources: units },
+      SHARING_OF(...units),
+      { title: "Read Google Drive sharing", subresources: units },
     ]);
-    expect(positioned.reports[0])
-      .toEqual(SHARING_OF("drive/folder/folder-root", "drive/file/folder-root"));
+    expect(positioned.reports[0]).toEqual(
+      SHARING_OF("drive/folder/folder-root", "drive/file/folder-root"),
+    );
     expect(positioned.value).toEqual([{ ...ME, role: "owner" }]);
   });
 
@@ -1259,8 +1450,10 @@ describe("sharing", () => {
       expect(refused.reports, method).toEqual([SHARING_OF(...units)]);
       // The file's place is asked of Drive again once its permissions are read.
       let asked = provider.calls();
-      expect(asked.slice(asked.indexOf("GET /drive/v3/files/doc-1/permissions") + 1), method)
-        .toEqual(["POST /batch/drive/v3", "GET /drive/v3/files/doc-1"]);
+      expect(
+        asked.slice(asked.indexOf("GET /drive/v3/files/doc-1/permissions") + 1),
+        method,
+      ).toEqual(["POST /batch/drive/v3", "GET /drive/v3/files/doc-1"]);
     }
     expect(await drive.waiting()).toEqual([]);
 
@@ -1269,7 +1462,9 @@ describe("sharing", () => {
     let positioned = await drive.callIn(["inner"], "listAccess", "inner");
     expect(positioned.error).toBe(OUTSIDE);
     expect(positioned.value).toBeUndefined();
-    expect(positioned.reports.map(report => report.title)).not.toContain("Read Google Drive sharing");
+    expect(positioned.reports.map((report) => report.title)).not.toContain(
+      "Read Google Drive sharing",
+    );
 
     // An account binding reaches a file wherever it is, and asks nothing more.
     change("doc-1", { parents: [ROOT] });
@@ -1304,7 +1499,10 @@ describe("sharing", () => {
 
   it("refuses a shared drive's root, a nested file, another file of a file binding, and the alias root", async () => {
     let drive = binding();
-    for (let [method, ...args] of [["listAccess", "team"], ["share", "team", ANYONE, "reader"]] as const) {
+    for (let [method, ...args] of [
+      ["listAccess", "team"],
+      ["share", "team", ANYONE, "reader"],
+    ] as const) {
       let refused = await drive.call(method, ...args);
 
       expect(refused.error, method).toBe(SHARED_DRIVE_ROOT);
@@ -1339,7 +1537,10 @@ describe("sharing", () => {
   it("refuses the top level of My Drive as a sharing target, reporting nothing", async () => {
     let drive = binding();
 
-    for (let [method, ...args] of [["listAccess", MY_ROOT], ["share", MY_ROOT, ANYONE, "reader"]] as const) {
+    for (let [method, ...args] of [
+      ["listAccess", MY_ROOT],
+      ["share", MY_ROOT, ANYONE, "reader"],
+    ] as const) {
       let refused = await drive.call(method, ...args);
 
       expect(refused.error, method).toBe(MY_DRIVE_ROOT_SHARING);
@@ -1353,17 +1554,22 @@ describe("sharing", () => {
   it("queues a share and shows it pending", async () => {
     let drive = binding();
 
-    let queued = await drive.queued(
-      "share", "doc-1", BOB, "writer", { message: "For your review." });
+    let queued = await drive.queued("share", "doc-1", BOB, "writer", {
+      message: "For your review.",
+    });
 
     let pending = {
-      id: `pending:${queued.actionId}`, type: "user", role: "writer",
-      emailAddress: "bob@example.com", pending: true,
+      id: `pending:${queued.actionId}`,
+      type: "user",
+      role: "writer",
+      emailAddress: "bob@example.com",
+      pending: true,
     };
     expect(queued.value).toEqual(pending);
     expect(queued.action).toMatchObject({
       title: "Share a Google Drive file with a person",
-      description: "Give editor access to Google Drive file `doc-1` as the connected account." +
+      description:
+        "Give editor access to Google Drive file `doc-1` as the connected account." +
         "\n\nGoogle emails them about it.",
       actionKind: { tag: "driveSharing", label: "Drive sharing" },
       autoApprovable: false,
@@ -1385,24 +1591,32 @@ describe("sharing", () => {
 
     expect(await drive.apply(queued.actionId)).toBeNull();
 
-    expect(provider.writes).toEqual([{
-      call: CREATE_ON_DOC,
-      query: {
-        sendNotificationEmail: "true", emailMessage: "For your review.", supportsAllDrives: "true",
-        fields: expect.any(String),
+    expect(provider.writes).toEqual([
+      {
+        call: CREATE_ON_DOC,
+        query: {
+          sendNotificationEmail: "true",
+          emailMessage: "For your review.",
+          supportsAllDrives: "true",
+          fields: expect.any(String),
+        },
+        body: { type: "user", role: "writer", emailAddress: "bob@example.com" },
+        token: expect.any(String),
       },
-      body: { type: "user", role: "writer", emailAddress: "bob@example.com" },
-      token: expect.any(String),
-    }]);
+    ]);
     expect((await drive.access("doc-1")).at(-1)).toEqual({
-      id: "perm-bob", type: "user", role: "writer", emailAddress: "bob@example.com",
+      id: "perm-bob",
+      type: "user",
+      role: "writer",
+      emailAddress: "bob@example.com",
       displayName: "Bob",
     });
     expect(await drive.waiting()).toEqual([]);
 
     let inFolder = await binding(FOLDER).queued("share", "sheet-1", BOB, "reader");
-    expect(inFolder.reports)
-      .toEqual([SHARING_OF("drive/folder/folder-root", "drive/file/sheet-1")]);
+    expect(inFolder.reports).toEqual([
+      SHARING_OF("drive/folder/folder-root", "drive/file/sheet-1"),
+    ]);
   });
 
   it("says that a shared folder shares what it holds", async () => {
@@ -1410,14 +1624,19 @@ describe("sharing", () => {
 
     let child = await drive.queued("share", "inner", ANYONE, "reader");
     let positioned = await drive.queuedIn(
-      ["inner"], "share", "inner", { type: "domain", domain: "example.com" }, "reader");
+      ["inner"],
+      "share",
+      "inner",
+      { type: "domain", domain: "example.com" },
+      "reader",
+    );
     let doc = await drive.queued("share", "doc-1", ANYONE, "reader");
 
     expect(child.action.title).toBe("Public link: share a Google Drive folder with anyone");
     expect(child.action.description).toMatch(
-      /^\*\*Public: anyone who has the link gets viewer access to this folder\.\*\* /);
-    expect(positioned.reports.at(-1))
-      .toEqual(SHARING_OF("drive/folder/inner", "drive/file/inner"));
+      /^\*\*Public: anyone who has the link gets viewer access to this folder\.\*\* /,
+    );
+    expect(positioned.reports.at(-1)).toEqual(SHARING_OF("drive/folder/inner", "drive/file/inner"));
     expect(positioned.action.title).toBe("Whole domain: share a Google Drive folder with a domain");
     for (let { action } of [child, positioned]) {
       expect(action.description.split("\n\n")).toContain(FOLDER_SHARED);
@@ -1426,17 +1645,28 @@ describe("sharing", () => {
     expect(doc.action.description).not.toContain("folder");
     // A waiting share with a domain or with anyone says whether it can be found by searching.
     expect(child.value).toEqual({
-      id: `pending:${child.actionId}`, type: "anyone", role: "reader", discoverable: false,
+      id: `pending:${child.actionId}`,
+      type: "anyone",
+      role: "reader",
+      discoverable: false,
       pending: true,
     });
     expect(positioned.value).toEqual({
-      id: `pending:${positioned.actionId}`, type: "domain", role: "reader", domain: "example.com",
-      discoverable: false, pending: true,
+      id: `pending:${positioned.actionId}`,
+      type: "domain",
+      role: "reader",
+      domain: "example.com",
+      discoverable: false,
+      pending: true,
     });
 
     expect(await drive.apply(child.actionId)).toBeNull();
-    expect((await drive.access("inner")).find(entry => entry.type === "anyone"))
-      .toEqual({ id: "anyoneWithLink", type: "anyone", role: "reader", discoverable: false });
+    expect((await drive.access("inner")).find((entry) => entry.type === "anyone")).toEqual({
+      id: "anyoneWithLink",
+      type: "anyone",
+      role: "reader",
+      discoverable: false,
+    });
   });
 
   it("says a public share, a searchable one, an outside domain and an outside address first", async () => {
@@ -1445,26 +1675,44 @@ describe("sharing", () => {
     let opening = "**Public: anyone who has the link gets editor access to this file.**";
 
     let link = await drive.queued("share", "doc-1", ANYONE, "writer");
-    let searchable = await drive.queued("share", "sheet-1", ANYONE, "writer", { discoverable: true });
+    let searchable = await drive.queued("share", "sheet-1", ANYONE, "writer", {
+      discoverable: true,
+    });
     let domain = await drive.queued(
-      "share", "doc-1", { type: "domain", domain: "partner.example" }, "reader");
+      "share",
+      "doc-1",
+      { type: "domain", domain: "partner.example" },
+      "reader",
+    );
     let address = await drive.queued(
-      "share", "doc-1", { type: "user", emailAddress: "bob@partner.example" }, "writer");
+      "share",
+      "doc-1",
+      { type: "user", emailAddress: "bob@partner.example" },
+      "writer",
+    );
     let raised = await drive.queued("updateAccess", "loose-doc", ANYONE, "writer");
 
     expect(link.action.title).toBe("Public link: share a Google Drive file with anyone");
     expect(link.action.description.startsWith(opening)).toBe(true);
-    expect(searchable.action.title)
-      .toBe("Public, searchable: share a Google Drive file with anyone");
-    expect(searchable.action.description.startsWith(
-      "**Public: anyone can find this file by searching and gets editor access.**")).toBe(true);
+    expect(searchable.action.title).toBe(
+      "Public, searchable: share a Google Drive file with anyone",
+    );
+    expect(
+      searchable.action.description.startsWith(
+        "**Public: anyone can find this file by searching and gets editor access.**",
+      ),
+    ).toBe(true);
     expect(domain.action.title).toBe("Outside domain: share a Google Drive file with a domain");
     expect(address.action.title).toBe("Outside address: share a Google Drive file with a person");
     let [first] = address.action.description.split("\n\n");
-    expect(first.startsWith(
-      "**This address is outside `example.com`, the connected account's own domain.**")).toBe(true);
-    expect(first.endsWith(
-      "Give editor access to Google Drive file `doc-1` as the connected account.")).toBe(true);
+    expect(
+      first.startsWith(
+        "**This address is outside `example.com`, the connected account's own domain.**",
+      ),
+    ).toBe(true);
+    expect(
+      first.endsWith("Give editor access to Google Drive file `doc-1` as the connected account."),
+    ).toBe(true);
     expect(raised.action.title).toBe("Public link: raise access to a Google Drive file");
     expect(raised.action.description.startsWith(opening)).toBe(true);
   });
@@ -1475,15 +1723,25 @@ describe("sharing", () => {
     let folder = binding(FOLDER);
 
     let share = await drive.queued(
-      "share", "doc-1", { type: "user", emailAddress: "bob@partner.example" }, "reader");
+      "share",
+      "doc-1",
+      { type: "user", emailAddress: "bob@partner.example" },
+      "reader",
+    );
     let listed = await drive.access("doc-1");
     let move = await folder.queued("move", "sheet-1", "inner");
 
     expect(share.action.title).toBe("Unchecked address: share a Google Drive file with a person");
-    expect(share.action.description.startsWith(
-      "**Drive did not give the connected account's own address, so whether this address is " +
-      "outside its domain is not known.**")).toBe(true);
-    expect(listed.filter(entry => entry.id === "perm-A").map(entry => entry.me)).toEqual([true, true]);
+    expect(
+      share.action.description.startsWith(
+        "**Drive did not give the connected account's own address, so whether this address is " +
+          "outside its domain is not known.**",
+      ),
+    ).toBe(true);
+    expect(listed.filter((entry) => entry.id === "perm-A").map((entry) => entry.me)).toEqual([
+      true,
+      true,
+    ]);
     // Each was staged under the permission ID, and is applied as the account that has it.
     expect(await drive.apply(share.actionId)).toBeNull();
     expect(await folder.apply(move.actionId)).toBeNull();
@@ -1501,12 +1759,17 @@ describe("sharing", () => {
     let removal = await drive.queued("unshare", "doc-1", "perm-team");
 
     expect(raised.value).toEqual({
-      id: "perm-bob", type: "user", role: "writer", emailAddress: "bob@example.com",
-      displayName: "Bob", pending: true,
+      id: "perm-bob",
+      type: "user",
+      role: "writer",
+      emailAddress: "bob@example.com",
+      displayName: "Bob",
+      pending: true,
     });
     expect(raised.action).toMatchObject({
       title: "Raise access to a Google Drive file",
-      description: "Change the role of access given to a person from `reader` to `writer` on " +
+      description:
+        "Change the role of access given to a person from `reader` to `writer` on " +
         "Google Drive file `doc-1`, as the connected account.",
       actionKind: { tag: "driveSharing", label: "Drive sharing" },
       autoApprovable: false,
@@ -1524,7 +1787,8 @@ describe("sharing", () => {
     expect(removal.value).toBeUndefined();
     expect(removal.action).toMatchObject({
       title: "Remove access to a Google Drive file",
-      description: "Remove access given to a group on Google Drive file `doc-1`, as the " +
+      description:
+        "Remove access given to a group on Google Drive file `doc-1`, as the " +
         "connected account.",
       autoApprovable: false,
       implementsRevert: false,
@@ -1541,12 +1805,14 @@ describe("sharing", () => {
       expect(reports).toEqual([SHARING_OF("drive/file/doc-1")]);
     }
     // The role shows as changed, and the access being removed is left out.
-    expect((await drive.access("doc-1")).filter(entry => !entry.me)).toEqual([raised.value]);
+    expect((await drive.access("doc-1")).filter((entry) => !entry.me)).toEqual([raised.value]);
 
     // A grantee names what its ID names, an address whichever kind it is given as.
     let byGrantee = await drive.queued("updateAccess", "sheet-1", BOB, "writer");
-    let removedByGrantee = await drive.queued(
-      "unshare", "sheet-1", { type: "user", emailAddress: "team@example.com" });
+    let removedByGrantee = await drive.queued("unshare", "sheet-1", {
+      type: "user",
+      emailAddress: "team@example.com",
+    });
     expect(byGrantee.action.title).toBe(raised.action.title);
     expect(field(byGrantee.action, "Access ID")).toBe("perm-bob");
     expect(byGrantee.value).toEqual(raised.value);
@@ -1558,7 +1824,10 @@ describe("sharing", () => {
       expect(await drive.apply(actionId)).toBeNull();
     }
     for (let fileId of ["doc-1", "sheet-1"]) {
-      expect(provider.direct(fileId)).toEqual([["perm-A", "owner"], ["perm-bob", "writer"]]);
+      expect(provider.direct(fileId)).toEqual([
+        ["perm-A", "owner"],
+        ["perm-bob", "writer"],
+      ]);
     }
   });
 
@@ -1573,12 +1842,14 @@ describe("sharing", () => {
     expect(raised.action.title).toBe("Raise access to a Google Drive folder");
     expect(raised.action.description.split("\n\n")).toContain(
       "This is a folder: the change reaches everything in it. Access they already have to " +
-      "something in it, at the new role or a lower one, is merged into the folder's, and is " +
-      "gone if the folder's access is later removed.");
+        "something in it, at the new role or a lower one, is merged into the folder's, and is " +
+        "gone if the folder's access is later removed.",
+    );
     expect(removed.action.title).toBe("Remove access to a Google Drive folder");
     expect(removed.action.description.split("\n\n")).toContain(
       "This is a folder: everything in it loses the access it had through this folder. Access " +
-      "they had to something in it that was merged into the folder's goes with it.");
+        "they had to something in it that was merged into the folder's goes with it.",
+    );
   });
 
   it("names a link by either of Drive's IDs, and never takes one that changed form for gone", async () => {
@@ -1631,8 +1902,9 @@ describe("sharing", () => {
     }
 
     expect(await drive.reject(share.actionId)).toBeNull();
-    expect((await drive.call("unshare", "doc-1", `pending:${share.actionId}`)).error)
-      .toBe(PENDING_SPENT);
+    expect((await drive.call("unshare", "doc-1", `pending:${share.actionId}`)).error).toBe(
+      PENDING_SPENT,
+    );
   });
 
   it("refuses what a change an interrupted approval left claimed already covers", async () => {
@@ -1663,8 +1935,9 @@ describe("sharing", () => {
     provider.forget();
 
     expect((await drive.call("unshare", "doc-1", pendingId)).error).toBe(ACCESS_WAITING_REMOVE);
-    expect((await drive.call("updateAccess", "doc-1", pendingId, "writer")).error)
-      .toBe(ACCESS_WAITING_CHANGE);
+    expect((await drive.call("updateAccess", "doc-1", pendingId, "writer")).error).toBe(
+      ACCESS_WAITING_CHANGE,
+    );
     // Asked of a file its share is not for, the ID names nothing.
     expect((await drive.call("unshare", "sheet-1", pendingId)).error).toBe(PENDING_SPENT);
     expect(provider.requests).toEqual([]);
@@ -1673,13 +1946,15 @@ describe("sharing", () => {
       await drive.call("unshare", "doc-1", ANYONE),
       await drive.call("updateAccess", "doc-1", ANYONE, "writer"),
     ];
-    expect(byGrantee.map(refused => refused.error))
-      .toEqual([ACCESS_WAITING_REMOVE, ACCESS_WAITING_CHANGE]);
+    expect(byGrantee.map((refused) => refused.error)).toEqual([
+      ACCESS_WAITING_REMOVE,
+      ACCESS_WAITING_CHANGE,
+    ]);
     for (let refused of byGrantee) expect(refused.actionId).toBeUndefined();
     expect(await drive.waiting()).toEqual([share.actionId]);
 
     expect(await drive.reject(share.actionId)).toBeNull();
-    expect((await drive.access("doc-1")).some(entry => entry.pending)).toBe(false);
+    expect((await drive.access("doc-1")).some((entry) => entry.pending)).toBe(false);
     expect(provider.direct("doc-1")).toEqual([["perm-A", "owner"]]);
   });
 
@@ -1712,22 +1987,50 @@ describe("sharing", () => {
       [OWN_ACCESS, "share", "doc-1", { type: "user", emailAddress: "Me@Example.com" }, "reader"],
       [INHERITED_ONLY, "updateAccess", "doc-1", "perm-bob", "writer"],
       [INHERITED_ONLY, "unshare", "doc-1", BOB],
-      ["That grantee already has reader access to this file through a parent, which this would " +
-        "not change. Give a higher role, or change the sharing of the folder it comes from.",
-        "share", "doc-1", BOB, "reader"],
-      ["That grantee already has writer access to this file through a parent, which this would " +
-        "not change. No higher role can be given here; the access itself is changed where it " +
-        "comes from.", "share", "doc-1", ERIN, "writer"],
-      ["That grantee already has commenter access given on this file itself. Change it with " +
-        "updateAccess(), which takes the same grantee.", "share", "sheet-1", TEAM, "writer"],
-      ["That grantee already has reader access given on this file itself. updateAccess(), which " +
-        "takes the same grantee, changes its role. Whether it can be found by searching is set " +
-        "when access is given: to change that, unshare() it and, once that is approved, share() " +
-        "again.", "share", "sheet-1", ANYONE, "writer"],
+      [
+        "That grantee already has reader access to this file through a parent, which this would " +
+          "not change. Give a higher role, or change the sharing of the folder it comes from.",
+        "share",
+        "doc-1",
+        BOB,
+        "reader",
+      ],
+      [
+        "That grantee already has writer access to this file through a parent, which this would " +
+          "not change. No higher role can be given here; the access itself is changed where it " +
+          "comes from.",
+        "share",
+        "doc-1",
+        ERIN,
+        "writer",
+      ],
+      [
+        "That grantee already has commenter access given on this file itself. Change it with " +
+          "updateAccess(), which takes the same grantee.",
+        "share",
+        "sheet-1",
+        TEAM,
+        "writer",
+      ],
+      [
+        "That grantee already has reader access given on this file itself. updateAccess(), which " +
+          "takes the same grantee, changes its role. Whether it can be found by searching is set " +
+          "when access is given: to change that, unshare() it and, once that is approved, share() " +
+          "again.",
+        "share",
+        "sheet-1",
+        ANYONE,
+        "writer",
+      ],
       ["That access already has that role.", "updateAccess", "sheet-1", "perm-team", "commenter"],
-      ["A parent already gives that grantee reader access to this file, and access given on the " +
-        "file cannot be lower. To leave only the parent's access, use unshare().",
-        "updateAccess", "sheet-1", "perm-bob", "reader"],
+      [
+        "A parent already gives that grantee reader access to this file, and access given on the " +
+          "file cannot be lower. To leave only the parent's access, use unshare().",
+        "updateAccess",
+        "sheet-1",
+        "perm-bob",
+        "reader",
+      ],
       ["That access was not found on this file.", "updateAccess", "doc-1", "perm-nobody", "reader"],
       ["That grantee has no access given on this file itself.", "unshare", "doc-1", CAROL],
       [severalMatch, "updateAccess", "sheet-1", DANA, "writer"],
@@ -1735,15 +2038,39 @@ describe("sharing", () => {
       ["Not a Google Drive access ID.", "unshare", "doc-1", "not an ID"],
       ["Not an email address.", "share", "doc-1", { type: "user", emailAddress: "bob" }, "reader"],
       ["Not a domain name.", "share", "doc-1", { type: "domain", domain: "example" }, "reader"],
-      ["notify applies only to a user or a group.", "share", "doc-1", ANYONE, "reader",
-        { notify: false }],
-      ["message applies only to a user or a group that is emailed.", "share", "doc-1", BOB,
-        "writer", { notify: false, message: "Hi" }],
+      [
+        "notify applies only to a user or a group.",
+        "share",
+        "doc-1",
+        ANYONE,
+        "reader",
+        { notify: false },
+      ],
+      [
+        "message applies only to a user or a group that is emailed.",
+        "share",
+        "doc-1",
+        BOB,
+        "writer",
+        { notify: false, message: "Hi" },
+      ],
       ["The message is empty.", "share", "doc-1", BOB, "writer", { message: "  " }],
-      ["The message is 1001 characters; at most 1000 are sent.", "share", "doc-1", BOB, "writer",
-        { message: "x".repeat(1001) }],
-      ["discoverable applies only to a domain or to anyone.", "share", "doc-1", BOB, "writer",
-        { discoverable: true }],
+      [
+        "The message is 1001 characters; at most 1000 are sent.",
+        "share",
+        "doc-1",
+        BOB,
+        "writer",
+        { message: "x".repeat(1001) },
+      ],
+      [
+        "discoverable applies only to a domain or to anyone.",
+        "share",
+        "doc-1",
+        BOB,
+        "writer",
+        { discoverable: true },
+      ],
     ];
     for (let [message, method, ...args] of refusals) {
       let refused = await drive.call(method, ...args);
@@ -1761,11 +2088,14 @@ describe("sharing", () => {
     provider.give("doc-1", { type: "user", role: "reader", id: "perm-gone", deleted: true });
     let drive = binding();
 
-    expect(provider.access("doc-1").map(({ id, deleted }) => [id, deleted]))
-      .toEqual([["perm-A", false], ["perm-gone", true]]);
-    expect((await drive.access("doc-1")).map(entry => entry.id)).toEqual(["perm-A", "perm-A"]);
+    expect(provider.access("doc-1").map(({ id, deleted }) => [id, deleted])).toEqual([
+      ["perm-A", false],
+      ["perm-gone", true],
+    ]);
+    expect((await drive.access("doc-1")).map((entry) => entry.id)).toEqual(["perm-A", "perm-A"]);
     let calls: [DriveMethod, ...unknown[]][] = [
-      ["updateAccess", "doc-1", "perm-gone", "writer"], ["unshare", "doc-1", "perm-gone"],
+      ["updateAccess", "doc-1", "perm-gone", "writer"],
+      ["unshare", "doc-1", "perm-gone"],
     ];
     for (let [method, ...args] of calls) {
       let refused = await drive.call(method, ...args);
@@ -1791,8 +2121,9 @@ describe("sharing", () => {
       provider.forget();
       let refused = await drive.call(method, ...args);
 
-      expect(refused.error, method)
-        .toBe("This file is shared with more people than can be listed here.");
+      expect(refused.error, method).toBe(
+        "This file is shared with more people than can be listed here.",
+      );
       expect(refused.actionId).toBeUndefined();
       // The file itself was reported, and nothing of a list that was not read to its end.
       expect(refused.reports).toEqual([SHARING_OF("drive/file/doc-1")]);
@@ -1860,8 +2191,9 @@ describe("sharing", () => {
 
     for (let _attempt of [1, 2]) {
       expect(await drive.apply(moved.actionId)).toBe(NO_LONGER_IN_SCOPE);
-      expect(await drive.apply(unshareable.actionId))
-        .toBe("The connected account can no longer change who has access to that file.");
+      expect(await drive.apply(unshareable.actionId)).toBe(
+        "The connected account can no longer change who has access to that file.",
+      );
     }
     expect(provider.writes).toEqual([]);
   });
@@ -1896,7 +2228,10 @@ describe("sharing", () => {
     // The second was staged as the account connected now, and is made as it.
     expect(await drive.apply(second.actionId)).toBeNull();
     expect(sent(CREATE_ON_DOC).map(({ token }) => token)).toEqual([OTHER_TOKEN]);
-    expect(provider.direct("doc-1")).toEqual([["perm-A", "owner"], ["perm-carol", "reader"]]);
+    expect(provider.direct("doc-1")).toEqual([
+      ["perm-A", "owner"],
+      ["perm-carol", "reader"],
+    ]);
   });
 
   it("queues, checks and makes a rename as the account connected now", async () => {
@@ -1929,15 +2264,22 @@ describe("sharing", () => {
     provider.forget();
 
     expect(await drive.apply(actionId)).not.toBeNull();
-    expect(provider.calls().filter(call => call === "PATCH /drive/v3/files/doc-1")).toHaveLength(1);
+    expect(provider.calls().filter((call) => call === "PATCH /drive/v3/files/doc-1")).toHaveLength(
+      1,
+    );
     expect(provider.requests.filter(({ token }) => token === OTHER_TOKEN)).toEqual([]);
     expect(await drive.waiting()).toEqual([actionId]);
 
     // Approved again, it proves its file and reads the name as the account connected now.
     provider.forget();
     expect(await drive.apply(actionId)).toBeNull();
-    expect(provider.calls()).toEqual(expect.arrayContaining(
-      ["GET /drive/v3/about", "POST /batch/drive/v3", "PATCH /drive/v3/files/doc-1"]));
+    expect(provider.calls()).toEqual(
+      expect.arrayContaining([
+        "GET /drive/v3/about",
+        "POST /batch/drive/v3",
+        "PATCH /drive/v3/files/doc-1",
+      ]),
+    );
     expect(provider.requests.filter(({ token }) => token !== OTHER_TOKEN)).toEqual([]);
   });
 
@@ -1969,10 +2311,14 @@ describe("sharing", () => {
 
     expect(await drive.apply(actionId)).toBe(SHARE_OUT_REFUSED);
 
-    expect(provider.calls()).toEqual(expect.arrayContaining([
-      "GET /drive/v3/about", "POST /batch/drive/v3", "GET /drive/v3/files/doc-1/permissions",
-      CREATE_ON_DOC,
-    ]));
+    expect(provider.calls()).toEqual(
+      expect.arrayContaining([
+        "GET /drive/v3/about",
+        "POST /batch/drive/v3",
+        "GET /drive/v3/files/doc-1/permissions",
+        CREATE_ON_DOC,
+      ]),
+    );
     expect(provider.requests.filter(({ token }) => token === OTHER_TOKEN)).toEqual([]);
     expect(sent(CREATE_ON_DOC)).toHaveLength(1);
     expect(provider.direct("doc-1")).toEqual([["perm-A", "owner"]]);
@@ -1998,8 +2344,9 @@ describe("sharing", () => {
     // The next approval looks before it sends.
     let calls = provider.calls();
     expect(calls.indexOf("GET /drive/v3/files/doc-1/permissions")).toBeGreaterThanOrEqual(0);
-    expect(calls.indexOf("GET /drive/v3/files/doc-1/permissions"))
-      .toBeLessThan(calls.indexOf(CREATE_ON_DOC));
+    expect(calls.indexOf("GET /drive/v3/files/doc-1/permissions")).toBeLessThan(
+      calls.indexOf(CREATE_ON_DOC),
+    );
     expect(sent(CREATE_ON_DOC)).toHaveLength(1);
     expect(provider.direct("doc-1")).toContainEqual(["perm-bob", "reader"]);
   });
@@ -2181,8 +2528,7 @@ describe("renames", () => {
   const RENAME_PENDING =
     "That file already has a rename waiting for approval. To give it another name instead, have " +
     "the user reject that rename first.";
-  const NAME_RULE =
-    "A Google Drive file or folder needs a one-line name of 1 to 256 characters.";
+  const NAME_RULE = "A Google Drive file or folder needs a one-line name of 1 to 256 characters.";
 
   it("renames a file on each binding once the rename is approved, auto-approvable on its own kind", async () => {
     let bindings: [DriveBindingScope, string, string[]][] = [
@@ -2217,16 +2563,20 @@ describe("renames", () => {
       });
       expect(queued.reports, what).toEqual([RENAME_OF(...reported)]);
       // A rename is not simulated: every read shows the old name until it is made.
-      let entry = scope.kind === "folder" && fileId === ROOT
-        ? (await drive.call("getScope")).value : (await drive.call("getEntry", fileId)).value;
+      let entry =
+        scope.kind === "folder" && fileId === ROOT
+          ? (await drive.call("getScope")).value
+          : (await drive.call("getEntry", fileId)).value;
       expect(entry, what).toMatchObject({ name: fileId });
       expect(provider.writes, what).toEqual([]);
 
       expect(await drive.apply(queued.actionId), what).toBeNull();
       expect(nameOf(fileId), what).toBe("Plan 2027");
       expect(renamesOf(fileId), what).toEqual(["Plan 2027"]);
-      expect(sent(`PATCH /drive/v3/files/${fileId}`)[0].query, what)
-        .toEqual({ fields: "id,name", supportsAllDrives: "true" });
+      expect(sent(`PATCH /drive/v3/files/${fileId}`)[0].query, what).toEqual({
+        fields: "id,name",
+        supportsAllDrives: "true",
+      });
       expect(await drive.waiting(), what).toEqual([]);
     }
   });
@@ -2255,8 +2605,9 @@ describe("renames", () => {
     }
     expect(provider.requests).toEqual([]);
 
-    expect((await drive.call("rename", "doc-1", " doc-1 ")).error)
-      .toBe("That file already has that name.");
+    expect((await drive.call("rename", "doc-1", " doc-1 ")).error).toBe(
+      "That file already has that name.",
+    );
     expect(await drive.waiting()).toEqual([]);
     expect(provider.writes).toEqual([]);
   });
@@ -2269,8 +2620,10 @@ describe("renames", () => {
       ["binned-doc", "That file is in the trash, so it cannot be renamed."],
       ["locked-doc", "The connected account cannot rename Drive file locked-doc."],
       [MY_ROOT, "The top level of My Drive cannot be renamed."],
-      ["team",
-        "A shared drive's top level is the drive itself, which is renamed in Google Drive, not here."],
+      [
+        "team",
+        "A shared drive's top level is the drive itself, which is renamed in Google Drive, not here.",
+      ],
     ];
     for (let [fileId, message] of refusals) {
       let refused = await drive.call("rename", fileId, "Renamed");
@@ -2278,8 +2631,9 @@ describe("renames", () => {
       expect(refused.actionId, fileId).toBeUndefined();
     }
     // What the account may do is its own answer: the file is not reported before it is said.
-    expect((await drive.call("rename", "locked-doc", "Renamed")).reports)
-      .toEqual([{ title: "Check Google Drive file access", subresources: [] }]);
+    expect((await drive.call("rename", "locked-doc", "Renamed")).reports).toEqual([
+      { title: "Check Google Drive file access", subresources: [] },
+    ]);
 
     let exact = binding(DOC_FILE);
     expect((await exact.call("rename", "sheet-1", "Renamed")).error).toBe(OUTSIDE);
@@ -2291,11 +2645,16 @@ describe("renames", () => {
     // A folder opened through a shortcut is read-only.
     provider.files.set("far-folder", file(FOLDER_MIME, ["elsewhere"]));
     provider.files.set("deep-doc", file(DOC_MIME, ["far-folder"]));
-    provider.files.set("to-folder", file(SHORTCUT_MIME, [ROOT], { shortcutTargetId: "far-folder" }));
-    expect((await folder.callIn(["far-folder"], "rename", "deep-doc", "Renamed")).error)
-      .toBe(THROUGH_SHORTCUT);
-    expect((await folder.callIn(["far-folder"], "rename", "far-folder", "Renamed")).error)
-      .toBe(THROUGH_SHORTCUT);
+    provider.files.set(
+      "to-folder",
+      file(SHORTCUT_MIME, [ROOT], { shortcutTargetId: "far-folder" }),
+    );
+    expect((await folder.callIn(["far-folder"], "rename", "deep-doc", "Renamed")).error).toBe(
+      THROUGH_SHORTCUT,
+    );
+    expect((await folder.callIn(["far-folder"], "rename", "far-folder", "Renamed")).error).toBe(
+      THROUGH_SHORTCUT,
+    );
     expect(provider.writes).toEqual([]);
   });
 
@@ -2318,8 +2677,9 @@ describe("renames", () => {
     let behind = await drive.callIn(["inner"], "rename", "nested-doc", "Renamed");
     expect(behind.error).toBe(MOVE_WAITING);
     expect(provider.calls()).not.toContain("GET /drive/v3/files/nested-doc");
-    expect(behind.reports.flatMap(({ subresources }) => subresources ?? []))
-      .not.toContain("drive/file/nested-doc");
+    expect(behind.reports.flatMap(({ subresources }) => subresources ?? [])).not.toContain(
+      "drive/file/nested-doc",
+    );
     expect((await drive.call("rename", "inner", "Renamed")).error).toBe(MOVE_WAITING);
     expect(await drive.reject(move.actionId)).toBeNull();
     expect(await drive.reject(folderMove.actionId)).toBeNull();
@@ -2352,15 +2712,17 @@ describe("renames", () => {
     let drive = binding();
     let { actionId } = await drive.queued("rename", "doc-1", "Plan 2027");
     change("doc-1", { name: "Someone else's" });
-    expect(await drive.apply(actionId))
-      .toBe("That file was renamed after this was queued, so it was not renamed again.");
+    expect(await drive.apply(actionId)).toBe(
+      "That file was renamed after this was queued, so it was not renamed again.",
+    );
     expect(renamesOf("doc-1")).toEqual([]);
 
     let lost = await drive.queued("rename", "sheet-1", "Numbers");
     provider.nextWrite = "lost";
     expect(await drive.apply(lost.actionId)).toBe(
       "Google Drive did not confirm whether this was renamed, and it may have been. Approving it " +
-      "again first checks the file's name; rejecting it leaves the file named as it is.");
+        "again first checks the file's name; rejecting it leaves the file named as it is.",
+    );
     expect(await drive.apply(lost.actionId)).toBeNull();
     expect(renamesOf("sheet-1")).toEqual(["Numbers"]);
     expect(nameOf("sheet-1")).toBe("Numbers");
@@ -2396,7 +2758,8 @@ describe("moves", () => {
     expect(down.value).toBeUndefined();
     expect(down.action).toMatchObject({
       title: "Move a Google Drive file",
-      description: "**Moving changes who has access.** Move Google Drive file `doc-1` from " +
+      description:
+        "**Moving changes who has access.** Move Google Drive file `doc-1` from " +
         `folder \`folder-root\` into folder \`inner\`, as the connected account.\n\n${MOVE_ACCESS}`,
       actionKind: { tag: "driveMoves", label: "Drive moves" },
       awaitDecision: true,
@@ -2412,8 +2775,9 @@ describe("moves", () => {
         { label: "To folder name", kind: "inline", value: "inner" },
       ],
     });
-    expect(down.reports)
-      .toEqual([MOVE_OF("drive/folder/folder-root", "drive/file/doc-1", "drive/file/inner")]);
+    expect(down.reports).toEqual([
+      MOVE_OF("drive/folder/folder-root", "drive/file/doc-1", "drive/file/inner"),
+    ]);
     // A move is not simulated: the file is where it is until it has moved.
     expect((await drive.call("getEntry", "doc-1")).error).toBeUndefined();
     expect((await drive.callIn(["inner"], "getEntry", "doc-1")).error).toBe(OUTSIDE);
@@ -2423,8 +2787,10 @@ describe("moves", () => {
     expect(parentsOf("doc-1")).toEqual(["inner"]);
     expect(movesOf("doc-1")).toEqual([["inner", ROOT]]);
 
-    expect((await drive.callIn(["inner"], "getScope")).value)
-      .toMatchObject({ folderId: "inner", parentFolderId: ROOT });
+    expect((await drive.callIn(["inner"], "getScope")).value).toMatchObject({
+      folderId: "inner",
+      parentFolderId: ROOT,
+    });
     let up = await drive.queuedIn(["inner"], "move", "doc-1", ROOT);
     expect(await drive.apply(up.actionId)).toBeNull();
     expect(parentsOf("doc-1")).toEqual([ROOT]);
@@ -2456,16 +2822,22 @@ describe("moves", () => {
     provider.files.set("far-folder", file(FOLDER_MIME, ["elsewhere"]));
     provider.files.set("deep-doc", file(DOC_MIME, ["far-folder"]));
     provider.files.set("to-doc", file(SHORTCUT_MIME, [ROOT], { shortcutTargetId: "far-doc" }));
-    provider.files.set("to-folder", file(SHORTCUT_MIME, [ROOT], { shortcutTargetId: "far-folder" }));
+    provider.files.set(
+      "to-folder",
+      file(SHORTCUT_MIME, [ROOT], { shortcutTargetId: "far-folder" }),
+    );
     let drive = binding(FOLDER);
 
     expect((await drive.call("getEntry", "far-doc")).value).toMatchObject({ id: "far-doc" });
-    expect((await drive.callIn(["far-folder"], "getEntry", "deep-doc")).value)
-      .toMatchObject({ id: "deep-doc" });
+    expect((await drive.callIn(["far-folder"], "getEntry", "deep-doc")).value).toMatchObject({
+      id: "deep-doc",
+    });
     // Writes refuse there, so it says it is read-only, although the binding is not.
     expect((await drive.call("getScope")).value).toMatchObject({ access: "write" });
-    expect((await drive.callIn(["far-folder"], "getScope")).value)
-      .toMatchObject({ folderId: "far-folder", access: "read" });
+    expect((await drive.callIn(["far-folder"], "getScope")).value).toMatchObject({
+      folderId: "far-folder",
+      access: "read",
+    });
 
     let refused = [
       [await drive.call("comment", "far-doc", "Hi"), OUTSIDE],
@@ -2483,7 +2855,9 @@ describe("moves", () => {
     // Said in place of asking for write access, which would not make the folder writable.
     let readOnly = binding(FOLDER, null);
     for (let [method, ...args] of [
-      ["comment", "deep-doc", "Hi"], ["listAccess", "deep-doc"], ["move", "deep-doc", "far-folder"],
+      ["comment", "deep-doc", "Hi"],
+      ["listAccess", "deep-doc"],
+      ["move", "deep-doc", "far-folder"],
     ] as const) {
       expect((await readOnly.callIn(["far-folder"], method, ...args)).error).toBe(THROUGH_SHORTCUT);
     }
@@ -2503,14 +2877,23 @@ describe("moves", () => {
 
     // The folder the file leaves is not reported, and its name is not on the card.
     expect(queued.reports).toEqual([MOVE_OF("drive/file/doc-1", "drive/file/elsewhere")]);
-    expect(queued.action.fields?.map(({ label }) => label))
-      .toEqual(["File", "File name", "From folder", "To folder", "To folder name"]);
+    expect(queued.action.fields?.map(({ label }) => label)).toEqual([
+      "File",
+      "File name",
+      "From folder",
+      "To folder",
+      "To folder name",
+    ]);
     expect(await drive.apply(queued.actionId)).toBeNull();
     expect(parentsOf("doc-1")).toEqual(["elsewhere"]);
 
     let refusals: [string, string, string][] = [
-      ["Moving between drives is not supported: the file and the folder must be in the same " +
-        "shared drive, or both outside shared drives.", "doc-1", "team"],
+      [
+        "Moving between drives is not supported: the file and the folder must be in the same " +
+          "shared drive, or both outside shared drives.",
+        "doc-1",
+        "team",
+      ],
       ["The destination is not a folder.", "sheet-1", "doc-1"],
       ["That file is already in that folder.", "sheet-1", ROOT],
     ];
@@ -2524,8 +2907,9 @@ describe("moves", () => {
     // Refused before the identity is read, whatever that read would answer.
     provider.about.fail = { status: 403, reason: "insufficientPermissions" };
     provider.forget();
-    expect((await drive.call("move", "inner", "inner")).error)
-      .toBe("A folder cannot be moved into itself.");
+    expect((await drive.call("move", "inner", "inner")).error).toBe(
+      "A folder cannot be moved into itself.",
+    );
     expect(provider.requests).toEqual([]);
   });
 
@@ -2548,10 +2932,12 @@ describe("moves", () => {
     change("nested-doc", { trashed: true });
     change("inner", { trashed: true });
 
-    expect(await drive.apply(trashedFile.actionId))
-      .toBe("That file is in the trash, so it was not moved.");
-    expect(await drive.apply(destination.actionId))
-      .toBe("That folder is in the trash, so nothing was moved into it.");
+    expect(await drive.apply(trashedFile.actionId)).toBe(
+      "That file is in the trash, so it was not moved.",
+    );
+    expect(await drive.apply(destination.actionId)).toBe(
+      "That folder is in the trash, so nothing was moved into it.",
+    );
     expect(provider.writes).toEqual([]);
   });
 
@@ -2567,13 +2953,15 @@ describe("moves", () => {
     expect(field(out.action, "From folder")).toBe(MY_ROOT);
     expect(field(out.action, "From folder name")).toBeUndefined();
     expect(out.action.description.split("\n\n")).toContain(
-      "The folder it leaves is the top level of the connected account's My Drive.");
+      "The folder it leaves is the top level of the connected account's My Drive.",
+    );
     expect(into.reports).toEqual([MOVE_OF("drive/file/doc-1")]);
     for (let { action } of [into, byId]) {
       expect(field(action, "To folder")).toBe(MY_ROOT);
       expect(field(action, "To folder name")).toBeUndefined();
       expect(action.description.split("\n\n")).toContain(
-        "The folder it goes into is the top level of the connected account's My Drive.");
+        "The folder it goes into is the top level of the connected account's My Drive.",
+      );
     }
     expect(byId.reports).toEqual([MOVE_OF("drive/file/sheet-1")]);
 
@@ -2593,13 +2981,13 @@ describe("moves", () => {
     let top = binding({ kind: "folder", folderId: MY_ROOT });
     let up = await top.queuedIn(["elsewhere"], "move", "filed-doc", MY_ROOT);
 
-    expect(up.reports.at(-1))
-      .toEqual(MOVE_OF("drive/folder/elsewhere", "drive/file/filed-doc"));
+    expect(up.reports.at(-1)).toEqual(MOVE_OF("drive/folder/elsewhere", "drive/file/filed-doc"));
     expect(field(up.action, "From folder name")).toBe("elsewhere");
     expect(field(up.action, "To folder")).toBe(MY_ROOT);
     expect(field(up.action, "To folder name")).toBeUndefined();
     expect(up.action.description.split("\n\n")).toContain(
-      "The folder it goes into is the top level of the connected account's My Drive.");
+      "The folder it goes into is the top level of the connected account's My Drive.",
+    );
     expect(await top.apply(up.actionId)).toBeNull();
     expect(parentsOf("filed-doc")).toEqual([MY_ROOT]);
   });
@@ -2648,7 +3036,9 @@ describe("moves", () => {
     // A folder's move holds back what is in it, the folder itself and a move into it.
     let folderMove = await drive.queued("move", "inner", "archive");
     expect(folderMove.action.title).toBe("Move a Google Drive folder");
-    expect(folderMove.action.description.split("\n\n")).toContain("Everything in it moves with it.");
+    expect(folderMove.action.description.split("\n\n")).toContain(
+      "Everything in it moves with it.",
+    );
     let refusals: [string, string[], DriveMethod, ...unknown[]][] = [
       [MOVE_WAITING, ["inner"], "comment", "nested-doc", "Hi"],
       [MOVE_WAITING, ["inner"], "share", "nested-doc", BOB, "reader"],
@@ -2762,8 +3152,9 @@ describe("moves", () => {
 
     expect(await drive.apply(gone.actionId)).toBe(NO_LONGER_IN_SCOPE);
     // With no send of this move on record, it is someone else's doing.
-    expect(await drive.apply(made.actionId))
-      .toBe("That file was already moved there after this was queued, so nothing was changed.");
+    expect(await drive.apply(made.actionId)).toBe(
+      "That file was already moved there after this was queued, so nothing was changed.",
+    );
     expect(provider.writes).toEqual([]);
   });
 
@@ -2783,11 +3174,18 @@ describe("moves", () => {
 });
 
 describe("copies", () => {
-  const COPY_OF = (...subresources: string[]) => ({ title: "Check Google Drive copy", subresources });
-  const READ = (...subresources: string[]) => ({ title: "Read Google Drive metadata", subresources });
+  const COPY_OF = (...subresources: string[]) => ({
+    title: "Check Google Drive copy",
+    subresources,
+  });
+  const READ = (...subresources: string[]) => ({
+    title: "Read Google Drive metadata",
+    subresources,
+  });
   /** The entries of every page a listing yielded. */
-  const listed = (value: unknown) => (value as DriveEntry[][]).flat().map(entry => entry.id);
-  const report = () => file("application/pdf", [ROOT], { name: "Report.pdf", content: "hello copy" });
+  const listed = (value: unknown) => (value as DriveEntry[][]).flat().map((entry) => entry.id);
+  const report = () =>
+    file("application/pdf", [ROOT], { name: "Report.pdf", content: "hello copy" });
 
   it("shows an ordinary copy in the folder it goes into while it waits, then makes it once", async () => {
     provider.files.set("report", report());
@@ -2796,21 +3194,31 @@ describe("copies", () => {
     let queued = await drive.queued("copyFile", "report", { folderId: "inner" });
 
     let pending = {
-      id: "copy-1", name: "Copy of Report.pdf", mimeType: "application/pdf", isFolder: false,
-      modifiedTime: expect.any(Date), size: 10, parentId: "inner", pending: true,
+      id: "copy-1",
+      name: "Copy of Report.pdf",
+      mimeType: "application/pdf",
+      isFolder: false,
+      modifiedTime: expect.any(Date),
+      size: 10,
+      parentId: "inner",
+      pending: true,
     };
     expect(queued.value).toEqual(pending);
     expect(queued.action).toMatchObject({
       title: "Copy a Google Drive file",
-      description: "Copy Google Drive file `report` into folder `inner`, as the connected " +
+      description:
+        "Copy Google Drive file `report` into folder `inner`, as the connected " +
         `account.\n\n${COPY_SHARING}`,
-      actionKind: COPIES, autoApprovable: true, implementsRevert: false,
+      actionKind: COPIES,
+      autoApprovable: true,
+      implementsRevert: false,
       descriptionIsComplete: true,
     });
     expect(queued.action).not.toHaveProperty("awaitDecision");
     expect(field(queued.action, "Copy name")).toBe("Copy of Report.pdf");
-    expect(queued.reports)
-      .toEqual([COPY_OF("drive/folder/folder-root", "drive/file/report", "drive/folder/inner")]);
+    expect(queued.reports).toEqual([
+      COPY_OF("drive/folder/folder-root", "drive/file/report", "drive/folder/inner"),
+    ]);
 
     // Shown in the session of its folder, reporting the file it is a copy of.
     let shown = await drive.callIn(["inner"], "getEntry", "copy-1");
@@ -2818,19 +3226,24 @@ describe("copies", () => {
     expect(shown.reports.at(-1)).toEqual(READ("drive/folder/inner", "drive/file/report"));
     let listing = await drive.callIn(["inner"], "list");
     expect(listed(listing.value)).toEqual(["nested-doc", "copy-1"]);
-    expect(listing.reports.at(-1)?.subresources)
-      .toEqual(["drive/folder/inner", "drive/file/nested-doc", "drive/file/report"]);
+    expect(listing.reports.at(-1)?.subresources).toEqual([
+      "drive/folder/inner",
+      "drive/file/nested-doc",
+      "drive/file/report",
+    ]);
     // Nowhere else, and no other call takes it yet.
     expect((await drive.call("getEntry", "copy-1")).error).toBe(OUTSIDE);
     expect(listed((await drive.call("list")).value)).not.toContain("copy-1");
-    expect((await drive.callIn(["inner"], "share", "copy-1", BOB, "reader")).error)
-      .toBe(COPY_WAITING);
+    expect((await drive.callIn(["inner"], "share", "copy-1", BOB, "reader")).error).toBe(
+      COPY_WAITING,
+    );
     expect((await drive.callIn(["inner"], "listComments", "copy-1")).error).toBe(COPY_WAITING);
     expect(provider.writes).toEqual([]);
 
     expect(await drive.apply(queued.actionId)).toBeNull();
-    expect(sent("POST /drive/v3/files/report/copy").map(({ body }) => body))
-      .toEqual([{ id: "copy-1", name: "Copy of Report.pdf", parents: ["inner"] }]);
+    expect(sent("POST /drive/v3/files/report/copy").map(({ body }) => body)).toEqual([
+      { id: "copy-1", name: "Copy of Report.pdf", parents: ["inner"] },
+    ]);
     let made = await drive.callIn(["inner"], "getEntry", "copy-1");
     expect(made.value).toMatchObject({ id: "copy-1", parentId: "inner" });
     expect(made.value).not.toHaveProperty("pending");
@@ -2846,8 +3259,9 @@ describe("copies", () => {
 
     function stallIdentity() {
       let timeout = AbortSignal.timeout.bind(AbortSignal);
-      let shortened = vi.spyOn(AbortSignal, "timeout")
-        .mockImplementation(ms => timeout(ms === APPROVAL_READ_MAX_MS ? 50 : ms));
+      let shortened = vi
+        .spyOn(AbortSignal, "timeout")
+        .mockImplementation((ms) => timeout(ms === APPROVAL_READ_MAX_MS ? 50 : ms));
       onTestFinished(() => shortened.mockRestore());
       let identity = provider.hold("GET /drive/v3/about");
       onTestFinished(identity.release);
@@ -2859,7 +3273,9 @@ describe("copies", () => {
       let queued = await drive.queued("copyFile", "report", { folderId: "elsewhere" });
       stallIdentity();
 
-      expect(await drive.apply(queued.actionId)).toBe(`${UNANSWERED}Approving it again tries once more.`);
+      expect(await drive.apply(queued.actionId)).toBe(
+        `${UNANSWERED}Approving it again tries once more.`,
+      );
       expect(provider.writes).toEqual([]);
 
       expect(await drive.apply(queued.actionId)).toBeNull();
@@ -2874,8 +3290,10 @@ describe("copies", () => {
       expect(await drive.apply(queued.actionId)).toBe(UNCONFIRMED_COPY);
       stallIdentity();
 
-      expect(await drive.apply(queued.actionId)).toBe(`${UNANSWERED}An earlier attempt at this may ` +
-        "already have made the change; approving it again first checks for it.");
+      expect(await drive.apply(queued.actionId)).toBe(
+        `${UNANSWERED}An earlier attempt at this may ` +
+          "already have made the change; approving it again first checks for it.",
+      );
 
       expect(await drive.apply(queued.actionId)).toBeNull();
       expect(sent("POST /drive/v3/files/report/copy")).toHaveLength(1);
@@ -2893,8 +3311,9 @@ describe("copies", () => {
     expect(queued.reports).toEqual([COPY_OF("drive/folder/folder-root", "drive/file/report")]);
     let read = await drive.call("readFile", "copy-1");
     expect(read.value).toMatchObject({ mimeType: "application/pdf", size: 10, text: "hello copy" });
-    expect(read.reports.flatMap(({ subresources }) => subresources ?? []))
-      .toContain("drive/file/report");
+    expect(read.reports.flatMap(({ subresources }) => subresources ?? [])).toContain(
+      "drive/file/report",
+    );
   });
 
   it("shows a native copy as pending:<n>, which names the copy once it is made", async () => {
@@ -2904,24 +3323,38 @@ describe("copies", () => {
 
     let id = `pending:${queued.actionId}`;
     expect(queued.value).toEqual({
-      id, name: "Copy of doc-1", mimeType: DOC_MIME, isFolder: false,
-      modifiedTime: expect.any(Date), parentId: "elsewhere", pending: true,
+      id,
+      name: "Copy of doc-1",
+      mimeType: DOC_MIME,
+      isFolder: false,
+      modifiedTime: expect.any(Date),
+      parentId: "elsewhere",
+      pending: true,
     });
-    expect(queued.action).toMatchObject({ actionKind: COPIES, autoApprovable: true, awaitDecision: true });
+    expect(queued.action).toMatchObject({
+      actionKind: COPIES,
+      autoApprovable: true,
+      awaitDecision: true,
+    });
     expect(queued.reports).toEqual([COPY_OF("drive/file/doc-1", "drive/folder/elsewhere")]);
     expect((await drive.call("getEntry", id)).value).toEqual(queued.value);
     expect((await drive.call("listComments", id)).error).toBe(COPY_WAITING);
     expect((await drive.call("readFile", id)).error).toBe(COPY_WAITING);
 
     expect(await drive.apply(queued.actionId)).toBeNull();
-    expect(sent("POST /drive/v3/files/doc-1/copy").map(({ body }) => body)).toEqual([{
-      name: "Copy of doc-1", parents: ["elsewhere"],
-      appProperties: {
-        gadgetsCopyToken: expect.stringMatching(/^[0-9a-f]{32}$/),
-        gadgetsConvertedFrom: null, gadgetsSourceModified: null, gadgetsUploadToken: null,
-        gadgetsSaved: null,
+    expect(sent("POST /drive/v3/files/doc-1/copy").map(({ body }) => body)).toEqual([
+      {
+        name: "Copy of doc-1",
+        parents: ["elsewhere"],
+        appProperties: {
+          gadgetsCopyToken: expect.stringMatching(/^[0-9a-f]{32}$/),
+          gadgetsConvertedFrom: null,
+          gadgetsSourceModified: null,
+          gadgetsUploadToken: null,
+          gadgetsSaved: null,
+        },
       },
-    }]);
+    ]);
     expect(parentsOf("native-1")).toEqual(["elsewhere"]);
 
     // The made copy is recorded where a later activation reads it.
@@ -2934,7 +3367,9 @@ describe("copies", () => {
     // A copy the user rejects before it is sent is never made, and its ID names nothing.
     let rejected = await again.queued("copyFile", "doc-1");
     expect(await again.reject(rejected.actionId)).toBeNull();
-    expect((await again.call("getEntry", `pending:${rejected.actionId}`)).error).toBe(NAMES_NO_COPY);
+    expect((await again.call("getEntry", `pending:${rejected.actionId}`)).error).toBe(
+      NAMES_NO_COPY,
+    );
     expect((await again.call("getEntry", "pending:999")).error).toBe(NAMES_NO_COPY);
   });
 
@@ -2950,8 +3385,10 @@ describe("copies", () => {
     let refused = await capped.call("getEntry", `pending:${waiting.actionId}`);
     expect(refused.error).toBe(NAMES_NO_COPY);
     expect(refused.reports).toEqual([]);
-    expect((await capped.call("getEntry", `pending:${made.actionId}`)).value)
-      .toMatchObject({ id: "native-1", parentId: "elsewhere" });
+    expect((await capped.call("getEntry", `pending:${made.actionId}`)).value).toMatchObject({
+      id: "native-1",
+      parentId: "elsewhere",
+    });
   });
 
   it("finds a lost ordinary copy by its ID at the next approval, and never sends a native one twice", async () => {
@@ -2964,7 +3401,7 @@ describe("copies", () => {
     expect(await drive.apply(ordinary.actionId)).toBe(UNCONFIRMED_COPY);
     expect(await drive.apply(ordinary.actionId)).toBeNull();
     expect(sent("POST /drive/v3/files/report/copy").map(({ body }) => body.id)).toEqual(["copy-1"]);
-    expect([...provider.files.keys()].filter(id => id.startsWith("copy-"))).toEqual(["copy-1"]);
+    expect([...provider.files.keys()].filter((id) => id.startsWith("copy-"))).toEqual(["copy-1"]);
 
     let native = await drive.queued("copyFile", "doc-1", { folderId: "elsewhere" });
     provider.nextWrite = "lost";
@@ -2974,8 +3411,9 @@ describe("copies", () => {
     provider.searchLags = false;
     expect(await drive.apply(native.actionId)).toBeNull();
     expect(sent("POST /drive/v3/files/doc-1/copy")).toHaveLength(1);
-    expect((await drive.call("getEntry", `pending:${native.actionId}`)).value)
-      .toMatchObject({ id: "native-1" });
+    expect((await drive.call("getEntry", `pending:${native.actionId}`)).value).toMatchObject({
+      id: "native-1",
+    });
     expect(await drive.waiting()).toEqual([]);
   });
 
@@ -2990,16 +3428,18 @@ describe("copies", () => {
     let shown = await drive.call("getEntry", "copy-1");
     expect(shown.value).toMatchObject({ id: "copy-1", parentId: "elsewhere", pending: true });
     expect(shown.reports).toEqual([READ("drive/file/report", "drive/folder/elsewhere")]);
-    expect((await drive.call("getEntry", `pending:${native.actionId}`)).reports)
-      .toEqual([READ("drive/file/doc-1", "drive/folder/elsewhere")]);
+    expect((await drive.call("getEntry", `pending:${native.actionId}`)).reports).toEqual([
+      READ("drive/file/doc-1", "drive/folder/elsewhere"),
+    ]);
     // A listing that shows the copy reports that folder on the page that shows it.
     let listing = await drive.call("list", { directParentId: "elsewhere" });
     expect(listed(listing.value)).toContain("copy-1");
     expect(listing.reports.at(-1)?.subresources).toContain("drive/folder/elsewhere");
     // As a listing of that folder reports it: a read of the account's own My Drive root is no
     // exception, and neither is the copy's own call.
-    expect((await drive.call("getEntry", "copy-2")).reports)
-      .toEqual([READ("drive/file/report", "drive/folder/my-root")]);
+    expect((await drive.call("getEntry", "copy-2")).reports).toEqual([
+      READ("drive/file/report", "drive/folder/my-root"),
+    ]);
     expect(intoRoot.reports).toEqual([COPY_OF("drive/file/report", "drive/folder/my-root")]);
 
     // Its content too: the folder is reported before anything of the file is read.
@@ -3012,11 +3452,21 @@ describe("copies", () => {
    * Runs `during` once `stall` holds its request, and releases it once `during` has settled:
    * failing if `during` cannot settle while Drive has not answered.
    */
-  async function settlesWhile<T>(stall: { reached: boolean; released: boolean }, during: () => Promise<T>) {
+  async function settlesWhile<T>(
+    stall: { reached: boolean; released: boolean },
+    during: () => Promise<T>,
+  ) {
     await vi.waitFor(() => expect(stall.reached).toBe(true));
     let settled = false;
     let running = during();
-    running.then(() => { settled = true; }, () => { settled = true; });
+    running.then(
+      () => {
+        settled = true;
+      },
+      () => {
+        settled = true;
+      },
+    );
     try {
       await vi.waitFor(() => expect(settled).toBe(true));
     } finally {
@@ -3056,11 +3506,16 @@ describe("copies", () => {
   it("reads a folder's last page a few times at most while copies into it keep being decided", async () => {
     provider.files.set("report", report());
     let drive = binding();
-    let waiting = await drive.queued("copyFile", "report", { folderId: "elsewhere", name: "copy 0" });
+    let waiting = await drive.queued("copyFile", "report", {
+      folderId: "elsewhere",
+      name: "copy 0",
+    });
     let stall = provider.stallNext("listing");
     let settled = false;
     let listing = drive.call("list", { directParentId: "elsewhere" });
-    void listing.finally(() => { settled = true; });
+    void listing.finally(() => {
+      settled = true;
+    });
 
     let rounds = 0;
     while (rounds < 5) {
@@ -3068,7 +3523,10 @@ describe("copies", () => {
       if (settled) break;
       rounds++;
       // Another copy is queued, and the one before it decided, while each page is read.
-      let next = await drive.queued("copyFile", "report", { folderId: "elsewhere", name: `copy ${rounds}` });
+      let next = await drive.queued("copyFile", "report", {
+        folderId: "elsewhere",
+        name: `copy ${rounds}`,
+      });
       expect(await drive.apply(waiting.actionId)).toBeNull();
       waiting = next;
       let reading = stall;
@@ -3088,7 +3546,10 @@ describe("copies", () => {
     // A new copy is queued, and the one before it approved, while each of the first two reads.
     for (let round = 1; round <= 2; round++) {
       await vi.waitFor(() => expect(stall.reached).toBe(true));
-      let next = await drive.queued("copyFile", "report", { folderId: "inner", name: `copy ${round}` });
+      let next = await drive.queued("copyFile", "report", {
+        folderId: "inner",
+        name: `copy ${round}`,
+      });
       expect(await drive.apply(waiting.actionId)).toBeNull();
       waiting = next;
       let reading = stall;
@@ -3102,7 +3563,9 @@ describe("copies", () => {
     expect(await settlesWhile(proving, () => drive.reject(waiting.actionId))).toBeNull();
 
     let { value } = await listing;
-    expect(value).toEqual([expect.not.arrayContaining([expect.objectContaining({ pending: true })])]);
+    expect(value).toEqual([
+      expect.not.arrayContaining([expect.objectContaining({ pending: true })]),
+    ]);
     expect(await drive.waiting()).toEqual([]);
   });
 
@@ -3120,7 +3583,10 @@ describe("copies", () => {
     let listing = await drive.call("list", { directParentId: "elsewhere" });
 
     expect(listed(listing.value)).toEqual(["copy-1", "later"]);
-    expect(listing.value).toEqual([[expect.not.objectContaining({ pending: true })], expect.anything()]);
+    expect(listing.value).toEqual([
+      [expect.not.objectContaining({ pending: true })],
+      expect.anything(),
+    ]);
     expect(await drive.waiting()).toEqual([queued.actionId]);
   });
 
@@ -3153,12 +3619,14 @@ describe("copies", () => {
 
     let reading = drive.call("readFile", "copy-1");
 
-    expect(await settlesWhile(stall, async () => {
-      provider.nextWrite = "lost";
-      let outcome = await drive.apply(queued.actionId);
-      provider.files.get("report")!.content = "edited rpt";
-      return outcome;
-    })).toBe(UNCONFIRMED_COPY);
+    expect(
+      await settlesWhile(stall, async () => {
+        provider.nextWrite = "lost";
+        let outcome = await drive.apply(queued.actionId);
+        provider.files.get("report")!.content = "edited rpt";
+        return outcome;
+      }),
+    ).toBe(UNCONFIRMED_COPY);
     expect((await reading).value).toMatchObject({ text: "hello copy" });
   });
 
@@ -3170,10 +3638,12 @@ describe("copies", () => {
 
     let reading = drive.callIn(["inner"], "getEntry", "copy-1");
 
-    expect(await settlesWhile(stall, async () => {
-      provider.nextWrite = "lost";
-      return drive.apply(queued.actionId);
-    })).toBe(UNCONFIRMED_COPY);
+    expect(
+      await settlesWhile(stall, async () => {
+        provider.nextWrite = "lost";
+        return drive.apply(queued.actionId);
+      }),
+    ).toBe(UNCONFIRMED_COPY);
     let { value } = await reading;
     expect(value).toMatchObject({ id: "copy-1", parentId: "inner" });
     expect(value).not.toHaveProperty("pending");
@@ -3194,7 +3664,10 @@ describe("copies", () => {
 
   // Changed or shortened once copied, the file no longer holds what the copy holds: a shortened
   // one fails its own read, which says nothing of the copy.
-  it.each([["changed", "edited rpt"], ["shortened", "short"]])(
+  it.each([
+    ["changed", "edited rpt"],
+    ["shortened", "short"],
+  ])(
     "reads a copy approved while the file it copies opens, then %s, from the copy made",
     async (_, content) => {
       provider.files.set("report", report());
@@ -3204,18 +3677,21 @@ describe("copies", () => {
 
       let reading = drive.call("readFile", "copy-1");
 
-      expect(await settlesWhile(stall, async () => {
-        let outcome = await drive.apply(queued.actionId);
-        provider.files.get("report")!.content = content;
-        return outcome;
-      })).toBeNull();
+      expect(
+        await settlesWhile(stall, async () => {
+          let outcome = await drive.apply(queued.actionId);
+          provider.files.get("report")!.content = content;
+          return outcome;
+        }),
+      ).toBeNull();
       let read = await reading;
       expect(read.value).toMatchObject({ text: "hello copy" });
       // Only the bytes handed over are reported, not those of the download given up for them.
       let reported = read.reports.flatMap(({ subresources }) => subresources ?? []);
       expect(reported).toContain("drive/content/copy-1");
       expect(reported).not.toContain("drive/content/report");
-    });
+    },
+  );
 
   // The page was fetched while the copy waited, and the proof of its file read once it was made
   // and that file had left: shown neither as waiting nor as made, it would be missing.
@@ -3227,11 +3703,13 @@ describe("copies", () => {
 
     let listing = drive.callIn(["inner"], "list");
 
-    expect(await settlesWhile(stall, async () => {
-      let outcome = await drive.apply(queued.actionId);
-      provider.files.get("report")!.parents = ["elsewhere"];
-      return outcome;
-    })).toBeNull();
+    expect(
+      await settlesWhile(stall, async () => {
+        let outcome = await drive.apply(queued.actionId);
+        provider.files.get("report")!.parents = ["elsewhere"];
+        return outcome;
+      }),
+    ).toBeNull();
     let { value } = await listing;
     expect(listed(value)).toEqual(["nested-doc", "copy-1"]);
     expect(value).toEqual([[expect.anything(), expect.not.objectContaining({ pending: true })]]);
@@ -3242,9 +3720,15 @@ describe("copies", () => {
   it.each([
     ["getEntry", "an ordinary copy", "report", () => "copy-1", { id: "copy-1", parentId: "inner" }],
     ["readFile", "an ordinary copy", "report", () => "copy-1", { text: "hello copy" }],
-    ["getEntry", "a native copy", "doc-1", (actionId: number) => `pending:${actionId}`,
-      { id: "native-1", parentId: "inner" }],
-  ] as const)("answers %s of %s approved while a folder's session proves its file with the copy made",
+    [
+      "getEntry",
+      "a native copy",
+      "doc-1",
+      (actionId: number) => `pending:${actionId}`,
+      { id: "native-1", parentId: "inner" },
+    ],
+  ] as const)(
+    "answers %s of %s approved while a folder's session proves its file with the copy made",
     async (method, _, source, idOf, made) => {
       provider.files.set("report", report());
       let drive = binding(FOLDER);
@@ -3253,15 +3737,18 @@ describe("copies", () => {
 
       let reading = drive.callIn(["inner"], method, idOf(queued.actionId));
 
-      expect(await settlesWhile(stall, async () => {
-        let outcome = await drive.apply(queued.actionId);
-        provider.files.get(source)!.parents = ["elsewhere"];
-        return outcome;
-      })).toBeNull();
+      expect(
+        await settlesWhile(stall, async () => {
+          let outcome = await drive.apply(queued.actionId);
+          provider.files.get(source)!.parents = ["elsewhere"];
+          return outcome;
+        }),
+      ).toBeNull();
       let { value } = await reading;
       expect(value).toMatchObject(made);
       expect(value).not.toHaveProperty("pending");
-    });
+    },
+  );
 
   // Its file still there, a copy approved meanwhile is answered as Drive's file alone: the call
   // learned nothing of the file it copies, so nothing reports it.
@@ -3277,8 +3764,9 @@ describe("copies", () => {
     let { value, reports } = await shown;
     expect(value).toMatchObject({ id: "copy-1", parentId: "inner" });
     expect(value).not.toHaveProperty("pending");
-    expect(reports.flatMap(({ subresources }) => subresources ?? []))
-      .not.toContain("drive/file/report");
+    expect(reports.flatMap(({ subresources }) => subresources ?? [])).not.toContain(
+      "drive/file/report",
+    );
   });
 
   // The session's own path is proved in the lookup that proves the copy's file, so a folder moved
@@ -3354,8 +3842,9 @@ describe("copies", () => {
     let read = await reading;
     expect(read.value).toBeUndefined();
     expect(read.error).toBe(OUTSIDE);
-    expect(read.reports.flatMap(({ subresources }) => subresources ?? []))
-      .not.toContain("drive/content/report");
+    expect(read.reports.flatMap(({ subresources }) => subresources ?? [])).not.toContain(
+      "drive/content/report",
+    );
   });
 
   // Drive asked whether a send whose answer was lost made the copy, a rejection that comes
@@ -3394,8 +3883,9 @@ describe("copies", () => {
     let read = await reading;
     expect(read.value).toBeUndefined();
     expect(read.error).toBe("The requested Drive file is unavailable to the connected account.");
-    expect(read.reports.flatMap(({ subresources }) => subresources ?? []))
-      .not.toContain("drive/content/report");
+    expect(read.reports.flatMap(({ subresources }) => subresources ?? [])).not.toContain(
+      "drive/content/report",
+    );
   });
 
   // A shared drive's copy is the drive's, which the account no longer sees once it leaves the
@@ -3409,7 +3899,9 @@ describe("copies", () => {
     let shown = await drive.call("getEntry", `pending:${queued.actionId}`);
 
     expect(shown.error).toBe("The requested Drive file is unavailable to the connected account.");
-    expect(shown.observations).toEqual(["Check whether the connected account can access a Drive file."]);
+    expect(shown.observations).toEqual([
+      "Check whether the connected account can access a Drive file.",
+    ]);
   });
 
   // A pending ID no copy this session shows waits under names none at once: waiting on an
@@ -3427,8 +3919,11 @@ describe("copies", () => {
 
     let refused = await settlesWhile(stall, async () => {
       waiting = drive.callIn(["inner"], "getEntry", `pending:${made.actionId}`);
-      return Promise.all([rejected.actionId, 999, beside.actionId].map(async id =>
-        (await drive.callIn(["inner"], "getEntry", `pending:${id}`)).error));
+      return Promise.all(
+        [rejected.actionId, 999, beside.actionId].map(
+          async (id) => (await drive.callIn(["inner"], "getEntry", `pending:${id}`)).error,
+        ),
+      );
     });
 
     expect(refused).toEqual([NAMES_NO_COPY, NAMES_NO_COPY, NAMES_NO_COPY]);
@@ -3461,27 +3956,34 @@ describe("copies", () => {
 
     // Moved into the folder, the copy is the file it made, as any file there is.
     provider.files.get("native-1")!.parents = ["inner"];
-    expect((await fromInner(beside.actionId)).value).toMatchObject({ id: "native-1", parentId: "inner" });
+    expect((await fromInner(beside.actionId)).value).toMatchObject({
+      id: "native-1",
+      parentId: "inner",
+    });
   });
 
-  it.each([503, 429])("answers a made copy's pending ID with Drive's %s when Drive fails to read its file", async status => {
-    let drive = binding(FOLDER);
-    let made = await drive.queued("copyFile", "doc-1", { folderId: "inner" });
-    expect(await drive.apply(made.actionId)).toBeNull();
-    provider.failedReads.set("native-1", { status });
+  it.each([503, 429])(
+    "answers a made copy's pending ID with Drive's %s when Drive fails to read its file",
+    async (status) => {
+      let drive = binding(FOLDER);
+      let made = await drive.queued("copyFile", "doc-1", { folderId: "inner" });
+      expect(await drive.apply(made.actionId)).toBeNull();
+      provider.failedReads.set("native-1", { status });
 
-    let read = await drive.callIn(["inner"], "getEntry", `pending:${made.actionId}`);
+      let read = await drive.callIn(["inner"], "getEntry", `pending:${made.actionId}`);
 
-    expect(read.error).toBe(`Google Drive API request failed: ${status}`);
-  });
+      expect(read.error).toBe(`Google Drive API request failed: ${status}`);
+    },
+  );
 
   it("refuses a copy of a made copy's pending ID into a folder outside as that folder", async () => {
     let drive = binding(FOLDER);
     let made = await drive.queued("copyFile", "doc-1", { folderId: "inner" });
     expect(await drive.apply(made.actionId)).toBeNull();
 
-    let copied = await drive.callIn(
-      ["inner"], "copyFile", `pending:${made.actionId}`, { folderId: "elsewhere" });
+    let copied = await drive.callIn(["inner"], "copyFile", `pending:${made.actionId}`, {
+      folderId: "elsewhere",
+    });
 
     expect(copied.error).toBe(COPY_FOLDER_DESTINATION);
   });
@@ -3503,8 +4005,10 @@ describe("copies", () => {
 
     // Back where it was queued from, it is shown again.
     source.parents = [ROOT];
-    expect((await drive.callIn(["inner"], "getEntry", "copy-1")).value)
-      .toMatchObject({ id: "copy-1", pending: true });
+    expect((await drive.callIn(["inner"], "getEntry", "copy-1")).value).toMatchObject({
+      id: "copy-1",
+      pending: true,
+    });
     expect(listed((await drive.call("list")).value)).toContain("copy-2");
   });
 
@@ -3518,8 +4022,10 @@ describe("copies", () => {
     provider.files.set("to-inner", file(SHORTCUT_MIME, [ROOT], { shortcutTargetId: "inner" }));
     inner.parents = ["elsewhere"];
 
-    expect((await drive.callIn(["inner"], "getScope")).value)
-      .toMatchObject({ folderId: "inner", access: "read" });
+    expect((await drive.callIn(["inner"], "getScope")).value).toMatchObject({
+      folderId: "inner",
+      access: "read",
+    });
     expect(listed((await drive.callIn(["inner"], "list")).value)).toEqual(["nested-doc"]);
     expect((await drive.callIn(["inner"], "getEntry", "copy-1")).error).toBe(OUTSIDE);
 
@@ -3548,23 +4054,32 @@ describe("copies", () => {
     };
 
     for (let method of ["getEntry", "readFile", "listComments"] as const) {
-      expect(await fromSide(method, `pending:${native.actionId}`), method)
-        .toEqual(await fromSide(method, "pending:999"));
-      expect(await fromSide(method, "copy-1"), method).toEqual(await fromSide(method, "nested-doc"));
+      expect(await fromSide(method, `pending:${native.actionId}`), method).toEqual(
+        await fromSide(method, "pending:999"),
+      );
+      expect(await fromSide(method, "copy-1"), method).toEqual(
+        await fromSide(method, "nested-doc"),
+      );
     }
     // The session of the folder they go into shows both.
-    expect((await drive.callIn(["inner"], "getEntry", `pending:${native.actionId}`)).value)
-      .toMatchObject({ parentId: "inner", pending: true });
-    expect((await drive.callIn(["inner"], "getEntry", "copy-1")).value)
-      .toMatchObject({ parentId: "inner", pending: true });
+    expect(
+      (await drive.callIn(["inner"], "getEntry", `pending:${native.actionId}`)).value,
+    ).toMatchObject({ parentId: "inner", pending: true });
+    expect((await drive.callIn(["inner"], "getEntry", "copy-1")).value).toMatchObject({
+      parentId: "inner",
+      pending: true,
+    });
   });
 
   it("makes a native copy without the markers and tokens this app set on the file", async () => {
     let doc = provider.files.get("doc-1");
     if (!doc) throw new Error("no doc-1");
     doc.appProperties = {
-      gadgetsConvertedFrom: "office", gadgetsSourceModified: "2024-01-01T00:00:00.000Z",
-      gadgetsUploadToken: "0123456789abcdef0123456789abcdef", gadgetsSaved: "1", kept: "yes",
+      gadgetsConvertedFrom: "office",
+      gadgetsSourceModified: "2024-01-01T00:00:00.000Z",
+      gadgetsUploadToken: "0123456789abcdef0123456789abcdef",
+      gadgetsSaved: "1",
+      kept: "yes",
     };
     let drive = binding();
 
@@ -3572,7 +4087,8 @@ describe("copies", () => {
     expect(await drive.apply(queued.actionId)).toBeNull();
 
     expect(provider.files.get("native-1")?.appProperties).toEqual({
-      kept: "yes", gadgetsCopyToken: expect.stringMatching(/^[0-9a-f]{32}$/),
+      kept: "yes",
+      gadgetsCopyToken: expect.stringMatching(/^[0-9a-f]{32}$/),
     });
   });
 
@@ -3590,8 +4106,9 @@ describe("copies", () => {
     expect(sent("POST /drive/v3/files/doc-1/copy")).toHaveLength(1);
     expect(await drive.waiting()).toEqual([]);
     // Its pending ID names that file, which reads then take as any file in the trash.
-    expect((await drive.call("getEntry", `pending:${queued.actionId}`)).value)
-      .toEqual((await drive.call("getEntry", "native-1")).value);
+    expect((await drive.call("getEntry", `pending:${queued.actionId}`)).value).toEqual(
+      (await drive.call("getEntry", "native-1")).value,
+    );
   });
 
   it("finds a native copy whose answer was lost in the shared drive its folder moved to", async () => {
@@ -3610,8 +4127,10 @@ describe("copies", () => {
 
     expect(await drive.apply(queued.actionId)).toBeNull();
     expect(sent("POST /drive/v3/files/doc-1/copy")).toHaveLength(1);
-    expect((await drive.call("getEntry", `pending:${queued.actionId}`)).value)
-      .toMatchObject({ id: "native-1", parentId: "shared" });
+    expect((await drive.call("getEntry", `pending:${queued.actionId}`)).value).toMatchObject({
+      id: "native-1",
+      parentId: "shared",
+    });
   });
 
   it("refuses a copy this binding cannot make, queueing nothing", async () => {
@@ -3621,9 +4140,14 @@ describe("copies", () => {
     let refused = [
       [await folder.call("copyFile", "doc-1", { folderId: "elsewhere" }), COPY_FOLDER_DESTINATION],
       [await folder.call("copyFile", "inner"), COPY_FOLDER],
-      [await folder.call("copyFile", "locked"), "The connected account cannot copy Drive file locked."],
-      [await folder.call("copyFile", "doc-1", { convertTo: "spreadsheet" }),
-        "Only an .xlsx, .xls, .xlsm or .ods file converts to a Google Sheet."],
+      [
+        await folder.call("copyFile", "locked"),
+        "The connected account cannot copy Drive file locked.",
+      ],
+      [
+        await folder.call("copyFile", "doc-1", { convertTo: "spreadsheet" }),
+        "Only an .xlsx, .xls, .xlsm or .ods file converts to a Google Sheet.",
+      ],
       [await binding(DOC_FILE).call("copyFile", "doc-1"), COPY_SINGLE_FILE],
       [await binding(ACCOUNT, null).call("copyFile", "doc-1"), READ_ONLY_ACCOUNT],
     ] as const;
@@ -3672,8 +4196,9 @@ describe("copies", () => {
     await drive.queued("move", "doc-1", "inner");
     expect((await drive.call("copyFile", "doc-1")).error).toBe(MOVE_WAITING);
     await drive.queued("move", "archive", "inner");
-    expect((await drive.call("copyFile", "sheet-1", { folderId: "archive" })).error)
-      .toBe(MOVE_DESTINATION_WAITING);
+    expect((await drive.call("copyFile", "sheet-1", { folderId: "archive" })).error).toBe(
+      MOVE_DESTINATION_WAITING,
+    );
     expect((await drive.call("copyFile", "sheet-1")).error).toBeUndefined();
   });
 
@@ -3686,10 +4211,18 @@ describe("copies", () => {
 describe("uploads", () => {
   const UPLOADS = { tag: "driveUploads", label: "Drive uploads" };
   const EXPORT_COPIES = { tag: "driveExportCopies", label: "Drive exported copies" };
-  const UPLOAD_OF = (...subresources: string[]) =>
-    ({ title: "Check Google Drive upload", subresources });
-  const READ = (...subresources: string[]) => ({ title: "Read Google Drive metadata", subresources });
-  const READ_FILE = (...subresources: string[]) => ({ title: "Read file from Google Drive", subresources });
+  const UPLOAD_OF = (...subresources: string[]) => ({
+    title: "Check Google Drive upload",
+    subresources,
+  });
+  const READ = (...subresources: string[]) => ({
+    title: "Read Google Drive metadata",
+    subresources,
+  });
+  const READ_FILE = (...subresources: string[]) => ({
+    title: "Read file from Google Drive",
+    subresources,
+  });
   const UPLOAD_SHARING =
     "The file takes the sharing of the folder it goes into: everyone with access to that folder " +
     "can open it.";
@@ -3736,17 +4269,19 @@ describe("uploads", () => {
   const ALLOCATIONS = "driveUploads:allocation:";
   const TOTAL = `${ALLOCATIONS}totalBytes`;
   /** The entries of every page a listing yielded. */
-  const listed = (value: unknown) => (value as DriveEntry[][]).flat().map(entry => entry.id);
+  const listed = (value: unknown) => (value as DriveEntry[][]).flat().map((entry) => entry.id);
   /** The uploads Drive finished into a file, as the bytes it took. */
   const uploadedTo = (fileId: string) =>
-    provider.uploads.filter(upload => upload.fileId === fileId).map(({ content }) => content);
+    provider.uploads.filter((upload) => upload.fileId === fileId).map(({ content }) => content);
   /** The upload sessions the gatekeeper opened. */
-  const sessions = () => provider.calls().filter(call => call.startsWith("POST /upload/") ||
-    call.startsWith("PATCH /upload/"));
+  const sessions = () =>
+    provider
+      .calls()
+      .filter((call) => call.startsWith("POST /upload/") || call.startsWith("PATCH /upload/"));
 
   async function sha256(text: string): Promise<string> {
     let digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
-    return [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, "0")).join("");
+    return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
   }
 
   /** A stream giving `pieces`, one at a time. */
@@ -3770,8 +4305,9 @@ describe("uploads", () => {
 
   /** The handles of the uploads' bytes `drive` holds, in key order. */
   async function heldBytes(drive: Storage): Promise<string[]> {
-    return (await drive.storedKeys(ALLOCATIONS)).filter(key => key !== TOTAL)
-      .map(key => key.slice(ALLOCATIONS.length));
+    return (await drive.storedKeys(ALLOCATIONS))
+      .filter((key) => key !== TOTAL)
+      .map((key) => key.slice(ALLOCATIONS.length));
   }
 
   /** Dates the allocation of the bytes under `handle` to the epoch, long past any grace. */
@@ -3784,54 +4320,81 @@ describe("uploads", () => {
 
   /** Stores an allocation old enough for a sweep that no upload holds, as a failed capture leaves. */
   async function orphan(drive: Storage): Promise<void> {
-    await drive.store(`${ALLOCATIONS}${crypto.randomUUID()}`,
-      JSON.stringify({ version: 1, size: 0, chunks: 0, createdAt: 0 }));
+    await drive.store(
+      `${ALLOCATIONS}${crypto.randomUUID()}`,
+      JSON.stringify({ version: 1, size: 0, chunks: 0, createdAt: 0 }),
+    );
   }
 
   /** A binary file of `content` in folder `elsewhere`, at revision `rev-old`. */
   async function binary(name: string, content: string, overrides: Partial<FakeFile> = {}) {
     return file("text/plain", ["elsewhere"], {
-      name, content, headRevisionId: "rev-old", sha256Checksum: await sha256(content), ...overrides,
+      name,
+      content,
+      headRevisionId: "rev-old",
+      sha256Checksum: await sha256(content),
+      ...overrides,
     });
   }
 
   it("uploads a file under the ID it reserved once approved, from the bytes it kept, then lets them go", async () => {
     let drive = binding();
 
-    let queued = await drive.queued("uploadFile", "notes.txt", "hello upload", { folderId: "elsewhere" });
+    let queued = await drive.queued("uploadFile", "notes.txt", "hello upload", {
+      folderId: "elsewhere",
+    });
 
     let pending = {
-      id: "copy-1", name: "notes.txt", mimeType: "text/plain", isFolder: false,
-      modifiedTime: expect.any(Date), size: 12, parentId: "elsewhere", pending: true,
+      id: "copy-1",
+      name: "notes.txt",
+      mimeType: "text/plain",
+      isFolder: false,
+      modifiedTime: expect.any(Date),
+      size: 12,
+      parentId: "elsewhere",
+      pending: true,
     };
     expect(queued.value).toEqual(pending);
     expect(queued.action).toMatchObject({
       title: "Upload a file to Google Drive",
-      description: "Upload a file into Google Drive folder `elsewhere`, as the connected " +
+      description:
+        "Upload a file into Google Drive folder `elsewhere`, as the connected " +
         `account.\n\n${UPLOAD_SHARING}`,
-      actionKind: UPLOADS, autoApprovable: true, implementsRevert: false,
+      actionKind: UPLOADS,
+      autoApprovable: true,
+      implementsRevert: false,
     });
     expect(queued.action).not.toHaveProperty("awaitDecision");
     // The bytes are the workspace's own, which the approver sees only as the file.
     expect(queued.action).not.toHaveProperty("descriptionIsComplete");
     expect(queued.action.fields).toContainEqual({
-      label: "File", kind: "file", name: "notes.txt", mediaType: "text/plain", size: 12,
-      sha256: await sha256("hello upload"), origin: "agent",
+      label: "File",
+      kind: "file",
+      name: "notes.txt",
+      mediaType: "text/plain",
+      size: 12,
+      sha256: await sha256("hello upload"),
+      origin: "agent",
     });
     expect(queued.reports).toEqual([UPLOAD_OF("drive/file/elsewhere", "drive/folder/elsewhere")]);
     // Shown where it goes, while Google has nothing of it.
     expect((await drive.call("getEntry", "copy-1")).value).toEqual(pending);
-    expect(listed((await drive.call("list", { directParentId: "elsewhere" })).value))
-      .toContain("copy-1");
+    expect(listed((await drive.call("list", { directParentId: "elsewhere" })).value)).toContain(
+      "copy-1",
+    );
     expect((await drive.call("listComments", "copy-1")).error).toBe(FILE_WAITING);
     expect(provider.uploads).toEqual([]);
     expect(await heldBytes(drive)).toHaveLength(1);
 
     expect(await drive.apply(queued.actionId)).toBeNull();
-    expect(provider.uploads).toEqual([{
-      fileId: "copy-1", metadata: { id: "copy-1", name: "notes.txt", parents: ["elsewhere"] },
-      contentType: "text/plain", content: "hello upload",
-    }]);
+    expect(provider.uploads).toEqual([
+      {
+        fileId: "copy-1",
+        metadata: { id: "copy-1", name: "notes.txt", parents: ["elsewhere"] },
+        contentType: "text/plain",
+        content: "hello upload",
+      },
+    ]);
     expect(await heldBytes(drive)).toEqual([]);
     expect(await drive.storedKeys("driveUploads:file:")).toEqual([]);
     expect(await drive.stored(TOTAL)).toBe("0");
@@ -3843,28 +4406,49 @@ describe("uploads", () => {
   it("keeps a stream's and a Uint8Array's bytes as given, and reads a range of them while the upload waits", async () => {
     let drive = binding();
 
-    let streamed = await drive.queued("uploadFile", "log.md", streamOf("# Log\n", "line one\n", "line two\n"),
-      { folderId: "elsewhere" });
+    let streamed = await drive.queued(
+      "uploadFile",
+      "log.md",
+      streamOf("# Log\n", "line one\n", "line two\n"),
+      { folderId: "elsewhere" },
+    );
     expect(streamed.value).toMatchObject({ id: "copy-1", mimeType: "text/markdown", size: 24 });
-    let bytes = await drive.queued("uploadFile", "blob", new TextEncoder().encode("0123456789abcdef"),
-      { folderId: "root" });
-    expect(bytes.value).toMatchObject(
-      { id: "copy-2", mimeType: "application/octet-stream", size: 16, parentId: MY_ROOT });
+    let bytes = await drive.queued(
+      "uploadFile",
+      "blob",
+      new TextEncoder().encode("0123456789abcdef"),
+      { folderId: "root" },
+    );
+    expect(bytes.value).toMatchObject({
+      id: "copy-2",
+      mimeType: "application/octet-stream",
+      size: 16,
+      parentId: MY_ROOT,
+    });
 
     let read = await drive.call("readFile", "copy-1", { offset: 6, length: 8 });
     expect(read.value).toEqual({
-      mimeType: "text/markdown", size: 24, modifiedTime: expect.any(Date), offset: 6, length: 8,
+      mimeType: "text/markdown",
+      size: 24,
+      modifiedTime: expect.any(Date),
+      offset: 6,
+      length: 8,
       text: "line one",
     });
     // The bytes are the workspace's own: only the folder the view places them in is reported, once,
     // as the bytes are read.
     expect(read.reports).toEqual([READ_FILE("drive/folder/elsewhere")]);
-    expect((await drive.call("readFile", "copy-2", { offset: 10 })).value)
-      .toMatchObject({ offset: 10, length: 6, text: "abcdef" });
-    expect((await drive.call("readFile", "copy-2", { offset: 10 })).reports)
-      .toEqual([READ_FILE("drive/folder/my-root")]);
-    expect((await drive.call("readFile", "copy-2", { offset: 17 })).error)
-      .toBe("offset 17 is past the end of the Drive file, which is 16 bytes long.");
+    expect((await drive.call("readFile", "copy-2", { offset: 10 })).value).toMatchObject({
+      offset: 10,
+      length: 6,
+      text: "abcdef",
+    });
+    expect((await drive.call("readFile", "copy-2", { offset: 10 })).reports).toEqual([
+      READ_FILE("drive/folder/my-root"),
+    ]);
+    expect((await drive.call("readFile", "copy-2", { offset: 17 })).error).toBe(
+      "offset 17 is past the end of the Drive file, which is 16 bytes long.",
+    );
 
     expect(await drive.apply(streamed.actionId)).toBeNull();
     expect(await drive.apply(bytes.actionId)).toBeNull();
@@ -3876,7 +4460,9 @@ describe("uploads", () => {
   // An auto-approval can run before the queue answers the submission, while the upload is staged.
   it("keeps an upload's bytes through an approval that fails before its submission is answered", async () => {
     let drive = binding();
-    let actionId = await drive.holdSubmission("uploadFile", "notes.txt", "kept", { folderId: "root" });
+    let actionId = await drive.holdSubmission("uploadFile", "notes.txt", "kept", {
+      folderId: "root",
+    });
     provider.about.fail = { status: 403, reason: "insufficientPermissions" };
     expect(await drive.apply(actionId)).toBe(GRANT_MISSING);
     provider.about.fail = undefined;
@@ -3891,22 +4477,27 @@ describe("uploads", () => {
   it.each([
     ["the release of an approval that fails before its submission is answered", false],
     ["a session's start", true],
-  ])("keeps a staged upload's bytes captured long ago through the sweep at %s", async (_, session) => {
-    let drive = binding();
-    let actionId = await drive.holdSubmission("uploadFile", "notes.txt", "kept", { folderId: "root" });
-    for (let handle of await heldBytes(drive)) await age(drive, handle);
-    if (session) {
-      await drive.call("getScope");
-    } else {
-      provider.about.fail = { status: 403, reason: "insufficientPermissions" };
-      expect(await drive.apply(actionId)).toBe(GRANT_MISSING);
-      provider.about.fail = undefined;
-    }
-    expect(await drive.releaseSubmission()).toEqual({});
+  ])(
+    "keeps a staged upload's bytes captured long ago through the sweep at %s",
+    async (_, session) => {
+      let drive = binding();
+      let actionId = await drive.holdSubmission("uploadFile", "notes.txt", "kept", {
+        folderId: "root",
+      });
+      for (let handle of await heldBytes(drive)) await age(drive, handle);
+      if (session) {
+        await drive.call("getScope");
+      } else {
+        provider.about.fail = { status: 403, reason: "insufficientPermissions" };
+        expect(await drive.apply(actionId)).toBe(GRANT_MISSING);
+        provider.about.fail = undefined;
+      }
+      expect(await drive.releaseSubmission()).toEqual({});
 
-    expect(await drive.apply(actionId)).toBeNull();
-    expect(uploadedTo("copy-1")).toEqual(["kept"]);
-  });
+      expect(await drive.apply(actionId)).toBeNull();
+      expect(uploadedTo("copy-1")).toEqual(["kept"]);
+    },
+  );
 
   // A stream read for over an hour is past the grace once read, before the call has queued it.
   it("keeps an upload's bytes captured long ago through a sweep while its call reserves its ID", async () => {
@@ -3950,13 +4541,15 @@ describe("uploads", () => {
       }
       reserving.resolve();
       return new Promise<never>((_, reject) =>
-        init?.signal?.addEventListener("abort", () => reject(init.signal?.reason)));
+        init?.signal?.addEventListener("abort", () => reject(init.signal?.reason)),
+      );
     });
     // The held reads' 30-second deadline is taken in hand; every other timeout runs as usual.
     let deadline = new AbortController();
     let timeout = AbortSignal.timeout.bind(AbortSignal);
-    let spy = vi.spyOn(AbortSignal, "timeout")
-      .mockImplementation(ms => ms === 30_000 ? deadline.signal : timeout(ms));
+    let spy = vi
+      .spyOn(AbortSignal, "timeout")
+      .mockImplementation((ms) => (ms === 30_000 ? deadline.signal : timeout(ms)));
     onTestFinished(() => spy.mockRestore());
 
     let queued = drive.call("uploadFile", "notes.txt", "kept", { folderId: "elsewhere" });
@@ -3974,8 +4567,9 @@ describe("uploads", () => {
     expect(here.value).toMatchObject({ id: "copy-1", parentId: ROOT, pending: true });
     expect(here.reports).toEqual([UPLOAD_OF("drive/folder/folder-root")]);
     let inner = await drive.queued("uploadFile", "inner.txt", "in a child", { folderId: "inner" });
-    expect(inner.reports).toEqual(
-      [UPLOAD_OF("drive/folder/folder-root", "drive/file/inner", "drive/folder/inner")]);
+    expect(inner.reports).toEqual([
+      UPLOAD_OF("drive/folder/folder-root", "drive/file/inner", "drive/folder/inner"),
+    ]);
 
     let read = await drive.call("readFile", "copy-1");
     expect(read.value).toMatchObject({ text: "in the folder" });
@@ -3993,18 +4587,33 @@ describe("uploads", () => {
   // Rule 4: Google runs the formulas a Sheet import holds, which nothing here checks, so no rule
   // the user made applies one; a conversion into a Doc still may.
   it("asks the user about every conversion into a Google Sheet, an upload's or a copy's", async () => {
-    provider.files.set("book", file(
-      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", [ROOT], { name: "book.xlsx" }));
+    provider.files.set(
+      "book",
+      file("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", [ROOT], {
+        name: "book.xlsx",
+      }),
+    );
     let drive = binding();
 
-    let upload = await drive.queued("uploadFile", "report.csv", '=IMAGE("https://example.com/")',
-      { folderId: "elsewhere", convertTo: "spreadsheet" });
-    let copy = await drive.queued("copyFile", "book", { folderId: "elsewhere", convertTo: "spreadsheet" });
-    let doc = await drive.queued("uploadFile", "plan.docx", "docx bytes",
-      { folderId: "elsewhere", convertTo: "document" });
+    let upload = await drive.queued("uploadFile", "report.csv", '=IMAGE("https://example.com/")', {
+      folderId: "elsewhere",
+      convertTo: "spreadsheet",
+    });
+    let copy = await drive.queued("copyFile", "book", {
+      folderId: "elsewhere",
+      convertTo: "spreadsheet",
+    });
+    let doc = await drive.queued("uploadFile", "plan.docx", "docx bytes", {
+      folderId: "elsewhere",
+      convertTo: "document",
+    });
 
     for (let { action } of [upload, copy]) {
-      expect(action).toMatchObject({ actionKind: expect.anything(), autoApprovable: false, awaitDecision: true });
+      expect(action).toMatchObject({
+        actionKind: expect.anything(),
+        autoApprovable: false,
+        awaitDecision: true,
+      });
       expect(action.description).toContain("Google Sheets runs the formulas the file holds");
     }
     expect(doc.action).toMatchObject({ actionKind: UPLOADS, autoApprovable: true });
@@ -4032,8 +4641,10 @@ describe("uploads", () => {
   it("tells a folder's session nothing of an upload waiting into another folder", async () => {
     provider.files.set("side", file(FOLDER_MIME, [ROOT]));
     let drive = binding(FOLDER);
-    let converted = await drive.queued("uploadFile", "plan.docx", "docx bytes",
-      { folderId: "inner", convertTo: "document" });
+    let converted = await drive.queued("uploadFile", "plan.docx", "docx bytes", {
+      folderId: "inner",
+      convertTo: "document",
+    });
     let plain = await drive.queued("uploadFile", "notes.txt", "kept", { folderId: "inner" });
     expect(plain.value).toMatchObject({ id: "copy-1" });
     let fromSide = async (method: "getEntry" | "readFile" | "listComments", fileId: string) => {
@@ -4042,13 +4653,17 @@ describe("uploads", () => {
     };
 
     for (let method of ["getEntry", "readFile", "listComments"] as const) {
-      expect(await fromSide(method, `pending:${converted.actionId}`), method)
-        .toEqual(await fromSide(method, "pending:999"));
-      expect(await fromSide(method, "copy-1"), method).toEqual(await fromSide(method, "nested-doc"));
+      expect(await fromSide(method, `pending:${converted.actionId}`), method).toEqual(
+        await fromSide(method, "pending:999"),
+      );
+      expect(await fromSide(method, "copy-1"), method).toEqual(
+        await fromSide(method, "nested-doc"),
+      );
     }
     // The session of the folder it goes into shows it.
-    expect((await drive.callIn(["inner"], "getEntry", `pending:${converted.actionId}`)).value)
-      .toMatchObject({ parentId: "inner", pending: true });
+    expect(
+      (await drive.callIn(["inner"], "getEntry", `pending:${converted.actionId}`)).value,
+    ).toMatchObject({ parentId: "inner", pending: true });
   });
 
   it("refuses a name a file in the folder or a waiting upload has, and checks again when approved", async () => {
@@ -4060,16 +4675,20 @@ describe("uploads", () => {
     expect(taken.error).toBe(NAME_TAKEN);
     expect(taken.actionId).toBeUndefined();
     // A file in the trash takes no name.
-    expect((await drive.call("uploadFile", "binned.txt", "new", { folderId: "elsewhere" })).error)
-      .toBeUndefined();
+    expect(
+      (await drive.call("uploadFile", "binned.txt", "new", { folderId: "elsewhere" })).error,
+    ).toBeUndefined();
     let first = await drive.queued("uploadFile", "late.txt", "mine", { folderId: "elsewhere" });
     for (let overwrite of [false, true]) {
-      expect((await drive.call("uploadFile", "late.txt", "again", { folderId: "elsewhere", overwrite }))
-        .error).toBe(NAME_WAITING);
+      expect(
+        (await drive.call("uploadFile", "late.txt", "again", { folderId: "elsewhere", overwrite }))
+          .error,
+      ).toBe(NAME_WAITING);
     }
     // Another folder takes the same name.
-    expect((await drive.call("uploadFile", "late.txt", "again", { folderId: "root" })).error)
-      .toBeUndefined();
+    expect(
+      (await drive.call("uploadFile", "late.txt", "again", { folderId: "root" })).error,
+    ).toBeUndefined();
 
     // Someone makes a file of that name before the upload is approved.
     provider.files.set("someone", await binary("late.txt", "theirs"));
@@ -4083,14 +4702,17 @@ describe("uploads", () => {
     let drive = binding();
     let pulled = Promise.withResolvers<void>();
     let release = Promise.withResolvers<void>();
-    let content = new ReadableStream<Uint8Array>({
-      async pull(controller) {
-        pulled.resolve();
-        await release.promise;
-        controller.enqueue(new TextEncoder().encode("first"));
-        controller.close();
+    let content = new ReadableStream<Uint8Array>(
+      {
+        async pull(controller) {
+          pulled.resolve();
+          await release.promise;
+          controller.enqueue(new TextEncoder().encode("first"));
+          controller.close();
+        },
       },
-    }, { highWaterMark: 0 });
+      { highWaterMark: 0 },
+    );
 
     let first = drive.call("uploadFile", "same.txt", content, { folderId: "elsewhere" });
     await pulled.promise;
@@ -4116,10 +4738,16 @@ describe("uploads", () => {
       return answered(input, init);
     });
 
-    let calls = await Promise.all([1, 2].map(n =>
-      drive.call("uploadFile", "same.txt", `upload ${n}`, { folderId: "elsewhere" })));
+    let calls = await Promise.all(
+      [1, 2].map((n) =>
+        drive.call("uploadFile", "same.txt", `upload ${n}`, { folderId: "elsewhere" }),
+      ),
+    );
 
-    expect(calls.map(({ error }) => error ?? "queued").toSorted()).toEqual([NAME_WAITING, "queued"]);
+    expect(calls.map(({ error }) => error ?? "queued").toSorted()).toEqual([
+      NAME_WAITING,
+      "queued",
+    ]);
     expect(await drive.waiting()).toHaveLength(1);
     expect(await heldBytes(drive)).toHaveLength(1);
   });
@@ -4128,12 +4756,17 @@ describe("uploads", () => {
     provider.maxImportSizes[DOC_MIME] = "4";
     let drive = binding();
 
-    let large = await drive.call("uploadFile", "plan.docx", "more than four bytes",
-      { folderId: "elsewhere", convertTo: "document" });
+    let large = await drive.call("uploadFile", "plan.docx", "more than four bytes", {
+      folderId: "elsewhere",
+      convertTo: "document",
+    });
     expect(large.error).toBe(
-      "That file is 1 MB, larger than the 1 MB Google Drive converts into this format.");
-    let empty = await drive.call("uploadFile", "plan.docx", streamOf(),
-      { folderId: "elsewhere", convertTo: "document" });
+      "That file is 1 MB, larger than the 1 MB Google Drive converts into this format.",
+    );
+    let empty = await drive.call("uploadFile", "plan.docx", streamOf(), {
+      folderId: "elsewhere",
+      convertTo: "document",
+    });
     expect(empty.error).toBe(EMPTY_CONVERSION);
 
     expect([large.actionId, empty.actionId]).toEqual([undefined, undefined]);
@@ -4147,7 +4780,7 @@ describe("uploads", () => {
     let rejected = await drive.queued("uploadFile", "a.txt", "first", { folderId: "elsewhere" });
     let [first] = await heldBytes(drive);
     let waiting = await drive.queued("uploadFile", "b.txt", "second", { folderId: "elsewhere" });
-    let [second] = (await heldBytes(drive)).filter(handle => handle !== first);
+    let [second] = (await heldBytes(drive)).filter((handle) => handle !== first);
     await orphan(drive);
     // All of them old enough for a sweep.
     for (let handle of [first, second]) await age(drive, handle);
@@ -4193,18 +4826,25 @@ describe("uploads", () => {
     ["an upload", "kept", {}],
     ["an empty upload", "", {}],
     ["an upload at its end", "kept", { offset: 4 }],
-  ])("refuses a read of %s a rejection dropped after the read picked it, as for any file Drive does not have", async (_, text, options) => {
-    let drive = binding();
-    let queued = await drive.queued("uploadFile", "notes.txt", text, { folderId: "elsewhere" });
+  ])(
+    "refuses a read of %s a rejection dropped after the read picked it, as for any file Drive does not have",
+    async (_, text, options) => {
+      let drive = binding();
+      let queued = await drive.queued("uploadFile", "notes.txt", text, { folderId: "elsewhere" });
 
-    let read = await drive.readHeld("copy-1", async () => {
-      await drive.reject(queued.actionId);
-    }, options);
+      let read = await drive.readHeld(
+        "copy-1",
+        async () => {
+          await drive.reject(queued.actionId);
+        },
+        options,
+      );
 
-    let unknown = await drive.call("readFile", "copy-1", options);
-    expect(unknown.error).toBeDefined();
-    expect(read).toEqual({ error: unknown.error });
-  });
+      let unknown = await drive.call("readFile", "copy-1", options);
+      expect(unknown.error).toBeDefined();
+      expect(read).toEqual({ error: unknown.error });
+    },
+  );
 
   it("keeps the bytes a read of a waiting upload has begun until the read ends, though the upload is approved meanwhile", async () => {
     let drive = binding();
@@ -4222,7 +4862,7 @@ describe("uploads", () => {
     expect(read.before).toBeLessThan(content.length);
     expect(read.error).toBeUndefined();
     expect(read.text === content).toBe(true);
-    expect(uploadedTo("copy-1").map(text => text === content)).toEqual([true]);
+    expect(uploadedTo("copy-1").map((text) => text === content)).toEqual([true]);
     expect(await heldBytes(drive)).toEqual([]);
     expect(await drive.storedKeys("driveUploads:file:")).toEqual([]);
   });
@@ -4265,7 +4905,10 @@ describe("uploads", () => {
     let listing = await drive.call("list", { directParentId: "elsewhere" });
 
     expect(listed(listing.value)).toEqual(["copy-1", "later"]);
-    expect(listing.value).toEqual([[expect.not.objectContaining({ pending: true })], expect.anything()]);
+    expect(listing.value).toEqual([
+      [expect.not.objectContaining({ pending: true })],
+      expect.anything(),
+    ]);
     expect(await drive.waiting()).toEqual([queued.actionId]);
   });
 
@@ -4275,36 +4918,49 @@ describe("uploads", () => {
    * export of it now would name so. Either way Drive's file no longer holds what the action would.
    */
   const MADE_UNANSWERED = [
-    ["an upload", {
-      call: ["uploadFile", "notes.txt", "kept", { folderId: "elsewhere" }],
-      unconfirmed: UNCONFIRMED_UPLOAD,
-      changeSince: () => { provider.files.get("copy-1")!.content = "edited on Drive"; },
-      made: "edited on Drive",
-    }],
-    ["an exported copy", {
-      call: ["copyFile", "doc-1", { folderId: "elsewhere", convertTo: "pdf" }],
-      unconfirmed: UNCONFIRMED_COPY,
-      changeSince: () => { provider.files.get("doc-1")!.name = "renamed"; },
-      made: "doc-1 exported as application/pdf",
-    }],
+    [
+      "an upload",
+      {
+        call: ["uploadFile", "notes.txt", "kept", { folderId: "elsewhere" }],
+        unconfirmed: UNCONFIRMED_UPLOAD,
+        changeSince: () => {
+          provider.files.get("copy-1")!.content = "edited on Drive";
+        },
+        made: "edited on Drive",
+      },
+    ],
+    [
+      "an exported copy",
+      {
+        call: ["copyFile", "doc-1", { folderId: "elsewhere", convertTo: "pdf" }],
+        unconfirmed: UNCONFIRMED_COPY,
+        changeSince: () => {
+          provider.files.get("doc-1")!.name = "renamed";
+        },
+        made: "doc-1 exported as application/pdf",
+      },
+    ],
   ] as const;
 
-  it.each(MADE_UNANSWERED)("reads %s Drive made under its reserved ID, its answer lost, as Drive's", async (_, { call, unconfirmed, changeSince, made }) => {
-    let drive = binding();
-    let [method, ...args] = call;
-    let queued = await drive.queued(method, ...args);
-    provider.nextUpload = "lost";
-    expect(await drive.apply(queued.actionId)).toBe(unconfirmed);
-    changeSince();
+  it.each(MADE_UNANSWERED)(
+    "reads %s Drive made under its reserved ID, its answer lost, as Drive's",
+    async (_, { call, unconfirmed, changeSince, made }) => {
+      let drive = binding();
+      let [method, ...args] = call;
+      let queued = await drive.queued(method, ...args);
+      provider.nextUpload = "lost";
+      expect(await drive.apply(queued.actionId)).toBe(unconfirmed);
+      changeSince();
 
-    let entry = await drive.call("getEntry", "copy-1");
-    let read = await drive.call("readFile", "copy-1");
+      let entry = await drive.call("getEntry", "copy-1");
+      let read = await drive.call("readFile", "copy-1");
 
-    expect(entry.value).toMatchObject({ id: "copy-1", parentId: "elsewhere" });
-    expect(entry.value).not.toHaveProperty("pending");
-    expect(read.value).toMatchObject({ text: made });
-    expect(await drive.waiting()).toEqual([queued.actionId]);
-  });
+      expect(entry.value).toMatchObject({ id: "copy-1", parentId: "elsewhere" });
+      expect(entry.value).not.toHaveProperty("pending");
+      expect(read.value).toMatchObject({ text: made });
+      expect(await drive.waiting()).toEqual([queued.actionId]);
+    },
+  );
 
   // Held where it first reports, an upload's read checks it again before its bytes are reported. A
   // waiting export is refused as it stood when checked, just before that one report.
@@ -4329,20 +4985,31 @@ describe("uploads", () => {
     provider.files.set("report", await binary("report.txt", "old"));
     let drive = binding();
 
-    let queued = await drive.queued("uploadFile", "report.txt", "new content",
-      { folderId: "elsewhere", overwrite: true });
+    let queued = await drive.queued("uploadFile", "report.txt", "new content", {
+      folderId: "elsewhere",
+      overwrite: true,
+    });
 
     expect(queued.value).toEqual({
-      id: "report", name: "report.txt", mimeType: "text/plain", isFolder: false,
-      modifiedTime: expect.any(Date), size: 11, parentId: "elsewhere", pending: true,
+      id: "report",
+      name: "report.txt",
+      mimeType: "text/plain",
+      isFolder: false,
+      modifiedTime: expect.any(Date),
+      size: 11,
+      parentId: "elsewhere",
+      pending: true,
     });
     expect(queued.action).toMatchObject({
-      title: "Replace a Google Drive file's content", actionKind: UPLOADS, autoApprovable: false,
+      title: "Replace a Google Drive file's content",
+      actionKind: UPLOADS,
+      autoApprovable: false,
       awaitDecision: true,
     });
     expect(field(queued.action, "Replaces")).toBe("report");
-    expect(queued.reports).toEqual(
-      [UPLOAD_OF("drive/file/elsewhere", "drive/folder/elsewhere", "drive/file/report")]);
+    expect(queued.reports).toEqual([
+      UPLOAD_OF("drive/file/elsewhere", "drive/folder/elsewhere", "drive/file/report"),
+    ]);
     // Until it is approved, the file reads as it is.
     let before = await drive.call("readFile", "report");
     expect(before.value).toMatchObject({ size: 3, text: "old" });
@@ -4355,25 +5022,33 @@ describe("uploads", () => {
     expect(pinned).toBeLessThan(calls.indexOf("PATCH /upload/drive/v3/files/report"));
     expect(provider.kept).toEqual(["report@rev-old"]);
     expect(uploadedTo("report")).toEqual(["new content"]);
-    expect(provider.files.get("report")).toMatchObject(
-      { name: "report.txt", parents: ["elsewhere"], content: "new content" });
+    expect(provider.files.get("report")).toMatchObject({
+      name: "report.txt",
+      parents: ["elsewhere"],
+      content: "new content",
+    });
     expect(await heldBytes(drive)).toEqual([]);
   });
 
   it("refuses a replacement of a file that changed since, or whose version Drive will not keep", async () => {
     provider.files.set("report", await binary("report.txt", "old"));
     let drive = binding();
-    let replace = () => drive.queued("uploadFile", "report.txt", "new",
-      { folderId: "elsewhere", overwrite: true });
+    let replace = () =>
+      drive.queued("uploadFile", "report.txt", "new", { folderId: "elsewhere", overwrite: true });
 
     let changed = await replace();
-    change("report", { content: "edited", headRevisionId: "rev-edited", sha256Checksum: await sha256("edited") });
+    change("report", {
+      content: "edited",
+      headRevisionId: "rev-edited",
+      sha256Checksum: await sha256("edited"),
+    });
     expect(await drive.apply(changed.actionId)).toBe(CHANGED_SINCE_QUEUED);
 
     let refused = await replace();
     provider.nextKeep = { status: 403, reason: "keepForeverLimitReached" };
-    expect(await drive.apply(refused.actionId))
-      .toBe(`${PIN_REFUSED} [http=403 reason=keepForeverLimitReached]`);
+    expect(await drive.apply(refused.actionId)).toBe(
+      `${PIN_REFUSED} [http=403 reason=keepForeverLimitReached]`,
+    );
 
     expect(provider.kept).toEqual([]);
     expect(provider.uploads).toEqual([]);
@@ -4382,16 +5057,24 @@ describe("uploads", () => {
 
     // Drive gives no checksum for a file it cannot tell the content of.
     change("report", { sha256Checksum: undefined });
-    expect((await drive.call("uploadFile", "report.txt", "new", { folderId: "elsewhere", overwrite: true }))
-      .error).toBe(NO_CHECKSUM);
+    expect(
+      (
+        await drive.call("uploadFile", "report.txt", "new", {
+          folderId: "elsewhere",
+          overwrite: true,
+        })
+      ).error,
+    ).toBe(NO_CHECKSUM);
   });
 
   it("tells by the content's checksum whether a replacement whose reply was lost was made", async () => {
     provider.files.set("report", await binary("report.txt", "old"));
     let drive = binding();
 
-    let queued = await drive.queued("uploadFile", "report.txt", "new",
-      { folderId: "elsewhere", overwrite: true });
+    let queued = await drive.queued("uploadFile", "report.txt", "new", {
+      folderId: "elsewhere",
+      overwrite: true,
+    });
     provider.nextUpload = "lost";
     expect(await drive.apply(queued.actionId)).toBe(UNCONFIRMED_REPLACE);
     expect(await drive.apply(queued.actionId)).toBeNull();
@@ -4403,28 +5086,45 @@ describe("uploads", () => {
   it("returns a converted upload as pending:<n>, which names the file once it is made", async () => {
     let drive = binding();
 
-    let queued = await drive.queued("uploadFile", "plan.docx", "docx bytes",
-      { folderId: "elsewhere", convertTo: "document" });
+    let queued = await drive.queued("uploadFile", "plan.docx", "docx bytes", {
+      folderId: "elsewhere",
+      convertTo: "document",
+    });
 
     let id = `pending:${queued.actionId}`;
     expect(queued.value).toEqual({
-      id, name: "plan", mimeType: DOC_MIME, isFolder: false, modifiedTime: expect.any(Date),
-      parentId: "elsewhere", pending: true,
+      id,
+      name: "plan",
+      mimeType: DOC_MIME,
+      isFolder: false,
+      modifiedTime: expect.any(Date),
+      parentId: "elsewhere",
+      pending: true,
     });
-    expect(queued.action).toMatchObject({ actionKind: UPLOADS, autoApprovable: true, awaitDecision: true });
+    expect(queued.action).toMatchObject({
+      actionKind: UPLOADS,
+      autoApprovable: true,
+      awaitDecision: true,
+    });
     let shown = await drive.call("getEntry", id);
     expect(shown.value).toEqual(queued.value);
     expect(shown.reports).toEqual([READ("drive/folder/elsewhere")]);
     expect((await drive.call("readFile", id)).error).toBe(FILE_WAITING);
 
     expect(await drive.apply(queued.actionId)).toBeNull();
-    expect(provider.uploads).toEqual([{
-      fileId: "upload-1", contentType: DOCX, content: "docx bytes",
-      metadata: {
-        name: "plan", parents: ["elsewhere"], mimeType: DOC_MIME,
-        appProperties: { gadgetsUploadToken: expect.stringMatching(/^[0-9a-f]{32}$/) },
+    expect(provider.uploads).toEqual([
+      {
+        fileId: "upload-1",
+        contentType: DOCX,
+        content: "docx bytes",
+        metadata: {
+          name: "plan",
+          parents: ["elsewhere"],
+          mimeType: DOC_MIME,
+          appProperties: { gadgetsUploadToken: expect.stringMatching(/^[0-9a-f]{32}$/) },
+        },
       },
-    }]);
+    ]);
 
     await drive.restart();
     let again = binding(ACCOUNT, "write", drive.facet);
@@ -4435,8 +5135,10 @@ describe("uploads", () => {
 
   it("sends a converted upload again when the gatekeeper restarted before its last chunk went", async () => {
     let drive = binding();
-    let upload = await drive.queued("uploadFile", "plan.docx", "docx bytes",
-      { folderId: "elsewhere", convertTo: "document" });
+    let upload = await drive.queued("uploadFile", "plan.docx", "docx bytes", {
+      folderId: "elsewhere",
+      convertTo: "document",
+    });
     let answered = globalThis.fetch;
     let opening = false;
     // Drive opens no session: the approval waits there until the gatekeeper restarts.
@@ -4459,15 +5161,18 @@ describe("uploads", () => {
     vi.stubGlobal("fetch", answered);
     expect(await drive.apply(upload.actionId)).toBeNull();
     expect(provider.uploads.map(({ fileId }) => fileId)).toEqual(["upload-1"]);
-    expect((await drive.call("getEntry", `pending:${upload.actionId}`)).value)
-      .toMatchObject({ id: "upload-1" });
+    expect((await drive.call("getEntry", `pending:${upload.actionId}`)).value).toMatchObject({
+      id: "upload-1",
+    });
   });
 
   it("finds a converted upload whose reply was lost in the shared drive its folder moved to", async () => {
     provider.files.set("shared", file(FOLDER_MIME, ["drive-a"], { driveId: "drive-a" }));
     let drive = binding();
-    let upload = await drive.queued("uploadFile", "plan.docx", "docx bytes",
-      { folderId: "shared", convertTo: "document" });
+    let upload = await drive.queued("uploadFile", "plan.docx", "docx bytes", {
+      folderId: "shared",
+      convertTo: "document",
+    });
 
     // A manager moves the folder to another shared drive before the upload is approved.
     let folder = provider.files.get("shared");
@@ -4480,14 +5185,18 @@ describe("uploads", () => {
     // Not in the drive the folder was in when it was queued, but among the account's own files.
     expect(await drive.apply(upload.actionId)).toBeNull();
     expect(sessions()).toHaveLength(1);
-    expect((await drive.call("getEntry", `pending:${upload.actionId}`)).value)
-      .toMatchObject({ id: "upload-1", parentId: "shared" });
+    expect((await drive.call("getEntry", `pending:${upload.actionId}`)).value).toMatchObject({
+      id: "upload-1",
+      parentId: "shared",
+    });
   });
 
   it("settles a converted upload whose reply was lost by its token, not by a copy of the file that carries it", async () => {
     let drive = binding();
-    let upload = await drive.queued("uploadFile", "plan.docx", "docx bytes",
-      { folderId: "elsewhere", convertTo: "document" });
+    let upload = await drive.queued("uploadFile", "plan.docx", "docx bytes", {
+      folderId: "elsewhere",
+      convertTo: "document",
+    });
     provider.nextUpload = "lost";
     expect(await drive.apply(upload.actionId)).toBe(UNCONFIRMED_CONVERTED);
 
@@ -4497,51 +5206,72 @@ describe("uploads", () => {
 
     expect(await drive.apply(upload.actionId)).toBeNull();
     expect(sessions()).toHaveLength(1);
-    expect((await drive.call("getEntry", `pending:${upload.actionId}`)).value)
-      .toMatchObject({ id: "upload-1" });
-    expect((await drive.call("getEntry", `pending:${copy.actionId}`)).value)
-      .toMatchObject({ id: "native-1" });
+    expect((await drive.call("getEntry", `pending:${upload.actionId}`)).value).toMatchObject({
+      id: "upload-1",
+    });
+    expect((await drive.call("getEntry", `pending:${copy.actionId}`)).value).toMatchObject({
+      id: "native-1",
+    });
   });
 
   it("uploads an exported copy's export under the ID it reserved, and reads none of it while it waits", async () => {
     let drive = binding();
 
-    let queued = await drive.queued("copyFile", "doc-1", { folderId: "elsewhere", convertTo: "pdf" });
+    let queued = await drive.queued("copyFile", "doc-1", {
+      folderId: "elsewhere",
+      convertTo: "pdf",
+    });
 
     expect(queued.value).toEqual({
-      id: "copy-1", name: "doc-1.pdf", mimeType: "application/pdf", isFolder: false,
-      modifiedTime: expect.any(Date), parentId: "elsewhere", pending: true,
+      id: "copy-1",
+      name: "doc-1.pdf",
+      mimeType: "application/pdf",
+      isFolder: false,
+      modifiedTime: expect.any(Date),
+      parentId: "elsewhere",
+      pending: true,
     });
-    expect(queued.action).toMatchObject(
-      { actionKind: EXPORT_COPIES, autoApprovable: true, descriptionIsComplete: true });
+    expect(queued.action).toMatchObject({
+      actionKind: EXPORT_COPIES,
+      autoApprovable: true,
+      descriptionIsComplete: true,
+    });
     expect(queued.action).not.toHaveProperty("awaitDecision");
-    expect((await drive.call("getEntry", "copy-1")).reports)
-      .toEqual([READ("drive/file/doc-1", "drive/folder/elsewhere")]);
+    expect((await drive.call("getEntry", "copy-1")).reports).toEqual([
+      READ("drive/file/doc-1", "drive/folder/elsewhere"),
+    ]);
     // The refusal names the file it exports, so it is said only once the read is reported.
     let refused = await drive.call("readFile", "copy-1");
     expect(refused.error).toBe(
       "That file is an exported copy still waiting for approval: Google exports the file only " +
-      'when the copy is approved. Read the export of the file as it is now with exportFile("doc-1", "pdf") ' +
-      "from a session that reaches that file, or wait for the copy to be approved.");
+        'when the copy is approved. Read the export of the file as it is now with exportFile("doc-1", "pdf") ' +
+        "from a session that reaches that file, or wait for the copy to be approved.",
+    );
     expect(refused.reports).toEqual([READ("drive/file/doc-1", "drive/folder/elsewhere")]);
     expect(provider.calls()).not.toContain("GET /drive/v3/files/doc-1/export");
 
     expect(await drive.apply(queued.actionId)).toBeNull();
-    expect(provider.uploads).toEqual([{
-      fileId: "copy-1", metadata: { id: "copy-1", name: "doc-1.pdf", parents: ["elsewhere"] },
-      contentType: "application/pdf", content: "doc-1 exported as application/pdf",
-    }]);
-    expect((await drive.call("readFile", "copy-1")).value)
-      .toMatchObject({ text: "doc-1 exported as application/pdf" });
+    expect(provider.uploads).toEqual([
+      {
+        fileId: "copy-1",
+        metadata: { id: "copy-1", name: "doc-1.pdf", parents: ["elsewhere"] },
+        contentType: "application/pdf",
+        content: "doc-1 exported as application/pdf",
+      },
+    ]);
+    expect((await drive.call("readFile", "copy-1")).value).toMatchObject({
+      text: "doc-1 exported as application/pdf",
+    });
   });
 
   // The edit is queued before the copy, so Google's export at approval would leave it out.
   it("refuses an exported copy of a file an edit was queued to while the copy reserved its ID", async () => {
     let drive = binding();
     provider.files.set("deck-1", file(SLIDES_MIME, [ROOT], { name: "Deck" }));
-    let slides = new SlidesProvider(presentation([
-      slide("s1", [shape("t1", text(["Q3 review"]), { placeholder: "TITLE" })]),
-    ]), "deck-1");
+    let slides = new SlidesProvider(
+      presentation([slide("s1", [shape("t1", text(["Q3 review"]), { placeholder: "TITLE" })])]),
+      "deck-1",
+    );
     let answered = globalThis.fetch;
     let reserving = Promise.withResolvers<void>();
     let reserved = Promise.withResolvers<void>();
@@ -4551,19 +5281,25 @@ describe("uploads", () => {
         reserving.resolve();
         await reserved.promise;
       }
-      return await slides.handle(request) ?? answered(input, init);
+      return (await slides.handle(request)) ?? answered(input, init);
     });
 
     let copying = drive.call("copyFile", "deck-1", { convertTo: "pdf" });
     await reserving.promise;
     let edit = await env.TEST_HOOKS.getByName(drive.facet).callDriveNative(
-      drive.facet, { scope: ACCOUNT, access: "write" }, "openGoogleSlides", "deck-1",
-      "setSlidesSkipped", [["s1"], true]);
+      drive.facet,
+      { scope: ACCOUNT, access: "write" },
+      "openGoogleSlides",
+      "deck-1",
+      "setSlidesSkipped",
+      [["s1"], true],
+    );
     reserved.resolve();
 
     expect((await copying).error).toBe(
       "That file has changes waiting for approval, which a copy would leave out: Google Drive " +
-      "copies the file as it is on Drive. Copy it once they are decided.");
+        "copies the file as it is on Drive. Copy it once they are decided.",
+    );
     // Through stubs of its own: the test runs on in the gatekeeper's context, which answered the
     // reservation, and a stub made before it cannot be used from there.
     expect(await binding(ACCOUNT, "write", drive.facet).waiting()).toEqual([edit.actionId]);
@@ -4573,7 +5309,9 @@ describe("uploads", () => {
     let kinds = await binding(DOC_FILE).autoApprovable();
     expect(kinds).not.toContainEqual(UPLOADS);
     expect(kinds).not.toContainEqual(EXPORT_COPIES);
-    expect(await binding(FOLDER).autoApprovable()).toEqual(expect.arrayContaining([UPLOADS, EXPORT_COPIES]));
+    expect(await binding(FOLDER).autoApprovable()).toEqual(
+      expect.arrayContaining([UPLOADS, EXPORT_COPIES]),
+    );
   });
 });
 
@@ -4591,13 +5329,23 @@ describe("no revert", () => {
     ].map(({ actionId }) => actionId);
     for (let actionId of applied) expect(await drive.apply(actionId)).toBeNull();
     let state = () => [
-      provider.comments.get("doc-1"), provider.direct("doc-1"), provider.direct("sheet-1"),
+      provider.comments.get("doc-1"),
+      provider.direct("doc-1"),
+      provider.direct("sheet-1"),
       provider.files.get("loose-doc")?.parents,
     ];
     let left = state();
     expect(left).toEqual([
-      ["Hi"], [["perm-A", "owner"], ["perm-bob", "reader"]],
-      [["perm-A", "owner"], ["perm-bob", "writer"]], ["elsewhere"],
+      ["Hi"],
+      [
+        ["perm-A", "owner"],
+        ["perm-bob", "reader"],
+      ],
+      [
+        ["perm-A", "owner"],
+        ["perm-bob", "writer"],
+      ],
+      ["elsewhere"],
     ]);
     provider.forget();
 
@@ -4617,37 +5365,50 @@ describe("a deployment that keeps Drive read-only", () => {
   it("makes a read and write binding read-only in every respect, asking Google nothing", async () => {
     let { id: commentId } = provider.post("doc-1", "First");
     provider.give("doc-1", { ...BOB, role: "reader" });
-    let reads = "read native Google Docs, Sheets and Slides and export them with exportFile(), " +
+    let reads =
+      "read native Google Docs, Sheets and Slides and export them with exportFile(), " +
       "read PDFs' text with readPdf() and " +
       "any other file's bytes with readFile()";
     let bindings: [DriveBindingScope, Record<string, string>][] = [
-      [ACCOUNT, {
-        url: "https://drive.google.com/drive/my-drive",
-        title: "Google Drive Account",
-        snippet: `Read-only: find files anywhere this Google account can read in Drive, ${reads}, ` +
-          "and read comments",
-        suggestedBindingName: "GOOGLE_DRIVE",
-        tsType: "GoogleDriveReadSession",
-      }],
-      [FOLDER, {
-        url: FOLDER_URL,
-        title: "folder-root",
-        snippet: "Read-only: list and search direct children, navigate child folders, follow shortcuts " +
-          `among them to files and folders elsewhere in Drive for reading, ${reads}, ` +
-          "and read comments on direct children in Drive folder \"folder-root\"",
-        suggestedBindingName: "GOOGLE_DRIVE_FOLDER",
-        tsType: "GoogleDriveFolderReadSession",
-      }],
-      [DOC_FILE, {
-        url: FILE_URL,
-        title: "doc-1",
-        snippet: "Read-only: read metadata and, when native, Google Doc, Sheet or Slides " +
-          "content or with exportFile() an export of it, with readPdf() a PDF's text, or with " +
-          "readFile() the bytes of any other " +
-          "file, and comments, from Drive file \"doc-1\"",
-        suggestedBindingName: "GOOGLE_DRIVE_FILE",
-        tsType: "GoogleDriveReadSession",
-      }],
+      [
+        ACCOUNT,
+        {
+          url: "https://drive.google.com/drive/my-drive",
+          title: "Google Drive Account",
+          snippet:
+            `Read-only: find files anywhere this Google account can read in Drive, ${reads}, ` +
+            "and read comments",
+          suggestedBindingName: "GOOGLE_DRIVE",
+          tsType: "GoogleDriveReadSession",
+        },
+      ],
+      [
+        FOLDER,
+        {
+          url: FOLDER_URL,
+          title: "folder-root",
+          snippet:
+            "Read-only: list and search direct children, navigate child folders, follow shortcuts " +
+            `among them to files and folders elsewhere in Drive for reading, ${reads}, ` +
+            'and read comments on direct children in Drive folder "folder-root"',
+          suggestedBindingName: "GOOGLE_DRIVE_FOLDER",
+          tsType: "GoogleDriveFolderReadSession",
+        },
+      ],
+      [
+        DOC_FILE,
+        {
+          url: FILE_URL,
+          title: "doc-1",
+          snippet:
+            "Read-only: read metadata and, when native, Google Doc, Sheet or Slides " +
+            "content or with exportFile() an export of it, with readPdf() a PDF's text, or with " +
+            "readFile() the bytes of any other " +
+            'file, and comments, from Drive file "doc-1"',
+          suggestedBindingName: "GOOGLE_DRIVE_FILE",
+          tsType: "GoogleDriveReadSession",
+        },
+      ],
     ];
     let writes: [DriveMethod, ...unknown[]][] = [
       ["comment", "doc-1", "Hi"],
@@ -4676,8 +5437,9 @@ describe("a deployment that keeps Drive read-only", () => {
 
       // Nothing is put before it on an all-of-Drive binding; a file binding could not move anyway.
       let move = await drive.call("move", "doc-1", "inner");
-      expect(move.error, scope.kind)
-        .toBe(scope.kind === "file" ? MOVE_SINGLE_FILE : DEPLOYMENT_READ_ONLY);
+      expect(move.error, scope.kind).toBe(
+        scope.kind === "file" ? MOVE_SINGLE_FILE : DEPLOYMENT_READ_ONLY,
+      );
       expect(move.actionId).toBeUndefined();
       expect(move.observations).toEqual([]);
       expect(provider.requests, scope.kind).toEqual([]);
@@ -4699,7 +5461,10 @@ describe("a deployment that keeps Drive read-only", () => {
     }
     expect(provider.writes).toEqual([]);
     expect(provider.comments.get("doc-1")).toEqual(["First"]);
-    expect(provider.direct("doc-1")).toEqual([["perm-A", "owner"], ["perm-bob", "reader"]]);
+    expect(provider.direct("doc-1")).toEqual([
+      ["perm-A", "owner"],
+      ["perm-bob", "reader"],
+    ]);
   });
 
   it("tells a read-only binding of the deployment, not of a URL to request", async () => {
@@ -4731,8 +5496,9 @@ describe("a deployment that keeps Drive read-only", () => {
     // Not failed for good: a second approval asks again, and is told the same.
     for (let round of [1, 2]) {
       for (let actionId of queued) {
-        expect(await capped.apply(actionId), `${actionId}, approval ${round}`)
-          .toBe(DEPLOYMENT_READ_ONLY);
+        expect(await capped.apply(actionId), `${actionId}, approval ${round}`).toBe(
+          DEPLOYMENT_READ_ONLY,
+        );
       }
     }
     expect(provider.writes).toEqual([]);

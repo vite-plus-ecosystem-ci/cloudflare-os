@@ -1,5 +1,5 @@
 import { env, runInDurableObject } from "cloudflare:test";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vite-plus/test";
 import { ContextCollectionDurableObject } from "../src/context-collection.js";
 import { MAX_DOCUMENT_BODY_BYTES, type ContextCollectionMetadata } from "../src/context-types.js";
 import { domainName } from "../src/domain.js";
@@ -42,11 +42,20 @@ async function createGitCollection(fake: FakeGitRepo) {
     object.env = { ...object.env, ARTIFACTS: fake.binding() };
   });
   let now = new Date();
-  await stub.initialize({
-    id, title: "Mirror", description: "", visibility: "private",
-    created: now, lastUpdated: now, documentCount: 0,
-    content: { source: "git", remote: "", branch: "main", lastRefreshedAt: now },
-  }, DOMAIN, "owner");
+  await stub.initialize(
+    {
+      id,
+      title: "Mirror",
+      description: "",
+      visibility: "private",
+      created: now,
+      lastUpdated: now,
+      documentCount: 0,
+      content: { source: "git", remote: "", branch: "main", lastRefreshedAt: now },
+    },
+    DOMAIN,
+    "owner",
+  );
   return stub;
 }
 
@@ -64,14 +73,16 @@ function attemptStartedAgo(instance: ContextCollectionDurableObject, ms: number)
 }
 
 // Lets a background sync against the in-memory fake, which does no I/O, run to completion.
-const settle = () => new Promise(resolve => setTimeout(resolve, 0));
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 // Collects the fields of each warning that a sync is emptying a collection that held documents.
 function watchEmptiedWarnings() {
   let warn = vi.spyOn(console, "warn").mockImplementation(() => {});
   return {
-    calls: () => warn.mock.calls.map(([fields]) => fields as { event?: string })
-      .filter(fields => fields.event === "context.collection.git.branch.empty"),
+    calls: () =>
+      warn.mock.calls
+        .map(([fields]) => fields as { event?: string })
+        .filter((fields) => fields.event === "context.collection.git.branch.empty"),
     restore: () => warn.mockRestore(),
   };
 }
@@ -82,7 +93,11 @@ describe("git-backed collection sync", () => {
   it("rewrites only the files a push changed", async () => {
     let fake = new FakeGitRepo();
     let stub = await createGitCollection(fake);
-    await fake.push("main", { "a.md": "# A", "docs/b.md": "# B", "skills/deploys/SKILL.md": skill });
+    await fake.push("main", {
+      "a.md": "# A",
+      "docs/b.md": "# B",
+      "skills/deploys/SKILL.md": skill,
+    });
     await stub.syncArtifactSource();
     let before = await stub.listContextDocuments();
 
@@ -92,11 +107,12 @@ describe("git-backed collection sync", () => {
 
     expect(fake.blobReads).toEqual([await fake.hashOf("# C")]);
     let after = await stub.listContextDocuments();
-    expect(after.map(doc => doc.path)).toEqual(["a.md", "c.md", "skills/deploys/SKILL.md"]);
-    expect(after.find(doc => doc.path === "a.md")?.lastUpdated)
-      .toEqual(before.find(doc => doc.path === "a.md")?.lastUpdated);
+    expect(after.map((doc) => doc.path)).toEqual(["a.md", "c.md", "skills/deploys/SKILL.md"]);
+    expect(after.find((doc) => doc.path === "a.md")?.lastUpdated).toEqual(
+      before.find((doc) => doc.path === "a.md")?.lastUpdated,
+    );
     expect((await stub.getMetadata()).documentCount).toBe(3);
-    expect((await stub.listAgentSkills()).map(entry => entry.skillName)).toEqual(["deploys"]);
+    expect((await stub.listAgentSkills()).map((entry) => entry.skillName)).toEqual(["deploys"]);
   });
 
   it("reads every file back into a collection emptied while its branch could not be found", async () => {
@@ -109,7 +125,9 @@ describe("git-backed collection sync", () => {
     try {
       await stub.syncArtifactSource();
       expect((await stub.getMetadata()).documentCount).toBe(0);
-      expect(warnings.calls()).toEqual([expect.objectContaining({ branch: "main", commit, documentCount: 2 })]);
+      expect(warnings.calls()).toEqual([
+        expect.objectContaining({ branch: "main", commit, documentCount: 2 }),
+      ]);
     } finally {
       warnings.restore();
     }
@@ -117,10 +135,12 @@ describe("git-backed collection sync", () => {
     fake.resetBranch("main", commit);
     await stub.syncArtifactSource();
 
-    expect((await stub.listContextDocuments()).map(doc => doc.path))
-      .toEqual(["a.md", "skills/deploys/SKILL.md"]);
+    expect((await stub.listContextDocuments()).map((doc) => doc.path)).toEqual([
+      "a.md",
+      "skills/deploys/SKILL.md",
+    ]);
     expect((await stub.getMetadata()).documentCount).toBe(2);
-    expect((await stub.listAgentSkills()).map(entry => entry.skillName)).toEqual(["deploys"]);
+    expect((await stub.listAgentSkills()).map((entry) => entry.skillName)).toEqual(["deploys"]);
   });
 
   it("warns when switching to a branch that has no commits empties the collection", async () => {
@@ -138,7 +158,9 @@ describe("git-backed collection sync", () => {
       await stub.syncArtifactSource();
 
       expect((await stub.getMetadata()).documentCount).toBe(0);
-      expect(warnings.calls()).toEqual([expect.objectContaining({ branch: "missing", documentCount: 1 })]);
+      expect(warnings.calls()).toEqual([
+        expect.objectContaining({ branch: "missing", documentCount: 1 }),
+      ]);
     } finally {
       warnings.restore();
     }
@@ -163,10 +185,13 @@ describe("git-backed collection sync", () => {
     fake.blobReads = [];
     await stub.syncArtifactSource();
 
-    expect(fake.blobReads.toSorted())
-      .toEqual([await fake.hashOf("# A"), await fake.hashOf("# C")].toSorted());
+    expect(fake.blobReads.toSorted()).toEqual(
+      [await fake.hashOf("# A"), await fake.hashOf("# C")].toSorted(),
+    );
     await runInDurableObject(stub, (instance: ContextCollectionDurableObject) => {
-      expect([...storageOf(instance).documents.list()].every(record => record.gitBlobHash)).toBe(true);
+      expect([...storageOf(instance).documents.list()].every((record) => record.gitBlobHash)).toBe(
+        true,
+      );
     });
   });
 
@@ -179,7 +204,7 @@ describe("git-backed collection sync", () => {
     fake.blobErrors.set(await fake.hashOf("# C"), artifactsError("INTERNAL_ERROR"));
 
     await expect(settled(stub.syncArtifactSource())).rejects.toThrow("INTERNAL_ERROR");
-    expect((await stub.listContextDocuments()).map(doc => doc.path)).toEqual(["a.md", "b.md"]);
+    expect((await stub.listContextDocuments()).map((doc) => doc.path)).toEqual(["a.md", "b.md"]);
     expect((await stub.getContextDocument("a.md"))?.body).toBe("# A");
 
     fake.blobErrors.clear();
@@ -187,7 +212,11 @@ describe("git-backed collection sync", () => {
     await stub.syncArtifactSource();
 
     expect(fake.blobReads).toEqual([await fake.hashOf("# C")]);
-    expect((await stub.listContextDocuments()).map(doc => doc.path)).toEqual(["a.md", "b.md", "c.md"]);
+    expect((await stub.listContextDocuments()).map((doc) => doc.path)).toEqual([
+      "a.md",
+      "b.md",
+      "c.md",
+    ]);
     expect((await stub.getContextDocument("a.md"))?.body).toBe("# A, edited");
     await runInDurableObject(stub, (instance: ContextCollectionDurableObject) => {
       expect([...storageOf(instance).gitStaged.list()]).toEqual([]);
@@ -199,7 +228,7 @@ describe("git-backed collection sync", () => {
     let stub = await createGitCollection(fake);
     await fake.push("main", { "a.md": "# A", "b.md": "# B" });
     await stub.syncArtifactSource();
-    let before = (await stub.listContextDocuments()).find(doc => doc.path === "a.md");
+    let before = (await stub.listContextDocuments()).find((doc) => doc.path === "a.md");
     // A sync stages an edited a.md, then fails on c.md.
     await fake.push("main", { "a.md": "# A, edited", "b.md": "# B", "c.md": "# C" });
     fake.blobErrors.set(await fake.hashOf("# C"), artifactsError("INTERNAL_ERROR"));
@@ -211,7 +240,7 @@ describe("git-backed collection sync", () => {
     await stub.syncArtifactSource();
 
     expect(fake.blobReads).toEqual([await fake.hashOf("# B, edited")]);
-    let after = (await stub.listContextDocuments()).find(doc => doc.path === "a.md");
+    let after = (await stub.listContextDocuments()).find((doc) => doc.path === "a.md");
     expect(after?.lastUpdated).toEqual(before?.lastUpdated);
     expect((await stub.getContextDocument("a.md"))?.body).toBe("# A");
   });
@@ -239,10 +268,13 @@ describe("git-backed collection sync", () => {
     await fake.push("main", { "a.md": "# A", "data.bin": "small" });
     await stub.syncArtifactSource();
 
-    await fake.push("main", { "a.md": "# A", "data.bin": new Uint8Array(MAX_DOCUMENT_BODY_BYTES + 1) });
+    await fake.push("main", {
+      "a.md": "# A",
+      "data.bin": new Uint8Array(MAX_DOCUMENT_BODY_BYTES + 1),
+    });
     await stub.syncArtifactSource();
 
-    expect((await stub.listContextDocuments()).map(doc => doc.path)).toEqual(["a.md"]);
+    expect((await stub.listContextDocuments()).map((doc) => doc.path)).toEqual(["a.md"]);
     expect((await stub.getMetadata()).documentCount).toBe(1);
   });
 
@@ -296,7 +328,7 @@ describe("git-backed collection sync", () => {
       await settle();
       expect(fake.logRefs).toHaveLength(3);
       expect(attempts()).toBe(0);
-      expect((await instance.listContextDocuments()).map(doc => doc.path)).toEqual(["a.md"]);
+      expect((await instance.listContextDocuments()).map((doc) => doc.path)).toEqual(["a.md"]);
     });
   });
 
@@ -338,7 +370,7 @@ describe("git-backed collection sync", () => {
       await instance.listContextDocuments();
       await settle();
       expect(fake.logRefs.at(-1)).toBe("next");
-      expect((await instance.listContextDocuments()).map(doc => doc.path)).toEqual(["b.md"]);
+      expect((await instance.listContextDocuments()).map((doc) => doc.path)).toEqual(["b.md"]);
     });
   });
 
@@ -355,7 +387,10 @@ describe("git-backed collection sync", () => {
       expect(storageOf(instance).gitSyncAttempts.get()).toBe(1);
 
       // The object resets mid-sync: a new instance finds the attempt recorded and waits it out.
-      let restarted = new ContextCollectionDurableObject(state, { ...testEnv, ARTIFACTS: fake.binding() });
+      let restarted = new ContextCollectionDurableObject(state, {
+        ...testEnv,
+        ARTIFACTS: fake.binding(),
+      });
       makeStale(restarted);
       await restarted.listContextDocuments();
       expect(fake.logRefs).toHaveLength(1);

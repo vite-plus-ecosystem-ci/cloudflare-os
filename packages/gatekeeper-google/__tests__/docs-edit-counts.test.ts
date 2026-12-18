@@ -2,18 +2,28 @@
 // statements it runs. Rows written and read per case live in the workerd count table.
 
 import { createSimulationStore } from "@gadgets/gatekeeper-kit/simulation-store";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { replayCost } from "../src/docs-model";
 import { storedTabReading } from "../src/docs-reading";
 import {
-  docEditResult, docTabReducer, editedSlice, type DocEdit, type QueuedDocRecord,
+  docEditResult,
+  docTabReducer,
+  editedSlice,
+  type DocEdit,
+  type QueuedDocRecord,
 } from "../src/docs-replay";
 import { DocStore, docStoreCost, type DocVersion } from "../src/docs-store";
 import { changedMarkdown, prepareTableChange, type TableCall } from "../src/docs-table-actions";
 import { docTabToMarkdown, MARKDOWN_RENDERING_VERSION } from "../src/markdown-converter";
 import { fakeDocStorage, type FakeDocStorage } from "./doc-store-fake";
 import {
-  countedStorage, keptUnder, linesWithTablesTab, listedTablesTab, spent, tableScans, under,
+  countedStorage,
+  keptUnder,
+  linesWithTablesTab,
+  listedTablesTab,
+  spent,
+  tableScans,
+  under,
 } from "./doc-store-scenarios";
 
 describe("an edit's tab, rendered and folded", () => {
@@ -22,15 +32,21 @@ describe("an edit's tab, rendered and folded", () => {
   const LINES = Array.from({ length: 20_000 }, (_, at) => `Line ${String(at).padStart(5, "0")}.`);
   let kept: ReturnType<typeof keptUnder<FakeDocStorage>> | undefined;
   /** The scenario's tab of lines, kept once in a fake of its own under the store's digest. */
-  const linesKept = () => kept ??= keptUnder(
-    fakeDocStorage(), linesWithTablesTab("t1", LINES, [5_000, 10_000, 15_000]), "edit-counts");
+  const linesKept = () =>
+    (kept ??= keptUnder(
+      fakeDocStorage(),
+      linesWithTablesTab("t1", LINES, [5_000, 10_000, 15_000]),
+      "edit-counts",
+    ));
 
   it("the piece around a table, counted apart", () => {
     let { storage, store, base } = linesKept();
-    let { longest } = storage.sql.exec<{ longest: number }>(
-      "SELECT MAX(LENGTH(json)) AS longest FROM doc_run").one();
-    let { markdown } = storage.sql.exec<{ markdown: number }>(
-      "SELECT MAX(LENGTH(md)) AS markdown FROM doc_md").one();
+    let { longest } = storage.sql
+      .exec<{ longest: number }>("SELECT MAX(LENGTH(json)) AS longest FROM doc_run")
+      .one();
+    let { markdown } = storage.sql
+      .exec<{ markdown: number }>("SELECT MAX(LENGTH(md)) AS markdown FROM doc_md")
+      .one();
     let before = { ...docStoreCost };
     docStoreCost.peakRunBytesInHand = 0;
     docStoreCost.peakMarkdownCharsInHand = 0;
@@ -40,7 +56,8 @@ describe("an edit's tab, rendered and folded", () => {
     // The table is a run between two runs of prose: a pass from its run (1), then one from the
     // run before through the run after (3), the piece widened twice.
     expect([
-      docStoreCost.runsDecoded - before.runsDecoded, docStoreCost.runsRendered - before.runsRendered,
+      docStoreCost.runsDecoded - before.runsDecoded,
+      docStoreCost.runsRendered - before.runsRendered,
       docStoreCost.pieceWidenings - before.pieceWidenings,
     ]).toEqual([1 + 3, 1 + 3, 2]);
     // The Markdown in hand is the joined runs of an attempt, never the tab's.
@@ -54,7 +71,8 @@ describe("an edit's tab, rendered and folded", () => {
   it("a new table's number costs its piece once more", () => {
     let { store, base } = linesKept();
     let call: TableCall = {
-      method: "insertTable", table: { rows: 1, columns: 1, cells: [["new"]], after: LINES[7_000] },
+      method: "insertTable",
+      table: { rows: 1, columns: 1, cells: [["new"]], after: LINES[7_000] },
     };
     let walks = vi.spyOn(DocStore.prototype, "walk");
     let pieces = vi.spyOn(DocStore.prototype, "piece");
@@ -77,19 +95,29 @@ describe("an edit's tab, rendered and folded", () => {
   it("a chain of three edits made again decodes the run of each edit's piece, and none for the model", () => {
     let { store, base } = linesKept();
     let change = (at: number): QueuedDocRecord => ({
-      id: at, action: {
-        type: "replaceText", oldMarkdown: LINES[at], newMarkdown: `Changed ${at}.`, tabId: "t1",
+      id: at,
+      action: {
+        type: "replaceText",
+        oldMarkdown: LINES[at],
+        newMarkdown: `Changed ${at}.`,
+        tabId: "t1",
         markdownVersion: MARKDOWN_RENDERING_VERSION,
       },
     });
     let queue = [change(7), change(9_000), change(19_999)];
     let fold = () => createSimulationStore(docTabReducer(store)).fold("t1", base, queue);
-    let listed = (version: DocVersion) => linesKept().storage.sql.exec<{ runs: number }>(
-      "SELECT COUNT(*) AS runs FROM doc_seq WHERE version = ?", version.id).one().runs;
+    let listed = (version: DocVersion) =>
+      linesKept()
+        .storage.sql.exec<{ runs: number }>(
+          "SELECT COUNT(*) AS runs FROM doc_seq WHERE version = ?",
+          version.id,
+        )
+        .one().runs;
     fold();
     // Made again, as after a change of the code's digest.
     store.sweep("doc", { edits: [], roots: [] });
-    let before = { ...docStoreCost }, clones = replayCost.tabClones;
+    let before = { ...docStoreCost },
+      clones = replayCost.tabClones;
 
     let again = fold();
 
@@ -108,7 +136,10 @@ describe("the statements an edit runs", () => {
   // (2), two scouts (3, 5), made of a closure of nine runs (9).
   const PIECE = 1 + 2 + 3 + 5 + 9;
   const EDIT: DocEdit = {
-    type: "replaceText", oldMarkdown: "cell 300", newMarkdown: "cell changed", inTable: true,
+    type: "replaceText",
+    oldMarkdown: "cell 300",
+    newMarkdown: "cell changed",
+    inTable: true,
   };
   /** What `call` costs a store of the digest `digest` over a counter on `storage`. */
   function cost(storage: FakeDocStorage, digest: string, call: (store: DocStore) => unknown) {
@@ -122,7 +153,7 @@ describe("the statements an edit runs", () => {
 
     // Each of the piece's five passes reads the styles and the lists once; the slice reads the
     // styles once and the lists twice. NEVER A NUMBER OF RUNS.
-    let whole = cost(storage, "a", a => docEditResult(a, base, EDIT));
+    let whole = cost(storage, "a", (a) => docEditResult(a, base, EDIT));
     expect(whole).toMatchObject({ styles: 5 + 1, lists: 5 + 2, runsDecoded: PIECE });
   });
 
@@ -132,22 +163,34 @@ describe("the statements an edit runs", () => {
     // Every run decoded twice (whether the model follows the tab, and the keying) and rendered
     // once (the keying), then an edit's cost; the lists read once for the question and once a
     // page of the keying (3), the styles once for the keying.
-    let first = cost(storage, "b", b => {
+    let first = cost(storage, "b", (b) => {
       expect(b.unindexed(base)).toBe(false);
       docEditResult(b, base, EDIT);
     });
     expect(first).toMatchObject({
-      runsDecoded: 2 * RUNS + PIECE, runsRendered: RUNS + PIECE + 1, lists: 1 + 3 + 5 + 2,
+      runsDecoded: 2 * RUNS + PIECE,
+      runsRendered: RUNS + PIECE + 1,
+      lists: 1 + 3 + 5 + 2,
       styles: 1 + 5 + 1,
     });
-    let { derived } = storage.sql.exec<{ derived: string }>(
-      "SELECT derived FROM doc_version WHERE doc = ? AND id = ?", base.doc, base.id).one();
+    let { derived } = storage.sql
+      .exec<{ derived: string }>(
+        "SELECT derived FROM doc_version WHERE doc = ? AND id = ?",
+        base.doc,
+        base.id,
+      )
+      .one();
     expect(JSON.parse(derived)).toEqual({ made: "b", unindexed: false, keyed: true });
 
     // The second edit of that version costs what an edit costs.
-    let second = cost(storage, "b", b => docEditResult(b, base, {
-      type: "replaceText", oldMarkdown: "cell 301", newMarkdown: "cell other", inTable: true,
-    }));
+    let second = cost(storage, "b", (b) =>
+      docEditResult(b, base, {
+        type: "replaceText",
+        oldMarkdown: "cell 301",
+        newMarkdown: "cell other",
+        inTable: true,
+      }),
+    );
     expect(second).toMatchObject({ styles: 5 + 1, lists: 5 + 2, runsDecoded: PIECE });
   });
 
@@ -163,18 +206,26 @@ describe("the statements an edit runs", () => {
     store.summary(made.after);
     expect(store.markdown(made.after)).toContain("cell changed");
     docEditResult(store, base, {
-      type: "replaceText", oldMarkdown: "cell 301", newMarkdown: "cell other", inTable: true,
+      type: "replaceText",
+      oldMarkdown: "cell 301",
+      newMarkdown: "cell other",
+      inTable: true,
     });
     other.unindexed(base);
     docEditResult(other, base, EDIT);
     let before = docStoreCost.viewWidenings;
     // Text typed in the first table's cell, then in the sixth's at the index the first moved:
     // the second index is not counted, so the model reads past the first table's run.
-    let cellStart = (table: number) => LISTED.body.content.filter(element => element.table)[table]
-      .table!.tableRows![0].tableCells![0].content![0].startIndex!;
-    let typed = (index: number, text: string) => ({ insertText: { location: { index, tabId: "t1" }, text } });
-    let { slice, made: widened } = editedSlice(
-      store, base, "byHand", [typed(cellStart(0), "x"), typed(cellStart(5) + 1, "y")]);
+    let cellStart = (table: number) =>
+      LISTED.body.content.filter((element) => element.table)[table].table!.tableRows![0]
+        .tableCells![0].content![0].startIndex!;
+    let typed = (index: number, text: string) => ({
+      insertText: { location: { index, tabId: "t1" }, text },
+    });
+    let { slice, made: widened } = editedSlice(store, base, "byHand", [
+      typed(cellStart(0), "x"),
+      typed(cellStart(5) + 1, "y"),
+    ]);
     store.putSlice(slice, widened);
     expect(docStoreCost.viewWidenings - before).toBe(1);
     expect(store.markdown(base)).toBe(docTabToMarkdown(LISTED).markdown);
@@ -188,14 +239,20 @@ describe("the statements an edit runs", () => {
     }
     expect(changedMarkdown(store, base, made.after).after).toContain("cell changed");
     // The two statements that compare the lists ran, and are planned with the rest.
-    let compared = counted.ran().filter(statement => /FROM doc_seq AS b\s+LEFT JOIN doc_seq AS a/.test(statement));
+    let compared = counted
+      .ran()
+      .filter((statement) => /FROM doc_seq AS b\s+LEFT JOIN doc_seq AS a/.test(statement));
     expect(compared).toHaveLength(2);
     for (let statement of compared) {
-      expect(storage.plan(statement).every(step => step.includes("USING PRIMARY KEY"))).toBe(true);
+      expect(storage.plan(statement).every((step) => step.includes("USING PRIMARY KEY"))).toBe(
+        true,
+      );
     }
 
     expect(tableScans(storage, counted.ran())).toEqual({});
-    expect(storage.arrays().filter(statement => /^SELECT (json|md)\b/.test(statement))).toEqual([]);
+    expect(storage.arrays().filter((statement) => /^SELECT (json|md)\b/.test(statement))).toEqual(
+      [],
+    );
     expect(storage.openCursors()).toBe(0);
   });
 });

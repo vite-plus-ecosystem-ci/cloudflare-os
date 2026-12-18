@@ -2,11 +2,11 @@
 // session, which takes the renderer and the model from its bindings, the renderer Worker behind
 // its service binding, and Google faked at the fetch layer. The model is the pool's fake.
 
-import {env} from "cloudflare:workers";
-import {runInDurableObject} from "cloudflare:test";
-import {afterEach, describe, expect, it, vi} from "vitest";
-import {faxMarks, imagePdf} from "../pdf-fixture";
-import type {TestHooks} from "./worker";
+import { env } from "cloudflare:workers";
+import { runInDurableObject } from "cloudflare:test";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
+import { faxMarks, imagePdf } from "../pdf-fixture";
+import type { TestHooks } from "./worker";
 
 const testEnv = env as unknown as {
   GoogleDocGatekeeperImpl: DurableObjectNamespace;
@@ -33,15 +33,20 @@ function installDrive(bytes: Uint8Array) {
     }
     if (url.searchParams.get("alt") !== "media") {
       return Response.json({
-        id: "pdf-1", name: "Scan", mimeType: PDF_MIME, modifiedTime: "2026-08-20T12:00:00Z", trashed: false,
+        id: "pdf-1",
+        name: "Scan",
+        mimeType: PDF_MIME,
+        modifiedTime: "2026-08-20T12:00:00Z",
+        trashed: false,
       });
     }
     const range = new Headers(init.headers).get("Range");
     ranges.push(range);
     const [, start, end] = /^bytes=(\d+)-(\d+)$/.exec(range ?? "")?.map(Number) ?? [];
-    if (start === undefined) return new Response(bytes, {headers: {"Content-Type": PDF_MIME}});
+    if (start === undefined) return new Response(bytes, { headers: { "Content-Type": PDF_MIME } });
     return new Response(bytes.slice(start, end! + 1), {
-      status: 206, headers: {"Content-Range": `bytes ${start}-${end}/${bytes.byteLength}`},
+      status: 206,
+      headers: { "Content-Range": `bytes ${start}-${end}/${bytes.byteLength}` },
     });
   });
   return ranges;
@@ -52,19 +57,32 @@ async function driveBinding() {
   const name = `drive-pdf-test-${crypto.randomUUID()}`;
   const hook = testEnv.TestHooks.get(testEnv.TestHooks.idFromName(name));
   const accountId = testEnv.UserAccount.idFromName(name);
-  await runInDurableObject(testEnv.UserAccount.get(accountId), (_instance: unknown, state: DurableObjectState) => {
-    state.storage.kv.put("refreshToken", "owner-refresh");
-    state.storage.kv.put("accessToken", {token: "owner-token", expires: new Date(Date.now() + 3_600_000)});
-  });
+  await runInDurableObject(
+    testEnv.UserAccount.get(accountId),
+    (_instance: unknown, state: DurableObjectState) => {
+      state.storage.kv.put("refreshToken", "owner-refresh");
+      state.storage.kv.put("accessToken", {
+        token: "owner-token",
+        expires: new Date(Date.now() + 3_600_000),
+      });
+    },
+  );
   // A facet's ID only names its storage, so any namespace serves.
   const id = testEnv.GoogleDocGatekeeperImpl.idFromName(name).toString();
   const queueId = `queue-${name}`;
   return {
-    session: () => hook.openDriveSession(
-      `drive-${name}`, id, {userObjectId: accountId.toString(), scope: {kind: "account"}}, queueId),
+    session: () =>
+      hook.openDriveSession(
+        `drive-${name}`,
+        id,
+        { userObjectId: accountId.toString(), scope: { kind: "account" } },
+        queueId,
+      ),
     observations: async (): Promise<string[]> => {
-      const {observations} = await runInDurableObject(hook, (instance: TestHooks) => instance.readQueue(queueId));
-      return (observations as {description: string}[]).map(({description}) => description);
+      const { observations } = await runInDurableObject(hook, (instance: TestHooks) =>
+        instance.readQueue(queueId),
+      );
+      return (observations as { description: string }[]).map(({ description }) => description);
     },
   };
 }
@@ -81,14 +99,14 @@ describe("a scanned PDF read through a Drive binding", () => {
 
     const result = await session.readPdf("pdf-1");
     expect(Object.keys(result).toSorted()).toEqual(["hasText", "text", "transcribed"]);
-    expect(result).toMatchObject({hasText: false, transcribed: true});
+    expect(result).toMatchObject({ hasText: false, transcribed: true });
     const text = await new Response(result.text).text();
 
     // The page is cut into bands, each read by the model on its own, under the page's one heading.
     const [heading, ...bands] = text.split("\n");
     expect(heading).toBe("### Page 1");
     expect(bands.length).toBeGreaterThan(1);
-    expect(bands.every(band => band === MODEL_TEXT)).toBe(true);
+    expect(bands.every((band) => band === MODEL_TEXT)).toBe(true);
     // The file was read again, whole, as a content read of its own.
     expect(ranges).toEqual([null, `bytes=0-${SCAN.byteLength - 1}`]);
     expect((await binding.observations()).slice(-2)).toEqual([

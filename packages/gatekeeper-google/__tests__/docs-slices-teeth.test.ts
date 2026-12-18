@@ -5,13 +5,24 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import ts from "typescript6";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import type { GoogleDocsRequest, GoogleDocsTab } from "../src/docs-api";
 import type { ModelOptions } from "../src/docs-model";
 import { BULLETED, bullets, deleteRange, insertText } from "./docs-model-draws";
 import {
-  everyStretch, FAMILY_KINDS, familyOf, GUARD_MUTANTS, ingestedTab, LISTS_PLACES, MIXED_PLACES,
-  mismatchesFromEverySlice, mutantModel, namedPosition, pairsCorpus, SLICE_TABS, sliceOf,
+  everyStretch,
+  FAMILY_KINDS,
+  familyOf,
+  GUARD_MUTANTS,
+  ingestedTab,
+  LISTS_PLACES,
+  MIXED_PLACES,
+  mismatchesFromEverySlice,
+  mutantModel,
+  namedPosition,
+  pairsCorpus,
+  SLICE_TABS,
+  sliceOf,
 } from "./docs-slice-shadow";
 import type { SliceApply, SliceTabName, Stretches } from "./docs-slice-shadow";
 import { WIDER } from "./wider-run";
@@ -35,9 +46,11 @@ const afterBreak = mixed[MIXED_PLACES.longBreak + 1];
  * shape on which a slice's first element can be told from the element that opens a body.
  */
 const FROM_THE_BREAK: Batch = {
-  tab: MIXED, requests: [insertText(afterBreak.startIndex, "x")],
-  stretches: everyStretch(mixed.length)
-    .filter(([from, to]) => from === MIXED_PLACES.longBreak && to >= from + 2),
+  tab: MIXED,
+  requests: [insertText(afterBreak.startIndex, "x")],
+  stretches: everyStretch(mixed.length).filter(
+    ([from, to]) => from === MIXED_PLACES.longBreak && to >= from + 2,
+  ),
 };
 
 /** The batches built by hand that are run always, whatever the width. */
@@ -54,9 +67,13 @@ const ALWAYS: Batch[] = [
   // Bullets behind a list that continues outside the slice.
   {
     tab: LISTS,
-    requests: [bullets(
-      LISTS.body.content[LISTS_PLACES.plain].startIndex,
-      LISTS.body.content[LISTS_PLACES.plain].endIndex, BULLETED)],
+    requests: [
+      bullets(
+        LISTS.body.content[LISTS_PLACES.plain].startIndex,
+        LISTS.body.content[LISTS_PLACES.plain].endIndex,
+        BULLETED,
+      ),
+    ],
   },
   // A request at an index below every stretch that starts after the section break.
   { tab: MIXED, requests: [insertText(mixed[1].startIndex + 1, "x")] },
@@ -65,13 +82,17 @@ const ALWAYS: Batch[] = [
 
 /** What each model is run on: a share of the pairs, the batches run always, a tenth of the families. */
 const CORPUS: Batch[] = [
-  ...pairsCorpus().filter((_, position) => position % SHARE === 0)
+  ...pairsCorpus()
+    .filter((_, position) => position % SHARE === 0)
     .map(({ tab, requests }) => ({ tab, requests })),
   ...ALWAYS,
-  ...NAMES.flatMap(name => FAMILY_KINDS.flatMap(kind =>
-    familyOf(SLICE_TABS[name], kind, RANGES)
-      .filter((_, position) => position % 10 === 0)
-      .map(request => ({ tab: SLICE_TABS[name], requests: [request] })))),
+  ...NAMES.flatMap((name) =>
+    FAMILY_KINDS.flatMap((kind) =>
+      familyOf(SLICE_TABS[name], kind, RANGES)
+        .filter((_, position) => position % 10 === 0)
+        .map((request) => ({ tab: SLICE_TABS[name], requests: [request] })),
+    ),
+  ),
 ];
 
 const NONE: ModelOptions = {};
@@ -91,8 +112,13 @@ function found(batches: readonly Batch[], apply: SliceApply) {
 }
 
 /** Whether `tab` holds, past its first element, a section break longer than one index. */
-const holdsLongBreak = (tab: GoogleDocsTab) => tab.body.content.some((element, position) =>
-  position > 0 && element.sectionBreak !== undefined && element.endIndex - element.startIndex > 1);
+const holdsLongBreak = (tab: GoogleDocsTab) =>
+  tab.body.content.some(
+    (element, position) =>
+      position > 0 &&
+      element.sectionBreak !== undefined &&
+      element.endIndex - element.startIndex > 1,
+  );
 
 /** A batch run from one stretch. */
 type Placed = Batch & { from: number; to: number };
@@ -120,13 +146,14 @@ function thrownBy(entry: SliceApply, { tab, requests, from, to }: Placed) {
 
 /** For each tab, an insertion at the first paragraph of each stretch that opens it, or does not. */
 function batchesAtFirstParagraphs(opening: boolean): Placed[][] {
-  return NAMES.map(name => {
+  return NAMES.map((name) => {
     let tab = SLICE_TABS[name];
     return everyStretch(tab.body.content.length)
-      .filter(([from]) => opening ? from === 0 : from > 0)
+      .filter(([from]) => (opening ? from === 0 : from > 0))
       .flatMap(([from, to]): Placed[] => {
         let index = firstParagraph(tab, from, to);
-        return index === undefined ? []
+        return index === undefined
+          ? []
           : [{ tab, requests: [insertText(index, "x")], stretches: [[from, to]], from, to }];
       });
   });
@@ -151,9 +178,11 @@ describe("each part of the guard is needed", () => {
   });
 
   it.each(["lookup-before", "lookup-after", "element-before"] as const)(
-    "without %s, a slice gives another outcome than its tab", name => {
+    "without %s, a slice gives another outcome than its tab",
+    (name) => {
       expect(found(CORPUS, entryOf(name)).mismatches.length).toBeGreaterThan(0);
-    });
+    },
+  );
 
   it("without body-opening, a slice that starts with a long section break is counted short", () => {
     let entry = entryOf("body-opening");
@@ -170,10 +199,13 @@ describe("each part of the guard is needed", () => {
     let { mismatches } = found(CORPUS, entry);
     expect(mismatches.length).toBeGreaterThan(0);
     for (let { batch, from, to } of mismatches) {
-      expect(holdsLongBreak(batch.tab), `[${from}, ${to}) of ${JSON.stringify(batch.requests)}`).toBe(true);
+      expect(
+        holdsLongBreak(batch.tab),
+        `[${from}, ${to}) of ${JSON.stringify(batch.requests)}`,
+      ).toBe(true);
     }
     // And the corpus holds tabs without one, on which it errs nowhere.
-    expect(CORPUS.some(batch => !holdsLongBreak(batch.tab))).toBe(true);
+    expect(CORPUS.some((batch) => !holdsLongBreak(batch.tab))).toBe(true);
   });
 
   it("with the side read off the lookup, a slice that starts past what a batch names errs", () => {
@@ -188,9 +220,11 @@ describe("each part of the guard is needed", () => {
       expect(named < from || named >= to, JSON.stringify(batch.requests)).toBe(true);
     }
     // Started from the lowest element a batch names alone, the same corpus finds none.
-    let named = CORPUS.flatMap(batch => {
+    let named = CORPUS.flatMap((batch) => {
       let position = namedPosition(batch.tab, batch.requests);
-      return position === undefined ? [] : [{ ...batch, stretches: [[position, position + 1]] as const }];
+      return position === undefined
+        ? []
+        : [{ ...batch, stretches: [[position, position + 1]] as const }];
     });
     expect(named.length).toBeGreaterThan(CORPUS.length / 2);
     expect(found(named, entry).mismatches).toEqual([]);
@@ -208,8 +242,12 @@ describe("each part of the guard is needed", () => {
       // Re-indexed from 0, a slice that is not the tab's first does not read from its origin:
       // the check refuses it, as a fault of the model.
       for (let batch of later) {
-        expect(thrownBy(fromZero, batch), `${NAMES[position]} [${batch.from}, ${batch.to})`).toEqual({
-          name: "NotModelledError", invariant: true,
+        expect(
+          thrownBy(fromZero, batch),
+          `${NAMES[position]} [${batch.from}, ${batch.to})`,
+        ).toEqual({
+          name: "NotModelledError",
+          invariant: true,
           what: "a slice whose elements do not follow one another from its origin",
         });
         expect(thrownBy(unchanged, batch)).toBeUndefined();
@@ -220,7 +258,8 @@ describe("each part of the guard is needed", () => {
       expect(found(later, unchecked).mismatches.length, NAMES[position]).toBeGreaterThan(0);
     }
     // A slice that opens the tab is counted from 0 either way.
-    for (let batch of batchesAtFirstParagraphs(true).flat()) expect(thrownBy(fromZero, batch)).toBeUndefined();
+    for (let batch of batchesAtFirstParagraphs(true).flat())
+      expect(thrownBy(fromZero, batch)).toBeUndefined();
   });
 });
 
@@ -246,7 +285,10 @@ function nodesOf(root: ts.Node): ts.Node[] {
 function enclosing(node: ts.Node): string {
   for (let at = node.parent; at !== undefined; at = at.parent) {
     if (ts.isFunctionDeclaration(at) && at.name) return at.name.text;
-    if ((ts.isMethodDeclaration(at) || ts.isConstructorDeclaration(at)) && ts.isClassDeclaration(at.parent)) {
+    if (
+      (ts.isMethodDeclaration(at) || ts.isConstructorDeclaration(at)) &&
+      ts.isClassDeclaration(at.parent)
+    ) {
       let method = ts.isConstructorDeclaration(at) ? "constructor" : at.name.getText();
       return `${at.parent.name?.text}.${method}`;
     }
@@ -264,7 +306,11 @@ function classOf(node: ts.Node): string | undefined {
 
 /** `node` without the parentheses, assertions and `!` around it. */
 function unwrapped(node: ts.Expression): ts.Expression {
-  while (ts.isParenthesizedExpression(node) || ts.isAsExpression(node) || ts.isNonNullExpression(node)) {
+  while (
+    ts.isParenthesizedExpression(node) ||
+    ts.isAsExpression(node) ||
+    ts.isNonNullExpression(node)
+  ) {
     node = node.expression;
   }
   return node;
@@ -272,7 +318,8 @@ function unwrapped(node: ts.Expression): ts.Expression {
 
 /** Whether `node` is an expression named `container`: the identifier, or a member of that name. */
 function namedContainer(node: ts.Node): boolean {
-  return ts.isIdentifier(node) ? node.text === "container"
+  return ts.isIdentifier(node)
+    ? node.text === "container"
     : ts.isPropertyAccessExpression(node) && node.name.text === "container";
 }
 
@@ -291,8 +338,10 @@ function containerUses(text: string): string[] {
       // The name of a member read is the read's, and a declared name is no use.
       if (ts.isPropertyAccessExpression(parent) && parent.name === node) continue;
       if (ts.isParameter(parent) || ts.isPropertySignature(parent)) continue;
-      if (ts.isShorthandPropertyAssignment(parent) ||
-        (ts.isPropertyAssignment(parent) && parent.name === node)) {
+      if (
+        ts.isShorthandPropertyAssignment(parent) ||
+        (ts.isPropertyAssignment(parent) && parent.name === node)
+      ) {
         uses.push(`${enclosing(node)}: place`);
         continue;
       }
@@ -301,7 +350,11 @@ function containerUses(text: string): string[] {
         continue;
       }
     }
-    while (ts.isParenthesizedExpression(parent) || ts.isNonNullExpression(parent) || ts.isAsExpression(parent)) {
+    while (
+      ts.isParenthesizedExpression(parent) ||
+      ts.isNonNullExpression(parent) ||
+      ts.isAsExpression(parent)
+    ) {
       node = parent;
       parent = parent.parent;
     }
@@ -310,14 +363,23 @@ function containerUses(text: string): string[] {
     else if (ts.isElementAccessExpression(parent) && parent.expression === node) use = "[]";
     else if (ts.isForOfStatement(parent) && parent.expression === node) use = "of";
     else if (ts.isSpreadElement(parent)) use = "...";
-    else if (ts.isBinaryExpression(parent) && [
-      ts.SyntaxKind.EqualsEqualsEqualsToken, ts.SyntaxKind.ExclamationEqualsEqualsToken,
-    ].includes(parent.operatorToken.kind)) use = "===";
-    else if (ts.isCallExpression(parent) && parent.arguments.some(argument => argument === node)) {
+    else if (
+      ts.isBinaryExpression(parent) &&
+      [ts.SyntaxKind.EqualsEqualsEqualsToken, ts.SyntaxKind.ExclamationEqualsEqualsToken].includes(
+        parent.operatorToken.kind,
+      )
+    )
+      use = "===";
+    else if (
+      ts.isCallExpression(parent) &&
+      parent.arguments.some((argument) => argument === node)
+    ) {
       use = `arg:${parent.expression.getText()}`;
     } else if (ts.isPropertyAssignment(parent) && parent.initializer === node) use = "place";
     if (use === undefined) {
-      throw new Error(`a use of a list the census has no name for, in ${enclosing(node)}: ${parent.getText()}`);
+      throw new Error(
+        `a use of a list the census has no name for, in ${enclosing(node)}: ${parent.getText()}`,
+      );
     }
     uses.push(`${enclosing(node)}: ${use}`);
   }
@@ -335,8 +397,10 @@ function otherNames(text: string): string[] {
   // A callee is resolved by name: a function of the file, or a method of the class that
   // guards the body, called on a draft's body.
   let declared = new Map<string | undefined, ts.SignatureDeclaration>(
-    source.statements.filter(ts.isFunctionDeclaration)
-      .map(declaration => [declaration.name?.text, declaration] as const));
+    source.statements
+      .filter(ts.isFunctionDeclaration)
+      .map((declaration) => [declaration.name?.text, declaration] as const),
+  );
   for (let method of nodes.filter(ts.isMethodDeclaration)) {
     if (enclosing(method.name).startsWith("SliceBody.")) {
       declared.set(`draft.body.${method.name.getText()}`, method);
@@ -347,14 +411,20 @@ function otherNames(text: string): string[] {
     let callee = call.expression.getText();
     if (keysSettled(callee)) return;
     let parameter = declared.get(callee)?.parameters[position];
-    if (!parameter) faults.push(`${enclosing(call)} hands a list to ${callee}, which the census cannot resolve`);
+    if (!parameter)
+      faults.push(`${enclosing(call)} hands a list to ${callee}, which the census cannot resolve`);
     else if (parameter.name.getText() !== "container") {
-      faults.push(`${enclosing(call)} hands a list to ${callee}, which holds it as ${parameter.name.getText()}`);
+      faults.push(
+        `${enclosing(call)} hands a list to ${callee}, which holds it as ${parameter.name.getText()}`,
+      );
     }
   };
   for (let node of nodes) {
-    if (ts.isParameter(node) && /^(readonly )?StructuralElement\[\]$/.test(node.type?.getText() ?? "") &&
-      node.name.getText() !== "container") {
+    if (
+      ts.isParameter(node) &&
+      /^(readonly )?StructuralElement\[\]$/.test(node.type?.getText() ?? "") &&
+      node.name.getText() !== "container"
+    ) {
       faults.push(`${enclosing(node)} holds a list of elements as ${node.name.getText()}`);
     }
     if (ts.isCallExpression(node)) {
@@ -364,13 +434,21 @@ function otherNames(text: string): string[] {
       }
       // What `entry` answers is bound as `{ container, position }` and no other way.
       if (ts.isPropertyAccessExpression(node.expression) && node.expression.name.text === "entry") {
-        let binding = ts.isVariableDeclaration(node.parent) ? node.parent.name.getText() : undefined;
+        let binding = ts.isVariableDeclaration(node.parent)
+          ? node.parent.name.getText()
+          : undefined;
         if (binding !== "{ container, position }") {
-          faults.push(`${enclosing(node)} takes what entry answers as ${binding ?? node.parent.getText()}`);
+          faults.push(
+            `${enclosing(node)} takes what entry answers as ${binding ?? node.parent.getText()}`,
+          );
         }
       }
     }
-    if (ts.isVariableDeclaration(node) && node.initializer && namedContainer(unwrapped(node.initializer))) {
+    if (
+      ts.isVariableDeclaration(node) &&
+      node.initializer &&
+      namedContainer(unwrapped(node.initializer))
+    ) {
       faults.push(`${enclosing(node)} holds a list as ${node.name.getText()}`);
     }
     if (ts.isBindingElement(node) && node.propertyName?.getText() === "container") {
@@ -382,8 +460,9 @@ function otherNames(text: string): string[] {
 
 /** The text of the function `name` of the model's source. */
 function functionText(name: string): string {
-  let declared = parsed(MODEL_TEXT).statements.find(statement =>
-    ts.isFunctionDeclaration(statement) && statement.name?.text === name);
+  let declared = parsed(MODEL_TEXT).statements.find(
+    (statement) => ts.isFunctionDeclaration(statement) && statement.name?.text === name,
+  );
   if (!declared) throw new Error(`the model declares no function ${name}`);
   return declared.getText();
 }
@@ -391,7 +470,7 @@ function functionText(name: string): string {
 /** `text` with `line` added after its first line that holds `after`. */
 function withLine(text: string, after: string, line: string): string {
   let lines = text.split("\n");
-  let position = lines.findIndex(candidate => candidate.includes(after));
+  let position = lines.findIndex((candidate) => candidate.includes(after));
   if (position === -1) throw new Error(`no line holds ${after}`);
   return [...lines.slice(0, position + 1), line, ...lines.slice(position + 1)].join("\n");
 }
@@ -407,16 +486,31 @@ type Reason = 1 | 2 | 3 | 4;
 
 /** Every use of an expression named `container` in the model: the function, the use, and why. */
 const USES: readonly (readonly [fn: string, use: string, reason: Reason, why: string])[] = [
-  ["SliceBody.entry", "place", 1, "the body's list leaves its class here, with the position the guard judged"],
+  [
+    "SliceBody.entry",
+    "place",
+    1,
+    "the body's list leaves its class here, with the position the guard judged",
+  ],
   ["SliceBody.is", "===", 2, "whether a list is the body's own"],
   ["touched", "{}", 1, "takes apart the place a lookup answered"],
-  ["touched", "arg:walkContent", 3, "the elements a request wrote, from the position a lookup found"],
+  [
+    "touched",
+    "arg:walkContent",
+    3,
+    "the elements a request wrote, from the position a lookup found",
+  ],
   ["touched", "arg:draft.body.is", 3, "asks the body whether the list is its own"],
   ["touched", "arg:lower", 3, "the list the watermark comes down in"],
   ["lower", "arg:settled.set", 2, "a cell's holder keys its count of settled entries"],
   ["lower", "arg:settled.set", 2, "the list keys its count of settled entries"],
   ["allParagraphs", "of", 4, "every paragraph of a list handed whole"],
-  ["settledEndingAfter", "length", 1, "the bound of the search: what none found means is the guard's to say"],
+  [
+    "settledEndingAfter",
+    "length",
+    1,
+    "the bound of the search: what none found means is the guard's to say",
+  ],
   ["settledEndingAfter", "arg:draft.settled.get", 2, "the list keys its count of settled entries"],
   ["settledEndingAfter", "arg:firstEndingAfter", 3, "the search among the settled entries"],
   ["cellHolding", "[]", 1, "the table at the position a lookup found"],
@@ -450,8 +544,12 @@ const USES: readonly (readonly [fn: string, use: string, reason: Reason, why: st
   ["deleteContentRange", "===", 2, "whether the range's two ends lie in one list"],
   ["deleteContentRange", "slice", 1, "the elements between the two positions the lookups found"],
   ["deleteContentRange", "splice", 1, "removes the paragraphs between the two positions found"],
-  ["createParagraphBullets", "[]", 1,
-    "the element before the position found, in a cell's list, which is whole: the body's is the guard's"],
+  [
+    "createParagraphBullets",
+    "[]",
+    1,
+    "the element before the position found, in a cell's list, which is whole: the body's is the guard's",
+  ],
   ["insertTable", "splice", 1, "the cut paragraph and the table stand at the position found"],
   ["tableTouched", "[]", 1, "whether the table still stands at the position found"],
   ["tableTouched", "arg:lower", 3, "the list the watermark comes down in"],
@@ -471,7 +569,7 @@ const walksWhereAllowed = (table: readonly (readonly [string, string, Reason, st
 /** The uses of `uses` that the table does not hold, each line of the table counted once. */
 function beyondTable(uses: readonly string[]): string[] {
   let left = USES.map(([fn, use]) => `${fn}: ${use}`);
-  return uses.filter(use => {
+  return uses.filter((use) => {
     let position = left.indexOf(use);
     if (position === -1) return true;
     left.splice(position, 1);
@@ -483,7 +581,7 @@ describe("the census of the model's source", () => {
   const nodes = nodesOf(parsed(MODEL_TEXT));
 
   it("names the body's list only inside the class that guards it", () => {
-    let named = nodes.filter(node => ts.isPrivateIdentifier(node) && node.text === "#content");
+    let named = nodes.filter((node) => ts.isPrivateIdentifier(node) && node.text === "#content");
 
     // The field's own declaration and every read of it.
     expect(named.length).toBeGreaterThan(5);
@@ -491,31 +589,50 @@ describe("the census of the model's source", () => {
   });
 
   it("reads no body off a draft's tab", () => {
-    let bodies = nodes.filter(ts.isPropertyAccessExpression)
-      .filter(node => node.name.text === "body")
-      .map(node => `${enclosing(node)}: ${node.expression.getText()}`);
+    let bodies = nodes
+      .filter(ts.isPropertyAccessExpression)
+      .filter((node) => node.name.text === "body")
+      .map((node) => `${enclosing(node)}: ${node.expression.getText()}`);
 
     // A draft's body is the guarded class; the two others are a tab's, whole.
-    expect(bodies.filter(body => !body.endsWith(": draft")).toSorted())
-      .toEqual(["copiedDraftAfter: copy", "followsTab: tab"]);
-    expect(bodies.filter(body => body.endsWith(": draft")).length).toBeGreaterThan(10);
+    expect(bodies.filter((body) => !body.endsWith(": draft")).toSorted()).toEqual([
+      "copiedDraftAfter: copy",
+      "followsTab: tab",
+    ]);
+    expect(bodies.filter((body) => body.endsWith(": draft")).length).toBeGreaterThan(10);
     expect(MODEL_TEXT).toContain('  tab: Pick<TabSlice, "tabId" | "lists" | "namedStyles">;');
   });
 
   it("holds a list of elements under one name", () => {
     expect(otherNames(MODEL_TEXT)).toEqual([]);
 
-    let holders = nodes.filter(ts.isParameter)
-      .filter(parameter => parameter.name.getText() === "container").map(enclosing);
+    let holders = nodes
+      .filter(ts.isParameter)
+      .filter((parameter) => parameter.name.getText() === "container")
+      .map(enclosing);
     expect(holders).toEqual([
-      "SliceBody.is", "lower", "allParagraphs", "settledEndingAfter", "cellHolding", "paragraphIn",
-      "tableIn", "firstEndingAfter", "walkContent", "walkFootnotes",
+      "SliceBody.is",
+      "lower",
+      "allParagraphs",
+      "settledEndingAfter",
+      "cellHolding",
+      "paragraphIn",
+      "tableIn",
+      "firstEndingAfter",
+      "walkContent",
+      "walkFootnotes",
     ]);
 
     // A cell's list is the only other list of elements: reached off its cell and handed on.
-    let cells = nodes.filter(ts.isCallExpression).flatMap(call => call.arguments
-      .filter(argument => /\bcontent \?\? \[\]$/.test(argument.getText()))
-      .map(argument => `${enclosing(call)}: ${call.expression.getText()}(${argument.getText()})`));
+    let cells = nodes
+      .filter(ts.isCallExpression)
+      .flatMap((call) =>
+        call.arguments
+          .filter((argument) => /\bcontent \?\? \[\]$/.test(argument.getText()))
+          .map(
+            (argument) => `${enclosing(call)}: ${call.expression.getText()}(${argument.getText()})`,
+          ),
+      );
     expect(cells).toEqual([
       "allParagraphs: allParagraphs(cell.content ?? [])",
       "paragraphIn: paragraphIn(held.cell.content ?? [])",
@@ -542,26 +659,39 @@ describe("the census of the model's source", () => {
       "return place.container.indexOf(place.element);",
       "return [...place.container];",
     ]) {
-      expect(beyondTable(containerUses(`function probe(place: ParagraphPlace) { ${line} }`)), line)
-        .toHaveLength(1);
+      expect(
+        beyondTable(containerUses(`function probe(place: ParagraphPlace) { ${line} }`)),
+        line,
+      ).toHaveLength(1);
     }
     // Inside a lookup, and inside the two searches a lookup is answered with.
     let lookup = functionText("paragraphAt");
     expect(beyondTable(containerUses(lookup))).toEqual([]);
-    for (let line of ["  if (container[position + 1]) return undefined;",
-      "  if (container.length - 1 === position) return undefined;"]) {
-      expect(beyondTable(containerUses(withLine(lookup, "draft.body.entry", line))), line)
-        .not.toEqual([]);
+    for (let line of [
+      "  if (container[position + 1]) return undefined;",
+      "  if (container.length - 1 === position) return undefined;",
+    ]) {
+      expect(
+        beyondTable(containerUses(withLine(lookup, "draft.body.entry", line))),
+        line,
+      ).not.toEqual([]);
     }
-    for (let [search, after] of [["settledEndingAfter", "let count"], ["firstEndingAfter", "let low"]]) {
+    for (let [search, after] of [
+      ["settledEndingAfter", "let count"],
+      ["firstEndingAfter", "let low"],
+    ]) {
       expect(beyondTable(containerUses(functionText(search)))).toEqual([]);
       for (let line of ["  container.at(-1);", "  container[container.length - 1];"]) {
-        expect(beyondTable(containerUses(withLine(functionText(search), after, line))), `${search}: ${line}`)
-          .not.toEqual([]);
+        expect(
+          beyondTable(containerUses(withLine(functionText(search), after, line))),
+          `${search}: ${line}`,
+        ).not.toEqual([]);
       }
     }
     // A walk of every element outside the three functions that walk a list handed whole.
-    expect(walksWhereAllowed([...USES, ["paragraphAt", "of", 4, "a walk of every element"]])).toBe(false);
+    expect(walksWhereAllowed([...USES, ["paragraphAt", "of", 4, "a walk of every element"]])).toBe(
+      false,
+    );
 
     // A list under another name, or handed to a function that holds it under one.
     for (let text of [

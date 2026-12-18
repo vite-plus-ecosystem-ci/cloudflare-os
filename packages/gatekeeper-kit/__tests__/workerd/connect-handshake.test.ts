@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import {
   advanceToOAuth,
   claimOAuth,
@@ -36,18 +36,28 @@ describe("two-stage connect handshake", () => {
     const kv = makeKv();
     putInitiation(kv, "init", 100, { firstConnect: true, scopes: ["read"] });
 
-    const oauthNonce = advanceToOAuth(kv, "init", 101, { scopes: ["read", "write"], verifier: "pkce" });
+    const oauthNonce = advanceToOAuth(kv, "init", 101, {
+      scopes: ["read", "write"],
+      verifier: "pkce",
+    });
 
-    expect(claimOAuth<{ firstConnect: true; scopes: string[]; verifier: string }>(kv, oauthNonce!, 102))
-      .toMatchObject({ firstConnect: true, scopes: ["read", "write"], verifier: "pkce", stage: "oauth" });
+    expect(
+      claimOAuth<{ firstConnect: true; scopes: string[]; verifier: string }>(kv, oauthNonce!, 102),
+    ).toMatchObject({
+      firstConnect: true,
+      scopes: ["read", "write"],
+      verifier: "pkce",
+      stage: "oauth",
+    });
   });
 
   it("refuses metadata that would silently lose a reserved field", () => {
     const kv = makeKv();
     putInitiation(kv, "init", 100);
 
-    expect(() => advanceToOAuth(kv, "init", 101, { stage: "oauth" } as never))
-      .toThrow(/reserved key "stage"/);
+    expect(() => advanceToOAuth(kv, "init", 101, { stage: "oauth" } as never)).toThrow(
+      /reserved key "stage"/,
+    );
     // Rejected before the attempt was consumed, so the user's link still works.
     expect(advanceToOAuth(kv, "init", 101)).not.toBeNull();
   });
@@ -55,7 +65,9 @@ describe("two-stage connect handshake", () => {
   it("refuses initiation metadata that would lose a reserved field", () => {
     const kv = makeKv();
 
-    expect(() => putInitiation(kv, "init", 100, { expiresAt: 0 } as never)).toThrow(/reserved key "expiresAt"/);
+    expect(() => putInitiation(kv, "init", 100, { expiresAt: 0 } as never)).toThrow(
+      /reserved key "expiresAt"/,
+    );
     expect(kv.get(NONCE_KEY)).toBeUndefined();
   });
 
@@ -116,7 +128,11 @@ describe("two-stage connect handshake", () => {
     expect(claimOAuth(kv, "oauth", 100)).not.toBeNull();
     // ...and is single-use, so a replay of the same URL finds nothing.
     expect(claimOAuth(kv, "oauth", 100)).toBeNull();
-    expect(kv.get<StoredNonce>("nonce")).toEqual({ value: "oauth", expiresAt: 0, stage: "claimed" });
+    expect(kv.get<StoredNonce>("nonce")).toEqual({
+      value: "oauth",
+      expiresAt: 0,
+      stage: "claimed",
+    });
   });
 
   it("tracks the claimed OAuth nonce past claimOAuth so a newer initiation supersedes an in-flight exchange", () => {
@@ -125,7 +141,11 @@ describe("two-stage connect handshake", () => {
     const oauthA = advanceToOAuth(kv, "init-a", 101, { verifier: "secret" })!;
     expect(claimOAuth<{ verifier: string }>(kv, oauthA, 102)).toMatchObject({ verifier: "secret" });
     // Claiming strips provider metadata like PKCE verifiers while retaining the claimed nonce.
-    expect(kv.get<StoredNonce>(NONCE_KEY)).toEqual({ value: oauthA, expiresAt: 0, stage: "claimed" });
+    expect(kv.get<StoredNonce>(NONCE_KEY)).toEqual({
+      value: oauthA,
+      expiresAt: 0,
+      stage: "claimed",
+    });
     expect(isCurrentConnectAttempt(kv, oauthA)).toBe(true);
 
     // Attempt B begins while A's token exchange is still in flight.
@@ -171,7 +191,11 @@ describe("checking an attempt before claiming it", () => {
     const nonce = shown(kv);
     const before = kv.get(NONCE_KEY);
 
-    expect(peekOAuth(kv, nonce, 102)).toMatchObject({ firstConnect: true, startedUnder: "g1", stage: "oauth" });
+    expect(peekOAuth(kv, nonce, 102)).toMatchObject({
+      firstConnect: true,
+      startedUnder: "g1",
+      stage: "oauth",
+    });
     expect(peekOAuth(kv, nonce, 103)).not.toBeNull();
     expect(kv.get(NONCE_KEY)).toEqual(before);
     expect(claimOAuth(kv, nonce, 104)).toMatchObject({ firstConnect: true, startedUnder: "g1" });
@@ -193,14 +217,20 @@ describe("checking an attempt before claiming it", () => {
   // What can happen while the provider is asked: each ends the attempt at the claim.
   it.each([
     ["a newer link is made", (kv: ConnectNonceKv) => putInitiation(kv, "newer", 103)],
-    ["a newer link is opened", (kv: ConnectNonceKv) => {
-      putInitiation(kv, "newer", 103);
-      advanceToOAuth(kv, "newer", 104);
-    }],
-    ["a newer attempt is claimed", (kv: ConnectNonceKv) => {
-      putInitiation(kv, "newer", 103);
-      claimOAuth(kv, advanceToOAuth(kv, "newer", 104)!, 105);
-    }],
+    [
+      "a newer link is opened",
+      (kv: ConnectNonceKv) => {
+        putInitiation(kv, "newer", 103);
+        advanceToOAuth(kv, "newer", 104);
+      },
+    ],
+    [
+      "a newer attempt is claimed",
+      (kv: ConnectNonceKv) => {
+        putInitiation(kv, "newer", 103);
+        claimOAuth(kv, advanceToOAuth(kv, "newer", 104)!, 105);
+      },
+    ],
     ["the nonce is deleted, as a disconnect does", (kv: ConnectNonceKv) => kv.delete(NONCE_KEY)],
   ])("fails the claim when %s between the check and the claim", (_name, meanwhile) => {
     const kv = makeKv();
@@ -226,7 +256,11 @@ describe("checking an attempt before claiming it", () => {
     expect(claimOAuth(kv, nonce, 103)).not.toBeNull();
     expect(claimOAuth(kv, nonce, 103)).toBeNull();
     expect(peekOAuth(kv, nonce, 103)).toBeNull();
-    expect(kv.get<StoredNonce>(NONCE_KEY)).toEqual({ value: nonce, expiresAt: 0, stage: "claimed" });
+    expect(kv.get<StoredNonce>(NONCE_KEY)).toEqual({
+      value: nonce,
+      expiresAt: 0,
+      stage: "claimed",
+    });
   });
 
   it("returns the stored metadata at the claim, whatever was done to the checked copy", () => {
@@ -265,7 +299,8 @@ describe("checking an attempt before claiming it", () => {
 
     // Reserved key returned from factory is still rejected.
     putInitiation(kv, "init2", 200);
-    expect(() => advanceToOAuth(kv, "init2", 201, () => ({ stage: "forged" }) as never))
-      .toThrow(/reserved key "stage"/);
+    expect(() => advanceToOAuth(kv, "init2", 201, () => ({ stage: "forged" }) as never)).toThrow(
+      /reserved key "stage"/,
+    );
   });
 });

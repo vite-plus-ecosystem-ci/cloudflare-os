@@ -1,14 +1,20 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import type { GoogleDocsRequest, GoogleDocsTab, Paragraph } from "../src/docs-api";
 import { applyDocsRequests, NotModelledError } from "../src/docs-model";
 import {
-  DocEditRefusedError, docEditRequests, docEditResult, type DocEdit,
+  DocEditRefusedError,
+  docEditRequests,
+  docEditResult,
+  type DocEdit,
 } from "../src/docs-replay";
 import type { RunSizes } from "../src/docs-runs";
 import { hiddenContent, tableIdentity } from "../src/docs-tables";
 import type { TableChange } from "../src/docs-tables";
 import {
-  canonicalizeMarkdownForWrite, docTabToMarkdown, LIST_LEVEL_TOO_DEEP, POSITIONED_ITEM_BEFORE,
+  canonicalizeMarkdownForWrite,
+  docTabToMarkdown,
+  LIST_LEVEL_TOO_DEEP,
+  POSITIONED_ITEM_BEFORE,
 } from "../src/markdown-converter";
 import type { DocTabSnapshot } from "../src/markdown-converter";
 import { buildTab, diceOf, MODELS, presetLevels } from "./doc-fixture";
@@ -32,7 +38,10 @@ const LISTS = (): GoogleDocsTab["lists"] => ({
 
 const NAMED_STYLES: NonNullable<GoogleDocsTab["namedStyles"]> = {
   styles: [
-    { namedStyleType: "NORMAL_TEXT", textStyle: { bold: false, italic: false, strikethrough: false } },
+    {
+      namedStyleType: "NORMAL_TEXT",
+      textStyle: { bold: false, italic: false, strikethrough: false },
+    },
     { namedStyleType: "HEADING_2", textStyle: { bold: true } },
     { namedStyleType: "HEADING_6", textStyle: { italic: true } },
     { namedStyleType: "SUBTITLE", textStyle: { italic: false } },
@@ -69,16 +78,19 @@ function randomTab(dice: WordDice): { tab: GoogleDocsTab; tail?: Tail } {
   let { below, pick, word } = dice;
   let line = (text: string): ParagraphSpec => ({ runs: [`${text}\n`] });
   let positioned = new Set<BlockSpec>();
-  let item = (text: string, listId: string, nestingLevel: number): ParagraphSpec =>
-    ({ ...line(text), bullet: { listId, nestingLevel } });
-  let cell = (): CellSpec => [
-    () => `${word()}\n`,
-    () => `${word()}\n`,
-    () => "\n",
-    () => ({ paragraphs: [line(word()), line(word())] }),
-    () => ({ paragraphs: [{ ...line(word()), namedStyleType: "HEADING_2" }] }),
-    () => ({ paragraphs: [item(word(), "B1", 0), item(word(), "B1", 0)] }),
-  ][below(6)]();
+  let item = (text: string, listId: string, nestingLevel: number): ParagraphSpec => ({
+    ...line(text),
+    bullet: { listId, nestingLevel },
+  });
+  let cell = (): CellSpec =>
+    [
+      () => `${word()}\n`,
+      () => `${word()}\n`,
+      () => "\n",
+      () => ({ paragraphs: [line(word()), line(word())] }),
+      () => ({ paragraphs: [{ ...line(word()), namedStyleType: "HEADING_2" }] }),
+      () => ({ paragraphs: [item(word(), "B1", 0), item(word(), "B1", 0)] }),
+    ][below(6)]();
   let table = (): TableSpec => {
     let rows = 1 + below(3);
     let columns = 1 + below(3);
@@ -95,25 +107,34 @@ function randomTab(dice: WordDice): { tab: GoogleDocsTab; tail?: Tail } {
       table: cells,
       ...(below(5) === 0 ? { headerRows: 1 } : {}),
       ...(below(5) === 0
-        ? { columns: Array.from({ length: columns }, (_, column) => column === 0 ? 100 : null) }
+        ? { columns: Array.from({ length: columns }, (_, column) => (column === 0 ? 100 : null)) }
         : {}),
     };
   };
   let kinds: (() => BlockSpec[])[] = [
     () => [line(`${word()} ${word()}`)],
     () => [line(`${word()} \u{1F600} ${word()}`)],
-    () => [{
-      runs: [
-        `${word()} `, { text: word(), style: { bold: true } }, " ",
-        { text: word(), style: { italic: true } }, " ",
-        { text: word(), style: { strikethrough: true } }, " ",
-        { text: word(), style: { link: { url: "https://example.com/linked" } } }, "\n",
-      ],
-    }],
-    () => [{
-      ...line(word()),
-      namedStyleType: pick(["HEADING_1", "HEADING_2", "HEADING_3", "TITLE", "SUBTITLE"]),
-    }],
+    () => [
+      {
+        runs: [
+          `${word()} `,
+          { text: word(), style: { bold: true } },
+          " ",
+          { text: word(), style: { italic: true } },
+          " ",
+          { text: word(), style: { strikethrough: true } },
+          " ",
+          { text: word(), style: { link: { url: "https://example.com/linked" } } },
+          "\n",
+        ],
+      },
+    ],
+    () => [
+      {
+        ...line(word()),
+        namedStyleType: pick(["HEADING_1", "HEADING_2", "HEADING_3", "TITLE", "SUBTITLE"]),
+      },
+    ],
     () => {
       let listId = pick(["B9", "N9", "B1", "N1"]);
       let deep = listId.endsWith("9");
@@ -164,8 +185,9 @@ function randomTab(dice: WordDice): { tab: GoogleDocsTab; tail?: Tail } {
     // The section break that opens the body stands before the first block.
     let paragraph = tab.body.content[index + 1].paragraph;
     if (paragraph && positioned.has(block)) {
-      paragraph.positionedObjectIds = [tail && block === spaced.at(tail.hasC ? -2 : -1)
-        ? B_ANCHOR : `kix.anchor-${index}`];
+      paragraph.positionedObjectIds = [
+        tail && block === spaced.at(tail.hasC ? -2 : -1) ? B_ANCHOR : `kix.anchor-${index}`,
+      ];
     }
   });
   return { tab: below(2) === 0 ? { ...tab, namedStyles: NAMED_STYLES } : tab, tail };
@@ -179,44 +201,79 @@ function kindOfEdit(edit: DocEdit): "replace" | "cells" | "append" | "table" {
 
 /** Markdown as a caller may write it, around a word. */
 const WRITTEN: ((word: string) => string)[] = [
-  word => word, word => `${word} and more words`, word => `# ${word}`, word => `## ${word}`,
-  word => `- ${word}`, word => `1. ${word}`, word => `  - ${word}`,
-  word => `${" ".repeat(18)}- ${word}`, word => `**${word}**`, word => `*${word}*`,
-  word => `~~${word}~~`, word => `[${word}](https://example.com/${word})`,
-  word => `${word}\n\nsecond ${word}`, () => "", word => `${word}\twith a tab`,
-  word => `${word} \u{1F600}`,
+  (word) => word,
+  (word) => `${word} and more words`,
+  (word) => `# ${word}`,
+  (word) => `## ${word}`,
+  (word) => `- ${word}`,
+  (word) => `1. ${word}`,
+  (word) => `  - ${word}`,
+  (word) => `${" ".repeat(18)}- ${word}`,
+  (word) => `**${word}**`,
+  (word) => `*${word}*`,
+  (word) => `~~${word}~~`,
+  (word) => `[${word}](https://example.com/${word})`,
+  (word) => `${word}\n\nsecond ${word}`,
+  () => "",
+  (word) => `${word}\twith a tab`,
+  (word) => `${word} \u{1F600}`,
   // Every branch of the builders' bullets: a nested item alone, a list that starts nested,
   // nested items a top-level one is written after, a numbered child, a deep child before a
   // top-level item, and the two kinds of list one after the other.
-  word => `  - ${word}\n    - deeper ${word}`, word => `- ${word}\n  - b ${word}\n    - c ${word}`,
-  word => `1. ${word}\n  1. m ${word}`, word => `    1. deep ${word}\n1. top ${word}`,
-  word => `- ${word}\n- two ${word}`, word => `1. ${word}\n1. two ${word}`,
-  word => `- ${word}\n1. other ${word}`,
+  (word) => `  - ${word}\n    - deeper ${word}`,
+  (word) => `- ${word}\n  - b ${word}\n    - c ${word}`,
+  (word) => `1. ${word}\n  1. m ${word}`,
+  (word) => `    1. deep ${word}\n1. top ${word}`,
+  (word) => `- ${word}\n- two ${word}`,
+  (word) => `1. ${word}\n1. two ${word}`,
+  (word) => `- ${word}\n1. other ${word}`,
   // The forms only text that was not put in the form a read gives has.
-  word => `* ${word}`, word => `+ ${word}`, word => `1) ${word}`, word => `-\t${word}`,
-  word => `\t${word}`, word => ` - ${word}`, word => `   - ${word}`, word => `     - ${word}`,
-  word => `\n\n${word}`, word => `${word}\n\n`, word => `${word}\n\n\n\nafter ${word}`,
-  word => `\n${word}`, word => `\n- ${word}`, word => `\n\n1. ${word}`, word => `\n  - ${word}`,
-  word => `\n# ${word}`, word => `\n\n\n${word}\n\n`,
-  word => `${word}\r\nsecond ${word}`, word => `- ${word}\r\n- crlf ${word}`,
-  word => `${word.slice(0, 2)}\u0001${word.slice(2)}`,
+  (word) => `* ${word}`,
+  (word) => `+ ${word}`,
+  (word) => `1) ${word}`,
+  (word) => `-\t${word}`,
+  (word) => `\t${word}`,
+  (word) => ` - ${word}`,
+  (word) => `   - ${word}`,
+  (word) => `     - ${word}`,
+  (word) => `\n\n${word}`,
+  (word) => `${word}\n\n`,
+  (word) => `${word}\n\n\n\nafter ${word}`,
+  (word) => `\n${word}`,
+  (word) => `\n- ${word}`,
+  (word) => `\n\n1. ${word}`,
+  (word) => `\n  - ${word}`,
+  (word) => `\n# ${word}`,
+  (word) => `\n\n\n${word}\n\n`,
+  (word) => `${word}\r\nsecond ${word}`,
+  (word) => `- ${word}\r\n- crlf ${word}`,
+  (word) => `${word.slice(0, 2)}\u0001${word.slice(2)}`,
   // List items whose own text starts with a tab, alone and in a run that takes levels.
-  word => `- \t${word}`, word => `  - \t${word}\n- \tb ${word}`,
+  (word) => `- \t${word}`,
+  (word) => `  - \t${word}\n- \tb ${word}`,
 ];
 
 /** The text of a cell as a caller may write it, around a word. */
 const WRITTEN_IN_CELLS: ((word: string) => string)[] = [
-  word => word, word => `<strong>${word}</strong> tail`, word => `<em>${word}</em>`,
-  word => `<s>${word}</s>`, word => `<a href="https://example.com/${word}">${word}</a>`,
-  () => "", word => `${word}<br>${word}`, word => `${word} \u{1F600}`,
-  word => `${word} &amp; more`, word => `**${word}**`,
+  (word) => word,
+  (word) => `<strong>${word}</strong> tail`,
+  (word) => `<em>${word}</em>`,
+  (word) => `<s>${word}</s>`,
+  (word) => `<a href="https://example.com/${word}">${word}</a>`,
+  () => "",
+  (word) => `${word}<br>${word}`,
+  (word) => `${word} \u{1F600}`,
+  (word) => `${word} &amp; more`,
+  (word) => `**${word}**`,
 ];
 
 /** `index`, or the start of the surrogate pair it would cut. */
 function onCodePoint(text: string, index: number): number {
   let unit = text.charCodeAt(index);
   let before = text.charCodeAt(index - 1);
-  return unit >= 0xdc00 && unit <= 0xdfff && before >= 0xd800 && before <= 0xdbff ? index - 1 : index;
+  return unit >= 0xdc00 && unit <= 0xdfff && before >= 0xd800 && before <= 0xdbff
+    ? index - 1
+    : index;
 }
 
 /** Whether `text` occurs in `markdown` at `start` and nowhere else, as a replacement must. */
@@ -225,7 +282,10 @@ function occursOnce(markdown: string, text: string, start: number): boolean {
 }
 
 /** A replacement of a range of the tab's Markdown, drawn towards the ends of lines and words. */
-function drawReplacement({ markdown }: DocTabSnapshot, { below, pick, word }: WordDice): DocEdit | undefined {
+function drawReplacement(
+  { markdown }: DocTabSnapshot,
+  { below, pick, word }: WordDice,
+): DocEdit | undefined {
   let lineStarts = [0];
   for (let index = markdown.indexOf("\n"); index >= 0; index = markdown.indexOf("\n", index + 1)) {
     lineStarts.push(index + 1);
@@ -249,7 +309,9 @@ function drawReplacement({ markdown }: DocTabSnapshot, { below, pick, word }: Wo
       end = lineStart + words[to].index + words[to][0].length;
     } else if (shape === 2) {
       // On into one of the next lines.
-      end = lineEnd(lineStarts[Math.min(lineStarts.length - 1, lineStarts.indexOf(lineStart) + 1 + below(3))]);
+      end = lineEnd(
+        lineStarts[Math.min(lineStarts.length - 1, lineStarts.indexOf(lineStart) + 1 + below(3))],
+      );
     } else if (shape === 3) {
       start = onCodePoint(markdown, below(markdown.length));
       end = onCodePoint(markdown, Math.min(markdown.length, start + 1 + below(30)));
@@ -258,8 +320,13 @@ function drawReplacement({ markdown }: DocTabSnapshot, { below, pick, word }: Wo
     if (!occursOnce(markdown, oldMarkdown, start)) continue;
     let text = pick(WRITTEN)(word());
     let newMarkdown = pick([
-      text, text, `${oldMarkdown}\n${text}`, `${oldMarkdown}\n\n${text}`, `${text}\n\n${oldMarkdown}`,
-      `${text}\n${oldMarkdown}`, `${oldMarkdown} ${word()}`,
+      text,
+      text,
+      `${oldMarkdown}\n${text}`,
+      `${oldMarkdown}\n\n${text}`,
+      `${text}\n\n${oldMarkdown}`,
+      `${text}\n${oldMarkdown}`,
+      `${oldMarkdown} ${word()}`,
     ]);
     // A top-level item written after a nested one takes the nested items before it in.
     let nested = shape === 0 ? /^ +(- |\d+\. )/.exec(oldMarkdown) : null;
@@ -283,7 +350,10 @@ function drawAppend({ markdown }: DocTabSnapshot, { below, pick, word }: WordDic
 }
 
 /** A replacement of the text of one cell paragraph, or of several of one table at once. */
-function drawCellReplacement(view: DocTabSnapshot, { below, pick, word }: WordDice): DocEdit | undefined {
+function drawCellReplacement(
+  view: DocTabSnapshot,
+  { below, pick, word }: WordDice,
+): DocEdit | undefined {
   let { markdown } = view;
   let tables = view.sourceMap.tables;
   if (tables.length === 0) return undefined;
@@ -291,21 +361,25 @@ function drawCellReplacement(view: DocTabSnapshot, { below, pick, word }: WordDi
   let html = markdown.slice(mdStart, mdEnd);
   let written = (tag: string, text: string) => {
     // A list item keeps the marker it reads with.
-    let marker = tag === "li" ? /^\S+ /.exec(text)?.[0] ?? "" : "";
+    let marker = tag === "li" ? (/^\S+ /.exec(text)?.[0] ?? "") : "";
     return `<${tag}>${marker}${pick(WRITTEN_IN_CELLS)(word())}</${tag}>`;
   };
   let paragraphs = /<(p|li|h[1-6])>([^<]*)<\/\1>/g;
   if (below(4) === 0 && occursOnce(markdown, html, mdStart)) {
     let newMarkdown = html.replace(paragraphs, (all, tag: string, text: string) =>
-      below(2) === 0 ? written(tag, text) : all);
+      below(2) === 0 ? written(tag, text) : all,
+    );
     return { type: "replaceText", oldMarkdown: html, newMarkdown, inTable: true };
   }
-  let found = [...html.matchAll(paragraphs)]
-    .filter(match => occursOnce(markdown, match[0], mdStart + match.index));
+  let found = [...html.matchAll(paragraphs)].filter((match) =>
+    occursOnce(markdown, match[0], mdStart + match.index),
+  );
   if (found.length === 0) return undefined;
   let match = pick(found);
   return {
-    type: "replaceText", oldMarkdown: match[0], newMarkdown: written(match[1], match[2]),
+    type: "replaceText",
+    oldMarkdown: match[0],
+    newMarkdown: written(match[1], match[2]),
     inTable: true,
   };
 }
@@ -322,7 +396,7 @@ function drawTableChange(view: DocTabSnapshot, { below, pick, word }: WordDice):
     let rows = 1 + below(3);
     let columns = 1 + below(3);
     // After a line of the tab, or at its end.
-    let lines = markdown.split("\n").filter(line => line !== "" && !/^\s*</.test(line));
+    let lines = markdown.split("\n").filter((line) => line !== "" && !/^\s*</.test(line));
     let after = below(2) === 0 && lines.length > 0 ? { after: pick(lines) } : {};
     return { type: "insertTable", rows, columns, cells: cells(rows, columns), ...after };
   }
@@ -334,17 +408,27 @@ function drawTableChange(view: DocTabSnapshot, { below, pick, word }: WordDice):
   let row = below(rows);
   let column = below(columns);
   let block = {
-    row, column, rows: 1 + below(Math.min(2, rows - row)),
+    row,
+    column,
+    rows: 1 + below(Math.min(2, rows - row)),
     columns: 1 + below(Math.min(2, columns - column)),
   };
   let change = ((): TableChange => {
     switch (kind) {
-      case 1: return {
-        type: "insertTableRows", at: below(rows + 1), cells: cells(1 + below(2), columns), ...named,
-      };
-      case 2: return {
-        type: "insertTableColumns", at: below(columns + 1), cells: cells(rows, 1 + below(2)), ...named,
-      };
+      case 1:
+        return {
+          type: "insertTableRows",
+          at: below(rows + 1),
+          cells: cells(1 + below(2), columns),
+          ...named,
+        };
+      case 2:
+        return {
+          type: "insertTableColumns",
+          at: below(columns + 1),
+          cells: cells(rows, 1 + below(2)),
+          ...named,
+        };
       case 3: {
         let shape = { type: "deleteTableRows" as const, at: row, count: block.rows };
         return { ...shape, ...named, ...hiddenContent(view, table, shape) };
@@ -357,23 +441,40 @@ function drawTableChange(view: DocTabSnapshot, { below, pick, word }: WordDice):
         let shape = { type: "deleteTable" as const };
         return { ...shape, ...named, ...hiddenContent(view, table, shape) };
       }
-      case 6: return {
-        type: "setTableCellStyle", ...block, ...named,
-        style: pick([
-          { background: "#ffcc00" }, { background: "transparent" }, { verticalAlign: "middle" },
-          { padding: { top: "2pt" } }, { border: "1pt solid #000000" },
-          { borders: { top: "2pt dashed #ff0000" } },
-        ]),
-      };
-      case 7: return {
-        type: "setTableColumnWidths", at: column, count: block.columns, width: pick([72, 120.5, null]),
-        ...named,
-      };
-      case 8: return {
-        type: "setTableRowHeights", at: row, count: block.rows, height: pick([0, 30]), ...named,
-      };
-      case 9: return { type: "mergeTableCells", ...block, ...named };
-      default: return { type: "unmergeTableCells", row, column, ...named };
+      case 6:
+        return {
+          type: "setTableCellStyle",
+          ...block,
+          ...named,
+          style: pick([
+            { background: "#ffcc00" },
+            { background: "transparent" },
+            { verticalAlign: "middle" },
+            { padding: { top: "2pt" } },
+            { border: "1pt solid #000000" },
+            { borders: { top: "2pt dashed #ff0000" } },
+          ]),
+        };
+      case 7:
+        return {
+          type: "setTableColumnWidths",
+          at: column,
+          count: block.columns,
+          width: pick([72, 120.5, null]),
+          ...named,
+        };
+      case 8:
+        return {
+          type: "setTableRowHeights",
+          at: row,
+          count: block.rows,
+          height: pick([0, 30]),
+          ...named,
+        };
+      case 9:
+        return { type: "mergeTableCells", ...block, ...named };
+      default:
+        return { type: "unmergeTableCells", row, column, ...named };
     }
   })();
   return change;
@@ -386,17 +487,26 @@ function drawTableChange(view: DocTabSnapshot, { below, pick, word }: WordDice):
  * three, which is where the builders put an empty paragraph directly behind `itemB`.
  */
 function tailEdit(
-  { marker, level, hasC }: Tail, shallower: boolean, { below, pick }: Dice,
+  { marker, level, hasC }: Tail,
+  shallower: boolean,
+  { below, pick }: Dice,
 ): DocEdit {
   let written = (depth: number, text: string) => `${"  ".repeat(depth)}${marker}${text}`;
   let append = (depth: number): DocEdit => ({ type: "appendText", markdown: written(depth, "x") });
   let moved = (depth: number): DocEdit => ({
-    type: "replaceText", oldMarkdown: written(level, "itemC"), newMarkdown: written(depth, "itemC"),
+    type: "replaceText",
+    oldMarkdown: written(level, "itemC"),
+    newMarkdown: written(depth, "itemC"),
   });
-  let followed = (depth: number): DocEdit =>
-    ({ type: "replaceText", oldMarkdown: "itemC", newMarkdown: `itemC\n${written(depth, "d")}` });
+  let followed = (depth: number): DocEdit => ({
+    type: "replaceText",
+    oldMarkdown: "itemC",
+    newMarkdown: `itemC\n${written(depth, "d")}`,
+  });
   if (shallower) {
-    return hasC ? pick([append(level - 1), moved(level - 1), followed(level - 1)]) : append(level - 1);
+    return hasC
+      ? pick([append(level - 1), moved(level - 1), followed(level - 1)])
+      : append(level - 1);
   }
   if (below(3) > 0) return hasC ? moved(level + 1) : append(level + 1);
   return hasC ? followed(level) : append(level);
@@ -404,7 +514,7 @@ function tailEdit(
 
 /** The positioned objects the paragraphs of the tab's body anchor, in document order. */
 const anchors = (tab: GoogleDocsTab) =>
-  tab.body.content.flatMap(element => element.paragraph?.positionedObjectIds ?? []);
+  tab.body.content.flatMap((element) => element.paragraph?.positionedObjectIds ?? []);
 
 const kindOf = (request: GoogleDocsRequest) => Object.keys(request)[0];
 
@@ -412,10 +522,14 @@ const kindOf = (request: GoogleDocsRequest) => Object.keys(request)[0];
 function hasEmptyParagraph(requests: readonly GoogleDocsRequest[]): boolean {
   return requests.some((request, index) => {
     let after = requests[index + 2];
-    return "insertText" in request && /^\t*\n$/.test(request.insertText.text) &&
+    return (
+      "insertText" in request &&
+      /^\t*\n$/.test(request.insertText.text) &&
       kindOf(requests[index + 1] ?? {}) === "createParagraphBullets" &&
-      after !== undefined && "deleteContentRange" in after &&
-      after.deleteContentRange.range.endIndex - after.deleteContentRange.range.startIndex === 1;
+      after !== undefined &&
+      "deleteContentRange" in after &&
+      after.deleteContentRange.range.endIndex - after.deleteContentRange.range.startIndex === 1
+    );
   });
 }
 
@@ -428,10 +542,16 @@ function takesItemsIn(requests: readonly GoogleDocsRequest[]): boolean {
   let taken = kinds.indexOf("deleteParagraphBullets", kinds.lastIndexOf("updateTextStyle") + 1);
   let indent = requests[taken + 1];
   let tabs = requests[taken + 2];
-  return taken >= 0 && indent !== undefined && "updateParagraphStyle" in indent &&
+  return (
+    taken >= 0 &&
+    indent !== undefined &&
+    "updateParagraphStyle" in indent &&
     indent.updateParagraphStyle.fields === "indentStart,indentFirstLine" &&
-    tabs !== undefined && "insertText" in tabs && /^\t+$/.test(tabs.insertText.text) &&
-    kinds.includes("createParagraphBullets", taken);
+    tabs !== undefined &&
+    "insertText" in tabs &&
+    /^\t+$/.test(tabs.insertText.text) &&
+    kinds.includes("createParagraphBullets", taken)
+  );
 }
 
 /** Whether a range a request names holds any index of `paragraph`. */
@@ -477,164 +597,188 @@ describe("what the request builders send", () => {
   let googleRefusals = new Map<string, string>();
 
   it.each(Array.from({ length: PARTS }, (_, part) => part))(
-    "never reaches a shape the model has no answer for: part %i of the tabs", part => {
-    for (let number = part * TABS / PARTS; number < (part + 1) * TABS / PARTS; number++) {
-      let made = randomTab(dice);
-      let { tail } = made;
-      let { tab } = made;
-      // Google sends no start index on the section break that opens a body: the model gives it
-      // one, and a tab the model made reads back from the store with it.
-      delete (tab.body.content[0] as { startIndex?: number }).startIndex;
-      // Every tab the generator builds and every tab an edit gives renders by runs as it
-      // renders whole, at every cut, and each of its runs is summarised and keyed as the
-      // renderer renders it.
-      expectRendersByRuns(tab, `seed ${seed}, tab ${number} as built`, "every", { stored: true });
-      // Beside the chain in memory, each edit is made through a store, in the stored version of
-      // the tab the chain carries, which the store decodes from what it stored: a version that
-      // passed through JSON gives the same step. Every second tab is edited through a second
-      // store too, which cuts it into runs of one to three elements (every second, for the
-      // time the test takes): a version of several runs gives the same step.
-      let stores = [
-        fakeDocStore(), ...(number % 2 === 0 ? [fakeDocStore(undefined, undefined, FORCED)] : []),
-      ];
-      for (let turn = 0; turn < EDITS_PER_TAB; turn++) {
-        let view = docTabToMarkdown(tab);
-        let first = tail !== undefined && turn === 0 ? tail : undefined;
-        let shallower = below(2) === 0;
-        let draw = below(10);
-        let edit = first ? tailEdit(first, shallower, dice)
-          : (draw < 2 ? drawCellReplacement(view, dice) : undefined) ??
-            (draw < 4 ? drawTableChange(view, dice) : undefined) ??
-            (draw < 6 ? drawAppend(view, dice) : undefined) ??
-            drawReplacement(view, dice);
-        if (!edit) continue;
-        let where = () => `seed ${seed}, tab ${number}, the edit ${JSON.stringify(edit)} of the ` +
-          `tab that reads ${JSON.stringify(view.markdown)}`;
+    "never reaches a shape the model has no answer for: part %i of the tabs",
+    (part) => {
+      for (let number = (part * TABS) / PARTS; number < ((part + 1) * TABS) / PARTS; number++) {
+        let made = randomTab(dice);
+        let { tail } = made;
+        let { tab } = made;
+        // Google sends no start index on the section break that opens a body: the model gives it
+        // one, and a tab the model made reads back from the store with it.
+        delete (tab.body.content[0] as { startIndex?: number }).startIndex;
+        // Every tab the generator builds and every tab an edit gives renders by runs as it
+        // renders whole, at every cut, and each of its runs is summarised and keyed as the
+        // renderer renders it.
+        expectRendersByRuns(tab, `seed ${seed}, tab ${number} as built`, "every", { stored: true });
+        // Beside the chain in memory, each edit is made through a store, in the stored version of
+        // the tab the chain carries, which the store decodes from what it stored: a version that
+        // passed through JSON gives the same step. Every second tab is edited through a second
+        // store too, which cuts it into runs of one to three elements (every second, for the
+        // time the test takes): a version of several runs gives the same step.
+        let stores = [
+          fakeDocStore(),
+          ...(number % 2 === 0 ? [fakeDocStore(undefined, undefined, FORCED)] : []),
+        ];
+        for (let turn = 0; turn < EDITS_PER_TAB; turn++) {
+          let view = docTabToMarkdown(tab);
+          let first = tail !== undefined && turn === 0 ? tail : undefined;
+          let shallower = below(2) === 0;
+          let draw = below(10);
+          let edit = first
+            ? tailEdit(first, shallower, dice)
+            : ((draw < 2 ? drawCellReplacement(view, dice) : undefined) ??
+              (draw < 4 ? drawTableChange(view, dice) : undefined) ??
+              (draw < 6 ? drawAppend(view, dice) : undefined) ??
+              drawReplacement(view, dice));
+          if (!edit) continue;
+          let where = () =>
+            `seed ${seed}, tab ${number}, the edit ${JSON.stringify(edit)} of the ` +
+            `tab that reads ${JSON.stringify(view.markdown)}`;
 
-        let versions = stores.map(store => store.putTab("doc", tab, []));
-        let stored = stores.map((store, at) => () => docEditResult(store, versions[at], edit));
-        let requests: GoogleDocsRequest[];
-        try {
-          requests = docEditRequests(view, edit);
-        } catch (error) {
-          // A builder refuses with an `Error` of its own; anything else is a defect.
-          if (!(error instanceof Error) || error instanceof TypeError) throw error;
-          for (let made of stored) {
-            expect(made, where()).toThrow(new DocEditRefusedError({ reason: error.message }));
-          }
-          refused++;
-          if (error.message === POSITIONED_ITEM_BEFORE) positionedRefusals++;
-          if (error.message === LIST_LEVEL_TOO_DEEP) levelRefusals++;
-          if (first) {
-            expect(shallower, where()).toBe(true);
-            expect(error.message, where()).toBe(POSITIONED_ITEM_BEFORE);
-            tails.refused++;
-          }
-          continue;
-        }
-        if (first) expect(shallower, where()).toBe(false);
-        if (requests.length === 0) {
-          for (let [at, made] of stored.entries()) expect(made().after, where()).toBe(versions[at]);
-          continue;
-        }
-
-        let results: GoogleDocsTab[] = [];
-        for (let options of MODELS) {
+          let versions = stores.map((store) => store.putTab("doc", tab, []));
+          let stored = stores.map((store, at) => () => docEditResult(store, versions[at], edit));
+          let requests: GoogleDocsRequest[];
           try {
-            results.push(applyDocsRequests(tab, requests, options));
+            requests = docEditRequests(view, edit);
           } catch (error) {
-            if (error instanceof NotModelledError) {
-              throw new Error(`The model has no answer for ${error.what}: ${where()}`, { cause: error });
+            // A builder refuses with an `Error` of its own; anything else is a defect.
+            if (!(error instanceof Error) || error instanceof TypeError) throw error;
+            for (let made of stored) {
+              expect(made, where()).toThrow(new DocEditRefusedError({ reason: error.message }));
             }
-            let refusal = error instanceof Error ? error.message : String(error);
-            if (!googleRefusals.has(refusal)) googleRefusals.set(refusal, where());
+            refused++;
+            if (error.message === POSITIONED_ITEM_BEFORE) positionedRefusals++;
+            if (error.message === LIST_LEVEL_TOO_DEEP) levelRefusals++;
+            if (first) {
+              expect(shallower, where()).toBe(true);
+              expect(error.message, where()).toBe(POSITIONED_ITEM_BEFORE);
+              tails.refused++;
+            }
+            continue;
           }
-        }
-        if (results.length < MODELS.length) {
-          expect(first, where()).toBeUndefined();
-          continue;
-        }
+          if (first) expect(shallower, where()).toBe(false);
+          if (requests.length === 0) {
+            for (let [at, made] of stored.entries())
+              expect(made().after, where()).toBe(versions[at]);
+            continue;
+          }
 
-        // The builders neutralise what Google does one way or another: one rendering.
-        let readings = new Set(results.map(result => docTabToMarkdown(result).markdown));
-        expect(readings.size, where()).toBe(1);
-        // Each store answers the requests, the tab and the Markdown the chain in memory has.
-        let after = applyDocsRequests(tab, requests);
-        expectRendersByRuns(after, where(), "every", { stored: true });
-        let markdown = docTabToMarkdown(after).markdown;
-        for (let [at, store] of stores.entries()) {
-          let result = stored[at]();
-          let decoded = store.tab(result.after);
-          expect(result.requests, where()).toEqual(requests);
-          expect(decoded, where()).toEqual(after);
-          expect(JSON.stringify(decoded), where()).toBe(JSON.stringify(after));
-          expect(store.markdown(result.after), where()).toBe(markdown);
-        }
-        // No edit to paragraphs moves or drops a positioned object. A table change may: a
-        // deleted table, row or column takes its cells' paragraphs with it.
-        let kind = kindOfEdit(edit);
-        if (kind === "replace" || kind === "append") {
-          for (let result of results) expect(anchors(result), where()).toEqual(anchors(tab));
-        }
+          let results: GoogleDocsTab[] = [];
+          for (let options of MODELS) {
+            try {
+              results.push(applyDocsRequests(tab, requests, options));
+            } catch (error) {
+              if (error instanceof NotModelledError) {
+                throw new Error(`The model has no answer for ${error.what}: ${where()}`, {
+                  cause: error,
+                });
+              }
+              let refusal = error instanceof Error ? error.message : String(error);
+              if (!googleRefusals.has(refusal)) googleRefusals.set(refusal, where());
+            }
+          }
+          if (results.length < MODELS.length) {
+            expect(first, where()).toBeUndefined();
+            continue;
+          }
 
-        applied[kind]++;
-        bullets += requests.filter(request => "createParagraphBullets" in request).length;
-        // The level tabs of items a run takes in may follow a later run's bullets; only tabs
-        // after the batch's last bullets are an item's own, written back.
-        let lastBullets = requests.findLastIndex(request => "createParagraphBullets" in request);
-        if (lastBullets >= 0 && requests.slice(lastBullets).some(request =>
-          "insertText" in request && /^\t+$/.test(request.insertText.text))) tabsWrittenBack++;
-        if (hasEmptyParagraph(requests)) emptyParagraphs++;
-        if (takesItemsIn(requests)) takenIn++;
-        if (edit.type === "appendText") {
-          // The text as given builds another batch than the text in the form a read gives.
-          let canonical = canonicalizeMarkdownForWrite(edit.markdown);
-          let other: unknown;
-          try {
-            other = docEditRequests(view, { type: "appendText", markdown: canonical });
-          } catch {
-            other = undefined;
+          // The builders neutralise what Google does one way or another: one rendering.
+          let readings = new Set(results.map((result) => docTabToMarkdown(result).markdown));
+          expect(readings.size, where()).toBe(1);
+          // Each store answers the requests, the tab and the Markdown the chain in memory has.
+          let after = applyDocsRequests(tab, requests);
+          expectRendersByRuns(after, where(), "every", { stored: true });
+          let markdown = docTabToMarkdown(after).markdown;
+          for (let [at, store] of stores.entries()) {
+            let result = stored[at]();
+            let decoded = store.tab(result.after);
+            expect(result.requests, where()).toEqual(requests);
+            expect(decoded, where()).toEqual(after);
+            expect(JSON.stringify(decoded), where()).toBe(JSON.stringify(after));
+            expect(store.markdown(result.after), where()).toBe(markdown);
           }
-          if (JSON.stringify(other) !== JSON.stringify(requests)) rawAppends++;
+          // No edit to paragraphs moves or drops a positioned object. A table change may: a
+          // deleted table, row or column takes its cells' paragraphs with it.
+          let kind = kindOfEdit(edit);
+          if (kind === "replace" || kind === "append") {
+            for (let result of results) expect(anchors(result), where()).toEqual(anchors(tab));
+          }
+
+          applied[kind]++;
+          bullets += requests.filter((request) => "createParagraphBullets" in request).length;
+          // The level tabs of items a run takes in may follow a later run's bullets; only tabs
+          // after the batch's last bullets are an item's own, written back.
+          let lastBullets = requests.findLastIndex(
+            (request) => "createParagraphBullets" in request,
+          );
+          if (
+            lastBullets >= 0 &&
+            requests
+              .slice(lastBullets)
+              .some((request) => "insertText" in request && /^\t+$/.test(request.insertText.text))
+          )
+            tabsWrittenBack++;
+          if (hasEmptyParagraph(requests)) emptyParagraphs++;
+          if (takesItemsIn(requests)) takenIn++;
+          if (edit.type === "appendText") {
+            // The text as given builds another batch than the text in the form a read gives.
+            let canonical = canonicalizeMarkdownForWrite(edit.markdown);
+            let other: unknown;
+            try {
+              other = docEditRequests(view, { type: "appendText", markdown: canonical });
+            } catch {
+              other = undefined;
+            }
+            if (JSON.stringify(other) !== JSON.stringify(requests)) rawAppends++;
+          }
+          if (first) {
+            tails.built++;
+            // Nothing was written in front of `itemB`, so its indexes are those of the tab.
+            let anchored = tab.body.content.find((element) =>
+              element.paragraph?.positionedObjectIds?.includes(B_ANCHOR),
+            );
+            if (!anchored) throw new Error(`Expected the anchored item: ${where()}`);
+            let last = requests[requests.length - 1];
+            let behind =
+              requests.some(
+                (request) =>
+                  "insertText" in request &&
+                  request.insertText.location.index === anchored.endIndex &&
+                  /^\t+\n$/.test(request.insertText.text),
+              ) &&
+              "deleteContentRange" in last &&
+              last.deleteContentRange.range.startIndex === anchored.endIndex &&
+              last.deleteContentRange.range.endIndex === anchored.endIndex + 1;
+            if (behind) tails.behind++;
+            for (let request of requests) {
+              let written =
+                "insertText" in request &&
+                request.insertText.location.index === anchored.startIndex;
+              let bulleted =
+                ("deleteParagraphBullets" in request &&
+                  reaches(request.deleteParagraphBullets.range, anchored)) ||
+                ("createParagraphBullets" in request &&
+                  reaches(request.createParagraphBullets.range, anchored));
+              expect(written || bulleted, where()).toBe(false);
+            }
+            for (let result of results) {
+              let holders = result.body.content.filter((element) =>
+                element.paragraph?.positionedObjectIds?.includes(B_ANCHOR),
+              );
+              expect(holders.map(textOf), where()).toEqual(["itemB\n"]);
+            }
+          }
+          tab = results[below(results.length)];
         }
-        if (first) {
-          tails.built++;
-          // Nothing was written in front of `itemB`, so its indexes are those of the tab.
-          let anchored = tab.body.content.find(element =>
-            element.paragraph?.positionedObjectIds?.includes(B_ANCHOR));
-          if (!anchored) throw new Error(`Expected the anchored item: ${where()}`);
-          let last = requests[requests.length - 1];
-          let behind = requests.some(request => "insertText" in request &&
-            request.insertText.location.index === anchored.endIndex &&
-            /^\t+\n$/.test(request.insertText.text)) &&
-            "deleteContentRange" in last &&
-            last.deleteContentRange.range.startIndex === anchored.endIndex &&
-            last.deleteContentRange.range.endIndex === anchored.endIndex + 1;
-          if (behind) tails.behind++;
-          for (let request of requests) {
-            let written = "insertText" in request &&
-              request.insertText.location.index === anchored.startIndex;
-            let bulleted = "deleteParagraphBullets" in request &&
-              reaches(request.deleteParagraphBullets.range, anchored) ||
-              "createParagraphBullets" in request &&
-              reaches(request.createParagraphBullets.range, anchored);
-            expect(written || bulleted, where()).toBe(false);
-          }
-          for (let result of results) {
-            let holders = result.body.content.filter(element =>
-              element.paragraph?.positionedObjectIds?.includes(B_ANCHOR));
-            expect(holders.map(textOf), where()).toEqual(["itemB\n"]);
-          }
-        }
-        tab = results[below(results.length)];
       }
-    }
-  });
+    },
+  );
 
   it("sends no batch Google refuses, and reaches every kind of edit and of bullets", () => {
     // A batch that Google refuses is a defect of the builder that sent it. None is known.
-    expect([...googleRefusals.keys()], [...googleRefusals.values()].join("\n"))
-      .toEqual(GOOGLE_REFUSALS);
+    expect([...googleRefusals.keys()], [...googleRefusals.values()].join("\n")).toEqual(
+      GOOGLE_REFUSALS,
+    );
     // Every kind of edit was applied, and the builders' bullets were reached in each shape.
     expect(applied.replace).toBeGreaterThanOrEqual(200);
     expect(applied.cells).toBeGreaterThanOrEqual(200);
@@ -661,5 +805,5 @@ describe("what the request builders send", () => {
 });
 
 function textOf(element: { paragraph?: Paragraph }): string {
-  return (element.paragraph?.elements ?? []).map(part => part.textRun?.content ?? "").join("");
+  return (element.paragraph?.elements ?? []).map((part) => part.textRun?.content ?? "").join("");
 }
