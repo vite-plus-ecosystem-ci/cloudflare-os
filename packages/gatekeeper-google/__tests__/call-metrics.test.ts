@@ -3,19 +3,22 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { subserviceTally, type SubserviceCallInput } from "@gadgets/observability/metrics";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vite-plus/test";
 import { GOOGLE_API_SOURCE, googleService, recordCall, summedInto } from "../src/call-metrics";
 
 const SOURCE_DIR = join(dirname(fileURLToPath(import.meta.url)), "../src");
 
 const CALL: SubserviceCallInput = {
-  source: GOOGLE_API_SOURCE, service: "google-drive", operation: "GET", outcome: "success",
+  source: GOOGLE_API_SOURCE,
+  service: "google-drive",
+  operation: "GET",
+  outcome: "success",
   httpStatus: 200,
 };
 
 // Makes a call after an await, as a client deep in the work does.
 async function later(operation: string): Promise<void> {
-  await new Promise(resolve => setTimeout(resolve, 1));
+  await new Promise((resolve) => setTimeout(resolve, 1));
   recordCall({ ...CALL, operation });
 }
 
@@ -44,8 +47,9 @@ describe("googleService", () => {
   });
 
   it("names Drive's upload endpoint, one segment down like its batch endpoint", () => {
-    expect(googleService("https://www.googleapis.com/upload/drive/v3/files?uploadType=media"))
-        .toBe("google-drive");
+    expect(googleService("https://www.googleapis.com/upload/drive/v3/files?uploadType=media")).toBe(
+      "google-drive",
+    );
   });
 
   it.each([
@@ -58,7 +62,7 @@ describe("googleService", () => {
     "https://example.com/drive/v3/files",
     "/drive/v3/files",
     "",
-  ])("%j is google-other", url => {
+  ])("%j is google-other", (url) => {
     expect(googleService(url)).toBe("google-other");
   });
 });
@@ -68,7 +72,11 @@ describe("recordCall", () => {
   let points: AnalyticsEngineDataPoint[];
   beforeEach(() => {
     points = [];
-    ambient.METRICS = { writeDataPoint: point => { points.push(point!); } };
+    ambient.METRICS = {
+      writeDataPoint: (point) => {
+        points.push(point!);
+      },
+    };
     ambient.SUBSERVICE_METRICS = "true";
   });
   afterEach(() => {
@@ -78,7 +86,7 @@ describe("recordCall", () => {
 
   // The `calls` column of each point written, beside its operation.
   function written(): [unknown, unknown][] {
-    return points.map(point => [point.blobs![9], point.doubles![4]]);
+    return points.map((point) => [point.blobs![9], point.doubles![4]]);
   }
 
   it("writes a call at once outside `summedInto`", () => {
@@ -98,7 +106,10 @@ describe("recordCall", () => {
     expect(written()).toEqual([]);
 
     tally.flush();
-    expect(written()).toEqual([["GET", 3], ["POST", 1]]);
+    expect(written()).toEqual([
+      ["GET", 3],
+      ["POST", 1],
+    ]);
   });
 
   it("keeps apart the calls of two tallies at once, and of work under neither", async () => {
@@ -106,13 +117,20 @@ describe("recordCall", () => {
     let second = subserviceTally();
     await Promise.all([
       summedInto(first, () => later("GET")),
-      summedInto(second, async () => { await later("POST"); await later("POST"); }),
+      summedInto(second, async () => {
+        await later("POST");
+        await later("POST");
+      }),
       later("DELETE"),
     ]);
     expect(written()).toEqual([["DELETE", 1]]);
 
     first.flush();
     second.flush();
-    expect(written()).toEqual([["DELETE", 1], ["GET", 1], ["POST", 2]]);
+    expect(written()).toEqual([
+      ["DELETE", 1],
+      ["GET", 1],
+      ["POST", 2],
+    ]);
   });
 });

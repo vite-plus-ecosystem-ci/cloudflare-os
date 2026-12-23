@@ -1,7 +1,11 @@
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, expect, it, vi } from "vite-plus/test";
 import { SlackApi } from "./slack-api";
 
-vi.mock("cloudflare:workers", () => ({ RpcTarget: class { [Symbol.dispose]() {} } }));
+vi.mock("cloudflare:workers", () => ({
+  RpcTarget: class {
+    [Symbol.dispose]() {}
+  },
+}));
 vi.mock("capnweb-validate", () => ({ validateRpc: () => (target: unknown) => target }));
 
 const { ConversationConfiguratorUI } = await import("./slack-configurators");
@@ -15,15 +19,31 @@ function mockSlack() {
     let method = new URL(input).pathname.split("/").pop()!;
     calls.push(method);
     switch (method) {
-      case "auth.test": return Response.json({ ok: true, team_id: "TONE", user_id: "UONE" });
-      case "team.info": return Response.json({ ok: true, team: { id: "TONE", name: "One", domain: "one" } });
-      case "users.conversations": return Response.json(failConversations
-          ? { ok: false, error: "ratelimited" }
-          : { ok: true, channels: [{ id: "CONE", name: "groww-support" }, { id: "CTWO", name: "general" }] });
+      case "auth.test":
+        return Response.json({ ok: true, team_id: "TONE", user_id: "UONE" });
+      case "team.info":
+        return Response.json({ ok: true, team: { id: "TONE", name: "One", domain: "one" } });
+      case "users.conversations":
+        return Response.json(
+          failConversations
+            ? { ok: false, error: "ratelimited" }
+            : {
+                ok: true,
+                channels: [
+                  { id: "CONE", name: "groww-support" },
+                  { id: "CTWO", name: "general" },
+                ],
+              },
+        );
     }
     throw new Error(`Unexpected method ${method}`);
   });
-  return { calls, setFailing: (failing: boolean) => { failConversations = failing; } };
+  return {
+    calls,
+    setFailing: (failing: boolean) => {
+      failConversations = failing;
+    },
+  };
 }
 
 it("reads each list from Slack once per picker, whatever the query", async () => {
@@ -35,11 +55,12 @@ it("reads each list from Slack once per picker, whatever the query", async () =>
 
   for (let query of ["gr", "grow", "groww"]) {
     await ui.listWorkspaces(query);
-    expect((await ui.listConversations("TONE", query)).map(option => option.title))
-        .toEqual(["#groww-support"]);
+    expect((await ui.listConversations("TONE", query)).map((option) => option.title)).toEqual([
+      "#groww-support",
+    ]);
   }
   expect(slack.calls).toHaveLength(loaded);
-  expect(slack.calls.filter(method => method === "users.conversations")).toHaveLength(1);
+  expect(slack.calls.filter((method) => method === "users.conversations")).toHaveLength(1);
 });
 
 it("retries a list whose read failed", async () => {

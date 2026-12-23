@@ -1,16 +1,29 @@
 import type { RpcStub } from "capnweb";
-import { afterAll, beforeAll, expect, it } from "vitest";
+import { afterAll, beforeAll, expect, it } from "vite-plus/test";
 import {
-  ADMIN_ACCESS_ERROR_CODES, getAdminAccessErrorCode,
-  type ActionLogEntry, type ActionsSubscriber, type AdminAccessErrorCode, type AdminApi,
-  type AdminWriteRecord, type AuthenticatedApi, type Overseer,
+  ADMIN_ACCESS_ERROR_CODES,
+  getAdminAccessErrorCode,
+  type ActionLogEntry,
+  type ActionsSubscriber,
+  type AdminAccessErrorCode,
+  type AdminApi,
+  type AdminWriteRecord,
+  type AuthenticatedApi,
+  type Overseer,
 } from "@gadgets/workshop-shared/api";
 import { loadAllChatHistory } from "../src/agent-session.js";
 import { ADMIN_USERNAME, settleRestart, startHarness, type Harness } from "../src/harness.js";
 import { SCRIPTED_MODEL_ID, scriptedModelRouter } from "../src/mock-model.js";
 import { NetworkInterceptor } from "../src/network-interceptor.js";
 import {
-  connect, logIn, nextUsernames, RpcTarget, signUp, streamGeneration, stubFor, waitFor,
+  connect,
+  logIn,
+  nextUsernames,
+  RpcTarget,
+  signUp,
+  streamGeneration,
+  stubFor,
+  waitFor,
   waitForIdleChat,
 } from "../src/rpc-client.js";
 
@@ -41,9 +54,11 @@ beforeAll(async () => {
   network.install();
   harness = await startHarness({
     gatekeepers: [],
-    patchWorkshop: config => {
+    patchWorkshop: (config) => {
       config.vars = {
-        ...config.vars, ADMINS: [ADMIN_USERNAME, SECOND_ADMIN], ADMIN_WORKSPACE_WRITES: "on",
+        ...config.vars,
+        ADMINS: [ADMIN_USERNAME, SECOND_ADMIN],
+        ADMIN_WORKSPACE_WRITES: "on",
       };
     },
   });
@@ -73,10 +88,12 @@ async function codeOf(call: PromiseLike<unknown>): Promise<AdminAccessErrorCode 
 
 /** Every write record the deployment-wide audit log holds of workspace `id`, oldest first, as
  * `api` lists them. */
-async function writeRecords(id: string, api: RpcStub<AdminApi> = admin)
-    : Promise<AdminWriteRecord[]> {
+async function writeRecords(
+  id: string,
+  api: RpcStub<AdminApi> = admin,
+): Promise<AdminWriteRecord[]> {
   const page = await api.listAdminAudit({ kind: "write", workspace: id, limit: 200 });
-  return page.records.flatMap(record => record.kind === "write" ? [record] : []).toReversed();
+  return page.records.flatMap((record) => (record.kind === "write" ? [record] : [])).toReversed();
 }
 
 type Seeded = {
@@ -104,11 +121,13 @@ async function actionLog(ws: RpcStub<Overseer>) {
 }
 
 /** Long enough for a delivery to a subscriber to have arrived, had one been made. */
-const settle = () => new Promise(resolve => setTimeout(resolve, 200));
+const settle = () => new Promise((resolve) => setTimeout(resolve, 200));
 
 class ActionsRecorder extends RpcTarget implements ActionsSubscriber {
   readonly entries: ActionLogEntry[] = [];
-  entry(record: ActionLogEntry): void { this.entries.push(record); }
+  entry(record: ActionLogEntry): void {
+    this.entries.push(record);
+  }
   ready(): void {}
 }
 
@@ -119,16 +138,23 @@ it("refuses writes to a non-admin, whose capabilities run none", async () => {
   expect(await owner.getAdminApi()).toBeNull();
 
   // Not on AuthenticatedApi: reachable only through an AdminApi.
-  await expect((owner as unknown as Loose).writeWorkspace!(id, "stopAgent", { chatId }, REASON))
-      .rejects.toThrow();
+  await expect(
+    (owner as unknown as Loose).writeWorkspace!(id, "stopAgent", { chatId }, REASON),
+  ).rejects.toThrow();
 
   // The bypass is on the Overseer's Durable Object, never on a capability a user holds. The call
   // is one the workspace would run if the method were reachable.
   const looseWs = ws as unknown as Loose;
-  await expect(looseWs.applyAdminWrite!({
-    action: "stopAgent", args: { chatId }, reason: REASON, admin: ADMIN_USERNAME,
-    sessionId: "session", via: "api",
-  })).rejects.toThrow();
+  await expect(
+    looseWs.applyAdminWrite!({
+      action: "stopAgent",
+      args: { chatId },
+      reason: REASON,
+      admin: ADMIN_USERNAME,
+      sessionId: "session",
+      via: "api",
+    }),
+  ).rejects.toThrow();
 
   expect(await actionLog(ws)).toEqual([]);
   expect(await writeRecords(id)).toEqual([]);
@@ -145,11 +171,21 @@ it("runs a write, recorded once in the audit log and nowhere in the workspace", 
   expect(await admin.writeWorkspace(id, "stopAgent", { chatId }, REASON)).toBeUndefined();
 
   // The workspace's own record, with the title and owner it gives itself.
-  expect(await writeRecords(id)).toEqual([{
-    kind: "write", at: expect.any(Date), admin: ADMIN_USERNAME, sessionId: expect.any(String),
-    via: "api", workspaceId: id, workspaceOwner: ownerName, workspaceTitle: title,
-    method: "stopAgent", args: { chatId }, reason: REASON,
-  }]);
+  expect(await writeRecords(id)).toEqual([
+    {
+      kind: "write",
+      at: expect.any(Date),
+      admin: ADMIN_USERNAME,
+      sessionId: expect.any(String),
+      via: "api",
+      workspaceId: id,
+      workspaceOwner: ownerName,
+      workspaceTitle: title,
+      method: "stopAgent",
+      args: { chatId },
+      reason: REASON,
+    },
+  ]);
 
   // The workspace's members are shown nothing of it.
   expect(await actionLog(ws)).toEqual([]);
@@ -158,27 +194,32 @@ it("runs a write, recorded once in the audit log and nowhere in the workspace", 
 
   // Each admin's writes are their own, and are counted.
   await second.writeWorkspace(id, "stopAgent", { chatId }, REASON);
-  expect((await writeRecords(id)).map(record => record.admin))
-      .toEqual([ADMIN_USERNAME, SECOND_ADMIN]);
+  expect((await writeRecords(id)).map((record) => record.admin)).toEqual([
+    ADMIN_USERNAME,
+    SECOND_ADMIN,
+  ]);
   expect(await actionLog(ws)).toEqual([]);
-  expect((await admin.getAdminAuditStats({ days: 2, kind: "write" })).writes)
-      .toBeGreaterThanOrEqual(2);
+  expect(
+    (await admin.getAdminAuditStats({ days: 2, kind: "write" })).writes,
+  ).toBeGreaterThanOrEqual(2);
 });
 
 it("keeps the record of a write the workspace could not run", async () => {
   using stack = new DisposableStack();
   const { ws, id } = await seededWorkspace(stack, "writesfailed");
-  await expect(admin.writeWorkspace(id, "stopAgent", { chatId: 999 }, REASON))
-      .rejects.toThrow("No such chatId: 999");
-  expect((await writeRecords(id)).map(record => record.method)).toEqual(["stopAgent"]);
+  await expect(admin.writeWorkspace(id, "stopAgent", { chatId: 999 }, REASON)).rejects.toThrow(
+    "No such chatId: 999",
+  );
+  expect((await writeRecords(id)).map((record) => record.method)).toEqual(["stopAgent"]);
   expect(await actionLog(ws)).toEqual([]);
 });
 
 /** Runs `fn` while the deployment-wide audit log can be read and takes no record. */
 async function withAuditLogFaulted<T>(fn: () => Promise<T>): Promise<T> {
   // Addresses the deployment-wide log, which is always getByName("").
-  const storage = await harness.server.getWorker("workshop-backend")
-      .getDurableObjectStorage("AdminAuditDurableObject", { name: "" });
+  const storage = await harness.server
+    .getWorker("workshop-backend")
+    .getDurableObjectStorage("AdminAuditDurableObject", { name: "" });
   try {
     await storage.exec(`CREATE TRIGGER admin_audit_unavailable BEFORE INSERT ON admin_audit
         BEGIN SELECT RAISE(ABORT, 'admin audit unavailable'); END`);
@@ -207,13 +248,16 @@ it("restarts a workspace, ending its sessions, with nothing in its action log", 
 
   // A restart ends the owner's whole RPC session, so the log is read on another.
   let broken = false;
-  ws.onRpcBroken(() => { broken = true; });
+  ws.onRpcBroken(() => {
+    broken = true;
+  });
   const generation = await streamGeneration(ws);
   await admin.writeWorkspace(id, "restartWorkspace", {}, REASON);
   await waitFor("the owner's session to end", async () => broken || null);
   await expect(ws.listChats()).rejects.toThrow();
-  const session = stack.use(await stack.use(
-      await logIn(stack.use(connect(harness.url)), ownerName)).openWorkspace(id));
+  const session = stack.use(
+    await stack.use(await logIn(stack.use(connect(harness.url)), ownerName)).openWorkspace(id),
+  );
   expect(await streamGeneration(session)).not.toBe(generation);
   expect(await actionLog(session)).toEqual([]);
 });
@@ -228,22 +272,31 @@ it("stops a turn whose model never answers, keeping the message queued for it", 
   // message the owner sent meanwhile, which the agent never read, stays in the chat as theirs: no
   // client stopped the turn to put it back in a draft.
   const stuck = await ws.newChat("Never answered", SCRIPTED_MODEL_ID, "auto");
-  const stuckChat = async () => (await ws.listChats()).find(chat => chat.id === stuck);
+  const stuckChat = async () => (await ws.listChats()).find((chat) => chat.id === stuck);
   await waitFor("the unanswered model request", async () => model.requests.length === 1 || null);
   expect((await stuckChat())?.activeAgent).toBeDefined();
   await ws.sendChatMessage(stuck, "Also add a streak counter.", SCRIPTED_MODEL_ID);
-  await waitFor("the queued message", async () =>
-    (await stuckChat())?.queuedSteers?.length === 1 || null);
+  await waitFor(
+    "the queued message",
+    async () => (await stuckChat())?.queuedSteers?.length === 1 || null,
+  );
   await admin.writeWorkspace(id, "stopAgent", { chatId: stuck }, REASON);
   await waitForIdleChat(ws, stuck);
-  const stopped = await loadAllChatHistory(before => ws.getChatHistory(stuck, before));
+  const stopped = await loadAllChatHistory((before) => ws.getChatHistory(stuck, before));
   // Stopped as a member's stop would: the chat does not say who stopped it.
-  expect(stopped.at(-1)).toMatchObject(
-      { type: "error", code: "stopped", message: "The user stopped the agent." });
-  expect(stopped).toContainEqual(expect.objectContaining({
-    type: "message", message: "Also add a streak counter.", steered: true,
-    author: expect.objectContaining({ type: "user" }),
-  }));
+  expect(stopped.at(-1)).toMatchObject({
+    type: "error",
+    code: "stopped",
+    message: "The user stopped the agent.",
+  });
+  expect(stopped).toContainEqual(
+    expect.objectContaining({
+      type: "message",
+      message: "Also add a streak counter.",
+      steered: true,
+      author: expect.objectContaining({ type: "user" }),
+    }),
+  );
   expect((await stuckChat())?.queuedSteers).toBeUndefined();
   expect(await actionLog(ws)).toEqual([]);
 });
@@ -254,8 +307,9 @@ it("makes no write of an action that is not one of ADMIN_WRITE_ACTIONS", async (
   // The server's validator throws, and capnweb delivers the throw as a rejection that keeps its
   // TypeError. Deleting a chat and rejecting pending actions are not writes an admin can make.
   for (const action of ["deleteWorkspace", "deleteChat", "rejectPendingActions"]) {
-    await expect(admin.writeWorkspace(id, action as never, {}, REASON), action)
-        .rejects.toThrow(TypeError);
+    await expect(admin.writeWorkspace(id, action as never, {}, REASON), action).rejects.toThrow(
+      TypeError,
+    );
   }
   expect(await writeRecords(id)).toEqual([]);
   expect((await ws.getMetadata()).id).toBe(id);
@@ -271,17 +325,19 @@ it("refuses a workspace that is gone, without bringing it back", async () => {
   // was written since the deletion. Miniflare's own tables, which any visit creates, are left
   // out, and _cf_KV itself cannot be read, hence sqlite_master.
   const tables = async () => {
-    const storage = await harness.server.getWorker("workshop-backend")
-        .getDurableObjectStorage("OverseerDurableObject", { id });
+    const storage = await harness.server
+      .getWorker("workshop-backend")
+      .getDurableObjectStorage("OverseerDurableObject", { id });
     const rows = await storage.exec<{ name: string }>(`SELECT name FROM sqlite_master
         WHERE type = 'table' AND name NOT GLOB '__miniflare*' ORDER BY name`);
-    return rows.map(row => row.name);
+    return rows.map((row) => row.name);
   };
   const before = await tables();
   expect(before).not.toContain("_cf_KV");
 
-  expect(await codeOf(admin.writeWorkspace(id, "restartWorkspace", {}, REASON)))
-      .toBe(workspaceNotFound);
+  expect(await codeOf(admin.writeWorkspace(id, "restartWorkspace", {}, REASON))).toBe(
+    workspaceNotFound,
+  );
   expect(await writeRecords(id)).toEqual([]);
   expect(await tables()).toEqual(before);
 });
@@ -291,18 +347,19 @@ it("refuses every write once a redeploy leaves ADMIN_WORKSPACE_WRITES unset", as
   const { id } = await seededWorkspace(stack, "writesoff");
 
   // The second admin is one no longer, and ADMIN_WORKSPACE_WRITES is left unset.
-  await harness.redeployWorkshop(config => {
+  await harness.redeployWorkshop((config) => {
     config.vars = { ...config.vars, ADMINS: [ADMIN_USERNAME] };
   });
 
   // The redeploy restarts every Worker, ending every session open at the time.
-  const logInAfresh = (username: string) => waitFor(`${username} to log in again`, async () => {
-    try {
-      return stack.use(await logIn(stack.use(connect(harness.url)), username));
-    } catch {
-      return null;
-    }
-  });
+  const logInAfresh = (username: string) =>
+    waitFor(`${username} to log in again`, async () => {
+      try {
+        return stack.use(await logIn(stack.use(connect(harness.url)), username));
+      } catch {
+        return null;
+      }
+    });
   expect(await (await logInAfresh(SECOND_ADMIN)).getAdminApi()).toBeNull();
   const fresh = await (await logInAfresh(ADMIN_USERNAME)).getAdminApi();
   if (fresh === null) throw new Error("The admin API was unavailable after the redeploy");

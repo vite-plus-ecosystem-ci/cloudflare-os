@@ -6,13 +6,15 @@
 // Runs against a real OverseerDurableObject (the TEST_OVERSEER binding) with its real sharing
 // manager over stored collaborators; the accounts are fakes that answer a profile.
 
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vite-plus/test";
 import { ADMIN_CONFIG_KEY } from "../src/storage-schema/blueprints-kv.js";
 import { env } from "cloudflare:workers";
 import { runInDurableObject } from "cloudflare:test";
 import {
-  FEEDBACK_REPORT_ERROR_CODES, getFeedbackReportErrorCode,
-  type AiChatAuthorInfo, type FeedbackReportContext,
+  FEEDBACK_REPORT_ERROR_CODES,
+  getFeedbackReportErrorCode,
+  type AiChatAuthorInfo,
+  type FeedbackReportContext,
 } from "@gadgets/workshop-shared/api";
 import type { OverseerDurableObject } from "../src/overseer.js";
 // Load the whole backend (the pool's `main`) up front, so its slow load does not count against the
@@ -57,41 +59,67 @@ async function withWorkspace(fn: (ws: Workspace) => Promise<void>): Promise<void
   await runInDurableObject(stub, async (instance: OverseerDurableObject, state) => {
     let impl = (instance as unknown as { impl: any }).impl;
     let ws: Workspace = { impl, instance, state, profileReads: [] };
-    let accounts = new Map([OWNER, BUILDER, VIEWER, WATCHER, STRANGER].map(user => [user.id, user]));
+    let accounts = new Map(
+      [OWNER, BUILDER, VIEWER, WATCHER, STRANGER].map((user) => [user.id, user]),
+    );
     // Accounts that answer whoamiIfExists() and take every other call (the workspace's listing
     // syncs) as done, so that no retry is left scheduled.
     impl.users = {
       idFromString: (id: string) => id,
       idFromName: (name: string) => userIdOf(name),
-      get: (id: string) => new Proxy({
-        whoamiIfExists: async () => {
-          let name = id.slice(userIdOf("").length);
-          ws.profileReads.push(name);
-          return accounts.get(name) ?? null;
-        },
-      } as Record<string | symbol, unknown>, {
-        get: (target, key) => target[key] ?? (key === "then" ? undefined : async () => undefined),
-      }),
+      get: (id: string) =>
+        new Proxy(
+          {
+            whoamiIfExists: async () => {
+              let name = id.slice(userIdOf("").length);
+              ws.profileReads.push(name);
+              return accounts.get(name) ?? null;
+            },
+          } as Record<string | symbol, unknown>,
+          {
+            get: (target, key) =>
+              target[key] ?? (key === "then" ? undefined : async () => undefined),
+          },
+        ),
     };
     impl.ownerId = userIdOf(OWNER.id);
     impl.ownerProfileId = OWNER.id;
     impl.storage.ownerId.put(impl.ownerId);
     impl.storage.title.put("Quarterly plan");
-    impl.storage.chatMeta.put(
-        { id: CHAT_ID, title: "Plans", started: new Date(0), lastActive: new Date(0) });
-    for (let [id, bindingName] of [[SHARED_GADGET, "APP"], [OTHER_GADGET, "NOTES"]] as const) {
-      impl.storage.gadgets.put(
-          { type: "gadget", id, title: bindingName, created: new Date(0), bindingName,
-            bindings: {} });
+    impl.storage.chatMeta.put({
+      id: CHAT_ID,
+      title: "Plans",
+      started: new Date(0),
+      lastActive: new Date(0),
+    });
+    for (let [id, bindingName] of [
+      [SHARED_GADGET, "APP"],
+      [OTHER_GADGET, "NOTES"],
+    ] as const) {
+      impl.storage.gadgets.put({
+        type: "gadget",
+        id,
+        title: bindingName,
+        created: new Date(0),
+        bindingName,
+        bindings: {},
+      });
     }
-    impl.storage.gadgets.put({ ...impl.storage.gadgets.get(OTHER_GADGET), type: "worktree",
-        id: WORKTREE, bindingName: "TREE" });
+    impl.storage.gadgets.put({
+      ...impl.storage.gadgets.get(OTHER_GADGET),
+      type: "worktree",
+      id: WORKTREE,
+      bindingName: "TREE",
+    });
     let sharing = await impl.getSharingManager();
     let caller = { profileId: OWNER.id, isOwner: true };
     sharing.addCollaborator({ caller, profile: BUILDER, grant: "workspace" });
     sharing.addCollaborator({ caller, profile: VIEWER, grant: { gadgetId: SHARED_GADGET } });
-    sharing.addCollaborator(
-        { caller, profile: WATCHER, grant: { gadgetId: SHARED_GADGET, mode: "view" } });
+    sharing.addCollaborator({
+      caller,
+      profile: WATCHER,
+      grant: { gadgetId: SHARED_GADGET, mode: "view" },
+    });
     await fn(ws);
   });
 }
@@ -100,8 +128,11 @@ type Named = Pick<FeedbackReportContext, "chatId" | "gadgetId">;
 
 // What the workspace answers `user` for a report naming `context`: whether they own it, or
 // "refused" for `contextNotFound`.
-async function answer(ws: Workspace, user: AiChatAuthorInfo, context: Named = {})
-    : Promise<{ owner: boolean } | "refused"> {
+async function answer(
+  ws: Workspace,
+  user: AiChatAuthorInfo,
+  context: Named = {},
+): Promise<{ owner: boolean } | "refused"> {
   try {
     return await ws.instance.feedbackReportContext(userIdOf(user.id), context);
   } catch (err) {
@@ -122,87 +153,105 @@ async function memberVisibleState(ws: Workspace) {
 }
 
 describe("the workspace a feedback report names", () => {
-  it("passes for its owner, whatever chat or gadget of it the report names",
-      () => withWorkspace(async ws => {
-    for (let context of [{}, { chatId: CHAT_ID }, { gadgetId: OTHER_GADGET },
-        { chatId: CHAT_ID, gadgetId: SHARED_GADGET }]) {
-      expect(await answer(ws, OWNER, context)).toStrictEqual({ owner: true });
-    }
-    // The owner is known by the id the workspace keeps: no account is asked.
-    expect(ws.profileReads).toStrictEqual([]);
-  }));
+  it("passes for its owner, whatever chat or gadget of it the report names", () =>
+    withWorkspace(async (ws) => {
+      for (let context of [
+        {},
+        { chatId: CHAT_ID },
+        { gadgetId: OTHER_GADGET },
+        { chatId: CHAT_ID, gadgetId: SHARED_GADGET },
+      ]) {
+        expect(await answer(ws, OWNER, context)).toStrictEqual({ owner: true });
+      }
+      // The owner is known by the id the workspace keeps: no account is asked.
+      expect(ws.profileReads).toStrictEqual([]);
+    }));
 
-  it("passes for a collaborator who builds, who is not its owner", () => withWorkspace(async ws => {
-    for (let context of [{}, { chatId: CHAT_ID }, { gadgetId: OTHER_GADGET }]) {
-      expect(await answer(ws, BUILDER, context)).toStrictEqual({ owner: false });
-    }
-  }));
+  it("passes for a collaborator who builds, who is not its owner", () =>
+    withWorkspace(async (ws) => {
+      for (let context of [{}, { chatId: CHAT_ID }, { gadgetId: OTHER_GADGET }]) {
+        expect(await answer(ws, BUILDER, context)).toStrictEqual({ owner: false });
+      }
+    }));
 
-  it("passes for a collaborator who uses a gadget, for that gadget and no chat",
-      () => withWorkspace(async ws => {
-    expect(await answer(ws, VIEWER)).toStrictEqual({ owner: false });
-    expect(await answer(ws, VIEWER, { gadgetId: SHARED_GADGET })).toStrictEqual({ owner: false });
-    expect(await answer(ws, VIEWER, { gadgetId: OTHER_GADGET })).toBe("refused");
-    expect(await answer(ws, VIEWER, { chatId: CHAT_ID })).toBe("refused");
-    expect(await answer(ws, VIEWER, { chatId: CHAT_ID, gadgetId: SHARED_GADGET }))
-        .toBe("refused");
-  }));
+  it("passes for a collaborator who uses a gadget, for that gadget and no chat", () =>
+    withWorkspace(async (ws) => {
+      expect(await answer(ws, VIEWER)).toStrictEqual({ owner: false });
+      expect(await answer(ws, VIEWER, { gadgetId: SHARED_GADGET })).toStrictEqual({ owner: false });
+      expect(await answer(ws, VIEWER, { gadgetId: OTHER_GADGET })).toBe("refused");
+      expect(await answer(ws, VIEWER, { chatId: CHAT_ID })).toBe("refused");
+      expect(await answer(ws, VIEWER, { chatId: CHAT_ID, gadgetId: SHARED_GADGET })).toBe(
+        "refused",
+      );
+    }));
 
-  it("passes for a gadget shared to view only while the deployment allows that, and not after",
-      () => withWorkspace(async ws => {
-    let snapshots = true;
-    ws.impl.env = { ...ws.impl.env, BLUEPRINTS: { get: async (key: string) =>
-        key === ADMIN_CONFIG_KEY ? JSON.stringify({ snapshotSharingEnabled: snapshots }) : null } };
-    expect(await answer(ws, WATCHER, { gadgetId: SHARED_GADGET })).toStrictEqual({ owner: false });
-    snapshots = false;
-    expect(await answer(ws, WATCHER, { gadgetId: SHARED_GADGET })).toBe("refused");
-    // Filed for the workspace alone, the report still goes.
-    expect(await answer(ws, WATCHER)).toStrictEqual({ owner: false });
-    // One who uses it live is not asked about view-only sharing.
-    expect(await answer(ws, VIEWER, { gadgetId: SHARED_GADGET })).toStrictEqual({ owner: false });
-  }));
+  it("passes for a gadget shared to view only while the deployment allows that, and not after", () =>
+    withWorkspace(async (ws) => {
+      let snapshots = true;
+      ws.impl.env = {
+        ...ws.impl.env,
+        BLUEPRINTS: {
+          get: async (key: string) =>
+            key === ADMIN_CONFIG_KEY ? JSON.stringify({ snapshotSharingEnabled: snapshots }) : null,
+        },
+      };
+      expect(await answer(ws, WATCHER, { gadgetId: SHARED_GADGET })).toStrictEqual({
+        owner: false,
+      });
+      snapshots = false;
+      expect(await answer(ws, WATCHER, { gadgetId: SHARED_GADGET })).toBe("refused");
+      // Filed for the workspace alone, the report still goes.
+      expect(await answer(ws, WATCHER)).toStrictEqual({ owner: false });
+      // One who uses it live is not asked about view-only sharing.
+      expect(await answer(ws, VIEWER, { gadgetId: SHARED_GADGET })).toStrictEqual({ owner: false });
+    }));
 
-  it("is refused someone it is not shared with, and an account that does not exist",
-      () => withWorkspace(async ws => {
-    expect(await answer(ws, STRANGER)).toBe("refused");
-    expect(await answer(ws, { type: "user", id: "nobody@example.test", name: "Nobody" }))
-        .toBe("refused");
-  }));
+  it("is refused someone it is not shared with, and an account that does not exist", () =>
+    withWorkspace(async (ws) => {
+      expect(await answer(ws, STRANGER)).toBe("refused");
+      expect(await answer(ws, { type: "user", id: "nobody@example.test", name: "Nobody" })).toBe(
+        "refused",
+      );
+    }));
 
-  it("is refused for a chat or a gadget that does not exist", () => withWorkspace(async ws => {
-    for (let user of [OWNER, BUILDER]) {
-      expect(await answer(ws, user, { chatId: 999_999 })).toBe("refused");
-      expect(await answer(ws, user, { gadgetId: 999_999 })).toBe("refused");
-      expect(await answer(ws, user, { chatId: CHAT_ID, gadgetId: 999_999 })).toBe("refused");
-      // A workpiece that is not a gadget is not one a report can name.
-      expect(await answer(ws, user, { gadgetId: WORKTREE })).toBe("refused");
-    }
-  }));
+  it("is refused for a chat or a gadget that does not exist", () =>
+    withWorkspace(async (ws) => {
+      for (let user of [OWNER, BUILDER]) {
+        expect(await answer(ws, user, { chatId: 999_999 })).toBe("refused");
+        expect(await answer(ws, user, { gadgetId: 999_999 })).toBe("refused");
+        expect(await answer(ws, user, { chatId: CHAT_ID, gadgetId: 999_999 })).toBe("refused");
+        // A workpiece that is not a gadget is not one a report can name.
+        expect(await answer(ws, user, { gadgetId: WORKTREE })).toBe("refused");
+      }
+    }));
 
   it("is refused once deleted, and when it was never initialised", async () => {
-    await withWorkspace(async ws => {
+    await withWorkspace(async (ws) => {
       ws.impl.beginDeletion(new Set<string>());
       expect(await answer(ws, OWNER)).toBe("refused");
       expect(await answer(ws, BUILDER)).toBe("refused");
     });
     let stub = env.TEST_OVERSEER.getByName(`feedback-report-context-${crypto.randomUUID()}`);
     await runInDurableObject(stub, async (instance: OverseerDurableObject) => {
-      let refused = await instance.feedbackReportContext(userIdOf(OWNER.id), {}).catch(err => err);
+      let refused = await instance
+        .feedbackReportContext(userIdOf(OWNER.id), {})
+        .catch((err) => err);
       expect(getFeedbackReportErrorCode(refused)).toBe(FEEDBACK_REPORT_ERROR_CODES.contextNotFound);
     });
   });
 
-  it("leaves the workspace's storage, presence, sessions and alarm as they were",
-      () => withWorkspace(async ws => {
-    // What setting the workspace up left to do is done first.
-    await vi.waitFor(async () => expect(await ws.state.storage.getAlarm()).toBeNull(),
-        { timeout: 10_000 });
-    let before = await memberVisibleState(ws);
-    for (let user of [OWNER, BUILDER, VIEWER, STRANGER]) {
-      await answer(ws, user);
-      await answer(ws, user, { chatId: CHAT_ID, gadgetId: SHARED_GADGET });
-      await answer(ws, user, { chatId: 999_999 });
-    }
-    expect(await memberVisibleState(ws)).toStrictEqual(before);
-  }));
+  it("leaves the workspace's storage, presence, sessions and alarm as they were", () =>
+    withWorkspace(async (ws) => {
+      // What setting the workspace up left to do is done first.
+      await vi.waitFor(async () => expect(await ws.state.storage.getAlarm()).toBeNull(), {
+        timeout: 10_000,
+      });
+      let before = await memberVisibleState(ws);
+      for (let user of [OWNER, BUILDER, VIEWER, STRANGER]) {
+        await answer(ws, user);
+        await answer(ws, user, { chatId: CHAT_ID, gadgetId: SHARED_GADGET });
+        await answer(ws, user, { chatId: 999_999 });
+      }
+      expect(await memberVisibleState(ws)).toStrictEqual(before);
+    }));
 });

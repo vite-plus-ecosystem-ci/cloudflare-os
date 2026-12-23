@@ -3,7 +3,7 @@
 // These tests cover denials and errors whose outcome cannot be determined.
 
 import { env, runInDurableObject } from "cloudflare:test";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { BILLING_SCOPES } from "../../src/oauth";
 import { ACCOUNT_OBSERVABILITY_RESOURCE, WORKER_OBSERVABILITY_RESOURCE } from "../../src/resources";
 
@@ -22,12 +22,42 @@ describe("observer checks with connected credentials", () => {
   const upgradedScopes = ["workers-observability.read", "workers-scripts.metadata_read"];
 
   it.each([
-    { name: "account binding, account-wide observer", props: ACCOUNT_PROPS, queries: 200, scopes: ["workers-observability.read"] },
-    { name: "Worker binding, account-wide observer", props: WORKER_PROPS, queries: 200, scopes: upgradedScopes },
-    { name: "account binding, Worker-only observer", props: ACCOUNT_PROPS, queries: 403, scopes: upgradedScopes },
-    { name: "Worker binding, Worker-only observer", props: WORKER_PROPS, queries: 403, scopes: upgradedScopes },
-    { name: "Worker binding, billing-only observer", props: WORKER_PROPS, queries: undefined, scopes: [] },
-    { name: "Worker binding, metadata-only observer", props: WORKER_PROPS, queries: undefined, scopes: ["workers-scripts.metadata_read"] },
+    {
+      name: "account binding, account-wide observer",
+      props: ACCOUNT_PROPS,
+      queries: 200,
+      scopes: ["workers-observability.read"],
+    },
+    {
+      name: "Worker binding, account-wide observer",
+      props: WORKER_PROPS,
+      queries: 200,
+      scopes: upgradedScopes,
+    },
+    {
+      name: "account binding, Worker-only observer",
+      props: ACCOUNT_PROPS,
+      queries: 403,
+      scopes: upgradedScopes,
+    },
+    {
+      name: "Worker binding, Worker-only observer",
+      props: WORKER_PROPS,
+      queries: 403,
+      scopes: upgradedScopes,
+    },
+    {
+      name: "Worker binding, billing-only observer",
+      props: WORKER_PROPS,
+      queries: undefined,
+      scopes: [],
+    },
+    {
+      name: "Worker binding, metadata-only observer",
+      props: WORKER_PROPS,
+      queries: undefined,
+      scopes: ["workers-scripts.metadata_read"],
+    },
   ])("$name", async ({ name, props, queries, scopes }) => {
     const observer = env.USER_ACCOUNT.getByName(name);
     await runInDurableObject(observer, async (_account, { storage }) => {
@@ -45,10 +75,18 @@ describe("observer checks with connected credentials", () => {
     });
 
     const allowed = queries === 200;
-    expect(await hooks.checkConnectedObserver(name, props, observer.id.toString(), [ACCOUNT_SUBRESOURCE]))
-      .toEqual({ allowedObserverIds: allowed ? ["observer"] : [], admitted: allowed });
-    expect(paths).toEqual(allowed ? ["queries", "keys", "queries", "keys"]
-      : queries === 403 ? ["queries", "queries"] : []);
+    expect(
+      await hooks.checkConnectedObserver(name, props, observer.id.toString(), [
+        ACCOUNT_SUBRESOURCE,
+      ]),
+    ).toEqual({ allowedObserverIds: allowed ? ["observer"] : [], admitted: allowed });
+    expect(paths).toEqual(
+      allowed
+        ? ["queries", "keys", "queries", "keys"]
+        : queries === 403
+          ? ["queries", "queries"]
+          : [],
+    );
   });
 });
 
@@ -74,8 +112,9 @@ describe("addObserver", () => {
   });
 
   it("refuses a collaborator whose own credentials cannot", async () => {
-    expect(await hooks.addObserver("deny", WORKER_PROPS, false))
-      .toMatch(/does not have access to the bound Workers telemetry/);
+    expect(await hooks.addObserver("deny", WORKER_PROPS, false)).toMatch(
+      /does not have access to the bound Workers telemetry/,
+    );
   });
 
   it("refuses rather than admits when the verification itself fails", async () => {
@@ -90,8 +129,12 @@ describe("addObserver", () => {
 
 describe("verifyObserverAccess", () => {
   it("allows only observers whose own credentials can read the account, even on a Worker binding", async () => {
-    const { result, asked } = await hooks.verifyObserverAccess("verify",
-      WORKER_PROPS, { allowed: true, denied: false }, [ACCOUNT_SUBRESOURCE]);
+    const { result, asked } = await hooks.verifyObserverAccess(
+      "verify",
+      WORKER_PROPS,
+      { allowed: true, denied: false },
+      [ACCOUNT_SUBRESOURCE],
+    );
 
     expect(result).toEqual(["allowed"]);
     // The account itself is asked about, not the binding's Worker.
@@ -99,15 +142,23 @@ describe("verifyObserverAccess", () => {
   });
 
   it("fails the whole call when an observer's access cannot be determined", async () => {
-    const { result } = await hooks.verifyObserverAccess("verify-explode",
-      ACCOUNT_PROPS, { allowed: true, broken: "verifier exploded" }, [ACCOUNT_SUBRESOURCE]);
+    const { result } = await hooks.verifyObserverAccess(
+      "verify-explode",
+      ACCOUNT_PROPS,
+      { allowed: true, broken: "verifier exploded" },
+      [ACCOUNT_SUBRESOURCE],
+    );
 
     expect(result).toContain("verifier exploded");
   });
 
   it("refuses an ID it never reports without asking anyone", async () => {
-    const { result, asked } = await hooks.verifyObserverAccess("verify-unknown", ACCOUNT_PROPS,
-      { observer: true }, [ACCOUNT_SUBRESOURCE, `${ACCOUNT_SUBRESOURCE}/worker/${"a".repeat(32)}`]);
+    const { result, asked } = await hooks.verifyObserverAccess(
+      "verify-unknown",
+      ACCOUNT_PROPS,
+      { observer: true },
+      [ACCOUNT_SUBRESOURCE, `${ACCOUNT_SUBRESOURCE}/worker/${"a".repeat(32)}`],
+    );
 
     expect(result).toContain("Not a Cloudflare Workers Observability subresource");
     expect(asked).toEqual({ observer: [] });
@@ -119,7 +170,8 @@ describe("resource description", () => {
     const described = await hooks.describeResource("describe-worker", WORKER_PROPS);
 
     expect(described.url).toBe(
-      `https://dash.cloudflare.com/${ACCOUNT_ID}/workers/services/view/api-worker/production/observability`);
+      `https://dash.cloudflare.com/${ACCOUNT_ID}/workers/services/view/api-worker/production/observability`,
+    );
     expect(described.title).toBe("api-worker observability");
     expect(described.suggestedBindingName).toBe("WORKER_OBSERVABILITY");
   });
@@ -127,8 +179,9 @@ describe("resource description", () => {
   it("describes an account binding with the account-wide URL", async () => {
     const described = await hooks.describeResource("describe-account", ACCOUNT_PROPS);
 
-    expect(described.url)
-      .toBe(`https://dash.cloudflare.com/${ACCOUNT_ID}/workers-and-pages/observability`);
+    expect(described.url).toBe(
+      `https://dash.cloudflare.com/${ACCOUNT_ID}/workers-and-pages/observability`,
+    );
     expect(described.title).toBe("Workers Observability");
     expect(described.suggestedBindingName).toBe("CLOUDFLARE_OBSERVABILITY");
   });

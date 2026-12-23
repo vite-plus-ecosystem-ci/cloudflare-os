@@ -6,16 +6,22 @@
 // rejects it. A write outside any chat is staged, and applies at once. The kernel's unit tests
 // (branch-approval.test.ts) cover accepts of actions nothing waits on, and staging while it holds.
 
-import { afterAll, beforeAll, expect, it } from "vitest";
+import { afterAll, beforeAll, expect, it } from "vite-plus/test";
 import type { RpcStub } from "capnweb";
 import type { ActionLogEntry, Overseer } from "@gadgets/workshop-shared/api";
 import type { TestSession } from "../fixtures/gatekeeper-test/src/test-gatekeeper.js";
 import { openAgentSession, type WorkshopAgentSession } from "../src/agent-session.js";
 import {
-  startTestGatekeeperHarness, TEST_VENDOR_ID, testActionState, type Harness,
+  startTestGatekeeperHarness,
+  TEST_VENDOR_ID,
+  testActionState,
+  type Harness,
 } from "../src/harness.js";
 import {
-  SCRIPTED_MODEL_ID, scriptedModelRouter, type ChatCompletionStep, type RoutedScriptedModel,
+  SCRIPTED_MODEL_ID,
+  scriptedModelRouter,
+  type ChatCompletionStep,
+  type RoutedScriptedModel,
 } from "../src/mock-model.js";
 import { NetworkInterceptor } from "../src/network-interceptor.js";
 import { accountLabel, waitFor, withOwnerWorkspace } from "../src/rpc-client.js";
@@ -48,7 +54,9 @@ const executeCode = (code: string): ChatCompletionStep => ({
 
 const openSession = (model: RoutedScriptedModel, usernamePrefix: string) =>
   openAgentSession(harness.url, {
-    modelId: SCRIPTED_MODEL_ID, userModel: model.userModel, ambientVendorIds: [TEST_VENDOR_ID],
+    modelId: SCRIPTED_MODEL_ID,
+    userModel: model.userModel,
+    ambientVendorIds: [TEST_VENDOR_ID],
     usernamePrefix,
   });
 
@@ -57,8 +65,9 @@ const labelOf = (session: WorkshopAgentSession) =>
 
 async function writes(overseer: RpcStub<Overseer>) {
   const { entries } = await overseer.listActions({ filter: "action" });
-  return entries.filter((entry): entry is ActionLogEntry & { type: "action" } =>
-    entry.type === "action").toSorted((a, b) => a.id - b.id);
+  return entries
+    .filter((entry): entry is ActionLogEntry & { type: "action" } => entry.type === "action")
+    .toSorted((a, b) => a.id - b.id);
 }
 
 // The ambient test connection, which the chat's first read names, and a user's session on it,
@@ -66,25 +75,30 @@ async function writes(overseer: RpcStub<Overseer>) {
 async function stagingSession(overseer: RpcStub<Overseer>) {
   const { entries } = await overseer.listActions({ filter: "observation" });
   using connection = await overseer.getGatekeeperById(entries[0].gatekeeperId!);
-  return { gatekeeperId: entries[0].gatekeeperId!,
-           session: await connection.openSession() as RpcStub<TestSession> };
+  return {
+    gatekeeperId: entries[0].gatekeeperId!,
+    session: (await connection.openSession()) as RpcStub<TestSession>,
+  };
 }
 
-it.concurrent("a staged write applies at once, and approving an awaited write applies it",
-    async () => {
+it.concurrent("a staged write applies at once, and approving an awaited write applies it", async () => {
   const model = models.script([
-    executeCode("await env.TEST_AMBIENT.readValue()"), { text: "Read." },
-    executeCode("await env.TEST_AMBIENT.writeValue(7)"), { text: "Written." },
+    executeCode("await env.TEST_AMBIENT.readValue()"),
+    { text: "Read." },
+    executeCode("await env.TEST_AMBIENT.writeValue(7)"),
+    { text: "Written." },
   ]);
   await using agent = await openSession(model, "branchawait");
   const label = labelOf(agent);
   await agent.runTurn("Read the test value.");
-  await withOwnerWorkspace(harness.url, agent.username, async overseer => {
+  await withOwnerWorkspace(harness.url, agent.username, async (overseer) => {
     const staging = await stagingSession(overseer);
     using session = staging.session;
     await session.writeValue(5);
-    await waitFor("the staged write to apply", async () =>
-      (await writes(overseer))[0]?.state === "approved" || null);
+    await waitFor(
+      "the staged write to apply",
+      async () => (await writes(overseer))[0]?.state === "approved" || null,
+    );
     expect((await writes(overseer))[0]).toMatchObject({ autoApproved: true });
     expect(await testActionState(harness, label)).toEqual({ pending: [], value: 5, applyCount: 1 });
 
@@ -92,10 +106,12 @@ it.concurrent("a staged write applies at once, and approving an awaited write ap
     const [, chatWrite] = await writes(overseer);
     expect(chatWrite.state).toBe("pending");
     // Accepting is refused while the agent waits on the write.
-    await expect(overseer.mergeChanges(chatWrite.chatId!)).rejects.toThrow("waiting for a decision");
+    await expect(overseer.mergeChanges(chatWrite.chatId!)).rejects.toThrow(
+      "waiting for a decision",
+    );
 
     await agent.approveActionsAndWait([chatWrite.id]);
-    expect((await writes(overseer)).map(write => write.state)).toEqual(["approved", "approved"]);
+    expect((await writes(overseer)).map((write) => write.state)).toEqual(["approved", "approved"]);
     expect(await testActionState(harness, label)).toEqual({ pending: [], value: 7, applyCount: 2 });
     expect(model.remainingSteps()).toBe(0);
   });
@@ -103,37 +119,44 @@ it.concurrent("a staged write applies at once, and approving an awaited write ap
 
 it.concurrent("a chat in Auto applies an auto-approvable awaited write at once, and the turn carries on", async () => {
   const model = models.script([
-    executeCode("await env.TEST_AMBIENT.readValue()"), { text: "Read." },
+    executeCode("await env.TEST_AMBIENT.readValue()"),
+    { text: "Read." },
     executeCode("await env.TEST_AMBIENT.writeValue(7, {autoApprovable: true})"),
     { text: "Written." },
   ]);
   await using agent = await openSession(model, "branchrule");
   const label = labelOf(agent);
   await agent.runTurn("Read the test value.");
-  await withOwnerWorkspace(harness.url, agent.username, async overseer => {
+  await withOwnerWorkspace(harness.url, agent.username, async (overseer) => {
     await agent.runTurn("Set the test value to 7.");
-    await waitFor("the write to apply", async () =>
-      (await writes(overseer))[0]?.state === "approved" || null);
+    await waitFor(
+      "the write to apply",
+      async () => (await writes(overseer))[0]?.state === "approved" || null,
+    );
     expect((await writes(overseer))[0]).toMatchObject({ autoApproved: true });
     expect(await testActionState(harness, label)).toEqual({ pending: [], value: 7, applyCount: 1 });
-    await waitFor("the turn to finish", async () =>
-      model.remainingSteps() === 0 && !(await overseer.listChats())[0]?.activeAgent || null);
+    await waitFor(
+      "the turn to finish",
+      async () =>
+        (model.remainingSteps() === 0 && !(await overseer.listChats())[0]?.activeAgent) || null,
+    );
   });
 });
 
 it.concurrent("discarding the chat's changes rejects its pending write", async () => {
   const model = models.script([
-    executeCode("await env.TEST_AMBIENT.writeValue(7)"), { text: "This must not run." },
+    executeCode("await env.TEST_AMBIENT.writeValue(7)"),
+    { text: "This must not run." },
   ]);
   await using agent = await openSession(model, "branchdiscard");
   const label = labelOf(agent);
   await agent.runTurn("Set the test value to 7.");
-  await withOwnerWorkspace(harness.url, agent.username, async overseer => {
+  await withOwnerWorkspace(harness.url, agent.username, async (overseer) => {
     const [write] = await writes(overseer);
     await overseer.revertChanges(write.chatId!, 0);
-    expect((await writes(overseer)).map(entry => entry.state)).toEqual(["rejected"]);
+    expect((await writes(overseer)).map((entry) => entry.state)).toEqual(["rejected"]);
     expect(await testActionState(harness, label)).toEqual({ pending: [], applyCount: 0 });
-    expect((await overseer.listChats()).map(chat => chat.activeAgent)).toEqual([undefined]);
+    expect((await overseer.listChats()).map((chat) => chat.activeAgent)).toEqual([undefined]);
     expect(model.remainingSteps()).toBe(1);
   });
 });

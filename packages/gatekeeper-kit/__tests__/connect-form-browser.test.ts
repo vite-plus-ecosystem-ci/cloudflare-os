@@ -6,9 +6,13 @@
 import { createServer, type IncomingMessage, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { chromium, type Browser, type Page } from "playwright";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vite-plus/test";
 import {
-  CONNECT_FORM_NONCE_FIELD, connectFormHtml, formPageResponse, htmlResponse, readConnectForm,
+  CONNECT_FORM_NONCE_FIELD,
+  connectFormHtml,
+  formPageResponse,
+  htmlResponse,
+  readConnectForm,
 } from "../src/connect-pages";
 
 const NONCE = "f".repeat(64);
@@ -28,15 +32,21 @@ let otherSite: string;
 const submissions: Submission[] = [];
 
 /** The form, posting to the gatekeeper's own `/key` whichever origin serves the page. */
-const form = (error?: string, field = "key"): string => connectFormHtml({
-  title: "Connect Vendor", intro: "Paste a key.", action: `${baseUrl}/key`, nonce: NONCE,
-  fields: [{ name: field, label: "API key", secret: true }],
-  error,
-});
+const form = (error?: string, field = "key"): string =>
+  connectFormHtml({
+    title: "Connect Vendor",
+    intro: "Paste a key.",
+    action: `${baseUrl}/key`,
+    nonce: NONCE,
+    fields: [{ name: field, label: "API key", secret: true }],
+    error,
+  });
 
 /** A form on the gatekeeper's own page whose `action` names another origin, so it never posts. */
 const misdirected = (field?: string): Response =>
-  formPageResponse(form(undefined, field).replace(`action="${baseUrl}/key"`, `action="${otherSite}/key"`));
+  formPageResponse(
+    form(undefined, field).replace(`action="${baseUrl}/key"`, `action="${otherSite}/key"`),
+  );
 
 async function toRequest(incoming: IncomingMessage): Promise<Request> {
   const chunks: Buffer[] = [];
@@ -47,7 +57,9 @@ async function toRequest(incoming: IncomingMessage): Promise<Request> {
   }
   const hasBody = incoming.method !== "GET" && incoming.method !== "HEAD";
   return new Request(`${baseUrl}${incoming.url}`, {
-    method: incoming.method, headers, ...(hasBody ? { body: Buffer.concat(chunks) } : {}),
+    method: incoming.method,
+    headers,
+    ...(hasBody ? { body: Buffer.concat(chunks) } : {}),
   });
 }
 
@@ -57,7 +69,8 @@ async function respond(req: Request): Promise<Response> {
   // The mistake `formPageResponse` exists to prevent.
   if (pathname === "/form-without-referrer") return htmlResponse(form());
   // Another site's copy of the form, served as a site that wants its origin sent would serve it.
-  if (pathname === "/copied-form") return new Response(form(), { headers: { "Content-Type": "text/html" } });
+  if (pathname === "/copied-form")
+    return new Response(form(), { headers: { "Content-Type": "text/html" } });
   if (pathname === "/misdirected-form") return misdirected();
   // A form reaches its controls by name, so this field hides the form's own `querySelector`.
   if (pathname === "/shadowing-form") return misdirected("querySelector");
@@ -70,7 +83,8 @@ async function respond(req: Request): Promise<Response> {
     });
     if (refused) return read;
     // As an account does with a key the provider refuses: the form again, its nonce unspent.
-    if (read.get("key") === WRONG_KEY) return formPageResponse(form("Vendor refused that key."), 422);
+    if (read.get("key") === WRONG_KEY)
+      return formPageResponse(form("Vendor refused that key."), 422);
     return htmlResponse("<!DOCTYPE html><title>Accepted</title><h1>Accepted</h1>");
   }
   return new Response("Not found", { status: 404 });
@@ -78,15 +92,18 @@ async function respond(req: Request): Promise<Response> {
 
 beforeAll(async () => {
   server = createServer((incoming, outgoing) => {
-    void toRequest(incoming).then(respond).then(async response => {
-      outgoing.writeHead(response.status, Object.fromEntries(response.headers));
-      outgoing.end(Buffer.from(await response.arrayBuffer()));
-    }).catch((error: unknown) => {
-      // Answered, so a broken handler fails the test at once instead of at the browser's timeout.
-      outgoing.writeHead(500).end(String(error));
-    });
+    void toRequest(incoming)
+      .then(respond)
+      .then(async (response) => {
+        outgoing.writeHead(response.status, Object.fromEntries(response.headers));
+        outgoing.end(Buffer.from(await response.arrayBuffer()));
+      })
+      .catch((error: unknown) => {
+        // Answered, so a broken handler fails the test at once instead of at the browser's timeout.
+        outgoing.writeHead(500).end(String(error));
+      });
   });
-  await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const { port } = server.address() as AddressInfo;
   baseUrl = `http://127.0.0.1:${port}`;
   otherSite = `http://localhost:${port}`;
@@ -95,7 +112,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await browser?.close();
-  await new Promise(resolve => server.close(resolve));
+  await new Promise((resolve) => server.close(resolve));
 });
 
 afterEach(async () => {
@@ -107,7 +124,7 @@ afterEach(async () => {
 async function submit(key: string): Promise<{ status: number | undefined; heading: string }> {
   await page.getByLabel("API key").fill(key);
   const [response] = await Promise.all([
-    page.waitForResponse(posted => posted.request().method() === "POST"),
+    page.waitForResponse((posted) => posted.request().method() === "POST"),
     page.getByRole("button", { name: "Connect" }).click(),
   ]);
   // The answer is a new document: wait for it, so the heading read is not the form's own.
@@ -132,10 +149,12 @@ describe("the connect form in Chromium", () => {
   it("submits from a page served with formPageResponse", async () => {
     const answer = await submitFrom(`${baseUrl}/form`);
     expect(answer).toEqual({ status: 200, heading: "Accepted" });
-    expect(submissions).toEqual([{
-      origin: baseUrl,
-      fields: { [CONNECT_FORM_NONCE_FIELD]: NONCE, key: "s3cret key&=" },
-    }]);
+    expect(submissions).toEqual([
+      {
+        origin: baseUrl,
+        fields: { [CONNECT_FORM_NONCE_FIELD]: NONCE, key: "s3cret key&=" },
+      },
+    ]);
   });
 
   // The form shown again is the answer to a POST, and must still name its origin when posted.
@@ -158,7 +177,7 @@ describe("the connect form in Chromium", () => {
     await open(`${baseUrl}/misdirected-form`);
     expect(await page.locator("form").getAttribute("action")).toBe(`${otherSite}/key`);
     const posts: string[] = [];
-    page.on("request", request => {
+    page.on("request", (request) => {
       if (request.method() === "POST") posts.push(request.url());
     });
     // Strings, here and below, because this package's sources are not typed against the DOM.
@@ -175,14 +194,17 @@ describe("the connect form in Chromium", () => {
   });
 
   // A second click would post the nonce again, and the browser shows the last answer.
-  it.each(["misdirected-form", "shadowing-form"])("disables its button once submitted (%s)", async path => {
-    await open(`${baseUrl}/${path}`);
-    const button = page.getByRole("button", { name: "Connect" });
-    expect(await button.isDisabled()).toBe(false);
-    await page.getByLabel("API key").fill("s3cret");
-    await button.click({ noWaitAfter: true });
-    await expect.poll(() => button.isDisabled()).toBe(true);
-  });
+  it.each(["misdirected-form", "shadowing-form"])(
+    "disables its button once submitted (%s)",
+    async (path) => {
+      await open(`${baseUrl}/${path}`);
+      const button = page.getByRole("button", { name: "Connect" });
+      expect(await button.isDisabled()).toBe(false);
+      await page.getByLabel("API key").fill("s3cret");
+      await button.click({ noWaitAfter: true });
+      await expect.poll(() => button.isDisabled()).toBe(true);
+    },
+  );
 
   it("masks the key and focuses it", async () => {
     await open(`${baseUrl}/form`);
@@ -190,9 +212,11 @@ describe("the connect form in Chromium", () => {
     expect(await key.getAttribute("type")).toBe("password");
     expect(await page.evaluate("document.activeElement?.id")).toBe("key");
     // Focus lands past the intro, so the input carries it.
-    expect(await page.evaluate(
-      "document.getElementById(document.activeElement.getAttribute('aria-describedby')).textContent",
-    )).toBe("Paste a key.");
+    expect(
+      await page.evaluate(
+        "document.getElementById(document.activeElement.getAttribute('aria-describedby')).textContent",
+      ),
+    ).toBe("Paste a key.");
   });
 
   // Why the form is not served through `htmlResponse`: under `no-referrer` the browser names no

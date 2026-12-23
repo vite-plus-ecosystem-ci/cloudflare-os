@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vite-plus/test";
 import type { AiModelConfig } from "@gadgets/workshop-shared/api";
 import { completeText, httpStatusFromError } from "../src/ai-invoke.js";
 import { getModel } from "../src/ai-models.js";
@@ -11,18 +11,24 @@ describe("httpStatusFromError", () => {
   });
 
   it("reads the status from the wording of pi's OpenAI adapter", () => {
-    expect(httpStatusFromError('OpenAI API error (401): {"message":"bad key"}', undefined))
-        .toBe(401);
+    expect(httpStatusFromError('OpenAI API error (401): {"message":"bad key"}', undefined)).toBe(
+      401,
+    );
     expect(httpStatusFromError("OpenAI API error (529): 529 overloaded", undefined)).toBe(529);
   });
 
   // The Google SDK's message is the error's JSON body, mid-stream after its status name.
   it("reads the status from the Google SDK's JSON error body", () => {
-    expect(httpStatusFromError('{"error":{"code":401,"message":"API key not valid."}}', undefined))
-        .toBe(401);
-    expect(httpStatusFromError('got status: INVALID_ARGUMENT. {"error":{"code":400,' +
-        '"message":"The document has more than 1000 pages.","status":"INVALID_ARGUMENT"}}', undefined))
-        .toBe(400);
+    expect(
+      httpStatusFromError('{"error":{"code":401,"message":"API key not valid."}}', undefined),
+    ).toBe(401);
+    expect(
+      httpStatusFromError(
+        'got status: INVALID_ARGUMENT. {"error":{"code":400,' +
+          '"message":"The document has more than 1000 pages.","status":"INVALID_ARGUMENT"}}',
+        undefined,
+      ),
+    ).toBe(400);
   });
 
   it("takes no digits from elsewhere in the message for a status", () => {
@@ -57,35 +63,46 @@ describe("completeText", () => {
   function answering(config: Partial<AiModelConfig> = {}) {
     const sent: Headers[] = [];
     const bodies: Record<string, unknown>[] = [];
-    const event = (choice: object) => `data: ${JSON.stringify({
-      id: "completion", object: "chat.completion.chunk", created: 0, model: MODEL,
-      choices: [{ index: 0, ...choice }],
-    })}\n\n`;
+    const event = (choice: object) =>
+      `data: ${JSON.stringify({
+        id: "completion",
+        object: "chat.completion.chunk",
+        created: 0,
+        model: MODEL,
+        choices: [{ index: 0, ...choice }],
+      })}\n\n`;
     const fetch = vi.fn(async (input: Request | string | URL, init?: RequestInit) => {
       const request = new Request(input, init);
       sent.push(request.headers);
       bodies.push(await request.json());
       return new Response(
-          event({ delta: { role: "assistant", content: "OK" }, finish_reason: null }) +
-          event({ delta: {}, finish_reason: "stop" }) + "data: [DONE]\n\n",
-          { headers: { "content-type": "text/event-stream" } });
+        event({ delta: { role: "assistant", content: "OK" }, finish_reason: null }) +
+          event({ delta: {}, finish_reason: "stop" }) +
+          "data: [DONE]\n\n",
+        { headers: { "content-type": "text/event-stream" } },
+      );
     });
-    const handle = getModel({
-      CF_AI_GATEWAY: "platform-gateway",
-      CF_AI_GATEWAY_ACCOUNT_ID: "account-id",
-      CF_AI_GATEWAY_PROVIDERS: "cloudflare,anthropic",
-      WORKERS_AI: { fetch },
-    } as unknown as Cloudflare.Env,
-        { provider: "cloudflare", model: MODEL, apiToken: "", ...config },
-        { type: "user", id: "user-123", name: "User" });
+    const handle = getModel(
+      {
+        CF_AI_GATEWAY: "platform-gateway",
+        CF_AI_GATEWAY_ACCOUNT_ID: "account-id",
+        CF_AI_GATEWAY_PROVIDERS: "cloudflare,anthropic",
+        WORKERS_AI: { fetch },
+      } as unknown as Cloudflare.Env,
+      { provider: "cloudflare", model: MODEL, apiToken: "", ...config },
+      { type: "user", id: "user-123", name: "User" },
+    );
     return { handle, sent, bodies };
   }
 
   it("sends a request's own headers beside the handle's", async () => {
     const { handle, sent } = answering();
-    expect(await completeText(handle, {
-      prompt: "hello", headers: { "cf-aig-skip-cache": "true" },
-    })).toBe("OK");
+    expect(
+      await completeText(handle, {
+        prompt: "hello",
+        headers: { "cf-aig-skip-cache": "true" },
+      }),
+    ).toBe("OK");
     expect(sent).toHaveLength(1);
     expect(sent[0]!.get("cf-aig-skip-cache")).toBe("true");
     expect(JSON.parse(sent[0]!.get("cf-aig-metadata")!)).toStrictEqual({ user: "user-123" });
@@ -104,11 +121,14 @@ describe("completeText", () => {
   // A handle with a reasoning level names that level on the requests that ask for thinking. On
   // the others, pi names the effort Inkling 2 Small calls no reasoning.
   it("asks for thinking only when told to", async () => {
-    const { handle, bodies } = answering({ model: "@cf/thinkingmachines/inkling-2-small", reasoning: "high" });
+    const { handle, bodies } = answering({
+      model: "@cf/thinkingmachines/inkling-2-small",
+      reasoning: "high",
+    });
     expect(await completeText(handle, { prompt: "hello" })).toBe("OK");
     expect(await completeText(handle, { prompt: "hello", thinking: false })).toBe("OK");
     expect(await completeText(handle, { prompt: "hello", thinking: true })).toBe("OK");
-    expect(bodies.map(body => body.reasoning_effort)).toEqual(["none", "none", "high"]);
+    expect(bodies.map((body) => body.reasoning_effort)).toEqual(["none", "none", "high"]);
   });
 
   // A one-shot prompt is sent once, so caching it would only add the cost of the cache write.
@@ -116,11 +136,15 @@ describe("completeText", () => {
     const { handle, bodies } = answering({ provider: "anthropic", model: "claude-sonnet-4-5" });
     // The stub answers in Workers AI's format, which the Anthropic adapter rejects once the
     // request is sent.
-    await expect(completeText(handle, { systemPrompt: "Be brief.", prompt: "hello" }))
-        .rejects.toThrow();
-    await expect(completeText(handle, { systemPrompt: "Be brief.", prompt: "hello", cache: true }))
-        .rejects.toThrow();
-    expect(bodies.map(body => JSON.stringify(body).includes(`"cache_control"`)))
-        .toEqual([false, true]);
+    await expect(
+      completeText(handle, { systemPrompt: "Be brief.", prompt: "hello" }),
+    ).rejects.toThrow();
+    await expect(
+      completeText(handle, { systemPrompt: "Be brief.", prompt: "hello", cache: true }),
+    ).rejects.toThrow();
+    expect(bodies.map((body) => JSON.stringify(body).includes(`"cache_control"`))).toEqual([
+      false,
+      true,
+    ]);
   });
 });

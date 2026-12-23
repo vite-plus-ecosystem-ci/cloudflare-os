@@ -1,20 +1,33 @@
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect, vi } from "vite-plus/test";
 import * as fc from "fast-check";
 import { PROPERTY_RUN_OPTIONS } from "@gadgets/scripts/property-runs";
 import { createTypedStorage, collection } from "@gadgets/typed-storage";
 import {
-  SharingManager, SharingStorage, accessIncludesGadget, accessIncludesLiveGadget,
+  SharingManager,
+  SharingStorage,
+  accessIncludesGadget,
+  accessIncludesLiveGadget,
 } from "../src/sharing.js";
 import {
-  makeOverseerStorage, type CollaboratorRecord, type ShareKeyRecord,
+  makeOverseerStorage,
+  type CollaboratorRecord,
+  type ShareKeyRecord,
 } from "../src/storage-schema/overseer-storage.js";
 import {
-  migrateToFrozenGadgetGrants, type OverseerMigrationHost,
+  migrateToFrozenGadgetGrants,
+  type OverseerMigrationHost,
 } from "../src/storage-schema/overseer-migrations.js";
 import { createWorkshopLogger } from "../src/observability.js";
 import {
-  AffectedCollaborator, AiChatAuthorInfo, PermissionEdge, CollaboratorRole, CollaboratorAccess,
-  CollaboratorGrant, WorkpieceId, getOpenWorkspaceErrorCode, OPEN_WORKSPACE_ERROR_CODES,
+  AffectedCollaborator,
+  AiChatAuthorInfo,
+  PermissionEdge,
+  CollaboratorRole,
+  CollaboratorAccess,
+  CollaboratorGrant,
+  WorkpieceId,
+  getOpenWorkspaceErrorCode,
+  OPEN_WORKSPACE_ERROR_CODES,
 } from "@gadgets/workshop-shared/api";
 import { makeMockStorage } from "./mock-storage.js";
 
@@ -27,8 +40,10 @@ function makeStorage(): SharingStorage {
       shareKeys: collection<ShareKeyRecord>()({
         primaryKey: "id",
         nonUniqueIndexes: {
-          byAlias(record: ShareKeyRecord) { return record.alias ?? null; }
-        }
+          byAlias(record: ShareKeyRecord) {
+            return record.alias ?? null;
+          },
+        },
       }),
     },
   });
@@ -38,14 +53,17 @@ const OWNER = "owner@example.com";
 
 // `gadgets` is the set of shareable gadget ids; tests may add or delete ids to model a gadget
 // being published or deleted.
-function makeManager(opts: {
-  ownerInvitesOnly?: () => boolean;
-  gadgets?: Iterable<WorkpieceId>;
-} = {}) {
+function makeManager(
+  opts: {
+    ownerInvitesOnly?: () => boolean;
+    gadgets?: Iterable<WorkpieceId>;
+  } = {},
+) {
   let storage = makeStorage();
   let gadgets = new Set<WorkpieceId>(opts.gadgets ?? [1, 2, 3]);
-  let mgr = new SharingManager(
-      storage, OWNER, opts.ownerInvitesOnly ?? (() => false), id => gadgets.has(id));
+  let mgr = new SharingManager(storage, OWNER, opts.ownerInvitesOnly ?? (() => false), (id) =>
+    gadgets.has(id),
+  );
   return { storage, gadgets, mgr };
 }
 
@@ -65,18 +83,36 @@ function profile(id: string): AiChatAuthorInfo {
 }
 
 // A user edge. Legacy `use` edges without a gadget are seeded only for the version 7 migration.
-function userEdge(sharer: string, role: CollaboratorRole = "build", gadgetId?: WorkpieceId)
-    : PermissionEdge {
-  return { type: "user", sharer, created: new Date(), role, ...(gadgetId !== undefined ? { gadgetId } : {}) };
+function userEdge(
+  sharer: string,
+  role: CollaboratorRole = "build",
+  gadgetId?: WorkpieceId,
+): PermissionEdge {
+  return {
+    type: "user",
+    sharer,
+    created: new Date(),
+    role,
+    ...(gadgetId !== undefined ? { gadgetId } : {}),
+  };
 }
 
 function gadgetEdge(sharer: string, gadgetId: WorkpieceId): PermissionEdge {
   return userEdge(sharer, "use", gadgetId);
 }
 
-function keyEdge(keyId: string, role: CollaboratorRole = "build", gadgetId?: WorkpieceId)
-    : PermissionEdge {
-  return { type: "shareKey", keyId, created: new Date(), role, ...(gadgetId !== undefined ? { gadgetId } : {}) };
+function keyEdge(
+  keyId: string,
+  role: CollaboratorRole = "build",
+  gadgetId?: WorkpieceId,
+): PermissionEdge {
+  return {
+    type: "shareKey",
+    keyId,
+    created: new Date(),
+    role,
+    ...(gadgetId !== undefined ? { gadgetId } : {}),
+  };
 }
 
 function seedCollaborator(storage: SharingStorage, id: string, addedBy: PermissionEdge[]) {
@@ -86,17 +122,28 @@ function seedCollaborator(storage: SharingStorage, id: string, addedBy: Permissi
 // Seed a share link. A link is stored as its first key, so `linkId` is that key's hash -- which is
 // what `shareKey` edges reference.
 function seedLink(
-    storage: SharingStorage, linkId: string, createdBy: string,
-    role: CollaboratorRole = "build", gadgetId?: WorkpieceId) {
+  storage: SharingStorage,
+  linkId: string,
+  createdBy: string,
+  role: CollaboratorRole = "build",
+  gadgetId?: WorkpieceId,
+) {
   storage.shareKeys.put({
-    id: linkId, created: new Date(), createdBy, role,
+    id: linkId,
+    created: new Date(),
+    createdBy,
+    role,
     ...(gadgetId !== undefined ? { gadgetId } : {}),
   });
 }
 
 // Seed a link to several gadgets, as frozen by migrateToFrozenGadgetGrants().
 function seedLinkToGadgets(
-    storage: SharingStorage, linkId: string, createdBy: string, gadgetIds: WorkpieceId[]) {
+  storage: SharingStorage,
+  linkId: string,
+  createdBy: string,
+  gadgetIds: WorkpieceId[],
+) {
   storage.shareKeys.put({ id: linkId, created: new Date(), createdBy, role: "use", gadgetIds });
 }
 
@@ -109,15 +156,18 @@ function link(storage: SharingStorage, linkId: string) {
 
 // A redeemable link to several gadgets. No such link can be created, so mint a link and rewrite
 // it into that shape.
-async function linkToGadgets(storage: SharingStorage, mgr: SharingManager, gadgetIds: WorkpieceId[])
-    : Promise<{ key: string; linkId: string }> {
+async function linkToGadgets(
+  storage: SharingStorage,
+  mgr: SharingManager,
+  gadgetIds: WorkpieceId[],
+): Promise<{ key: string; linkId: string }> {
   let result = await mgr.createShareLink({ caller: owner, grant: "workspace" });
   storage.shareKeys.put({ ...link(storage, result.linkId), role: "use", gadgetIds });
   return result;
 }
 
 function ids(list: { profile: AiChatAuthorInfo }[]): string[] {
-  return list.map(x => x.profile.id).toSorted();
+  return list.map((x) => x.profile.id).toSorted();
 }
 
 function edgesOf(storage: SharingStorage, id: string): PermissionEdge[] {
@@ -182,12 +232,16 @@ describe("redeemShareKey", () => {
     await mgr.redeemShareKey({
       rawKey: key,
       profileId: "newbie",
-      fetchProfile: async () => { fetched++; return profile("newbie"); },
+      fetchProfile: async () => {
+        fetched++;
+        return profile("newbie");
+      },
     });
 
     expect(fetched).toBe(1);
-    expect(edgesOf(storage, "newbie"))
-        .toEqual([expect.objectContaining({ type: "shareKey", role: "build" })]);
+    expect(edgesOf(storage, "newbie")).toEqual([
+      expect.objectContaining({ type: "shareKey", role: "build" }),
+    ]);
     expect(mgr.getEffectiveAccess("newbie")).toEqual(BUILD);
   });
 
@@ -196,7 +250,8 @@ describe("redeemShareKey", () => {
     let { key, linkId } = await mgr.createShareLink({ caller: owner, grant: { gadgetId: 2 } });
 
     await mgr.redeemShareKey({
-      rawKey: key, profileId: "a",
+      rawKey: key,
+      profileId: "a",
       fetchProfile: async () => profile("a"),
     });
 
@@ -216,8 +271,12 @@ describe("redeemShareKey", () => {
 
     let fetched = 0;
     await mgr.redeemShareKey({
-      rawKey: key, profileId: "a",
-      fetchProfile: async () => { fetched++; return profile("a"); },
+      rawKey: key,
+      profileId: "a",
+      fetchProfile: async () => {
+        fetched++;
+        return profile("a");
+      },
     });
 
     expect(fetched).toBe(0);
@@ -231,11 +290,13 @@ describe("redeemShareKey", () => {
     let { key } = await mgr.createShareLink({ caller: owner, grant: "workspace" });
 
     await mgr.redeemShareKey({
-      rawKey: key, profileId: "a",
+      rawKey: key,
+      profileId: "a",
       fetchProfile: async () => profile("a"),
     });
     await mgr.redeemShareKey({
-      rawKey: key, profileId: "a",
+      rawKey: key,
+      profileId: "a",
       fetchProfile: async () => profile("a"),
     });
 
@@ -246,20 +307,21 @@ describe("redeemShareKey", () => {
     let { storage, mgr } = makeManager();
     // A syntactically-valid raw key (hex) that was never created.
     await mgr.redeemShareKey({
-      rawKey: "00112233445566778899aabbccddeeff", profileId: "a",
+      rawKey: "00112233445566778899aabbccddeeff",
+      profileId: "a",
       fetchProfile: async () => profile("a"),
     });
     expect(storage.collaborators.get("a")).toBeUndefined();
   });
 
-  it("gives a newcomer one edge per shareable gadget of a link to several, and just those",
-      async () => {
+  it("gives a newcomer one edge per shareable gadget of a link to several, and just those", async () => {
     let { storage, gadgets, mgr } = makeManager();
     // Gadget 9 was deleted after the link was frozen.
     let { key, linkId } = await linkToGadgets(storage, mgr, [1, 3, 9]);
 
     await mgr.redeemShareKey({
-      rawKey: key, profileId: "newbie",
+      rawKey: key,
+      profileId: "newbie",
       fetchProfile: async () => profile("newbie"),
     });
 
@@ -275,8 +337,8 @@ describe("redeemShareKey", () => {
   it("restores only the gadgets removed when a link to several is redeemed again", async () => {
     let { storage, mgr } = makeManager();
     let { key } = await linkToGadgets(storage, mgr, [1, 3]);
-    let redeem = () => mgr.redeemShareKey(
-        { rawKey: key, profileId: "a", fetchProfile: async () => profile("a") });
+    let redeem = () =>
+      mgr.redeemShareKey({ rawKey: key, profileId: "a", fetchProfile: async () => profile("a") });
 
     await redeem();
     mgr.removeCollaborator(owner, "a", [], 3);
@@ -293,7 +355,11 @@ describe("redeemShareKey", () => {
     seedCollaborator(storage, "a", [keyEdge(linkId, "use", 2)]);
     gadgets.delete(2);
 
-    await mgr.redeemShareKey({ rawKey: key, profileId: "b", fetchProfile: async () => profile("b") });
+    await mgr.redeemShareKey({
+      rawKey: key,
+      profileId: "b",
+      fetchProfile: async () => profile("b"),
+    });
 
     expect(storage.collaborators.get("b")).toBeUndefined();
     // The existing recipient's grant confers nothing either, and its edge is not rewritten.
@@ -305,7 +371,12 @@ describe("redeemShareKey", () => {
 describe("addCollaborator", () => {
   it("adds a new collaborator with a user edge from the caller", () => {
     let { storage, mgr } = makeManager();
-    let info = mgr.addCollaborator({ caller: owner, profile: profile("a"), grant: "workspace", note: "hi" });
+    let info = mgr.addCollaborator({
+      caller: owner,
+      profile: profile("a"),
+      grant: "workspace",
+      note: "hi",
+    });
     expect(info.addedBy).toEqual([
       expect.objectContaining({ type: "user", sharer: OWNER, role: "build", note: "hi" }),
     ]);
@@ -315,7 +386,11 @@ describe("addCollaborator", () => {
 
   it("records a gadget grant as an edge to that one gadget", () => {
     let { mgr } = makeManager();
-    let info = mgr.addCollaborator({ caller: owner, profile: profile("a"), grant: { gadgetId: 1 } });
+    let info = mgr.addCollaborator({
+      caller: owner,
+      profile: profile("a"),
+      grant: { gadgetId: 1 },
+    });
     expect(info.addedBy).toEqual([
       expect.objectContaining({ type: "user", sharer: OWNER, role: "use", gadgetId: 1 }),
     ]);
@@ -324,14 +399,16 @@ describe("addCollaborator", () => {
 
   it("refuses to add the owner", () => {
     let { mgr } = makeManager();
-    expect(() => mgr.addCollaborator({ caller: owner, profile: profile(OWNER), grant: "workspace" }))
-        .toThrow(/owner/);
+    expect(() =>
+      mgr.addCollaborator({ caller: owner, profile: profile(OWNER), grant: "workspace" }),
+    ).toThrow(/owner/);
   });
 
   it("refuses a grant of a gadget that cannot be shared", () => {
     let { storage, mgr } = makeManager();
-    expect(() => mgr.addCollaborator({ caller: owner, profile: profile("a"), grant: { gadgetId: 9 } }))
-        .toThrow("No such gadget: 9");
+    expect(() =>
+      mgr.addCollaborator({ caller: owner, profile: profile("a"), grant: { gadgetId: 9 } }),
+    ).toThrow("No such gadget: 9");
     expect(storage.collaborators.get("a")).toBeUndefined();
   });
 
@@ -339,8 +416,9 @@ describe("addCollaborator", () => {
     let { storage, mgr } = makeManager();
     seedCollaborator(storage, "a", [gadgetEdge(OWNER, 1)]);
     for (let grant of ["workspace", { gadgetId: 1 }, { gadgetId: 2 }] as const) {
-      expect(() => mgr.addCollaborator({ caller: collab("a"), profile: profile("b"), grant }))
-          .toThrow("You do not have permission to share this workspace.");
+      expect(() =>
+        mgr.addCollaborator({ caller: collab("a"), profile: profile("b"), grant }),
+      ).toThrow("You do not have permission to share this workspace.");
     }
     expect(storage.collaborators.get("b")).toBeUndefined();
   });
@@ -350,17 +428,27 @@ describe("addCollaborator", () => {
     mgr.addCollaborator({ caller: owner, profile: profile("b"), grant: "workspace" });
     mgr.addCollaborator({ caller: owner, profile: profile("a"), grant: "workspace" });
     mgr.addCollaborator({ caller: collab("b"), profile: profile("a"), grant: "workspace" });
-    mgr.addCollaborator({ caller: owner, profile: profile("a"), grant: "workspace", note: "again" });
+    mgr.addCollaborator({
+      caller: owner,
+      profile: profile("a"),
+      grant: "workspace",
+      note: "again",
+    });
     expect(edgesOf(storage, "a")).toHaveLength(2);
     // Re-granting only updates the note.
     expect(edgesOf(storage, "a")).toContainEqual(
-        expect.objectContaining({ sharer: OWNER, role: "build", note: "again" }));
+      expect.objectContaining({ sharer: OWNER, role: "build", note: "again" }),
+    );
   });
 
   it("keeps independent grants of different gadgets from one sharer, and unions them", () => {
     let { storage, mgr } = makeManager();
     mgr.addCollaborator({ caller: owner, profile: profile("a"), grant: { gadgetId: 1 } });
-    let info = mgr.addCollaborator({ caller: owner, profile: profile("a"), grant: { gadgetId: 2 } });
+    let info = mgr.addCollaborator({
+      caller: owner,
+      profile: profile("a"),
+      grant: { gadgetId: 2 },
+    });
     expect(info.access).toEqual(only(1, 2));
     expect(edgesOf(storage, "a")).toEqual([
       expect.objectContaining({ sharer: OWNER, role: "use", gadgetId: 1 }),
@@ -372,7 +460,12 @@ describe("addCollaborator", () => {
     expect(mgr.getEffectiveAccess("a")).toEqual(BUILD);
 
     // Re-granting a gadget that build covers narrows nothing.
-    mgr.addCollaborator({ caller: owner, profile: profile("a"), grant: { gadgetId: 1 }, note: "n" });
+    mgr.addCollaborator({
+      caller: owner,
+      profile: profile("a"),
+      grant: { gadgetId: 1 },
+      note: "n",
+    });
     expect(mgr.getEffectiveAccess("a")).toEqual(BUILD);
   });
 
@@ -380,7 +473,12 @@ describe("addCollaborator", () => {
     let { storage, mgr } = makeManager();
     let view = { gadgetId: 1, mode: "view" } as const;
     mgr.addCollaborator({ caller: owner, profile: profile("a"), grant: { gadgetId: 1 } });
-    let info = mgr.addCollaborator({ caller: owner, profile: profile("a"), grant: view, note: "n" });
+    let info = mgr.addCollaborator({
+      caller: owner,
+      profile: profile("a"),
+      grant: view,
+      note: "n",
+    });
     expect(info.access).toEqual(only(1));
     expect(edgesOf(storage, "a")).toEqual([
       expect.objectContaining({ role: "use", gadgetId: 1, note: "n" }),
@@ -453,8 +551,10 @@ describe("computeEffectiveAccess", () => {
     expect(mgr.listCollaborators()).toEqual([]);
 
     // Gadget access cannot activate a cycle of otherwise unsupported grants.
-    storage.collaborators.put({ profile: profile("a"), addedBy: [
-      ...edgesOf(storage, "a"), gadgetEdge(OWNER, 2)] });
+    storage.collaborators.put({
+      profile: profile("a"),
+      addedBy: [...edgesOf(storage, "a"), gadgetEdge(OWNER, 2)],
+    });
     expect(mgr.getEffectiveAccess("a")).toEqual(only(2));
     expect(mgr.getEffectiveAccess("b")).toBeUndefined();
 
@@ -467,7 +567,7 @@ describe("computeEffectiveAccess", () => {
     let { storage, mgr } = makeManager();
     seedCollaborator(storage, "a", [userEdge(OWNER)]);
     seedCollaborator(storage, "b", [userEdge("a")]);
-    let access = mgr.computeEffectiveAccess({ severed: target => target === "a" });
+    let access = mgr.computeEffectiveAccess({ severed: (target) => target === "a" });
     expect(access.has("a")).toBe(false);
     expect(access.has("b")).toBe(false);
   });
@@ -503,7 +603,7 @@ describe("previewRemoveCollaborator", () => {
     seedCollaborator(storage, "b", [userEdge("a")]);
     let affected = mgr.previewRemoveCollaborator(owner, "a");
     expect(ids(affected)).toEqual(["a", "b"]);
-    expect(affected.find(x => x.profile.id === "b")!.newAccess).toBe(null);
+    expect(affected.find((x) => x.profile.id === "b")!.newAccess).toBe(null);
   });
 
   it("reports a narrowing rather than a removal", () => {
@@ -511,7 +611,7 @@ describe("previewRemoveCollaborator", () => {
     // b has build via a, but also gadget 1 directly from the owner.
     seedCollaborator(storage, "a", [userEdge(OWNER, "build")]);
     seedCollaborator(storage, "b", [gadgetEdge(OWNER, 1), userEdge("a", "build")]);
-    let b = mgr.previewRemoveCollaborator(owner, "a").find(x => x.profile.id === "b")!;
+    let b = mgr.previewRemoveCollaborator(owner, "a").find((x) => x.profile.id === "b")!;
     expect(b.oldAccess).toEqual(BUILD);
     expect(b.newAccess).toEqual(only(1));
   });
@@ -560,7 +660,11 @@ describe("removeCollaborator", () => {
     mgr.addCollaborator({ caller: collab("bob"), profile: profile("carol"), grant: "workspace" });
     mgr.addCollaborator({ caller: owner, profile: profile("carol"), grant: { gadgetId: 2 } });
     let { key } = await mgr.createShareLink({ caller: collab("bob"), grant: { gadgetId: 1 } });
-    await mgr.redeemShareKey({ rawKey: key, profileId: "dave", fetchProfile: async () => profile("dave") });
+    await mgr.redeemShareKey({
+      rawKey: key,
+      profileId: "dave",
+      fetchProfile: async () => profile("dave"),
+    });
     expect(mgr.getEffectiveAccess("carol")).toEqual(BUILD);
     expect(mgr.getEffectiveAccess("dave")).toEqual(only(1));
 
@@ -587,11 +691,12 @@ describe("removeCollaborator", () => {
     seedCollaborator(storage, "b", [userEdge("a")]);
 
     let affected = mgr.removeCollaborator(owner, "a", ["b"]);
-    expect(ids(affected)).toEqual(["a"]);  // b is kept, so not reported
+    expect(ids(affected)).toEqual(["a"]); // b is kept, so not reported
     expect(mgr.getEffectiveAccess("b")).toEqual(BUILD);
     // b gained a fresh edge from the caller.
-    expect(edgesOf(storage, "b"))
-        .toContainEqual(expect.objectContaining({ type: "user", sharer: OWNER, role: "build" }));
+    expect(edgesOf(storage, "b")).toContainEqual(
+      expect.objectContaining({ type: "user", sharer: OWNER, role: "build" }),
+    );
   });
 
   it("keeps a narrowed user at their prior access when kept", () => {
@@ -612,10 +717,15 @@ describe("removeCollaborator", () => {
     mgr.removeCollaborator(owner, "a", ["b"]);
 
     expect(mgr.getEffectiveAccess("b")).toEqual(only(1, 2, 3));
-    let ownerEdges = edgesOf(storage, "b").filter(e => e.type === "user" && e.sharer === OWNER);
+    let ownerEdges = edgesOf(storage, "b").filter((e) => e.type === "user" && e.sharer === OWNER);
     expect(ownerEdges).toHaveLength(3);
-    expect(ownerEdges.map(e => [e.role, e.gadgetId])).toEqual(
-        expect.arrayContaining([["use", 3], ["use", 1], ["use", 2]]));
+    expect(ownerEdges.map((e) => [e.role, e.gadgetId])).toEqual(
+      expect.arrayContaining([
+        ["use", 3],
+        ["use", 1],
+        ["use", 2],
+      ]),
+    );
   });
 
   it("narrows a non-kept user instead of removing them", () => {
@@ -625,7 +735,7 @@ describe("removeCollaborator", () => {
 
     let affected = mgr.removeCollaborator(owner, "a", []);
     expect(ids(affected)).toEqual(["a", "b"]);
-    expect(affected.find(x => x.profile.id === "b")!.newAccess).toEqual(only(1));
+    expect(affected.find((x) => x.profile.id === "b")!.newAccess).toEqual(only(1));
     // b retains gadget 1; its (now-inert) edge from a is left untouched (lazy).
     expect(mgr.getEffectiveAccess("b")).toEqual(only(1));
     expect(edgesOf(storage, "b")).toHaveLength(2);
@@ -650,8 +760,9 @@ describe("removeCollaborator", () => {
 
     let affected = mgr.removeCollaborator(collab("a"), "t", []);
     expect(affected).toEqual([]);
-    expect(edgesOf(storage, "t"))
-        .toEqual([expect.objectContaining({ type: "user", sharer: OWNER })]);
+    expect(edgesOf(storage, "t")).toEqual([
+      expect.objectContaining({ type: "user", sharer: OWNER }),
+    ]);
   });
 
   it("forbids a non-owner from removing a user they didn't add", () => {
@@ -668,7 +779,11 @@ describe("removeCollaborator", () => {
   it("lets the owner remove one gadget, keeping the others and reporting the change", () => {
     let { storage, mgr } = makeManager();
     seedCollaborator(storage, "a", [userEdge(OWNER, "build")]);
-    seedCollaborator(storage, "b", [gadgetEdge(OWNER, 1), gadgetEdge(OWNER, 2), gadgetEdge("a", 1)]);
+    seedCollaborator(storage, "b", [
+      gadgetEdge(OWNER, 1),
+      gadgetEdge(OWNER, 2),
+      gadgetEdge("a", 1),
+    ]);
 
     let affected = mgr.removeCollaborator(owner, "b", [], 1);
 
@@ -676,7 +791,9 @@ describe("removeCollaborator", () => {
       expect.objectContaining({ profile: profile("b"), oldAccess: only(1, 2), newAccess: only(2) }),
     ]);
     // Every edge granting gadget 1 is severed, whoever gave it; the gadget 2 grant survives.
-    expect(edgesOf(storage, "b")).toEqual([expect.objectContaining({ sharer: OWNER, gadgetId: 2 })]);
+    expect(edgesOf(storage, "b")).toEqual([
+      expect.objectContaining({ sharer: OWNER, gadgetId: 2 }),
+    ]);
     expect(mgr.getEffectiveAccess("b")).toEqual(only(2));
     expect(mgr.getEffectiveAccess("a")).toEqual(BUILD);
   });
@@ -756,7 +873,7 @@ describe("revokeShareLink", () => {
     let { storage, mgr } = makeManager();
     seedLink(storage, "k1", OWNER);
     seedCollaborator(storage, "a", [keyEdge("k1")]);
-    seedLink(storage, "k2", "a");  // link created by a
+    seedLink(storage, "k2", "a"); // link created by a
     seedCollaborator(storage, "b", [keyEdge("k2")]);
 
     mgr.revokeShareLink(owner, "k1", []);
@@ -795,7 +912,8 @@ describe("revokeShareLink", () => {
     expect(mgr.revokeShareLink(owner, "k1", ["a"])).toEqual([]);
     expect(mgr.getEffectiveAccess("a")).toEqual(only(1));
     expect(edgesOf(storage, "a")).toContainEqual(
-        expect.objectContaining({ type: "user", sharer: OWNER, role: "use", gadgetId: 1 }));
+      expect.objectContaining({ type: "user", sharer: OWNER, role: "use", gadgetId: 1 }),
+    );
   });
 
   it("revokes a link to several gadgets, keeping recipients only on request", () => {
@@ -821,7 +939,8 @@ describe("revokeShareLink", () => {
     mgr.revokeShareLink(owner, linkId, []);
 
     await mgr.redeemShareKey({
-      rawKey: key, profileId: "a",
+      rawKey: key,
+      profileId: "a",
       fetchProfile: async () => profile("a"),
     });
     expect(storage.collaborators.get("a")).toBeUndefined();
@@ -831,7 +950,7 @@ describe("revokeShareLink", () => {
     let { storage, mgr } = makeManager();
     let { key, linkId } = await mgr.createShareLink({ caller: owner, grant: { gadgetId: 1 } });
     let join = (profileId: string) =>
-        mgr.redeemShareKey({ rawKey: key, profileId, fetchProfile: async () => profile(profileId) });
+      mgr.redeemShareKey({ rawKey: key, profileId, fetchProfile: async () => profile(profileId) });
     await join("a");
     seedCollaborator(storage, "c", [gadgetEdge(OWNER, 2)]);
     expect(ids(mgr.previewRevokeShareLink(owner, linkId))).toEqual(["a"]);
@@ -842,7 +961,8 @@ describe("revokeShareLink", () => {
     for (let id of ["a", "b"]) {
       expect(mgr.getEffectiveAccess(id)).toEqual(only(1));
       expect(edgesOf(storage, id)).toContainEqual(
-          expect.objectContaining({ type: "user", sharer: OWNER, role: "use", gadgetId: 1 }));
+        expect.objectContaining({ type: "user", sharer: OWNER, role: "use", gadgetId: 1 }),
+      );
     }
     // Nobody gains what they did not have through the link.
     expect(mgr.getEffectiveAccess("c")).toEqual(only(2));
@@ -877,8 +997,9 @@ describe("createShareLink", () => {
 
   it("refuses a link to a gadget that cannot be shared", async () => {
     let { mgr } = makeManager();
-    await expect(mgr.createShareLink({ caller: owner, grant: { gadgetId: 9 } }))
-        .rejects.toThrow("No such gadget: 9");
+    await expect(mgr.createShareLink({ caller: owner, grant: { gadgetId: 9 } })).rejects.toThrow(
+      "No such gadget: 9",
+    );
     expect(mgr.listShareLinkRecords()).toEqual([]);
   });
 
@@ -886,8 +1007,9 @@ describe("createShareLink", () => {
     let { storage, mgr } = makeManager();
     seedCollaborator(storage, "a", [gadgetEdge(OWNER, 1)]);
     for (let grant of ["workspace", { gadgetId: 1 }, { gadgetId: 2 }] as const) {
-      await expect(mgr.createShareLink({ caller: collab("a"), grant }))
-          .rejects.toThrow("You do not have permission to share this workspace.");
+      await expect(mgr.createShareLink({ caller: collab("a"), grant })).rejects.toThrow(
+        "You do not have permission to share this workspace.",
+      );
     }
     expect(mgr.listShareLinkRecords()).toEqual([]);
   });
@@ -902,11 +1024,14 @@ describe("default share links", () => {
     ]);
     expect(second.linkId).toBe(first.linkId);
     expect(second.key).not.toBe(first.key);
-    expect(mgr.listShareLinkRecords().map(record => record.id)).toEqual([first.linkId]);
+    expect(mgr.listShareLinkRecords().map((record) => record.id)).toEqual([first.linkId]);
     expect(link(storage, first.linkId).default).toBe(true);
 
     // Either key joins through the one link.
-    for (let [profileId, rawKey] of [["a", first.key], ["b", second.key]]) {
+    for (let [profileId, rawKey] of [
+      ["a", first.key],
+      ["b", second.key],
+    ]) {
       await mgr.redeemShareKey({ rawKey, profileId, fetchProfile: async () => profile(profileId) });
       expect(edgesOf(storage, profileId)).toEqual([
         expect.objectContaining({ type: "shareKey", keyId: first.linkId }),
@@ -918,66 +1043,97 @@ describe("default share links", () => {
     let { storage, mgr } = makeManager();
     seedCollaborator(storage, "bob", [userEdge(OWNER)]);
     let named = await mgr.createShareLink({ caller: owner, grant: "workspace", note: "team" });
-    let ownerWorkspace =
-        await mgr.createShareLink({ caller: owner, grant: "workspace", default: true });
-    let ownerGadget =
-        await mgr.createShareLink({ caller: owner, grant: { gadgetId: 1 }, default: true });
-    let bobWorkspace =
-        await mgr.createShareLink({ caller: collab("bob"), grant: "workspace", default: true });
+    let ownerWorkspace = await mgr.createShareLink({
+      caller: owner,
+      grant: "workspace",
+      default: true,
+    });
+    let ownerGadget = await mgr.createShareLink({
+      caller: owner,
+      grant: { gadgetId: 1 },
+      default: true,
+    });
+    let bobWorkspace = await mgr.createShareLink({
+      caller: collab("bob"),
+      grant: "workspace",
+      default: true,
+    });
 
-    let linkIds = [named, ownerWorkspace, ownerGadget, bobWorkspace].map(result => result.linkId);
+    let linkIds = [named, ownerWorkspace, ownerGadget, bobWorkspace].map((result) => result.linkId);
     expect(new Set(linkIds).size).toBe(4);
     expect(link(storage, named.linkId).default).toBeUndefined();
   });
 
   it("creates a fresh default once the previous one is revoked", async () => {
     let { mgr } = makeManager();
-    let revoked =
-        await mgr.createShareLink({ caller: owner, grant: { gadgetId: 2 }, default: true });
+    let revoked = await mgr.createShareLink({
+      caller: owner,
+      grant: { gadgetId: 2 },
+      default: true,
+    });
     mgr.revokeShareLink(owner, revoked.linkId, []);
 
-    let fresh =
-        await mgr.createShareLink({ caller: owner, grant: { gadgetId: 2 }, default: true });
+    let fresh = await mgr.createShareLink({ caller: owner, grant: { gadgetId: 2 }, default: true });
     expect(fresh.linkId).not.toBe(revoked.linkId);
-    expect(mgr.listShareLinkRecords().map(record => record.id)).toEqual([fresh.linkId]);
+    expect(mgr.listShareLinkRecords().map((record) => record.id)).toEqual([fresh.linkId]);
   });
 
   it("refuses a second default to the same target with different access", async () => {
     let { mgr } = makeManager();
     let use = await mgr.createShareLink({ caller: owner, grant: { gadgetId: 1 }, default: true });
-    await expect(mgr.createShareLink(
-        { caller: owner, grant: { gadgetId: 1, mode: "view" }, default: true }))
-        .rejects.toThrow(/Change that link instead/);
+    await expect(
+      mgr.createShareLink({ caller: owner, grant: { gadgetId: 1, mode: "view" }, default: true }),
+    ).rejects.toThrow(/Change that link instead/);
 
     let again = await mgr.createShareLink({ caller: owner, grant: { gadgetId: 1 }, default: true });
     expect(again.linkId).toBe(use.linkId);
-    expect(mgr.listShareLinkRecords().map(record => record.id)).toEqual([use.linkId]);
+    expect(mgr.listShareLinkRecords().map((record) => record.id)).toEqual([use.linkId]);
   });
 
   it("changes a default's access in one step, keeping only the users asked for", async () => {
     let { storage, mgr } = makeManager();
     let old = await mgr.createShareLink({ caller: owner, grant: { gadgetId: 1 }, default: true });
     for (let profileId of ["a", "b"]) {
-      await mgr.redeemShareKey(
-          { rawKey: old.key, profileId, fetchProfile: async () => profile(profileId) });
+      await mgr.redeemShareKey({
+        rawKey: old.key,
+        profileId,
+        fetchProfile: async () => profile(profileId),
+      });
     }
 
     let changed = await mgr.changeDefaultShareLink({
-      caller: owner, linkId: old.linkId, grant: { gadgetId: 1, mode: "view" }, keepUsers: ["a"],
+      caller: owner,
+      linkId: old.linkId,
+      grant: { gadgetId: 1, mode: "view" },
+      keepUsers: ["a"],
     });
     expect(ids(changed.affected)).toEqual(["b"]);
     expect(mgr.getEffectiveAccess("a")).toEqual(only(1));
     expect(mgr.getEffectiveAccess("b")).toBeUndefined();
 
     expect(link(storage, old.linkId).revoked).toBe(true);
-    expect(mgr.listShareLinkRecords()).toEqual([expect.objectContaining(
-        { id: changed.linkId, role: "use", gadgetId: 1, mode: "view", default: true })]);
+    expect(mgr.listShareLinkRecords()).toEqual([
+      expect.objectContaining({
+        id: changed.linkId,
+        role: "use",
+        gadgetId: 1,
+        mode: "view",
+        default: true,
+      }),
+    ]);
 
     // The old key is dead; the new one grants the view.
-    await mgr.redeemShareKey({ rawKey: old.key, profileId: "c", fetchProfile: async () => profile("c") });
+    await mgr.redeemShareKey({
+      rawKey: old.key,
+      profileId: "c",
+      fetchProfile: async () => profile("c"),
+    });
     expect(mgr.getEffectiveAccess("c")).toBeUndefined();
-    await mgr.redeemShareKey(
-        { rawKey: changed.key, profileId: "c", fetchProfile: async () => profile("c") });
+    await mgr.redeemShareKey({
+      rawKey: changed.key,
+      profileId: "c",
+      fetchProfile: async () => profile("c"),
+    });
     expect(mgr.getEffectiveAccess("c")).toEqual({ role: "use", gadgetIds: [1], viewOnly: [1] });
   });
 
@@ -985,9 +1141,17 @@ describe("default share links", () => {
     let { storage, mgr } = makeManager();
     seedCollaborator(storage, "bob", [userEdge(OWNER)]);
     let named = await mgr.createShareLink({ caller: owner, grant: { gadgetId: 1 } });
-    let bobs = await mgr.createShareLink({ caller: collab("bob"), grant: { gadgetId: 1 }, default: true });
+    let bobs = await mgr.createShareLink({
+      caller: collab("bob"),
+      grant: { gadgetId: 1 },
+      default: true,
+    });
     let mine = await mgr.createShareLink({ caller: owner, grant: { gadgetId: 1 }, default: true });
-    let revoked = await mgr.createShareLink({ caller: owner, grant: { gadgetId: 2 }, default: true });
+    let revoked = await mgr.createShareLink({
+      caller: owner,
+      grant: { gadgetId: 2 },
+      default: true,
+    });
     mgr.revokeShareLink(owner, revoked.linkId, []);
     let before = mgr.listShareLinkRecords();
 
@@ -998,8 +1162,9 @@ describe("default share links", () => {
       [mine.linkId, { gadgetId: 2, mode: "view" }],
       [mine.linkId, "workspace"],
     ] as const) {
-      await expect(mgr.changeDefaultShareLink({ caller: owner, linkId, grant, keepUsers: [] }))
-          .rejects.toThrow(/Only your own default link/);
+      await expect(
+        mgr.changeDefaultShareLink({ caller: owner, linkId, grant, keepUsers: [] }),
+      ).rejects.toThrow(/Only your own default link/);
     }
     expect(mgr.listShareLinkRecords()).toEqual(before);
   });
@@ -1007,9 +1172,18 @@ describe("default share links", () => {
   // The owner's use and view defaults to gadget 1, as a create-then-revoke switch that failed
   // halfway left them before each creator had one default per target.
   function seedLegacyDefaultPair(storage: SharingStorage) {
-    for (let [id, mode] of [["legacy-use", undefined], ["legacy-view", "view"]] as const) {
+    for (let [id, mode] of [
+      ["legacy-use", undefined],
+      ["legacy-view", "view"],
+    ] as const) {
       storage.shareKeys.put({
-        id, created: new Date(), createdBy: OWNER, role: "use", gadgetId: 1, mode, default: true,
+        id,
+        created: new Date(),
+        createdBy: OWNER,
+        role: "use",
+        gadgetId: 1,
+        mode,
+        default: true,
       });
     }
   }
@@ -1024,20 +1198,31 @@ describe("default share links", () => {
       let result = await mgr.createShareLink({ caller: owner, grant, default: true });
       expect(result.linkId).toBe(linkId);
     }
-    expect(mgr.listShareLinkRecords().map(record => record.id).toSorted())
-        .toEqual(["legacy-use", "legacy-view"]);
+    expect(
+      mgr
+        .listShareLinkRecords()
+        .map((record) => record.id)
+        .toSorted(),
+    ).toEqual(["legacy-use", "legacy-view"]);
   });
 
   it("leaves one default when changing one of a pair left from before the limit", async () => {
     let { storage, mgr } = makeManager();
     seedLegacyDefaultPair(storage);
 
-    let changed = await mgr.changeDefaultShareLink(
-        { caller: owner, linkId: "legacy-view", grant: { gadgetId: 1 }, keepUsers: [] });
+    let changed = await mgr.changeDefaultShareLink({
+      caller: owner,
+      linkId: "legacy-view",
+      grant: { gadgetId: 1 },
+      keepUsers: [],
+    });
     expect(changed.linkId).toBe("legacy-use");
-    expect(mgr.listShareLinkRecords().map(record => record.id)).toEqual(["legacy-use"]);
-    await mgr.redeemShareKey(
-        { rawKey: changed.key, profileId: "a", fetchProfile: async () => profile("a") });
+    expect(mgr.listShareLinkRecords().map((record) => record.id)).toEqual(["legacy-use"]);
+    await mgr.redeemShareKey({
+      rawKey: changed.key,
+      profileId: "a",
+      fetchProfile: async () => profile("a"),
+    });
     expect(mgr.getEffectiveAccess("a")).toEqual(only(1));
   });
 
@@ -1045,15 +1230,20 @@ describe("default share links", () => {
     let { storage, mgr } = makeManager();
     let old = await mgr.createShareLink({ caller: owner, grant: { gadgetId: 1 }, default: true });
     let put = storage.shareKeys.put.bind(storage.shareKeys);
-    vi.spyOn(storage.shareKeys, "put").mockImplementation(record => {
+    vi.spyOn(storage.shareKeys, "put").mockImplementation((record) => {
       if (record.alias === undefined && record.revoked) throw new Error("storage failed");
       put(record);
     });
 
-    await expect(mgr.changeDefaultShareLink({
-      caller: owner, linkId: old.linkId, grant: { gadgetId: 1, mode: "view" }, keepUsers: [],
-    })).rejects.toThrow("storage failed");
-    expect(mgr.listShareLinkRecords().map(record => record.id)).toEqual([old.linkId]);
+    await expect(
+      mgr.changeDefaultShareLink({
+        caller: owner,
+        linkId: old.linkId,
+        grant: { gadgetId: 1, mode: "view" },
+        keepUsers: [],
+      }),
+    ).rejects.toThrow("storage failed");
+    expect(mgr.listShareLinkRecords().map((record) => record.id)).toEqual([old.linkId]);
     expect(link(storage, old.linkId).revoked).toBeFalsy();
   });
 });
@@ -1061,10 +1251,17 @@ describe("default share links", () => {
 describe("newShareLinkKey", () => {
   it("mints a new key for the same link that redeems to one grant", async () => {
     let { storage, mgr } = makeManager();
-    let { key: key1, linkId } =
-        await mgr.createShareLink({ caller: owner, grant: { gadgetId: 1 }, note: "team" });
+    let { key: key1, linkId } = await mgr.createShareLink({
+      caller: owner,
+      grant: { gadgetId: 1 },
+      note: "team",
+    });
 
-    let { key: key2 } = await mgr.newShareLinkKey({ caller: owner, linkId, requireViewSharing: allowViews });
+    let { key: key2 } = await mgr.newShareLinkKey({
+      caller: owner,
+      linkId,
+      requireViewSharing: allowViews,
+    });
     expect(key2).not.toBe(key1);
 
     // Two secret records, one logical link: listing still shows a single entry, and the new
@@ -1075,8 +1272,16 @@ describe("newShareLinkKey", () => {
     expect(listed[0]).toMatchObject({ role: "use", gadgetId: 1, note: "team" });
 
     // Both secrets redeem, and a user redeeming both gets a single (deduplicated) edge.
-    await mgr.redeemShareKey({ rawKey: key1, profileId: "a", fetchProfile: async () => profile("a") });
-    await mgr.redeemShareKey({ rawKey: key2, profileId: "a", fetchProfile: async () => profile("a") });
+    await mgr.redeemShareKey({
+      rawKey: key1,
+      profileId: "a",
+      fetchProfile: async () => profile("a"),
+    });
+    await mgr.redeemShareKey({
+      rawKey: key2,
+      profileId: "a",
+      fetchProfile: async () => profile("a"),
+    });
     expect(edgesOf(storage, "a")).toHaveLength(1);
     expect(mgr.getEffectiveAccess("a")).toEqual(only(1));
   });
@@ -1084,12 +1289,16 @@ describe("newShareLinkKey", () => {
   it("revoking a link revokes every key minted for it", async () => {
     let { storage, mgr } = makeManager();
     let { key: key1, linkId } = await mgr.createShareLink({ caller: owner, grant: "workspace" });
-    let { key: key2 } = await mgr.newShareLinkKey({ caller: owner, linkId, requireViewSharing: allowViews });
+    let { key: key2 } = await mgr.newShareLinkKey({
+      caller: owner,
+      linkId,
+      requireViewSharing: allowViews,
+    });
 
     mgr.revokeShareLink(owner, linkId, []);
     expect(link(storage, linkId).revoked).toBe(true);
     // The copies are reclaimed; the link row stays, since edges point at it.
-    expect([...storage.shareKeys.list()].map(r => r.id)).toEqual([linkId]);
+    expect([...storage.shareKeys.list()].map((r) => r.id)).toEqual([linkId]);
 
     // Neither the original nor the copied secret can be redeemed anymore.
     for (let rawKey of [key1, key2]) {
@@ -1101,9 +1310,17 @@ describe("newShareLinkKey", () => {
   it("copies a link to several gadgets to a key that redeems to the same gadgets", async () => {
     let { storage, mgr } = makeManager();
     let { linkId } = await linkToGadgets(storage, mgr, [1, 3]);
-    let { key } = await mgr.newShareLinkKey({ caller: owner, linkId, requireViewSharing: allowViews });
+    let { key } = await mgr.newShareLinkKey({
+      caller: owner,
+      linkId,
+      requireViewSharing: allowViews,
+    });
 
-    await mgr.redeemShareKey({ rawKey: key, profileId: "a", fetchProfile: async () => profile("a") });
+    await mgr.redeemShareKey({
+      rawKey: key,
+      profileId: "a",
+      fetchProfile: async () => profile("a"),
+    });
 
     expect(edgesOf(storage, "a")).toEqual([
       expect.objectContaining({ type: "shareKey", keyId: linkId, gadgetId: 1 }),
@@ -1116,17 +1333,19 @@ describe("newShareLinkKey", () => {
     let { storage, gadgets, mgr } = makeManager();
     let { linkId } = await mgr.createShareLink({ caller: owner, grant: { gadgetId: 2 } });
     gadgets.delete(2);
-    await expect(mgr.newShareLinkKey({ caller: owner, linkId, requireViewSharing: allowViews }))
-        .rejects.toThrow(/not found/);
-    expect([...storage.shareKeys.list()].map(r => r.id)).toEqual([linkId]);
+    await expect(
+      mgr.newShareLinkKey({ caller: owner, linkId, requireViewSharing: allowViews }),
+    ).rejects.toThrow(/not found/);
+    expect([...storage.shareKeys.list()].map((r) => r.id)).toEqual([linkId]);
   });
 
   it("forbids a non-owner from copying a link they didn't create", async () => {
     let { storage, mgr } = makeManager();
     seedLink(storage, "k1", OWNER);
     seedCollaborator(storage, "a", [userEdge(OWNER, "build")]);
-    await expect(mgr.newShareLinkKey({ caller: collab("a"), linkId: "k1", requireViewSharing: allowViews }))
-        .rejects.toThrow(/only copy/);
+    await expect(
+      mgr.newShareLinkKey({ caller: collab("a"), linkId: "k1", requireViewSharing: allowViews }),
+    ).rejects.toThrow(/only copy/);
   });
 
   it("forbids copying a link once its creator no longer holds build", async () => {
@@ -1136,8 +1355,9 @@ describe("newShareLinkKey", () => {
     seedLink(storage, "k2", "a", "use", 1);
     seedCollaborator(storage, "a", [gadgetEdge(OWNER, 1)]);
     for (let linkId of ["k1", "k2"]) {
-      await expect(mgr.newShareLinkKey({ caller: collab("a"), linkId, requireViewSharing: allowViews }))
-          .rejects.toThrow("You do not have permission to share this workspace.");
+      await expect(
+        mgr.newShareLinkKey({ caller: collab("a"), linkId, requireViewSharing: allowViews }),
+      ).rejects.toThrow("You do not have permission to share this workspace.");
     }
   });
 
@@ -1146,18 +1366,28 @@ describe("newShareLinkKey", () => {
     let view = await mgr.createShareLink({ caller: owner, grant: { gadgetId: 1, mode: "view" } });
     let live = await mgr.createShareLink({ caller: owner, grant: { gadgetId: 1 } });
     seedCollaborator(storage, "a", [userEdge(OWNER, "build")]);
-    let refuseViews = vi.fn(async () => { throw new Error("views forbidden"); });
+    let refuseViews = vi.fn(async () => {
+      throw new Error("views forbidden");
+    });
 
-    await expect(mgr.newShareLinkKey(
-        { caller: collab("a"), linkId: view.linkId, requireViewSharing: refuseViews }))
-        .rejects.toThrow(/only copy/);
-    await mgr.newShareLinkKey({ caller: owner, linkId: live.linkId, requireViewSharing: refuseViews });
+    await expect(
+      mgr.newShareLinkKey({
+        caller: collab("a"),
+        linkId: view.linkId,
+        requireViewSharing: refuseViews,
+      }),
+    ).rejects.toThrow(/only copy/);
+    await mgr.newShareLinkKey({
+      caller: owner,
+      linkId: live.linkId,
+      requireViewSharing: refuseViews,
+    });
     expect(refuseViews).not.toHaveBeenCalled();
 
     let keys = [...storage.shareKeys.list()];
-    await expect(mgr.newShareLinkKey(
-        { caller: owner, linkId: view.linkId, requireViewSharing: refuseViews }))
-        .rejects.toThrow("views forbidden");
+    await expect(
+      mgr.newShareLinkKey({ caller: owner, linkId: view.linkId, requireViewSharing: refuseViews }),
+    ).rejects.toThrow("views forbidden");
     expect([...storage.shareKeys.list()]).toEqual(keys);
   });
 
@@ -1168,10 +1398,11 @@ describe("newShareLinkKey", () => {
 
     // A copy has its own hash in the same table. Mistaking one for a link would make revocation a
     // silent no-op: redemption resolves the copy through to the link, which would go untouched.
-    let aliasId = [...storage.shareKeys.list()].find(r => r.alias !== undefined)!.id;
-    expect(mgr.listShareLinkRecords().map(r => r.id)).toEqual([linkId]);
-    await expect(mgr.newShareLinkKey({ caller: owner, linkId: aliasId, requireViewSharing: allowViews }))
-        .rejects.toThrow(/not found/);
+    let aliasId = [...storage.shareKeys.list()].find((r) => r.alias !== undefined)!.id;
+    expect(mgr.listShareLinkRecords().map((r) => r.id)).toEqual([linkId]);
+    await expect(
+      mgr.newShareLinkKey({ caller: owner, linkId: aliasId, requireViewSharing: allowViews }),
+    ).rejects.toThrow(/not found/);
     expect(() => mgr.updateShareLink(owner, aliasId, "x")).toThrow(/not found/);
     expect(() => mgr.revokeShareLink(owner, aliasId, [])).toThrow(/not found/);
   });
@@ -1183,17 +1414,29 @@ describe("pre-copy share keys", () => {
     // A key written before copies existed already has the shape of a link, and its edges already
     // point at the hash, so it reads back as a link with no migration. No role means build.
     storage.shareKeys.put({
-      id: "hash1", note: "team", created: new Date("2025-01-01"), createdBy: OWNER,
+      id: "hash1",
+      note: "team",
+      created: new Date("2025-01-01"),
+      createdBy: OWNER,
     });
     seedCollaborator(storage, "a", [{ type: "shareKey", keyId: "hash1", created: new Date() }]);
 
-    expect(mgr.listShareLinkRecords()).toMatchObject([{ id: "hash1", note: "team", createdBy: OWNER }]);
+    expect(mgr.listShareLinkRecords()).toMatchObject([
+      { id: "hash1", note: "team", createdBy: OWNER },
+    ]);
     expect(mgr.getEffectiveAccess("a")).toEqual(BUILD);
 
     // Such a link can also be copied, and the copy grants the same access.
-    let { key } = await mgr.newShareLinkKey({ caller: owner, linkId: "hash1", requireViewSharing: allowViews });
-    await mgr.redeemShareKey(
-        { rawKey: key, profileId: "b", fetchProfile: async () => profile("b") });
+    let { key } = await mgr.newShareLinkKey({
+      caller: owner,
+      linkId: "hash1",
+      requireViewSharing: allowViews,
+    });
+    await mgr.redeemShareKey({
+      rawKey: key,
+      profileId: "b",
+      fetchProfile: async () => profile("b"),
+    });
     expect(mgr.getEffectiveAccess("b")).toEqual(BUILD);
   });
 });
@@ -1204,15 +1447,15 @@ describe("listCollaborators", () => {
     seedCollaborator(storage, "a", [userEdge(OWNER, "build")]);
     seedCollaborator(storage, "c", [gadgetEdge(OWNER, 3), gadgetEdge(OWNER, 1)]);
     let list = mgr.listCollaborators();
-    expect(list.find(x => x.profile.id === "a")!.access).toEqual(BUILD);
-    expect(list.find(x => x.profile.id === "c")!.access).toEqual(only(1, 3));
+    expect(list.find((x) => x.profile.id === "a")!.access).toEqual(BUILD);
+    expect(list.find((x) => x.profile.id === "c")!.access).toEqual(only(1, 3));
   });
 
   it("omits collaborators who linger in storage but are unreachable", () => {
     let { storage, mgr } = makeManager();
     seedCollaborator(storage, "a", [userEdge(OWNER)]);
-    seedCollaborator(storage, "dead", []);  // record with no incoming edges
-    seedCollaborator(storage, "deleted", [gadgetEdge(OWNER, 9)]);  // grant of a missing gadget
+    seedCollaborator(storage, "dead", []); // record with no incoming edges
+    seedCollaborator(storage, "deleted", [gadgetEdge(OWNER, 9)]); // grant of a missing gadget
     let list = mgr.listCollaborators();
     expect(ids(list)).toEqual(["a"]);
   });
@@ -1223,7 +1466,7 @@ describe("listShareLinkRecords", () => {
     let { storage, mgr } = makeManager();
     seedLink(storage, "k1", OWNER);
     storage.shareKeys.put({ id: "k2", created: new Date(), createdBy: OWNER, revoked: true });
-    expect(mgr.listShareLinkRecords().map(r => r.id)).toEqual(["k1"]);
+    expect(mgr.listShareLinkRecords().map((r) => r.id)).toEqual(["k1"]);
   });
 });
 
@@ -1248,14 +1491,18 @@ describe("ownerInvitesOnly", () => {
     seedLink(storage, "k1", OWNER);
     flags.ownerInvitesOnly = true;
 
-    await expect(mgr.createShareLink({ caller: owner, grant: { gadgetId: 1 } }))
-        .rejects.toThrow(/Share links are disabled/);
-    await expect(mgr.newShareLinkKey({ caller: owner, linkId: "k1", requireViewSharing: allowViews }))
-        .rejects.toThrow(/Share links are disabled/);
-    expect([...storage.shareKeys.list()].map(r => r.id)).toEqual(["k1"]);
+    await expect(mgr.createShareLink({ caller: owner, grant: { gadgetId: 1 } })).rejects.toThrow(
+      /Share links are disabled/,
+    );
+    await expect(
+      mgr.newShareLinkKey({ caller: owner, linkId: "k1", requireViewSharing: allowViews }),
+    ).rejects.toThrow(/Share links are disabled/);
+    expect([...storage.shareKeys.list()].map((r) => r.id)).toEqual(["k1"]);
 
     // Link management isn't an open() failure, so it carries no open-workspace code.
-    let error = await mgr.createShareLink({ caller: owner, grant: { gadgetId: 1 } }).catch(e => e);
+    let error = await mgr
+      .createShareLink({ caller: owner, grant: { gadgetId: 1 } })
+      .catch((e) => e);
     expect(getOpenWorkspaceErrorCode(error)).toBeUndefined();
   });
 
@@ -1265,12 +1512,16 @@ describe("ownerInvitesOnly", () => {
 
     // Both calls park in #mintKey's await, and check the flag only once it resolves.
     let created = mgr.createShareLink({ caller: owner, grant: { gadgetId: 1 } });
-    let copied = mgr.newShareLinkKey({ caller: owner, linkId: "k1", requireViewSharing: allowViews });
+    let copied = mgr.newShareLinkKey({
+      caller: owner,
+      linkId: "k1",
+      requireViewSharing: allowViews,
+    });
     flags.ownerInvitesOnly = true;
 
     await expect(created).rejects.toThrow(/Share links are disabled/);
     await expect(copied).rejects.toThrow(/Share links are disabled/);
-    expect([...storage.shareKeys.list()].map(r => r.id)).toEqual(["k1"]);
+    expect([...storage.shareKeys.list()].map((r) => r.id)).toEqual(["k1"]);
   });
 
   it("refuses a new user redeeming a link created before ownerInvitesOnly", async () => {
@@ -1279,10 +1530,16 @@ describe("ownerInvitesOnly", () => {
     flags.ownerInvitesOnly = true;
 
     let fetched = 0;
-    await expect(mgr.redeemShareKey({
-      rawKey: key, profileId: "newbie",
-      fetchProfile: async () => { fetched++; return profile("newbie"); },
-    })).rejects.toMatchObject({
+    await expect(
+      mgr.redeemShareKey({
+        rawKey: key,
+        profileId: "newbie",
+        fetchProfile: async () => {
+          fetched++;
+          return profile("newbie");
+        },
+      }),
+    ).rejects.toMatchObject({
       code: OPEN_WORKSPACE_ERROR_CODES.shareLinksDisabled,
       message: expect.stringMatching(/Share links are disabled/),
     });
@@ -1296,10 +1553,16 @@ describe("ownerInvitesOnly", () => {
     let { storage, flags, mgr } = makeManagerWithFlag();
     let { key } = await mgr.createShareLink({ caller: owner, grant: { gadgetId: 1 } });
 
-    await expect(mgr.redeemShareKey({
-      rawKey: key, profileId: "newbie",
-      fetchProfile: async () => { flags.ownerInvitesOnly = true; return profile("newbie"); },
-    })).rejects.toMatchObject({ code: OPEN_WORKSPACE_ERROR_CODES.shareLinksDisabled });
+    await expect(
+      mgr.redeemShareKey({
+        rawKey: key,
+        profileId: "newbie",
+        fetchProfile: async () => {
+          flags.ownerInvitesOnly = true;
+          return profile("newbie");
+        },
+      }),
+    ).rejects.toMatchObject({ code: OPEN_WORKSPACE_ERROR_CODES.shareLinksDisabled });
     expect(storage.collaborators.get("newbie")).toBeUndefined();
   });
 
@@ -1310,7 +1573,8 @@ describe("ownerInvitesOnly", () => {
     flags.ownerInvitesOnly = true;
 
     await mgr.redeemShareKey({
-      rawKey: key, profileId: "a",
+      rawKey: key,
+      profileId: "a",
       fetchProfile: async () => profile("a"),
     });
 
@@ -1327,10 +1591,13 @@ describe("ownerInvitesOnly", () => {
     seedCollaborator(storage, "a", [keyEdge(linkId)]);
     flags.ownerInvitesOnly = true;
 
-    await expect(mgr.redeemShareKey({
-      rawKey: key, profileId: "a",
-      fetchProfile: async () => profile("a"),
-    })).rejects.toMatchObject({ code: OPEN_WORKSPACE_ERROR_CODES.shareLinksDisabled });
+    await expect(
+      mgr.redeemShareKey({
+        rawKey: key,
+        profileId: "a",
+        fetchProfile: async () => profile("a"),
+      }),
+    ).rejects.toMatchObject({ code: OPEN_WORKSPACE_ERROR_CODES.shareLinksDisabled });
     expect(edgesOf(storage, "a")).toEqual([
       expect.objectContaining({ type: "shareKey", keyId: linkId }),
     ]);
@@ -1340,7 +1607,8 @@ describe("ownerInvitesOnly", () => {
     let { storage, flags, mgr } = makeManagerWithFlag();
     flags.ownerInvitesOnly = true;
     await mgr.redeemShareKey({
-      rawKey: "00112233445566778899aabbccddeeff", profileId: "a",
+      rawKey: "00112233445566778899aabbccddeeff",
+      profileId: "a",
       fetchProfile: async () => profile("a"),
     });
     expect(storage.collaborators.get("a")).toBeUndefined();
@@ -1351,8 +1619,9 @@ describe("ownerInvitesOnly", () => {
     seedCollaborator(storage, "a", [userEdge(OWNER, "build")]);
     flags.ownerInvitesOnly = true;
 
-    expect(() => mgr.addCollaborator({ caller: collab("a"), profile: profile("b"), grant: { gadgetId: 1 } }))
-        .toThrow(/Only the workspace owner/);
+    expect(() =>
+      mgr.addCollaborator({ caller: collab("a"), profile: profile("b"), grant: { gadgetId: 1 } }),
+    ).toThrow(/Only the workspace owner/);
     expect(storage.collaborators.get("b")).toBeUndefined();
 
     mgr.addCollaborator({ caller: owner, profile: profile("b"), grant: { gadgetId: 1 } });
@@ -1365,7 +1634,7 @@ describe("ownerInvitesOnly", () => {
     seedCollaborator(storage, "a", [keyEdge("k1"), gadgetEdge(OWNER, 1)]);
     flags.ownerInvitesOnly = true;
 
-    expect(mgr.listShareLinkRecords().map(r => r.id)).toEqual(["k1"]);
+    expect(mgr.listShareLinkRecords().map((r) => r.id)).toEqual(["k1"]);
     mgr.updateShareLink(owner, "k1", "renamed");
     // The link already grants nothing, so revoking it changes nobody's access.
     expect(mgr.revokeShareLink(owner, "k1", [])).toEqual([]);
@@ -1390,7 +1659,11 @@ describe("ownerInvitesOnly", () => {
     expect(ids(mgr.listCollaborators())).toEqual(["direct"]);
     expect(mgr.computeAffectedByOwnerInvitesOnly(baseline)).toEqual([
       expect.objectContaining({ profile: profile("linked"), oldAccess: BUILD, newAccess: null }),
-      expect.objectContaining({ profile: profile("transitive"), oldAccess: BUILD, newAccess: null }),
+      expect.objectContaining({
+        profile: profile("transitive"),
+        oldAccess: BUILD,
+        newAccess: null,
+      }),
     ]);
   });
 
@@ -1399,7 +1672,11 @@ describe("ownerInvitesOnly", () => {
     seedLink(storage, "k3", OWNER, "use", 3);
     seedCollaborator(storage, "a", [userEdge(OWNER, "build")]);
     // b holds gadget 1 from the owner, gadget 2 through a, and gadget 3 through a link.
-    seedCollaborator(storage, "b", [gadgetEdge(OWNER, 1), gadgetEdge("a", 2), keyEdge("k3", "use", 3)]);
+    seedCollaborator(storage, "b", [
+      gadgetEdge(OWNER, 1),
+      gadgetEdge("a", 2),
+      keyEdge("k3", "use", 3),
+    ]);
     let baseline = mgr.computeEffectiveAccess();
     expect(baseline.get("b")).toEqual(only(1, 2, 3));
 
@@ -1407,7 +1684,11 @@ describe("ownerInvitesOnly", () => {
 
     expect(mgr.getEffectiveAccess("b")).toEqual(only(1));
     expect(mgr.computeAffectedByOwnerInvitesOnly(baseline)).toEqual([
-      expect.objectContaining({ profile: profile("b"), oldAccess: only(1, 2, 3), newAccess: only(1) }),
+      expect.objectContaining({
+        profile: profile("b"),
+        oldAccess: only(1, 2, 3),
+        newAccess: only(1),
+      }),
     ]);
   });
 
@@ -1509,29 +1790,41 @@ function modelGrant(grant: CollaboratorGrant): ModelGrant {
 }
 
 function describeGrant(grant: CollaboratorGrant): string {
-  return grant === "workspace" ? "the workspace"
-      : `gadget ${grant.gadgetId}${grant.mode === "view" ? " as a view" : ""}`;
+  return grant === "workspace"
+    ? "the workspace"
+    : `gadget ${grant.gadgetId}${grant.mode === "view" ? " as a view" : ""}`;
 }
 
 // Whether going from `before` to `after` (undefined: no access) narrows what someone may do.
 function narrows(before: CollaboratorAccess, after: CollaboratorAccess | undefined): boolean {
   if (!after) return true;
   if (before.role === "build") return after.role !== "build";
-  return SHARED_GADGETS.some(id =>
+  return SHARED_GADGETS.some(
+    (id) =>
       (accessIncludesGadget(before, id) && !accessIncludesGadget(after, id)) ||
-      (accessIncludesLiveGadget(before, id) && !accessIncludesLiveGadget(after, id)));
+      (accessIncludesLiveGadget(before, id) && !accessIncludesLiveGadget(after, id)),
+  );
 }
 
 // The grants restoring what someone with `prior` access lost on dropping to `now`.
 function lostGrants(prior: CollaboratorAccess, now: CollaboratorAccess | undefined): ModelGrant[] {
   if (prior.role === "build") return ["build"];
   return SHARED_GADGETS.flatMap((id): ModelGrant[] =>
-      accessIncludesLiveGadget(prior, id) && !(now && accessIncludesLiveGadget(now, id)) ? [`use:${id}`]
-      : accessIncludesGadget(prior, id) && !(now && accessIncludesGadget(now, id)) ? [`view:${id}`]
-      : []);
+    accessIncludesLiveGadget(prior, id) && !(now && accessIncludesLiveGadget(now, id))
+      ? [`use:${id}`]
+      : accessIncludesGadget(prior, id) && !(now && accessIncludesGadget(now, id))
+        ? [`view:${id}`]
+        : [],
+  );
 }
 
-type ModelLink = { id: string; creator: string; grant: ModelGrant; revoked: boolean; keys: string[] };
+type ModelLink = {
+  id: string;
+  creator: string;
+  grant: ModelGrant;
+  revoked: boolean;
+  keys: string[];
+};
 
 class SharingModel {
   /** target -> inviter -> everything that inviter granted them. */
@@ -1590,8 +1883,11 @@ class SharingModel {
     for (let id of builders) result.set(id, BUILD);
     for (let [id, gadgets] of users) {
       let gadgetIds = [...gadgets.keys()].toSorted((a, b) => a - b);
-      let viewOnly = gadgetIds.filter(gadgetId => !gadgets.get(gadgetId));
-      result.set(id, viewOnly.length > 0 ? { ...only(...gadgetIds), viewOnly } : only(...gadgetIds));
+      let viewOnly = gadgetIds.filter((gadgetId) => !gadgets.get(gadgetId));
+      result.set(
+        id,
+        viewOnly.length > 0 ? { ...only(...gadgetIds), viewOnly } : only(...gadgetIds),
+      );
     }
     return result;
   }
@@ -1605,7 +1901,10 @@ type Change = { id: string; oldAccess: CollaboratorAccess; newAccess: Collaborat
 
 // The people whose access narrowed going from `before` to `after`. (None of these steps widens
 // anyone's.)
-function changes(before: Map<string, CollaboratorAccess>, after: Map<string, CollaboratorAccess>): Change[] {
+function changes(
+  before: Map<string, CollaboratorAccess>,
+  after: Map<string, CollaboratorAccess>,
+): Change[] {
   let result: Change[] = [];
   for (let [id, oldAccess] of before) {
     let newAccess = after.get(id);
@@ -1615,8 +1914,9 @@ function changes(before: Map<string, CollaboratorAccess>, after: Map<string, Col
 }
 
 function reported(list: AffectedCollaborator[]): Change[] {
-  return list.map(x => ({ id: x.profile.id, oldAccess: x.oldAccess, newAccess: x.newAccess }))
-      .toSorted((a, b) => a.id.localeCompare(b.id));
+  return list
+    .map((x) => ({ id: x.profile.id, oldAccess: x.oldAccess, newAccess: x.newAccess }))
+    .toSorted((a, b) => a.id.localeCompare(b.id));
 }
 
 function caller(id: string) {
@@ -1630,19 +1930,28 @@ function pick<T>(list: T[], index: number): T | undefined {
 async function replaySharing(steps: Step[]) {
   let { mgr } = makeManager();
   let model = new SharingModel();
-  let sharers = () => PEOPLE.filter(id => model.access(id)?.role === "build");
+  let sharers = () => PEOPLE.filter((id) => model.access(id)?.role === "build");
   // The live links each sharer may revoke or copy: any, for the owner; their own, for anyone else.
-  let linkActions = () => sharers().flatMap(actor => model.links
-      .filter(shareLink => !shareLink.revoked && (actor === OWNER || shareLink.creator === actor))
-      .map(shareLink => ({ actor, shareLink })));
+  let linkActions = () =>
+    sharers().flatMap((actor) =>
+      model.links
+        .filter(
+          (shareLink) => !shareLink.revoked && (actor === OWNER || shareLink.creator === actor),
+        )
+        .map((shareLink) => ({ actor, shareLink })),
+    );
   // The people each sharer may remove: anyone with access, for the owner; people they invited who
   // still have access, for anyone else.
   let removals = () => {
     let accesses = model.accesses();
-    return sharers().flatMap(actor => PEOPLE
-        .filter(target => accesses.has(target) && target !== actor
-            && (actor === OWNER || model.invites.get(target)?.has(actor)))
-        .map(target => ({ actor, target })));
+    return sharers().flatMap((actor) =>
+      PEOPLE.filter(
+        (target) =>
+          accesses.has(target) &&
+          target !== actor &&
+          (actor === OWNER || model.invites.get(target)?.has(actor)),
+      ).map((target) => ({ actor, target })),
+    );
   };
 
   // Confirm a previewed removal or revocation, keeping the previewed people `keep` selects (never
@@ -1650,40 +1959,64 @@ async function replaySharing(steps: Step[]) {
   // the model says loses access or some of it; the confirmation, the same minus whoever the kept
   // people's fresh grants restore.
   let confirm = (opts: {
-    label: string; actor: string; keep: number; before: Map<string, CollaboratorAccess>;
-    preview: Change[]; target?: string; commit: (keepUsers: string[]) => Change[];
+    label: string;
+    actor: string;
+    keep: number;
+    before: Map<string, CollaboratorAccess>;
+    preview: Change[];
+    target?: string;
+    commit: (keepUsers: string[]) => Change[];
   }) => {
     let afterSever = model.accesses();
     expect(opts.preview, `${opts.label}: preview`).toEqual(changes(opts.before, afterSever));
-    let keepUsers = opts.preview.map(x => x.id)
-        .filter(id => id !== opts.target && (opts.keep & (1 << PEOPLE.indexOf(id))) !== 0);
+    let keepUsers = opts.preview
+      .map((x) => x.id)
+      .filter((id) => id !== opts.target && (opts.keep & (1 << PEOPLE.indexOf(id))) !== 0);
     let actual = opts.commit(keepUsers);
     for (let id of keepUsers) {
       for (let grant of lostGrants(opts.before.get(id)!, afterSever.get(id))) {
         model.invite(id, opts.actor, grant);
       }
     }
-    expect(actual, `${opts.label} keeping [${keepUsers.join(", ")}]: people reported as losing access`)
-        .toEqual(changes(opts.before, model.accesses()));
+    expect(
+      actual,
+      `${opts.label} keeping [${keepUsers.join(", ")}]: people reported as losing access`,
+    ).toEqual(changes(opts.before, model.accesses()));
   };
 
   for (let [index, step] of steps.entries()) {
     let label = `step ${index}`;
     switch (step.kind) {
       case "invite": {
-        let actor = pick(sharers(), step.actor)!, target = PEOPLE[step.target];
+        let actor = pick(sharers(), step.actor)!,
+          target = PEOPLE[step.target];
         if (actor === target) break;
         label += `: ${actor} invites ${target} to ${describeGrant(step.grant)}`;
-        let info = mgr.addCollaborator({ caller: caller(actor), profile: profile(target), grant: step.grant });
+        let info = mgr.addCollaborator({
+          caller: caller(actor),
+          profile: profile(target),
+          grant: step.grant,
+        });
         model.invite(target, actor, modelGrant(step.grant));
-        expect(info.access, `${label}: access reported for ${target}`).toEqual(model.access(target));
+        expect(info.access, `${label}: access reported for ${target}`).toEqual(
+          model.access(target),
+        );
         break;
       }
       case "createLink": {
         let actor = pick(sharers(), step.actor)!;
         label += `: ${actor} creates link ${model.links.length} to ${describeGrant(step.grant)}`;
-        let { key, linkId } = await mgr.createShareLink({ caller: caller(actor), grant: step.grant });
-        model.links.push({ id: linkId, creator: actor, grant: modelGrant(step.grant), revoked: false, keys: [key] });
+        let { key, linkId } = await mgr.createShareLink({
+          caller: caller(actor),
+          grant: step.grant,
+        });
+        model.links.push({
+          id: linkId,
+          creator: actor,
+          grant: modelGrant(step.grant),
+          revoked: false,
+          keys: [key],
+        });
         break;
       }
       case "copyLink": {
@@ -1691,13 +2024,17 @@ async function replaySharing(steps: Step[]) {
         if (!chosen) break;
         let { actor, shareLink } = chosen;
         label += `: ${actor} copies link ${model.links.indexOf(shareLink)}`;
-        let { key } = await mgr.newShareLinkKey(
-            { caller: caller(actor), linkId: shareLink.id, requireViewSharing: allowViews });
+        let { key } = await mgr.newShareLinkKey({
+          caller: caller(actor),
+          linkId: shareLink.id,
+          requireViewSharing: allowViews,
+        });
         shareLink.keys.push(key);
         break;
       }
       case "open": {
-        let person = PEOPLE[step.person], shareLink = pick(model.links, step.link);
+        let person = PEOPLE[step.person],
+          shareLink = pick(model.links, step.link);
         if (!shareLink) break;
         let keyIndex = step.key % shareLink.keys.length;
         label += `: ${person} opens link ${model.links.indexOf(shareLink)} with key ${keyIndex}`;
@@ -1718,8 +2055,13 @@ async function replaySharing(steps: Step[]) {
         let preview = reported(mgr.previewRevokeShareLink(caller(actor), shareLink.id));
         shareLink.revoked = true;
         confirm({
-          label, actor, keep: step.keep, before, preview,
-          commit: keepUsers => reported(mgr.revokeShareLink(caller(actor), shareLink.id, keepUsers)),
+          label,
+          actor,
+          keep: step.keep,
+          before,
+          preview,
+          commit: (keepUsers) =>
+            reported(mgr.revokeShareLink(caller(actor), shareLink.id, keepUsers)),
         });
         break;
       }
@@ -1738,8 +2080,13 @@ async function replaySharing(steps: Step[]) {
           model.invites.get(target)!.delete(actor);
         }
         confirm({
-          label, actor, keep: step.keep, before, preview, target,
-          commit: keepUsers => reported(mgr.removeCollaborator(caller(actor), target, keepUsers)),
+          label,
+          actor,
+          keep: step.keep,
+          before,
+          preview,
+          target,
+          commit: (keepUsers) => reported(mgr.removeCollaborator(caller(actor), target, keepUsers)),
         });
         break;
       }
@@ -1749,28 +2096,61 @@ async function replaySharing(steps: Step[]) {
     for (let id of PEOPLE.slice(1)) {
       expect(mgr.getEffectiveAccess(id), `${label}: ${id}'s access`).toEqual(expected.get(id));
     }
-    expect(Object.fromEntries(mgr.listCollaborators().map(c => [c.profile.id, c.access])),
-        `${label}: people with access`).toEqual(Object.fromEntries(expected));
-    expect(mgr.listShareLinkRecords().map(l => l.id).toSorted(), `${label}: live links`)
-        .toEqual(model.links.filter(l => !l.revoked).map(l => l.id).toSorted());
+    expect(
+      Object.fromEntries(mgr.listCollaborators().map((c) => [c.profile.id, c.access])),
+      `${label}: people with access`,
+    ).toEqual(Object.fromEntries(expected));
+    expect(
+      mgr
+        .listShareLinkRecords()
+        .map((l) => l.id)
+        .toSorted(),
+      `${label}: live links`,
+    ).toEqual(
+      model.links
+        .filter((l) => !l.revoked)
+        .map((l) => l.id)
+        .toSorted(),
+    );
   }
 }
 
 describe("sharing graph property", () => {
   const grant = fc.oneof(
-      fc.constant<CollaboratorGrant>("workspace"),
-      fc.constantFrom(...SHARED_GADGETS).map((gadgetId): CollaboratorGrant => ({ gadgetId })),
-      fc.constantFrom(...SHARED_GADGETS)
-          .map((gadgetId): CollaboratorGrant => ({ gadgetId, mode: "view" })));
+    fc.constant<CollaboratorGrant>("workspace"),
+    fc.constantFrom(...SHARED_GADGETS).map((gadgetId): CollaboratorGrant => ({ gadgetId })),
+    fc
+      .constantFrom(...SHARED_GADGETS)
+      .map((gadgetId): CollaboratorGrant => ({ gadgetId, mode: "view" })),
+  );
   const person = fc.integer({ min: 1, max: 4 });
   const choice = fc.nat({ max: 15 });
   const keep = fc.nat({ max: (1 << PEOPLE.length) - 1 });
   // Grants outweigh removals, so people often hold several paths when one is cut.
   const step: fc.Arbitrary<Step> = fc.oneof(
-    { arbitrary: fc.record({ kind: fc.constant("invite" as const), actor: choice, target: person, grant }), weight: 4 },
-    { arbitrary: fc.record({ kind: fc.constant("createLink" as const), actor: choice, grant }), weight: 2 },
+    {
+      arbitrary: fc.record({
+        kind: fc.constant("invite" as const),
+        actor: choice,
+        target: person,
+        grant,
+      }),
+      weight: 4,
+    },
+    {
+      arbitrary: fc.record({ kind: fc.constant("createLink" as const), actor: choice, grant }),
+      weight: 2,
+    },
     { arbitrary: fc.record({ kind: fc.constant("copyLink" as const), choice }), weight: 1 },
-    { arbitrary: fc.record({ kind: fc.constant("open" as const), person, link: choice, key: choice }), weight: 4 },
+    {
+      arbitrary: fc.record({
+        kind: fc.constant("open" as const),
+        person,
+        link: choice,
+        key: choice,
+      }),
+      weight: 4,
+    },
     { arbitrary: fc.record({ kind: fc.constant("revoke" as const), choice, keep }), weight: 1 },
     { arbitrary: fc.record({ kind: fc.constant("remove" as const), choice, keep }), weight: 1 },
   );
@@ -1781,74 +2161,90 @@ describe("sharing graph property", () => {
     // Removing a link's creator cuts off whoever joined through it. Re-adding them with one gadget
     // leaves those people cut off, since only "build" supports grants; re-adding them to the
     // workspace restores them.
-    [[
-      { kind: "invite", actor: 0, target: ANA, grant: "workspace" },  // owner
-      { kind: "createLink", actor: 1, grant: "workspace" },  // ana
-      { kind: "open", person: BEN, link: 0, key: 0 },
-      { kind: "remove", choice: 0, keep: 0 },  // owner removes ana
-      { kind: "invite", actor: 0, target: ANA, grant: { gadgetId: 1 } },
-      { kind: "invite", actor: 0, target: ANA, grant: "workspace" },
-    ]],
+    [
+      [
+        { kind: "invite", actor: 0, target: ANA, grant: "workspace" }, // owner
+        { kind: "createLink", actor: 1, grant: "workspace" }, // ana
+        { kind: "open", person: BEN, link: 0, key: 0 },
+        { kind: "remove", choice: 0, keep: 0 }, // owner removes ana
+        { kind: "invite", actor: 0, target: ANA, grant: { gadgetId: 1 } },
+        { kind: "invite", actor: 0, target: ANA, grant: "workspace" },
+      ],
+    ],
     // A collaborator withdraws their own invite: ana keeps the owner's grant of gadget 1, and cy,
     // who joined through ana's link, loses access, since ana no longer holds "build".
-    [[
-      { kind: "invite", actor: 0, target: ANA, grant: { gadgetId: 1 } },
-      { kind: "invite", actor: 0, target: BEN, grant: "workspace" },
-      { kind: "invite", actor: 1, target: ANA, grant: "workspace" },  // ben
-      { kind: "createLink", actor: 1, grant: "workspace" },  // ana
-      { kind: "open", person: CY, link: 0, key: 0 },
-      { kind: "remove", choice: 3, keep: 0 },  // ben removes ana
-    ]],
+    [
+      [
+        { kind: "invite", actor: 0, target: ANA, grant: { gadgetId: 1 } },
+        { kind: "invite", actor: 0, target: BEN, grant: "workspace" },
+        { kind: "invite", actor: 1, target: ANA, grant: "workspace" }, // ben
+        { kind: "createLink", actor: 1, grant: "workspace" }, // ana
+        { kind: "open", person: CY, link: 0, key: 0 },
+        { kind: "remove", choice: 3, keep: 0 }, // ben removes ana
+      ],
+    ],
     // Revoking a link while keeping ben, who joined through it, also keeps cy, whom ben invited.
-    [[
-      { kind: "invite", actor: 0, target: ANA, grant: "workspace" },
-      { kind: "createLink", actor: 1, grant: "workspace" },  // ana
-      { kind: "open", person: BEN, link: 0, key: 0 },
-      { kind: "invite", actor: 2, target: CY, grant: { gadgetId: 1 } },  // ben
-      { kind: "revoke", choice: 0, keep: 1 << BEN },  // owner revokes link 0
-    ]],
+    [
+      [
+        { kind: "invite", actor: 0, target: ANA, grant: "workspace" },
+        { kind: "createLink", actor: 1, grant: "workspace" }, // ana
+        { kind: "open", person: BEN, link: 0, key: 0 },
+        { kind: "invite", actor: 2, target: CY, grant: { gadgetId: 1 } }, // ben
+        { kind: "revoke", choice: 0, keep: 1 << BEN }, // owner revokes link 0
+      ],
+    ],
     // Neither a copied key nor the original lets anyone in once the link is revoked.
-    [[
-      { kind: "createLink", actor: 0, grant: { gadgetId: 1 } },
-      { kind: "copyLink", choice: 0 },
-      { kind: "open", person: ANA, link: 0, key: 1 },
-      { kind: "revoke", choice: 0, keep: 0 },
-      { kind: "open", person: BEN, link: 0, key: 1 },
-      { kind: "open", person: ANA, link: 0, key: 0 },
-    ]],
+    [
+      [
+        { kind: "createLink", actor: 0, grant: { gadgetId: 1 } },
+        { kind: "copyLink", choice: 0 },
+        { kind: "open", person: ANA, link: 0, key: 1 },
+        { kind: "revoke", choice: 0, keep: 0 },
+        { kind: "open", person: BEN, link: 0, key: 1 },
+        { kind: "open", person: ANA, link: 0, key: 0 },
+      ],
+    ],
     // Keeping someone who lost one of two gadgets restores only that one, from the actor: when
     // the other gadget's path is cut later, they keep the restored one, and re-adding its sharer
     // brings the other back.
-    [[
-      { kind: "invite", actor: 0, target: ANA, grant: "workspace" },
-      { kind: "invite", actor: 0, target: CY, grant: "workspace" },
-      { kind: "invite", actor: 1, target: BEN, grant: { gadgetId: 2 } },  // ana
-      { kind: "invite", actor: 2, target: BEN, grant: { gadgetId: 1 } },  // cy
-      { kind: "remove", choice: 0, keep: 1 << BEN },  // owner removes ana, keeping ben
-      { kind: "remove", choice: 1, keep: 0 },  // owner removes cy
-      { kind: "invite", actor: 0, target: CY, grant: "workspace" },
-    ]],
+    [
+      [
+        { kind: "invite", actor: 0, target: ANA, grant: "workspace" },
+        { kind: "invite", actor: 0, target: CY, grant: "workspace" },
+        { kind: "invite", actor: 1, target: BEN, grant: { gadgetId: 2 } }, // ana
+        { kind: "invite", actor: 2, target: BEN, grant: { gadgetId: 1 } }, // cy
+        { kind: "remove", choice: 0, keep: 1 << BEN }, // owner removes ana, keeping ben
+        { kind: "remove", choice: 1, keep: 0 }, // owner removes cy
+        { kind: "invite", actor: 0, target: CY, grant: "workspace" },
+      ],
+    ],
     // A view grant never narrows a live one, from the same sharer or another, and a live grant
     // takes over a view one: removing the live path leaves the view, and keeping someone
     // who lost only the live gadget restores it live.
-    [[
-      { kind: "invite", actor: 0, target: ANA, grant: "workspace" },
-      { kind: "invite", actor: 0, target: BEN, grant: { gadgetId: 1 } },
-      { kind: "invite", actor: 0, target: BEN, grant: { gadgetId: 1, mode: "view" } },
-      { kind: "invite", actor: 1, target: CY, grant: { gadgetId: 2, mode: "view" } },  // ana
-      { kind: "invite", actor: 1, target: CY, grant: { gadgetId: 2 } },  // ana
-      { kind: "createLink", actor: 0, grant: { gadgetId: 2, mode: "view" } },
-      { kind: "open", person: CY, link: 0, key: 0 },
-      { kind: "remove", choice: 0, keep: 0 },  // owner removes ana: cy keeps the view
-      { kind: "invite", actor: 0, target: ANA, grant: "workspace" },
-      { kind: "remove", choice: 0, keep: 1 << CY },  // owner removes ana, keeping cy live
-    ]],
+    [
+      [
+        { kind: "invite", actor: 0, target: ANA, grant: "workspace" },
+        { kind: "invite", actor: 0, target: BEN, grant: { gadgetId: 1 } },
+        { kind: "invite", actor: 0, target: BEN, grant: { gadgetId: 1, mode: "view" } },
+        { kind: "invite", actor: 1, target: CY, grant: { gadgetId: 2, mode: "view" } }, // ana
+        { kind: "invite", actor: 1, target: CY, grant: { gadgetId: 2 } }, // ana
+        { kind: "createLink", actor: 0, grant: { gadgetId: 2, mode: "view" } },
+        { kind: "open", person: CY, link: 0, key: 0 },
+        { kind: "remove", choice: 0, keep: 0 }, // owner removes ana: cy keeps the view
+        { kind: "invite", actor: 0, target: ANA, grant: "workspace" },
+        { kind: "remove", choice: 0, keep: 1 << CY }, // owner removes ana, keeping cy live
+      ],
+    ],
   ];
 
   it("gives each person the access the grants still reachable from the owner allow", async () => {
     await fc.assert(
-        fc.asyncProperty(fc.array(step, { minLength: 1, maxLength: 30, size: "medium" }), replaySharing),
-        { ...PROPERTY_RUN_OPTIONS, numRuns: 200, examples });
+      fc.asyncProperty(
+        fc.array(step, { minLength: 1, maxLength: 30, size: "medium" }),
+        replaySharing,
+      ),
+      { ...PROPERTY_RUN_OPTIONS, numRuns: 200, examples },
+    );
   });
 });
 
@@ -1859,16 +2255,27 @@ describe("migrateToFrozenGadgetGrants", () => {
     storage.version.put(6);
     for (let id of gadgetIds) {
       storage.gadgets.put({
-        type: "gadget", id, title: `Gadget ${id}`, created: new Date(), bindings: {},
+        type: "gadget",
+        id,
+        title: `Gadget ${id}`,
+        created: new Date(),
+        bindings: {},
       });
     }
     let gadgets = new Set(gadgetIds);
-    let mgr = new SharingManager(storage, OWNER, () => false, id => gadgets.has(id));
+    let mgr = new SharingManager(
+      storage,
+      OWNER,
+      () => false,
+      (id) => gadgets.has(id),
+    );
     // Only storage, transactions and logging are used by this synchronous migration.
     let host = {
-      storage, ctx: {storage: raw}, logger: createWorkshopLogger("test.sharing-migration"),
+      storage,
+      ctx: { storage: raw },
+      logger: createWorkshopLogger("test.sharing-migration"),
     } as OverseerMigrationHost;
-    return {storage, gadgets, mgr, host};
+    return { storage, gadgets, mgr, host };
   }
 
   it("splits each grant of every gadget into one edge per gadget, keeping who gave it", () => {
@@ -1898,8 +2305,7 @@ describe("migrateToFrozenGadgetGrants", () => {
     expect(mgr.getEffectiveAccess("builder")).toEqual(BUILD);
   });
 
-  it("freezes grants that confer nothing yet, so a sharer regaining build restores only those",
-      () => {
+  it("freezes grants that confer nothing yet, so a sharer regaining build restores only those", () => {
     let { storage, gadgets, mgr, host } = makeMigrationManager([1, 2]);
     // a was narrowed from build to one gadget, leaving b's grant from a inert.
     seedCollaborator(storage, "a", [gadgetEdge(OWNER, 1)]);
@@ -1912,14 +2318,18 @@ describe("migrateToFrozenGadgetGrants", () => {
     mgr.addCollaborator({ caller: owner, profile: profile("a"), grant: "workspace" });
 
     expect(mgr.getEffectiveAccess("b")).toEqual(only(1, 2));
-    expect(link(storage, "inactive-link")).toMatchObject({gadgetIds: [1, 2]});
+    expect(link(storage, "inactive-link")).toMatchObject({ gadgetIds: [1, 2] });
     expect(mgr.getEffectiveAccess("c")).toEqual(only(1, 2));
   });
 
   it("freezes a link to every gadget to those gadgets, and its keys still redeem", async () => {
     let { storage, gadgets, mgr, host } = makeMigrationManager([1, 2]);
     let { key, linkId } = await mgr.createShareLink({ caller: owner, grant: "workspace" });
-    let { key: copy } = await mgr.newShareLinkKey({ caller: owner, linkId, requireViewSharing: allowViews });
+    let { key: copy } = await mgr.newShareLinkKey({
+      caller: owner,
+      linkId,
+      requireViewSharing: allowViews,
+    });
     // As stored before schema version 7.
     let original = { ...link(storage, linkId), role: "use" as const, note: "trip" };
     storage.shareKeys.put(original);
@@ -1935,7 +2345,10 @@ describe("migrateToFrozenGadgetGrants", () => {
     ]);
     gadgets.add(3);
     expect(mgr.getEffectiveAccess("a")).toEqual(only(1, 2));
-    for (let [rawKey, profileId] of [[key, "b"], [copy, "c"]]) {
+    for (let [rawKey, profileId] of [
+      [key, "b"],
+      [copy, "c"],
+    ]) {
       await mgr.redeemShareKey({ rawKey, profileId, fetchProfile: async () => profile(profileId) });
       expect(mgr.getEffectiveAccess(profileId)).toEqual(only(1, 2));
     }
@@ -1954,14 +2367,18 @@ describe("migrateToFrozenGadgetGrants", () => {
   it("revokes a link to every gadget of a workspace with none, dropping its grants", async () => {
     let { storage, gadgets, mgr, host } = makeMigrationManager([]);
     let { key, linkId } = await mgr.createShareLink({ caller: owner, grant: "workspace" });
-    let { key: copy } = await mgr.newShareLinkKey({ caller: owner, linkId, requireViewSharing: allowViews });
+    let { key: copy } = await mgr.newShareLinkKey({
+      caller: owner,
+      linkId,
+      requireViewSharing: allowViews,
+    });
     storage.shareKeys.put({ ...link(storage, linkId), role: "use" });
     seedCollaborator(storage, "a", [keyEdge(linkId, "use"), userEdge(OWNER, "use")]);
 
     migrateToFrozenGadgetGrants(host);
 
     expect(link(storage, linkId).revoked).toBe(true);
-    expect([...storage.shareKeys.list()].map(r => r.id)).toEqual([linkId]);
+    expect([...storage.shareKeys.list()].map((r) => r.id)).toEqual([linkId]);
     expect(edgesOf(storage, "a")).toEqual([]);
     gadgets.add(1);
     for (let rawKey of [key, copy]) {
@@ -1976,12 +2393,16 @@ describe("migrateToFrozenGadgetGrants", () => {
     seedLink(storage, "k1", OWNER, "use");
     migrateToFrozenGadgetGrants(host);
     storage.gadgets.put({
-      type: "gadget", id: 2, title: "Later", created: new Date(), bindings: {},
+      type: "gadget",
+      id: 2,
+      title: "Later",
+      created: new Date(),
+      bindings: {},
     });
 
     migrateToFrozenGadgetGrants(host);
 
-    expect(link(storage, "k1")).toMatchObject({gadgetId: 1});
+    expect(link(storage, "k1")).toMatchObject({ gadgetId: 1 });
     expect(link(storage, "k1")).not.toHaveProperty("gadgetIds");
     expect(storage.version.get()).toBe(7);
   });
@@ -2002,21 +2423,25 @@ describe("migrateToFrozenGadgetGrants", () => {
 
   it("excludes provisional gadgets and worktrees", () => {
     let { storage, host } = makeMigrationManager([1, 2]);
-    storage.gadgets.put({...storage.gadgets.get(2)!, pending: {chatId: 10}});
+    storage.gadgets.put({ ...storage.gadgets.get(2)!, pending: { chatId: 10 } });
     storage.gadgets.put({
-      type: "worktree", id: 3, title: "Worktree", created: new Date(), chatId: 10,
-      baseCommit: "base", headCommit: "base", pinBase: "base",
+      type: "worktree",
+      id: 3,
+      title: "Worktree",
+      created: new Date(),
+      chatId: 10,
+      baseCommit: "base",
+      headCommit: "base",
+      pinBase: "base",
     });
     seedLink(storage, "k1", OWNER, "use");
     seedCollaborator(storage, "a", [userEdge(OWNER, "use")]);
 
     migrateToFrozenGadgetGrants(host);
 
-    expect(link(storage, "k1")).toMatchObject({gadgetId: 1});
+    expect(link(storage, "k1")).toMatchObject({ gadgetId: 1 });
     expect(link(storage, "k1")).not.toHaveProperty("gadgetIds");
-    expect(edgesOf(storage, "a")).toEqual([
-      expect.objectContaining({gadgetId: 1}),
-    ]);
+    expect(edgesOf(storage, "a")).toEqual([expect.objectContaining({ gadgetId: 1 })]);
   });
 
   it("rolls back converted links and edges if the version stamp fails, then retries atomically", () => {
@@ -2037,9 +2462,10 @@ describe("migrateToFrozenGadgetGrants", () => {
     stamp.mockRestore();
     migrateToFrozenGadgetGrants(host);
     expect(storage.version.get()).toBe(7);
-    expect(link(storage, "k1")).toEqual({...originalLink, gadgetIds: [1, 2]});
+    expect(link(storage, "k1")).toEqual({ ...originalLink, gadgetIds: [1, 2] });
     expect(edgesOf(storage, "a")).toEqual([
-      {...originalEdges[0], gadgetId: 1}, {...originalEdges[0], gadgetId: 2},
+      { ...originalEdges[0], gadgetId: 1 },
+      { ...originalEdges[0], gadgetId: 2 },
     ]);
   });
 
@@ -2051,7 +2477,7 @@ describe("migrateToFrozenGadgetGrants", () => {
     mgr.removeCollaborator(owner, "a", [], 1);
 
     expect(mgr.getEffectiveAccess("a")).toEqual(only(2));
-    expect(edgesOf(storage, "a")).toEqual([expect.objectContaining({gadgetId: 2})]);
+    expect(edgesOf(storage, "a")).toEqual([expect.objectContaining({ gadgetId: 2 })]);
     mgr.removeCollaborator(owner, "a", [], 2);
     expect(mgr.getEffectiveAccess("a")).toBeUndefined();
   });

@@ -1,10 +1,15 @@
 // @vitest-environment node
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import { chartPlacement, valueAxis } from "../files/lib/charts.ts";
 
 describe("valueAxis", () => {
   it("steps by 1, 2, 2.5 or 5 × 10^n from zero, as Excel's automatic axis does", () => {
-    expect(valueAxis(120, 2950)).toEqual({ min: 0, max: 3000, step: 500, ticks: [0, 500, 1000, 1500, 2000, 2500, 3000] });
+    expect(valueAxis(120, 2950)).toEqual({
+      min: 0,
+      max: 3000,
+      step: 500,
+      ticks: [0, 500, 1000, 1500, 2000, 2500, 3000],
+    });
     expect(valueAxis(0, 10).step).toBe(2);
     expect(valueAxis(0, 18).step).toBe(2.5);
     expect(valueAxis(0, 0.7).ticks).toEqual([0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7]);
@@ -29,18 +34,34 @@ describe("valueAxis", () => {
 
 describe("chartPlacement", () => {
   // Ten 100px columns after a 44px header; 20px rows after a 24px header.
-  const sheet = { colLeft: (c: number) => 44 + c * 100, rowTop: (r: number) => 24 + r * 20, cols: 10 };
+  const sheet = {
+    colLeft: (c: number) => 44 + c * 100,
+    rowTop: (r: number) => 24 + r * 20,
+    cols: 10,
+  };
 
   it("puts a chart right of its data, level with the data's top row", () => {
-    expect(chartPlacement({ r1: 2, c1: 0, r2: 6, c2: 2 }, sheet, 520)).toEqual({ x: 44 + 300 + 24, y: 24 + 40 });
+    expect(chartPlacement({ r1: 2, c1: 0, r2: 6, c2: 2 }, sheet, 520)).toEqual({
+      x: 44 + 300 + 24,
+      y: 24 + 40,
+    });
   });
 
   it("puts it under the data when the columns leave no room to the right", () => {
-    expect(chartPlacement({ r1: 2, c1: 4, r2: 6, c2: 7 }, sheet, 520)).toEqual({ x: 44 + 400, y: 24 + 140 + 24 });
+    expect(chartPlacement({ r1: 2, c1: 4, r2: 6, c2: 7 }, sheet, 520)).toEqual({
+      x: 44 + 400,
+      y: 24 + 140 + 24,
+    });
   });
 
   it("steps past filled columns next to the data instead of covering them", () => {
     const filled = new Set([3]);
-    expect(chartPlacement({ r1: 2, c1: 0, r2: 6, c2: 2 }, { ...sheet, occupied: (c) => filled.has(c) }, 400)).toEqual({ x: 44 + 400 + 24, y: 24 + 40 });
+    expect(
+      chartPlacement(
+        { r1: 2, c1: 0, r2: 6, c2: 2 },
+        { ...sheet, occupied: (c) => filled.has(c) },
+        400,
+      ),
+    ).toEqual({ x: 44 + 400 + 24, y: 24 + 40 });
   });
 });

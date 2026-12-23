@@ -5,7 +5,7 @@
  */
 
 import { env } from "cloudflare:test";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import type { RpcStub } from "cloudflare:workers";
 import { branchHarnessCases, runBranchHarness, type BranchHarnessSubject } from "../../src/testing";
 import type { BranchGatekeeper, MarkerSession } from "./branch-gatekeeper";
@@ -18,7 +18,7 @@ function subject(name: string): BranchHarnessSubject<Session> {
     // The stub's parameter type is the queue's unwrapped shape, which a generic method keeps a
     // stub from matching; the value is the stub the Workshop would pass.
     startSession: async (queue, branch) =>
-      await facet.startSession(queue as never, branch) as unknown as Session,
+      (await facet.startSession(queue as never, branch)) as unknown as Session,
     applyActions: (branch, actions, cache) => facet.applyActions(branch, actions, cache),
     stageActions: (branch, actions) => facet.stageActions(branch, actions),
     offersCreation: true,
@@ -45,20 +45,23 @@ describe("the branch harness", () => {
       applyActions: async (branch, actions, cache) => {
         const all = Array.from({ length: Math.max(...actions) }, (_, i) => i + 1);
         const result = await honest.applyActions(branch, all, cache);
-        return { ...result, applied: result.applied.filter(id => actions.includes(id)) };
+        return { ...result, applied: result.applied.filter((id) => actions.includes(id)) };
       },
     };
     await expect(runBranchHarness(overApplying)).rejects.toThrow(
-      /After another branch applied, a session outside any chat sees/);
+      /After another branch applied, a session outside any chat sees/,
+    );
   });
 
   it("refuses a gatekeeper that drops a submission whose reply was lost", async () => {
     await expect(runBranchHarness(subject("forgetful"))).rejects.toThrow(
-      /is kept when its reply is lost.*does not see/);
+      /is kept when its reply is lost.*does not see/,
+    );
   });
 
   it("refuses a gatekeeper whose reads cross branches", async () => {
     await expect(runBranchHarness(subject("leaky"))).rejects.toThrow(
-      /two branches do not see each other's pending actions.*A session on another branch sees/);
+      /two branches do not see each other's pending actions.*A session on another branch sees/,
+    );
   });
 });

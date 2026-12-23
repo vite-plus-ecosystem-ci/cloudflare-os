@@ -3,19 +3,28 @@
 // its access choice, Read only or Read and write, and what it shows where the deployment offers
 // no such choice.
 
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import type {
-  DriveNode, DriveNodePage, DriveWriteAccess, OfficeFileInspection,
+  DriveNode,
+  DriveNodePage,
+  DriveWriteAccess,
+  OfficeFileInspection,
 } from "../src/configurator/drive-configurator-types";
 import {
-  GOOGLE_DOC_RESOURCE, GOOGLE_DRIVE_FILE_RESOURCE, GOOGLE_DRIVE_FOLDER_RESOURCE, GOOGLE_DRIVE_RESOURCE,
-  GOOGLE_SHEETS_RESOURCE, GOOGLE_SLIDES_RESOURCE,
+  GOOGLE_DOC_RESOURCE,
+  GOOGLE_DRIVE_FILE_RESOURCE,
+  GOOGLE_DRIVE_FOLDER_RESOURCE,
+  GOOGLE_DRIVE_RESOURCE,
+  GOOGLE_SHEETS_RESOURCE,
+  GOOGLE_SLIDES_RESOURCE,
 } from "../src/resources";
 import { nodes, text } from "./configurator-tree";
 
 vi.mock("@gadgets/configurator-ui", () => ({
   h: (component: unknown, props: unknown, ...children: unknown[]) => ({
-    component, props: props ?? {}, children,
+    component,
+    props: props ?? {},
+    children,
   }),
   Button: "Button",
   Field: "Field",
@@ -27,7 +36,10 @@ vi.mock("@gadgets/configurator-ui", () => ({
 }));
 
 const GRANT = "https://drive.google.com/drive/shared-drives";
-const GRANT_NOTICE = { tone: undefined, text: expect.stringContaining('"View and download all your Drive files"') };
+const GRANT_NOTICE = {
+  tone: undefined,
+  text: expect.stringContaining('"View and download all your Drive files"'),
+};
 
 /** The grant a read and write connection needs, as the frame's gatekeeper names it. */
 const WRITES = "https://drive.google.com/drive/writes";
@@ -38,7 +50,10 @@ type Spec = {
   isReady(context: { values: Values; acceptedResourceUrlPatterns?: string[] }): boolean;
   resourceUrl(context: { values: Values; acceptedResourceUrlPatterns?: string[] }): string;
   initialValuesFromResourceUrl(context: {
-    resourceUrl: string; resourceUrlPattern: string; ui: unknown; acceptedResourceUrlPatterns?: string[];
+    resourceUrl: string;
+    resourceUrlPattern: string;
+    ui: unknown;
+    acceptedResourceUrlPatterns?: string[];
   }): Promise<Values>;
   render(context: unknown): unknown;
 };
@@ -74,7 +89,8 @@ async function open(
   { offers = true, openOn }: { offers?: boolean | Promise<boolean> | Error; openOn?: string } = {},
 ) {
   vi.resetModules();
-  const spec = (await import("../src/configurator/drive-configurator-ui")).default as unknown as Spec;
+  const spec = (await import("../src/configurator/drive-configurator-ui"))
+    .default as unknown as Spec;
   const ui = {
     listDriveNodes: vi.fn(async (): Promise<DriveNodePage> => ({ nodes: [] })),
     getDriveNode: vi.fn(),
@@ -86,9 +102,15 @@ async function open(
     // A Docs, Sheets or Slides file is checked when chosen.
     inspectFile: vi.fn(async (): Promise<OfficeFileInspection> => ({ type: "native" })),
   };
-  const prefilled = openOn === undefined ? undefined : await spec.initialValuesFromResourceUrl({
-    resourceUrl: openOn, resourceUrlPattern: GOOGLE_DRIVE_RESOURCE.urlPattern, ui, acceptedResourceUrlPatterns: accepted,
-  });
+  const prefilled =
+    openOn === undefined
+      ? undefined
+      : await spec.initialValuesFromResourceUrl({
+          resourceUrl: openOn,
+          resourceUrlPattern: GOOGLE_DRIVE_RESOURCE.urlPattern,
+          ui,
+          acceptedResourceUrlPatterns: accepted,
+        });
   let values: Values = { ...spec.initial, ...prefilled };
   const ensureResources = vi.fn(async (_patterns: string[]): Promise<boolean> => false);
   const setValues = (patch: Values) => {
@@ -96,21 +118,34 @@ async function open(
     drawn = draw();
   };
   const draw = () => ({
-    tree: nodes(spec.render({
-      values, setValues, clearFields: () => {}, ensureResources, ui, acceptedResourceUrlPatterns: accepted,
-    })),
+    tree: nodes(
+      spec.render({
+        values,
+        setValues,
+        clearFields: () => {},
+        ensureResources,
+        ui,
+        acceptedResourceUrlPatterns: accepted,
+      }),
+    ),
     ready: spec.isReady({ values, acceptedResourceUrlPatterns: accepted }),
   });
   let drawn = draw();
   await answered();
-  const find = (component: string) => drawn.tree.filter(node => node.component === component);
+  const find = (component: string) => drawn.tree.filter((node) => node.component === component);
   return {
-    spec, ui, ensureResources, prefilled,
+    spec,
+    ui,
+    ensureResources,
+    prefilled,
     list: (parentId: string, query = "") =>
       find("HierarchyPicker")[0].props.loadItems({ parentId, query, cursor: null }),
     load: (id: string) => find("HierarchyPicker")[0].props.loadItem(id),
-    notices: () => find("Notice").map(node => ({ tone: node.props.tone, text: text(node) })),
-    allow: () => find("Notice").find(node => node.props.action?.label === "Allow access")?.props.action.onClick(),
+    notices: () => find("Notice").map((node) => ({ tone: node.props.tone, text: text(node) })),
+    allow: () =>
+      find("Notice")
+        .find((node) => node.props.action?.label === "Allow access")
+        ?.props.action.onClick(),
     /** The picker's choice of a node. */
     choose: (target: string | null) => find("HierarchyPicker")[0].props.onChange(target),
     /** The access cards' props, or undefined when the form shows none. */
@@ -128,19 +163,29 @@ async function open(
      */
     prefill: async (resourceUrl: string) => {
       const seeded = await spec.initialValuesFromResourceUrl({
-        resourceUrl, resourceUrlPattern: GOOGLE_DRIVE_RESOURCE.urlPattern, ui, acceptedResourceUrlPatterns: accepted,
+        resourceUrl,
+        resourceUrlPattern: GOOGLE_DRIVE_RESOURCE.urlPattern,
+        ui,
+        acceptedResourceUrlPatterns: accepted,
       });
       values = { ...values, ...seeded };
       drawn = draw();
       return seeded;
     },
     /** The first notice action. */
-    action: () => find("Notice").map(node => node.props.action).find(Boolean),
+    action: () =>
+      find("Notice")
+        .map((node) => node.props.action)
+        .find(Boolean),
     /** What the form renders, in order: each notice as its text, and the picker and the access cards by name. */
-    order: () => drawn.tree.flatMap(node =>
-      node.component === "Notice" ? [text(node)]
-        : node.component === "HierarchyPicker" || node.component === "RadioCards" ? [node.component]
-        : []),
+    order: () =>
+      drawn.tree.flatMap((node) =>
+        node.component === "Notice"
+          ? [text(node)]
+          : node.component === "HierarchyPicker" || node.component === "RadioCards"
+            ? [node.component]
+            : [],
+      ),
   };
 }
 
@@ -155,17 +200,21 @@ it.each([
   [3 * 1024 ** 5, "3072 TB"],
 ])("shows a file of %i bytes as %s", async (size, meta) => {
   const frame = await open();
-  frame.ui.listDriveNodes.mockResolvedValueOnce({ nodes: [{ id: "file:F1", title: "Q3.pdf", kind: "file", size }] });
+  frame.ui.listDriveNodes.mockResolvedValueOnce({
+    nodes: [{ id: "file:F1", title: "Q3.pdf", kind: "file", size }],
+  });
 
   await expect(frame.list("folder:A")).resolves.toMatchObject({ items: [{ meta }] });
 });
 
 it("shows no size for a folder, or for a file Drive gives none", async () => {
   const frame = await open();
-  frame.ui.listDriveNodes.mockResolvedValueOnce({ nodes: [
-    { id: "folder:B", title: "Budgets", kind: "folder", listable: true },
-    { id: "doc:D1", title: "Notes", kind: "file" },
-  ] });
+  frame.ui.listDriveNodes.mockResolvedValueOnce({
+    nodes: [
+      { id: "folder:B", title: "Budgets", kind: "folder", listable: true },
+      { id: "doc:D1", title: "Notes", kind: "file" },
+    ],
+  });
 
   const { items } = await frame.list("folder:A");
 
@@ -177,13 +226,18 @@ it("asks for the grant a location names, then stops once a listing loads", async
   frame.ui.listDriveNodes.mockResolvedValueOnce({ nodes: [], needsGrant: GRANT });
 
   // Expected, so said as an unavailable location rather than a failure the picker would report.
-  await expect(frame.list("shared-drives")).resolves.toEqual(
-    { items: [], unavailable: expect.stringContaining("Allow it below, then select Retry.") });
+  await expect(frame.list("shared-drives")).resolves.toEqual({
+    items: [],
+    unavailable: expect.stringContaining("Allow it below, then select Retry."),
+  });
   expect(frame.notices()).toEqual([GRANT_NOTICE]);
   frame.allow();
   expect(frame.ensureResources).toHaveBeenCalledExactlyOnceWith([GRANT]);
-  await vi.waitFor(() => expect(frame.notices()).toEqual(
-    [{ tone: undefined, text: "Allow access in Google's window, then select Retry." }]));
+  await vi.waitFor(() =>
+    expect(frame.notices()).toEqual([
+      { tone: undefined, text: "Allow access in Google's window, then select Retry." },
+    ]),
+  );
 
   await frame.list("shared-drives");
   expect(frame.notices()).toEqual([]);
@@ -193,18 +247,21 @@ it("asks for the grant a location names, then stops once a listing loads", async
 it.each([
   ["an earlier search's", "Q3", { nodes: [] }, { nodes: [], needsGrant: GRANT }, [GRANT_NOTICE]],
   ["Shared drives' earlier", "", { nodes: [], needsGrant: GRANT }, { nodes: [] }, []],
-])("ignores %s reply that arrives after a newer listing's", async (_, query, older, newer, notices) => {
-  const frame = await open();
-  const reply = Promise.withResolvers<DriveNodePage>();
-  frame.ui.listDriveNodes.mockReturnValueOnce(reply.promise).mockResolvedValueOnce(newer);
+])(
+  "ignores %s reply that arrives after a newer listing's",
+  async (_, query, older, newer, notices) => {
+    const frame = await open();
+    const reply = Promise.withResolvers<DriveNodePage>();
+    frame.ui.listDriveNodes.mockReturnValueOnce(reply.promise).mockResolvedValueOnce(newer);
 
-  const stale = frame.list("shared-drives", query);
-  await frame.list("drive");
-  reply.resolve(older);
-  await stale;
+    const stale = frame.list("shared-drives", query);
+    await frame.list("drive");
+    reply.resolve(older);
+    await stale;
 
-  expect(frame.notices()).toEqual(notices);
-});
+    expect(frame.notices()).toEqual(notices);
+  },
+);
 
 it("says why the grant was not given", async () => {
   const frame = await open();
@@ -214,14 +271,17 @@ it("says why the grant was not given", async () => {
   await frame.list("shared-drives");
   frame.allow();
 
-  await vi.waitFor(() => expect(frame.notices()).toEqual(
-    [{ tone: "error", text: "The pop-up was closed." }]));
+  await vi.waitFor(() =>
+    expect(frame.notices()).toEqual([{ tone: "error", text: "The pop-up was closed." }]),
+  );
 });
 
 it("offers only the folders on a pre-filled file's path that this account can list", async () => {
   const frame = await open();
   frame.ui.getDriveNode.mockResolvedValueOnce({
-    id: "file:F9", title: "Q3.pdf", kind: "file",
+    id: "file:F9",
+    title: "Q3.pdf",
+    kind: "file",
     path: [
       { id: "folder:0AMyRoot", title: "My Drive", listable: true },
       { id: "folder:A", title: "Archive", listable: false },
@@ -230,12 +290,16 @@ it("offers only the folders on a pre-filled file's path that this account can li
 
   const item = await frame.load("file:F9");
 
-  expect(item.path.map(({ id, selectable }: { id: string; selectable: boolean }) => [id, selectable]))
-    .toEqual([["folder:0AMyRoot", true], ["folder:A", false]]);
+  expect(
+    item.path.map(({ id, selectable }: { id: string; selectable: boolean }) => [id, selectable]),
+  ).toEqual([
+    ["folder:0AMyRoot", true],
+    ["folder:A", false],
+  ]);
 });
 
 /** Info notices, as `notices()` reads them. */
-const info = (...lines: string[]) => lines.map(line => ({ tone: undefined, text: line }));
+const info = (...lines: string[]) => lines.map((line) => ({ tone: undefined, text: line }));
 /** The gatekeeper's answer for an account that allows changes. */
 const held = (grant = WRITES): DriveWriteAccess => ({ grant, held: true });
 const settle = () => vi.advanceTimersByTimeAsync(0);
@@ -258,18 +322,27 @@ describe("the Drive picker's access choice", () => {
   // Read and write first, and chosen by default.
   const OPTIONS = [
     {
-      value: "write", title: "Read and write",
-      description: "Changes, such as edits, comments, sharing and moves, each wait for your approval.",
+      value: "write",
+      title: "Read and write",
+      description:
+        "Changes, such as edits, comments, sharing and moves, each wait for your approval.",
     },
-    { value: "read", title: "Read only", description: "Files and their comments can be found and read. Nothing is changed." },
+    {
+      value: "read",
+      title: "Read only",
+      description: "Files and their comments can be found and read. Nothing is changed.",
+    },
   ];
-  const WRITE_PROMPT = "Read and write needs one more permission from Google. Google will ask to " +
-    "let this app \"See, edit, create, and delete all your Google Drive files\". It is used only " +
+  const WRITE_PROMPT =
+    "Read and write needs one more permission from Google. Google will ask to " +
+    'let this app "See, edit, create, and delete all your Google Drive files". It is used only ' +
     "for changes you approve: a connection still reaches only what you choose.";
   const RESTART_HINT = "Allowing it can reset what you chose here: if it does, choose again.";
-  const PRESET_READY = "Read and write access is chosen for this connection. To change it, see " +
+  const PRESET_READY =
+    "Read and write access is chosen for this connection. To change it, see " +
     "Access, below the list.";
-  const PRESET_PENDING = "Read and write access is chosen for this connection, and needs one more " +
+  const PRESET_PENDING =
+    "Read and write access is chosen for this connection, and needs one more " +
     "step. See Access, below the list.";
   const WAITING = "Waiting for permission in Google's window…";
   const CHECKING = "Checking whether changes are allowed…";
@@ -279,10 +352,16 @@ describe("the Drive picker's access choice", () => {
   const WRITE_URL = "https://drive.google.com/drive/folders/F?access=write";
 
   const NATIVE_DOC: DriveNode = {
-    id: "doc:D", title: "Notes", kind: "file", mimeType: "application/vnd.google-apps.document",
+    id: "doc:D",
+    title: "Notes",
+    kind: "file",
+    mimeType: "application/vnd.google-apps.document",
   };
   const NATIVE_SLIDES: DriveNode = {
-    id: "slides:P", title: "Deck", kind: "file", mimeType: "application/vnd.google-apps.presentation",
+    id: "slides:P",
+    title: "Deck",
+    kind: "file",
+    mimeType: "application/vnd.google-apps.presentation",
   };
 
   beforeEach(() => {
@@ -300,7 +379,11 @@ describe("the Drive picker's access choice", () => {
     for (const target of ["drive", "folder:F", "file:F"]) {
       frame.choose(target);
       expect(frame.order(), target).toEqual(["HierarchyPicker", "RadioCards"]);
-      expect(frame.access(), target).toEqual({ value: "write", options: OPTIONS, onChange: expect.any(Function) });
+      expect(frame.access(), target).toEqual({
+        value: "write",
+        options: OPTIONS,
+        onChange: expect.any(Function),
+      });
     }
 
     frame.choose("shared-drives");
@@ -320,7 +403,7 @@ describe("the Drive picker's access choice", () => {
     await asFile.list("folder:A");
     asFile.choose("doc:D");
     expect(asFile.url()).toBe("https://drive.google.com/file/d/D/view?access=write");
-    expect(asFile.order().filter(name => name === "RadioCards")).toHaveLength(1);
+    expect(asFile.order().filter((name) => name === "RadioCards")).toHaveLength(1);
     expect(asFile.access()).toMatchObject({ value: "write" });
   });
 
@@ -418,8 +501,9 @@ describe("the Drive picker's access choice", () => {
     refused.action().onClick();
     await settle();
 
-    expect(refused.notices()).toEqual(
-      [{ tone: "error", text: "Google hasn't allowed changes. Select Allow changes to try again." }]);
+    expect(refused.notices()).toEqual([
+      { tone: "error", text: "Google hasn't allowed changes. Select Allow changes to try again." },
+    ]);
     expect(refused.action()).toMatchObject({ label: "Allow changes" });
     expect(refused.action().disabled).toBeFalsy();
     expect(refused.ready()).toBe(false);
@@ -437,8 +521,12 @@ describe("the Drive picker's access choice", () => {
     expect(frame.notices()).toEqual(info(WAITING));
     await vi.advanceTimersByTimeAsync(1);
 
-    expect(frame.notices()).toEqual(
-      [{ tone: "error", text: "Changes weren't allowed within 3 minutes. Select Allow changes to try again." }]);
+    expect(frame.notices()).toEqual([
+      {
+        tone: "error",
+        text: "Changes weren't allowed within 3 minutes. Select Allow changes to try again.",
+      },
+    ]);
     expect(frame.ready()).toBe(false);
     const reads = frame.ui.getWriteAccess.mock.calls.length;
     await vi.advanceTimersByTimeAsync(60_000);
@@ -587,7 +675,9 @@ describe("the Drive picker's access choice", () => {
     const bare = await open();
     bare.ui.getWriteAccess.mockRejectedValueOnce("unavailable");
     await chooseWrite(bare);
-    expect(bare.notices()).toEqual([{ tone: "error", text: "Couldn't check whether changes are allowed." }]);
+    expect(bare.notices()).toEqual([
+      { tone: "error", text: "Couldn't check whether changes are allowed." },
+    ]);
     expect(bare.action()).toMatchObject({ label: "Check again" });
   });
 
@@ -661,16 +751,23 @@ describe("the Drive picker's access choice", () => {
   // An Office upload's ID has the same kind as a native file's, and Drive writes no upload's content.
   it("says an Office file connected as a Drive file cannot be edited, even with read and write access", async () => {
     const frame = await open([FILE]);
-    frame.ui.listDriveNodes.mockResolvedValueOnce({ nodes: [{
-      id: "sheets:X", title: "Budget.xlsx", kind: "file",
-      mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-    }] });
+    frame.ui.listDriveNodes.mockResolvedValueOnce({
+      nodes: [
+        {
+          id: "sheets:X",
+          title: "Budget.xlsx",
+          kind: "file",
+          mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        },
+      ],
+    });
     await frame.list("folder:A");
     frame.choose("sheets:X");
     frame.chooseAccess("write");
     await settle();
     expect(frame.notices()).toEqual(
-      info("Connects as a Drive file, whose content can be read but not edited.", WRITE_PROMPT));
+      info("Connects as a Drive file, whose content can be read but not edited.", WRITE_PROMPT),
+    );
   });
 
   it("says a presentation connected as a Drive file can be edited with read and write access", async () => {
@@ -683,9 +780,12 @@ describe("the Drive picker's access choice", () => {
     expect(frame.notices()).toEqual(info(EDITED_AS_DRIVE_FILE, WRITE_PROMPT));
     frame.chooseAccess("read");
     await settle();
-    expect(frame.notices()).toEqual(info(
-      "Connects as a Drive file, whose content can be read but not edited: editing it takes " +
-        "Read and write access."));
+    expect(frame.notices()).toEqual(
+      info(
+        "Connects as a Drive file, whose content can be read but not edited: editing it takes " +
+          "Read and write access.",
+      ),
+    );
   });
 
   it("keeps the shared-drives notice last", async () => {
@@ -704,8 +804,12 @@ describe("the Drive picker's access choice", () => {
     await settle();
     expect(asFile.notices()).toEqual(info(EDITED_AS_DRIVE_FILE, WRITE_PROMPT));
     // And before the cards: the Access field sits below the picker and the file's notice.
-    expect(asFile.order())
-      .toEqual(["HierarchyPicker", EDITED_AS_DRIVE_FILE, "RadioCards", WRITE_PROMPT]);
+    expect(asFile.order()).toEqual([
+      "HierarchyPicker",
+      EDITED_AS_DRIVE_FILE,
+      "RadioCards",
+      WRITE_PROMPT,
+    ]);
 
     // The confirmation stays when the shared-drives notice then appears after it.
     const allowed = await open();
@@ -741,17 +845,21 @@ describe("the Drive picker's access choice", () => {
     failing.ui.getWriteAccess.mockRejectedValueOnce(new Error("Drive is unavailable."));
     await failing.prefill(WRITE_URL);
     expect(failing.values()).toEqual({ target: "folder:F", access: "write" });
-    expect(failing.notices()).toEqual(
-      [...info(PRESET_PENDING), { tone: "error", text: "Drive is unavailable." }]);
+    expect(failing.notices()).toEqual([
+      ...info(PRESET_PENDING),
+      { tone: "error", text: "Drive is unavailable." },
+    ]);
     expect(failing.action()).toMatchObject({ label: "Check again" });
     expect(failing.ready()).toBe(false);
 
     const account = await open();
-    await expect(account.prefill("https://drive.google.com/drive/my-drive?access=write"))
-      .resolves.toEqual({ target: "drive", access: "write" });
+    await expect(
+      account.prefill("https://drive.google.com/drive/my-drive?access=write"),
+    ).resolves.toEqual({ target: "drive", access: "write" });
     const file = await open();
-    await expect(file.prefill("https://drive.google.com/file/d/F/view?access=write"))
-      .resolves.toEqual({ target: "file:F", access: "write" });
+    await expect(
+      file.prefill("https://drive.google.com/file/d/F/view?access=write"),
+    ).resolves.toEqual({ target: "file:F", access: "write" });
   });
 
   // The runtime reads a resource URL before it draws anything, so no render has asked the deployment.
@@ -786,15 +894,18 @@ describe("the Drive picker's access choice", () => {
   // so it must not keep the dialog's Read and write default when the URL does not ask for it.
   it("reads an editor's URL on a card that takes only Drive files as a Drive link", async () => {
     const plain = await open([FILE]);
-    await expect(plain.prefill("https://docs.google.com/document/d/D1/edit"))
-      .resolves.toEqual({ target: "doc:D1", access: null });
+    await expect(plain.prefill("https://docs.google.com/document/d/D1/edit")).resolves.toEqual({
+      target: "doc:D1",
+      access: null,
+    });
     expect(plain.access()).toMatchObject({ value: "read" });
     expect(plain.url()).toBe("https://drive.google.com/file/d/D1/view");
     expect(plain.ui.getWriteAccess).not.toHaveBeenCalled();
 
     const asked = await open([FILE]);
-    await expect(asked.prefill("https://docs.google.com/spreadsheets/d/S1/edit?access=write"))
-      .resolves.toEqual({ target: "sheets:S1", access: "write" });
+    await expect(
+      asked.prefill("https://docs.google.com/spreadsheets/d/S1/edit?access=write"),
+    ).resolves.toEqual({ target: "sheets:S1", access: "write" });
     expect(asked.ui.getWriteAccess).toHaveBeenCalledTimes(1);
     expect(asked.notices()).toEqual(info(PRESET_PENDING, EDITED_AS_DRIVE_FILE, WRITE_PROMPT));
   });
@@ -822,7 +933,10 @@ describe("the Drive picker's access choice", () => {
   });
 
   it.each([
-    ["failure", (read: PromiseWithResolvers<DriveWriteAccess>) => read.reject(new Error("Connection lost."))],
+    [
+      "failure",
+      (read: PromiseWithResolvers<DriveWriteAccess>) => read.reject(new Error("Connection lost.")),
+    ],
     ["answer", (read: PromiseWithResolvers<DriveWriteAccess>) => read.resolve(held())],
   ])("shows no older click's in-flight %s over a newer click's request", async (_, finish) => {
     const frame = await open();
@@ -861,7 +975,12 @@ describe("the Drive picker's access choice", () => {
 
     const missing = await open();
     await missing.prefill(WRITE_URL);
-    expect(missing.order()).toEqual([PRESET_PENDING, "HierarchyPicker", "RadioCards", WRITE_PROMPT]);
+    expect(missing.order()).toEqual([
+      PRESET_PENDING,
+      "HierarchyPicker",
+      "RadioCards",
+      WRITE_PROMPT,
+    ]);
     expect(missing.ready()).toBe(false);
     // Allowing changes is not a choice of level: the line stays, and says the form is ready.
     missing.action().onClick();
@@ -873,8 +992,10 @@ describe("the Drive picker's access choice", () => {
     const failing = await open();
     failing.ui.getWriteAccess.mockRejectedValueOnce(new Error("Drive is unavailable."));
     await failing.prefill(WRITE_URL);
-    expect(failing.notices()).toEqual(
-      [...info(PRESET_PENDING), { tone: "error", text: "Drive is unavailable." }]);
+    expect(failing.notices()).toEqual([
+      ...info(PRESET_PENDING),
+      { tone: "error", text: "Drive is unavailable." },
+    ]);
   });
 
   // Each call changes the value, as a real card's does: the cards report nothing for the one already selected.
@@ -1004,7 +1125,10 @@ describe("the Drive picker where the deployment keeps Drive read-only", () => {
     // Unanswered, the form opens read-only and says nothing: only a no is a reason to give.
     const answer = Promise.withResolvers<boolean>();
     const waiting = await open(undefined, { offers: answer.promise });
-    await expect(waiting.prefill(`${FOLDER_URL}?access=write`)).resolves.toEqual({ target: "folder:F", access: null });
+    await expect(waiting.prefill(`${FOLDER_URL}?access=write`)).resolves.toEqual({
+      target: "folder:F",
+      access: null,
+    });
     expect(waiting.order()).toEqual(["HierarchyPicker"]);
     expect(waiting.ui.getWriteAccess).not.toHaveBeenCalled();
   });
@@ -1021,7 +1145,8 @@ describe("the Drive picker where the deployment keeps Drive read-only", () => {
 
     // A check that fails says nothing: the form opens read-only, and its first render asks once more.
     const failing = await open(undefined, {
-      offers: new Error("The gatekeeper is unavailable."), openOn: `${FOLDER_URL}?access=write`,
+      offers: new Error("The gatekeeper is unavailable."),
+      openOn: `${FOLDER_URL}?access=write`,
     });
     expect(failing.prefilled).toEqual({ target: "folder:F", access: null });
     expect(failing.order()).toEqual(["HierarchyPicker"]);

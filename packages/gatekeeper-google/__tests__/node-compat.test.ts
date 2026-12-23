@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import deployed from "../cloudflare.config";
 
 // The first compatibility date at which workerd provides `node:crypto` with no flag.

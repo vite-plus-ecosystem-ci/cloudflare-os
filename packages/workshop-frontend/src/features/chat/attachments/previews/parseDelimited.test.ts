@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import { parseDelimited, sniffDelimiter } from "./parseDelimited";
 
 describe("parseDelimited", () => {
@@ -11,7 +11,10 @@ describe("parseDelimited", () => {
   });
 
   it("keeps empty cells and a last line with no line break", () => {
-    expect(parseDelimited("a,,c\n,,", ",", 100).rows).toEqual([["a", "", "c"], ["", "", ""]]);
+    expect(parseDelimited("a,,c\n,,", ",", 100).rows).toEqual([
+      ["a", "", "c"],
+      ["", "", ""],
+    ]);
   });
 
   it("splits on tabs for TSV and ignores a byte-order mark", () => {

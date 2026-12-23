@@ -1,37 +1,47 @@
 // @vitest-environment jsdom
 /* eslint-disable react/react-in-jsx-scope */
 import { act } from "react";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, expect, it, vi } from "vite-plus/test";
 import type { ActionLogEntry, AiChatMetadata } from "@gadgets/workshop-shared/api";
 import { entry, makeOverseer, makeTestRoot } from "../../../action-test-harness";
 import { RESTRICTED_APPROVAL_COPY } from "../../../components/RestrictedApprovalNotice";
 import { AgentRunsPane } from "./AgentRunsPane";
 import { deriveAgents } from "./agentList";
 
-vi.mock("@cloudflare/kumo", async importOriginal => ({
-  ...await importOriginal<typeof import("@cloudflare/kumo")>(),
-  useKumoToastManager: () => ({add: () => {}}),
+vi.mock("@cloudflare/kumo", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@cloudflare/kumo")>()),
+  useKumoToastManager: () => ({ add: () => {} }),
 }));
 
 const testRoot = makeTestRoot();
-afterEach(() => { testRoot.cleanup(); vi.restoreAllMocks(); });
+afterEach(() => {
+  testRoot.cleanup();
+  vi.restoreAllMocks();
+});
 
 const NOW = new Date("2026-11-12T17:00:00Z");
 
 const run = (id: number, over: Partial<AiChatMetadata> = {}): AiChatMetadata => ({
-  id, title: `Run ${id}`, spawnerName: "Invoice watcher", mode: "auto", started: NOW, lastActive: NOW, ...over,
+  id,
+  title: `Run ${id}`,
+  spawnerName: "Invoice watcher",
+  mode: "auto",
+  started: NOW,
+  lastActive: NOW,
+  ...over,
 });
 
-const request = (id: number) => entry(id, {
-  resourceTitle: "Outbox",
-  description: {
-    title: "Send an email to ap@acme.com",
-    description: "Asks Acme to correct the VAT line.",
-    implementsRevert: false,
-    autoApprovable: false,
-    descriptionIsComplete: true,
-  },
-});
+const request = (id: number) =>
+  entry(id, {
+    resourceTitle: "Outbox",
+    description: {
+      title: "Send an email to ap@acme.com",
+      description: "Asks Acme to correct the VAT line.",
+      implementsRevert: false,
+      autoApprovable: false,
+      descriptionIsComplete: true,
+    },
+  });
 
 async function renderPane(
   runs: AiChatMetadata[],
@@ -40,23 +50,28 @@ async function renderPane(
 ) {
   const server = makeOverseer();
   const approveAction = vi.fn<(id: number, approval?: unknown) => Promise<void>>(async () => {});
-  Object.assign(server.overseer, {approveAction});
+  Object.assign(server.overseer, { approveAction });
   const onOpenRun = vi.fn<(chatId: number) => void>();
   const [agent] = deriveAgents(runs, new Set(pendingForRun.keys()), NOW);
 
   await testRoot.render(
     <AgentRunsPane
-      agent={agent} now={NOW} workspaceId="workspace" overseer={server.overseer}
+      agent={agent}
+      now={NOW}
+      workspaceId="workspace"
+      overseer={server.overseer}
       pendingForRun={pendingForRun}
-      restricted={restricted} selectedChatId={null} onOpenRun={onOpenRun}
+      restricted={restricted}
+      selectedChatId={null}
+      onOpenRun={onOpenRun}
       activityLineOf={() => undefined}
     />,
   );
-  return {approveAction, onOpenRun};
+  return { approveAction, onOpenRun };
 }
 
 const button = (label: string) =>
-  [...document.body.querySelectorAll("button")].find(b => b.textContent?.trim() === label);
+  [...document.body.querySelectorAll("button")].find((b) => b.textContent?.trim() === label);
 
 it("lifts a run's action approval to the top rather than hiding it in the run", async () => {
   await renderPane([run(1), run(2)], new Map([[2, [request(10)]]]));
@@ -68,9 +83,11 @@ it("lifts a run's action approval to the top rather than hiding it in the run", 
 });
 
 it("decides a request without sending anyone to the run", async () => {
-  const {approveAction, onOpenRun} = await renderPane([run(1)], new Map([[1, [request(10)]]]));
+  const { approveAction, onOpenRun } = await renderPane([run(1)], new Map([[1, [request(10)]]]));
 
-  await act(async () => { button("Approve")!.click(); });
+  await act(async () => {
+    button("Approve")!.click();
+  });
 
   expect(approveAction).toHaveBeenCalledWith(10, undefined);
   expect(onOpenRun).not.toHaveBeenCalled();
@@ -85,10 +102,7 @@ it("tells a restricted workspace's approver that the check is theirs", async () 
 });
 
 it("keeps a day's worth of small runs visible in the cost", async () => {
-  await renderPane(
-    [run(1, {totalCost: 0.0007}), run(2, {totalCost: 0.0005})],
-    new Map(),
-  );
+  await renderPane([run(1, { totalCost: 0.0007 }), run(2, { totalCost: 0.0005 })], new Map());
 
   // What a scheduled task costs in a day is a fraction of a cent, and the same runs read
   // "$0.0007" apiece in the chat list: rounding the total to "$0.00" here would say it was free.

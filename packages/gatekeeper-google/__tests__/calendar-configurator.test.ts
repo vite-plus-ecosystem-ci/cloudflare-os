@@ -2,16 +2,20 @@
 // the account can only read locks Access to Read only with Read and change events disabled, and
 // restores the prior choice when switching back to a writable calendar.
 
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vite-plus/test";
 import type {
-  CalendarConfiguratorRpc, CalendarConfiguratorValues, ConfiguratorOption,
+  CalendarConfiguratorRpc,
+  CalendarConfiguratorValues,
+  ConfiguratorOption,
 } from "../src/configurator/calendar-configurator-types";
 import { GOOGLE_CALENDAR_RESOURCE, parseResourceUrl } from "../src/resources";
 import { nodes } from "./configurator-tree";
 
 vi.mock("@gadgets/configurator-ui", () => ({
   h: (component: unknown, props: unknown, ...children: unknown[]) => ({
-    component, props: props ?? {}, children,
+    component,
+    props: props ?? {},
+    children,
   }),
   Autocomplete: "Autocomplete",
   Field: "Field",
@@ -24,7 +28,9 @@ type Spec = {
   isReady(context: { values: CalendarConfiguratorValues }): boolean;
   resourceUrl(context: { values: CalendarConfiguratorValues; ui: CalendarConfiguratorRpc }): string;
   initialValuesFromResourceUrl(context: {
-    resourceUrl: string; resourceUrlPattern: string; ui: CalendarConfiguratorRpc;
+    resourceUrl: string;
+    resourceUrlPattern: string;
+    ui: CalendarConfiguratorRpc;
   }): Promise<Partial<CalendarConfiguratorValues>>;
   render(context: {
     values: CalendarConfiguratorValues;
@@ -39,9 +45,24 @@ const answered = async () => {
 
 const CALENDARS: ConfiguratorOption[] = [
   { value: "own@example.com", title: "My Calendar", subtitle: "Primary calendar", meta: "owner" },
-  { value: "team@example.com", title: "Team Calendar", subtitle: "team@example.com", meta: "writer" },
-  { value: "limited@example.com", title: "Limited Writer", subtitle: "limited@example.com", meta: "writerWithoutPrivateAccess" },
-  { value: "events@group.calendar.google.com", title: "CF Internal Events Calendar", subtitle: "events@group.calendar.google.com", meta: "reader" },
+  {
+    value: "team@example.com",
+    title: "Team Calendar",
+    subtitle: "team@example.com",
+    meta: "writer",
+  },
+  {
+    value: "limited@example.com",
+    title: "Limited Writer",
+    subtitle: "limited@example.com",
+    meta: "writerWithoutPrivateAccess",
+  },
+  {
+    value: "events@group.calendar.google.com",
+    title: "CF Internal Events Calendar",
+    subtitle: "events@group.calendar.google.com",
+    meta: "reader",
+  },
 ];
 type OpenOptions = {
   openOn?: string;
@@ -54,24 +75,31 @@ async function open({
   openOn,
   calendars = CALENDARS,
   listCalendars = async () => calendars,
-  getCalendarAccess = async id => {
-    const meta = calendars.find(calendar => calendar.value === id)?.meta;
-    if (meta === "owner" || meta === "writer" || meta === "writerWithoutPrivateAccess") return "write";
+  getCalendarAccess = async (id) => {
+    const meta = calendars.find((calendar) => calendar.value === id)?.meta;
+    if (meta === "owner" || meta === "writer" || meta === "writerWithoutPrivateAccess")
+      return "write";
     if (meta === "reader") return "read";
     return "none";
   },
 }: OpenOptions = {}) {
   vi.resetModules();
   // Dynamic import after resetModules gives each test an isolated module-level writability cache.
-  const spec = (await import("../src/configurator/calendar-configurator-ui")).default as unknown as Spec;
+  const spec = (await import("../src/configurator/calendar-configurator-ui"))
+    .default as unknown as Spec;
   const ui: CalendarConfiguratorRpc = {
     listCalendars: vi.fn(listCalendars),
     getCalendarAccess: vi.fn(getCalendarAccess),
     getPrimaryCalendarId: vi.fn(async () => "own@example.com"),
   };
-  const prefilled = openOn === undefined ? undefined : await spec.initialValuesFromResourceUrl({
-    resourceUrl: openOn, resourceUrlPattern: GOOGLE_CALENDAR_RESOURCE.urlPattern, ui,
-  });
+  const prefilled =
+    openOn === undefined
+      ? undefined
+      : await spec.initialValuesFromResourceUrl({
+          resourceUrl: openOn,
+          resourceUrlPattern: GOOGLE_CALENDAR_RESOURCE.urlPattern,
+          ui,
+        });
   let values: CalendarConfiguratorValues = { ...spec.initial, ...prefilled };
   const draw = () => ({
     tree: nodes(spec.render({ values, setValues, ui })),
@@ -83,17 +111,20 @@ async function open({
   };
   let drawn = draw();
   await answered();
-  const find = (component: string) => drawn.tree.filter(node => node.component === component);
-  const accessCards = () => find("RadioCards")[0].props as {
-    value: string | null;
-    options: Array<{ value: string; title: string; description: string; disabled?: boolean }>;
-    onChange(value: string): void;
-  };
-  const writeOption = () => accessCards().options.find(option => option.value === "write")!;
+  const find = (component: string) => drawn.tree.filter((node) => node.component === component);
+  const accessCards = () =>
+    find("RadioCards")[0].props as {
+      value: string | null;
+      options: Array<{ value: string; title: string; description: string; disabled?: boolean }>;
+      onChange(value: string): void;
+    };
+  const writeOption = () => accessCards().options.find((option) => option.value === "write")!;
   return {
     ui,
     loadCalendars: (query = "") =>
-      (find("Autocomplete")[0].props.loadOptions as (q: string) => Promise<ConfiguratorOption[]>)(query),
+      (find("Autocomplete")[0].props.loadOptions as (q: string) => Promise<ConfiguratorOption[]>)(
+        query,
+      ),
     chooseCalendar: (calendarId: string | null) =>
       (find("Autocomplete")[0].props.onChange as (id: string | null) => void)(calendarId),
     accessCards,
@@ -131,7 +162,7 @@ describe("Calendar configurator UI", () => {
 
   it.each(["own@example.com", "team@example.com", "limited@example.com"])(
     "restores unset access when switching from a reader calendar to writable calendar %s",
-    async writableId => {
+    async (writableId) => {
       const frame = await open();
       await frame.loadCalendars();
 
@@ -185,10 +216,13 @@ describe("Calendar configurator UI", () => {
 
   it("disables Read and change events immediately when pre-filled with a read-only URL on a reader calendar", async () => {
     const frame = await open({
-      openOn: "https://calendar.google.com/calendar/events%40group.calendar.google.com/?availability=thisCalendar&access=read",
+      openOn:
+        "https://calendar.google.com/calendar/events%40group.calendar.google.com/?availability=thisCalendar&access=read",
     });
 
-    expect(frame.ui.getCalendarAccess).toHaveBeenCalledExactlyOnceWith("events@group.calendar.google.com");
+    expect(frame.ui.getCalendarAccess).toHaveBeenCalledExactlyOnceWith(
+      "events@group.calendar.google.com",
+    );
     expect(frame.accessCards().value).toBe("read");
     expect(frame.writeOption()).toMatchObject({
       disabled: true,
@@ -203,7 +237,8 @@ describe("Calendar configurator UI", () => {
 
   it("keeps Read and change events enabled when pre-filled with a read-only URL on a writable calendar", async () => {
     const frame = await open({
-      openOn: "https://calendar.google.com/calendar/team%40example.com/?availability=thisCalendar&access=read",
+      openOn:
+        "https://calendar.google.com/calendar/team%40example.com/?availability=thisCalendar&access=read",
     });
 
     expect(frame.ui.getCalendarAccess).toHaveBeenCalledExactlyOnceWith("team@example.com");
@@ -222,7 +257,9 @@ describe("Calendar configurator UI", () => {
   it("keeps Read and change events disabled while an unknown-role selection probe is pending and updates on settle", async () => {
     const probe = Promise.withResolvers<"none" | "read" | "write">();
     const frame = await open({
-      calendars: [{ value: "events@group.calendar.google.com", title: "CF Internal Events Calendar" }],
+      calendars: [
+        { value: "events@group.calendar.google.com", title: "CF Internal Events Calendar" },
+      ],
       getCalendarAccess: () => probe.promise,
     });
 
@@ -255,7 +292,9 @@ describe("Calendar configurator UI", () => {
   it("keeps Read and change events disabled when the unknown-role probe fails", async () => {
     const probe = Promise.withResolvers<"none" | "read" | "write">();
     const frame = await open({
-      calendars: [{ value: "events@group.calendar.google.com", title: "CF Internal Events Calendar" }],
+      calendars: [
+        { value: "events@group.calendar.google.com", title: "CF Internal Events Calendar" },
+      ],
       getCalendarAccess: () => probe.promise,
     });
 
@@ -303,9 +342,10 @@ describe("Calendar configurator UI", () => {
     let searches = 0;
     const frame = await open({
       getCalendarAccess: () => probe.promise,
-      listCalendars: async () => searches++ === 0
-        ? [{ value: "team@example.com", title: "Team Calendar" }]
-        : [{ value: "team@example.com", title: "Team Calendar", meta: "writer" }],
+      listCalendars: async () =>
+        searches++ === 0
+          ? [{ value: "team@example.com", title: "Team Calendar" }]
+          : [{ value: "team@example.com", title: "Team Calendar", meta: "writer" }],
     });
 
     frame.chooseAccess("read");
@@ -352,9 +392,16 @@ describe("Calendar configurator UI", () => {
   it("keeps a selected reader calendar read-only when an earlier search reply settles late", async () => {
     const stale = Promise.withResolvers<ConfiguratorOption[]>();
     const frame = await open({
-      listCalendars: query => query === "stale" ? stale.promise : Promise.resolve([
-        { value: "events@group.calendar.google.com", title: "CF Internal Events Calendar", meta: "reader" },
-      ]),
+      listCalendars: (query) =>
+        query === "stale"
+          ? stale.promise
+          : Promise.resolve([
+              {
+                value: "events@group.calendar.google.com",
+                title: "CF Internal Events Calendar",
+                meta: "reader",
+              },
+            ]),
     });
 
     frame.chooseAccess("write");
@@ -367,7 +414,11 @@ describe("Calendar configurator UI", () => {
 
     // The earlier search reply arrives late with a stale writable role (Autocomplete discards it).
     stale.resolve([
-      { value: "events@group.calendar.google.com", title: "CF Internal Events Calendar", meta: "writer" },
+      {
+        value: "events@group.calendar.google.com",
+        title: "CF Internal Events Calendar",
+        meta: "writer",
+      },
     ]);
     await first;
 
@@ -382,16 +433,27 @@ describe("Calendar configurator UI", () => {
   it("ignores an earlier search reply that arrives after a newer search before the user picks", async () => {
     const stale = Promise.withResolvers<ConfiguratorOption[]>();
     const frame = await open({
-      listCalendars: query => query === "stale" ? stale.promise : Promise.resolve([
-        { value: "events@group.calendar.google.com", title: "CF Internal Events Calendar", meta: "reader" },
-      ]),
+      listCalendars: (query) =>
+        query === "stale"
+          ? stale.promise
+          : Promise.resolve([
+              {
+                value: "events@group.calendar.google.com",
+                title: "CF Internal Events Calendar",
+                meta: "reader",
+              },
+            ]),
     });
 
     frame.chooseAccess("write");
     const first = frame.loadCalendars("stale");
     await frame.loadCalendars("fresh");
     stale.resolve([
-      { value: "events@group.calendar.google.com", title: "CF Internal Events Calendar", meta: "writer" },
+      {
+        value: "events@group.calendar.google.com",
+        title: "CF Internal Events Calendar",
+        meta: "writer",
+      },
     ]);
     await first;
 

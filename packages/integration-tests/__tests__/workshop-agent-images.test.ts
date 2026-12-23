@@ -2,7 +2,7 @@
 // itself, live and again when later turns replay the history.
 
 import { z } from "zod";
-import { afterAll, beforeAll, expect, it } from "vitest";
+import { afterAll, beforeAll, expect, it } from "vite-plus/test";
 import { startTestGatekeeperHarness, type Harness } from "../src/harness.js";
 import { scriptedModelRouter } from "../src/mock-model.js";
 import { NetworkInterceptor } from "../src/network-interceptor.js";
@@ -14,7 +14,7 @@ const VISION_MODEL_ID = "@cf/meta/llama-4-scout-17b-16e-instruct";
 
 // A 1x1 PNG.
 const DOT_BASE64 =
-    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
 const DOT = new Uint8Array(Buffer.from(DOT_BASE64, "base64"));
 
 let harness: Harness;
@@ -36,38 +36,59 @@ afterAll(async () => {
 });
 
 const REQUEST = z.object({
-  messages: z.array(z.object({
-    role: z.string(),
-    content: z.union([z.string(), z.array(z.object({
-      type: z.string(),
-      text: z.string().optional(),
-      image_url: z.object({ url: z.string() }).optional(),
-    }))]).nullish(),
-    tool_call_id: z.string().optional(),
-  })),
+  messages: z.array(
+    z.object({
+      role: z.string(),
+      content: z
+        .union([
+          z.string(),
+          z.array(
+            z.object({
+              type: z.string(),
+              text: z.string().optional(),
+              image_url: z.object({ url: z.string() }).optional(),
+            }),
+          ),
+        ])
+        .nullish(),
+      tool_call_id: z.string().optional(),
+    }),
+  ),
 });
 
 // The tool message answering `toolCallId`, and the image URLs pi attaches after it in the user
 // message it adds for a tool result's images.
 function toolResult(request: unknown, toolCallId: string) {
   const messages = REQUEST.parse(request).messages;
-  const index = messages.findIndex(m => m.role === "tool" && m.tool_call_id === toolCallId);
+  const index = messages.findIndex((m) => m.role === "tool" && m.tool_call_id === toolCallId);
   if (index < 0) throw new Error(`No tool result for ${toolCallId}`);
-  const next = messages.slice(index + 1).find(m => m.role !== "tool");
+  const next = messages.slice(index + 1).find((m) => m.role !== "tool");
   const parts = Array.isArray(next?.content) ? next.content : [];
   return {
     text: messages[index]!.content,
-    images: parts[0]?.text === "Attached image(s) from tool result:"
-      ? parts.flatMap(part => part.image_url ? [part.image_url.url] : []) : [],
+    images:
+      parts[0]?.text === "Attached image(s) from tool result:"
+        ? parts.flatMap((part) => (part.image_url ? [part.image_url.url] : []))
+        : [],
   };
 }
 
 it("shows a worktree image to the model, live and on replay", async () => {
   const model = models.script([
-    { toolCall: { id: "look", name: "readFile",
-                  arguments: { workpiece: "ATTACHMENTS", filename: "dot.png" } } },
-    { toolCall: { id: "look-window", name: "readFile",
-                  arguments: { workpiece: "ATTACHMENTS", filename: "dot.png", startLine: 1 } } },
+    {
+      toolCall: {
+        id: "look",
+        name: "readFile",
+        arguments: { workpiece: "ATTACHMENTS", filename: "dot.png" },
+      },
+    },
+    {
+      toolCall: {
+        id: "look-window",
+        name: "readFile",
+        arguments: { workpiece: "ATTACHMENTS", filename: "dot.png", startLine: 1 },
+      },
+    },
     { text: "A dot." },
     { text: "Still a dot." },
   ]);
@@ -80,7 +101,9 @@ it("shows a worktree image to the model, live and on replay", async () => {
   const ws = stack.use(await api.newWorkspace());
 
   const upload = { oid: await ws.uploadBlob(DOT), mimeType: "image/png", name: "dot.png" };
-  const chatId = await ws.newChat("What is this?", VISION_MODEL_ID, "auto", { attachments: [upload] });
+  const chatId = await ws.newChat("What is this?", VISION_MODEL_ID, "auto", {
+    attachments: [upload],
+  });
   await waitFor("the first turn", async () => model.requests.length >= 3 || null);
   await waitForIdleChat(ws, chatId);
 
@@ -90,7 +113,9 @@ it("shows a worktree image to the model, live and on replay", async () => {
   };
   expect(toolResult(model.requests[1], "look")).toEqual(shown);
   // An image has no lines to window.
-  expect(toolResult(model.requests[2], "look-window").text).toContain("is an image, which has no lines");
+  expect(toolResult(model.requests[2], "look-window").text).toContain(
+    "is an image, which has no lines",
+  );
 
   await ws.sendChatMessage(chatId, "And now?", VISION_MODEL_ID);
   await waitFor("the second turn", async () => model.requests.length >= 4 || null);

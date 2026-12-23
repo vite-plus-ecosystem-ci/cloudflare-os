@@ -1,7 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import { editorCost } from "../src/editor-cost";
 import {
-  createReplay, replayChanges, type Grid, type PlannedChange, type QueuedChange,
+  createReplay,
+  replayChanges,
+  type Grid,
+  type PlannedChange,
+  type QueuedChange,
 } from "../src/sheets-simulation";
 import { diceOf, type Dice } from "./doc-fixture";
 import { grid, rect, sheet } from "./sheets-fixture";
@@ -10,13 +14,19 @@ import { grid, rect, sheet } from "./sheets-fixture";
 const SPREADSHEET = "spreadsheet-1";
 
 /** A queued batch of `changes`, recording the titles in `sheets` of the sheets it acts on. */
-function queued(id: number, changes: PlannedChange[], sheets: Record<string, string> = {}): QueuedChange {
+function queued(
+  id: number,
+  changes: PlannedChange[],
+  sheets: Record<string, string> = {},
+): QueuedChange {
   return {
     id,
     action: {
       kind: "updateSpreadsheet",
       payload: {
-        changes, sheets, marker: { id: id + 100, token: `token-${id}` },
+        changes,
+        sheets,
+        marker: { id: id + 100, token: `token-${id}` },
         guard: { sha256: "", after: [] },
       },
     },
@@ -40,7 +50,8 @@ function foldedAsReplayed(base: () => Grid, changes: readonly QueuedChange[]) {
   let expected = result.kind === "complete" ? result.value : result.partial;
   expect(fold.refused).toEqual([]);
   expect(fold.stopped).toEqual(
-    result.kind === "complete" ? undefined : { record: result.unsupported, reason: result.reason });
+    result.kind === "complete" ? undefined : { record: result.unsupported, reason: result.reason },
+  );
   expect(fold.entity).toEqual(expected);
   expect(Object.keys(fold.entity!)).toEqual(["sheets", "cells", "formats", "sizes", "log"]);
   for (let map of ["cells", "formats", "sizes"] as const) {
@@ -50,17 +61,35 @@ function foldedAsReplayed(base: () => Grid, changes: readonly QueuedChange[]) {
 }
 
 /** The two sheets generated queues change. */
-const twoSheets = () => grid([sheet(0, "Sales"), sheet(1, "Notes", { rowCount: 8, columnCount: 4 })]);
+const twoSheets = () =>
+  grid([sheet(0, "Sales"), sheet(1, "Notes", { rowCount: 8, columnCount: 4 })]);
 
 /** The sheets a generated queue has made so far, were every change of it to apply. */
 type Believed = { sheets: { id: number; title: string }[]; minted: number };
 
 /** The kinds of change a queue is generated from, the ones that enter cells the likeliest. */
 const KINDS = [
-  "writeCells", "writeCells", "writeCells", "clearRange", "formatCells", "formatCells", "borders",
-  "mergeCells", "unmergeCells", "addSheet", "renameSheet", "duplicateSheet", "duplicateSheet",
-  "deleteSheet", "insertRows", "insertColumns", "deleteRows", "deleteColumns", "resizeRows",
-  "resizeColumns", "freeze",
+  "writeCells",
+  "writeCells",
+  "writeCells",
+  "clearRange",
+  "formatCells",
+  "formatCells",
+  "borders",
+  "mergeCells",
+  "unmergeCells",
+  "addSheet",
+  "renameSheet",
+  "duplicateSheet",
+  "duplicateSheet",
+  "deleteSheet",
+  "insertRows",
+  "insertColumns",
+  "deleteRows",
+  "deleteColumns",
+  "resizeRows",
+  "resizeColumns",
+  "freeze",
 ] as const;
 
 /**
@@ -71,8 +100,10 @@ const KINDS = [
 function generatedChange(dice: Dice, believed: Believed): PlannedChange {
   let on = dice.pick(believed.sheets);
   let sheetId = dice.below(20) === 0 ? 99 : on.id;
-  let area = dice.below(20) === 0 ? rect(500, 0)
-    : rect(dice.below(6), dice.below(3), 1 + dice.below(3), 1 + dice.below(2));
+  let area =
+    dice.below(20) === 0
+      ? rect(500, 0)
+      : rect(dice.below(6), dice.below(3), 1 + dice.below(3), 1 + dice.below(2));
   let start = dice.below(5);
   let count = 1 + dice.below(2);
   let kind = dice.pick(KINDS);
@@ -80,7 +111,15 @@ function generatedChange(dice: Dice, believed: Believed): PlannedChange {
     case "writeCells": {
       let values = Array.from({ length: area.endRow - area.startRow }, () =>
         Array.from({ length: area.endColumn - area.startColumn }, () =>
-          dice.pick([dice.below(100), `text ${dice.below(100)}`, "=A1+B2", "=SUM(Notes!A1:B2)", true])));
+          dice.pick([
+            dice.below(100),
+            `text ${dice.below(100)}`,
+            "=A1+B2",
+            "=SUM(Notes!A1:B2)",
+            true,
+          ]),
+        ),
+      );
       return { op: kind, sheetId, rect: area, values };
     }
     case "clearRange":
@@ -89,18 +128,37 @@ function generatedChange(dice: Dice, believed: Believed): PlannedChange {
     case "unmergeCells":
       return { op: kind, sheetId, rect: area, merges: dice.pick([[], [area]]) };
     case "formatCells":
-      return { op: kind, sheetId, rect: area, format: dice.pick([{ bold: true }, { italic: null, fontSize: 12 }]) };
+      return {
+        op: kind,
+        sheetId,
+        rect: area,
+        format: dice.pick([{ bold: true }, { italic: null, fontSize: 12 }]),
+      };
     case "borders":
       return {
-        op: "formatCells", sheetId, rect: area,
-        format: { borders: dice.pick([{ top: { style: "SOLID" } }, { left: null, innerHorizontal: { style: "DOTTED" } }]) },
+        op: "formatCells",
+        sheetId,
+        rect: area,
+        format: {
+          borders: dice.pick([
+            { top: { style: "SOLID" } },
+            { left: null, innerHorizontal: { style: "DOTTED" } },
+          ]),
+        },
       };
     case "mergeCells":
       return { op: kind, sheetId, rect: area, merge: dice.pick(["ALL", "ROWS", "COLUMNS"]) };
     case "addSheet": {
       let added = { id: ++believed.minted, title: `Added ${believed.minted}` };
       believed.sheets.push(added);
-      return { op: kind, sheetId: added.id, title: added.title, index: dice.below(3), rowCount: 5, columnCount: 3 };
+      return {
+        op: kind,
+        sheetId: added.id,
+        title: added.title,
+        index: dice.below(3),
+        rowCount: 5,
+        columnCount: 3,
+      };
     }
     case "renameSheet": {
       let title = dice.below(4) === 0 ? "Sales" : `Renamed ${++believed.minted}`;
@@ -119,7 +177,8 @@ function generatedChange(dice: Dice, believed: Believed): PlannedChange {
     case "resizeColumns":
       return { op: kind, sheetId, start, count, size: 20 + dice.below(100) };
     case "freeze":
-      return dice.below(2) === 0 ? { op: kind, sheetId, rows: dice.below(3) }
+      return dice.below(2) === 0
+        ? { op: kind, sheetId, rows: dice.below(3) }
         : { op: kind, sheetId, rows: dice.below(2), columns: dice.below(3) };
     default:
       return { op: kind, sheetId, start, count };
@@ -132,12 +191,24 @@ function generatedChange(dice: Dice, believed: Believed): PlannedChange {
  * of them has.
  */
 function generatedQueue(dice: Dice): QueuedChange[] {
-  let believed: Believed = { sheets: [{ id: 0, title: "Sales" }, { id: 1, title: "Notes" }], minted: 100 };
+  let believed: Believed = {
+    sheets: [
+      { id: 0, title: "Sales" },
+      { id: 1, title: "Notes" },
+    ],
+    minted: 100,
+  };
   return Array.from({ length: 1 + dice.below(6) }, (_batch, at) => {
     let titles = new Map(believed.sheets.map(({ id, title }) => [id, title]));
     let changes = Array.from({ length: 1 + dice.below(3) }, () => generatedChange(dice, believed));
-    let recorded = dice.below(2) === 0 ? [] : changes.flatMap(({ sheetId }) =>
-      titles.has(sheetId) ? [[sheetId, dice.below(30) === 0 ? "Elsewhere" : titles.get(sheetId)!] as const] : []);
+    let recorded =
+      dice.below(2) === 0
+        ? []
+        : changes.flatMap(({ sheetId }) =>
+            titles.has(sheetId)
+              ? [[sheetId, dice.below(30) === 0 ? "Elsewhere" : titles.get(sheetId)!] as const]
+              : [],
+          );
     return queued(at + 1, changes, Object.fromEntries(recorded));
   });
 }
@@ -229,16 +300,25 @@ describe("Sheets replay store", () => {
       { op: "writeCells", sheetId: 0, rect: rect(1, 1), values: [["half"]] },
       { op: "clearRange", sheetId: 5, rect: rect(0, 0) },
     ]);
-    let fold = foldedAsReplayed(() => grid([sheet(0, "Sales")]), [queued(1, [writeA1(1)]), stopped, queued(3, [writeA1(3)])]);
+    let fold = foldedAsReplayed(
+      () => grid([sheet(0, "Sales")]),
+      [queued(1, [writeA1(1)]), stopped, queued(3, [writeA1(3)])],
+    );
 
-    expect(fold.stopped).toEqual({ record: stopped, reason: "change 2 (clearRange): the spreadsheet has no sheet with ID 5" });
+    expect(fold.stopped).toEqual({
+      record: stopped,
+      reason: "change 2 (clearRange): the spreadsheet has no sheet with ID 5",
+    });
     expect([...fold.entity!.cells]).toEqual([["0:b0:b0", { input: 1, at: 0, by: 1 }]]);
     expect("keys" in fold.entity!).toBe(false);
   });
 
   it("leaves the grid as it was when a batch of several stops at its first change", () => {
     let stopped = queued(2, [{ op: "clearRange", sheetId: 5, rect: rect(0, 0) }, writeA1(2)]);
-    let fold = foldedAsReplayed(() => grid([sheet(0, "Sales")]), [queued(1, [writeA1(1)]), stopped]);
+    let fold = foldedAsReplayed(
+      () => grid([sheet(0, "Sales")]),
+      [queued(1, [writeA1(1)]), stopped],
+    );
 
     expect(fold.stopped?.record).toBe(stopped);
     expect([...fold.entity!.cells]).toEqual([["0:b0:b0", { input: 1, at: 0, by: 1 }]]);
@@ -251,29 +331,53 @@ describe("Sheets replay store", () => {
       { op: "deleteSheet", sheetId: 0, rowCount: 20, columnCount: 6 },
       { op: "resizeRows", sheetId: 9, start: 0, count: 1, size: 40 },
     ]);
-    let fold = foldedAsReplayed(() => grid([sheet(0, "Sales")]), [
-      queued(1, [
-        { op: "writeCells", sheetId: 0, rect: rect(0, 0, 3, 2), values: [[1, 2], [3, "=A1"], [5, 6]] },
-        { op: "resizeRows", sheetId: 0, start: 2, count: 1, size: 30 },
-      ]),
-      queued(2, [{ op: "formatCells", sheetId: 0, rect: rect(4, 0, 1, 3), format: { bold: true } }]),
-      queued(3, [
-        { op: "insertRows", sheetId: 0, start: 1, count: 2 },
-        { op: "duplicateSheet", sheetId: 0, newSheetId: 5, title: "Copy", index: 1 },
-        { op: "writeCells", sheetId: 5, rect: rect(1, 0), values: [["between"]] },
-      ]),
-      stopped,
-    ]);
+    let fold = foldedAsReplayed(
+      () => grid([sheet(0, "Sales")]),
+      [
+        queued(1, [
+          {
+            op: "writeCells",
+            sheetId: 0,
+            rect: rect(0, 0, 3, 2),
+            values: [
+              [1, 2],
+              [3, "=A1"],
+              [5, 6],
+            ],
+          },
+          { op: "resizeRows", sheetId: 0, start: 2, count: 1, size: 30 },
+        ]),
+        queued(2, [
+          { op: "formatCells", sheetId: 0, rect: rect(4, 0, 1, 3), format: { bold: true } },
+        ]),
+        queued(3, [
+          { op: "insertRows", sheetId: 0, start: 1, count: 2 },
+          { op: "duplicateSheet", sheetId: 0, newSheetId: 5, title: "Copy", index: 1 },
+          { op: "writeCells", sheetId: 5, rect: rect(1, 0), values: [["between"]] },
+        ]),
+        stopped,
+      ],
+    );
 
-    expect(fold.stopped).toEqual({ record: stopped, reason: "change 4 (resizeRows): the spreadsheet has no sheet with ID 9" });
-    expect(fold.entity?.sheets.map(({ id, title, rowCount }) => [id, title, rowCount]))
-      .toEqual([[0, "Sales", 22], [5, "Copy", 22]]);
+    expect(fold.stopped).toEqual({
+      record: stopped,
+      reason: "change 4 (resizeRows): the spreadsheet has no sheet with ID 9",
+    });
+    expect(fold.entity?.sheets.map(({ id, title, rowCount }) => [id, title, rowCount])).toEqual([
+      [0, "Sales", 22],
+      [5, "Copy", 22],
+    ]);
     // The six cells written, their copies, the cell written between the copy's inserted rows, and
     // the three formats and their copies; the row given a size, and its copy.
     expect(fold.entity?.cells.size).toBe(13);
-    expect([...fold.entity!.cells.values()].filter(entry => entry.by > 1)).toEqual([{ input: "between", at: 2, by: 3 }]);
+    expect([...fold.entity!.cells.values()].filter((entry) => entry.by > 1)).toEqual([
+      { input: "between", at: 2, by: 3 },
+    ]);
     expect(fold.entity?.formats.size).toBe(6);
-    expect([...fold.entity!.sizes]).toEqual([["0:rows:b2", 30], ["5:rows:b2", 30]]);
+    expect([...fold.entity!.sizes]).toEqual([
+      ["0:rows:b2", 30],
+      ["5:rows:b2", 30],
+    ]);
     expect(fold.entity?.log).toHaveLength(2);
   });
 
@@ -300,7 +404,12 @@ describe("Sheets replay store", () => {
   // fault, and may have left a part of the change in the grid, which is dropped with the fold.
   it("throws an error that is not a conflict, as replayChanges does", () => {
     // One row of values for a rectangle of two.
-    let malformed: PlannedChange = { op: "writeCells", sheetId: 0, rect: rect(0, 0, 2, 1), values: [[1]] };
+    let malformed: PlannedChange = {
+      op: "writeCells",
+      sheetId: 0,
+      rect: rect(0, 0, 2, 1),
+      values: [[1]],
+    };
     for (let changes of [
       [queued(1, [malformed])],
       [queued(1, [writeA1(1)]), queued(2, [writeA1(2), malformed])],

@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import { metered, unmetered } from "../scripts/pdfium-meter";
 
 const PACKAGE_DIR = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -12,19 +12,27 @@ const SOURCE_DIR = join(PACKAGE_DIR, "src");
 const VENDOR_DIR = join(PACKAGE_DIR, "vendor/pdfium");
 
 /** The committed build: the upstream `pdfium.wasm` with the work counter added. */
-const BUILD = { bytes: 5_817_418, sha256: "ad5d52ee9bd09e3a4a5fd81db397e9202b3c58049612530a24fdbcbf2a3ee10d" };
+const BUILD = {
+  bytes: 5_817_418,
+  sha256: "ad5d52ee9bd09e3a4a5fd81db397e9202b3c58049612530a24fdbcbf2a3ee10d",
+};
 /** `lib/pdfium.wasm` of the release's archive, whose provenance the vendor README says how to verify. */
-const UPSTREAM = { bytes: 5_585_328, sha256: "0a7f7ec0a395264fd6f4354ff9caabe2b36f64b7c6d1f492d6ff313d573c7378" };
+const UPSTREAM = {
+  bytes: 5_585_328,
+  sha256: "0a7f7ec0a395264fd6f4354ff9caabe2b36f64b7c6d1f492d6ff313d573c7378",
+};
 
 /** The sha256 of each file taken from the release's archive as it is. */
 const ARCHIVE_SHA256: Record<string, string> = {
-  "LICENSE": "ba26c1263131696b86c10496b5066b918a20b7161822a80c274d0080105f6c93",
-  "VERSION": "5a8a04893fa6b762d3826f5304249b75cf8f8044e3601eb102aa07bedc58df14",
+  LICENSE: "ba26c1263131696b86c10496b5066b918a20b7161822a80c274d0080105f6c93",
+  VERSION: "5a8a04893fa6b762d3826f5304249b75cf8f8044e3601eb102aa07bedc58df14",
   "args.gn": "bcbf4745d8268e198b9d1e100897bc631f7b86971491c603c61cf77211f8ee39",
   "licenses/abseil.txt": "c79a7fea0e3cac04cd43f20e7b648e5a0ff8fa5344e644b0ee09ca1162b62747",
   "licenses/agg23.txt": "c110d3ea2ad77467ce0dcff7d3337e6c8be8049a5103f4b9bd5fd911a77972e5",
-  "licenses/dragonbox-Apache2-LLVM.txt": "9e45e856bedccee9f67254082ca11851d954de2fed7448c4bed19ad9aab99a91",
-  "licenses/dragonbox-Boost.txt": "c9bff75738922193e67fa726fa225535870d2aa1059f91452c411736284ad566",
+  "licenses/dragonbox-Apache2-LLVM.txt":
+    "9e45e856bedccee9f67254082ca11851d954de2fed7448c4bed19ad9aab99a91",
+  "licenses/dragonbox-Boost.txt":
+    "c9bff75738922193e67fa726fa225535870d2aa1059f91452c411736284ad566",
   "licenses/fast_float.txt": "e562f3f974ced7e69dd1db77b820b36bcf8f30377f1aa105723fba449c53c4e6",
   "licenses/freetype.txt": "f4b133e25df1f86ad3ffea453aa0e613f0474f34778dbbb3e437e7b2724937d8",
   "licenses/harfbuzz.txt": "ba8f810f2455c2f08e2d56bb49b72f37fcf68f1f4fade38977cfd7372050ad64",
@@ -60,21 +68,61 @@ const NOTICES_OPENING = [
 
 /** Everything the build asks of its host, in the order it imports them: functions, all of them. */
 const BUILD_IMPORTS = [
-  "env.emscripten_resize_heap", "env._emscripten_memcpy_js", "env._abort_js", "env.emscripten_date_now",
-  "env._tzset_js", "wasi_snapshot_preview1.environ_sizes_get", "wasi_snapshot_preview1.environ_get",
-  "env.__syscall_openat", "env.__syscall_fcntl64", "env.__syscall_ioctl", "wasi_snapshot_preview1.fd_write",
-  "wasi_snapshot_preview1.fd_read", "wasi_snapshot_preview1.fd_close", "env.emscripten_err",
-  "env.__syscall_fstat64", "env.__syscall_stat64", "env.__syscall_newfstatat", "env.__syscall_lstat64",
-  "env._emscripten_throw_longjmp", "env.invoke_viii", "env.invoke_ii", "env.invoke_iii", "env.invoke_iiii",
-  "env.__syscall_getdents64", "env.invoke_iiiii", "env.__syscall_unlinkat", "env.__syscall_rmdir",
-  "wasi_snapshot_preview1.fd_sync", "env._localtime_js", "env._gmtime_js", "wasi_snapshot_preview1.fd_seek",
-  "env._munmap_js", "env._mmap_js", "env.__syscall_ftruncate64",
+  "env.emscripten_resize_heap",
+  "env._emscripten_memcpy_js",
+  "env._abort_js",
+  "env.emscripten_date_now",
+  "env._tzset_js",
+  "wasi_snapshot_preview1.environ_sizes_get",
+  "wasi_snapshot_preview1.environ_get",
+  "env.__syscall_openat",
+  "env.__syscall_fcntl64",
+  "env.__syscall_ioctl",
+  "wasi_snapshot_preview1.fd_write",
+  "wasi_snapshot_preview1.fd_read",
+  "wasi_snapshot_preview1.fd_close",
+  "env.emscripten_err",
+  "env.__syscall_fstat64",
+  "env.__syscall_stat64",
+  "env.__syscall_newfstatat",
+  "env.__syscall_lstat64",
+  "env._emscripten_throw_longjmp",
+  "env.invoke_viii",
+  "env.invoke_ii",
+  "env.invoke_iii",
+  "env.invoke_iiii",
+  "env.__syscall_getdents64",
+  "env.invoke_iiiii",
+  "env.__syscall_unlinkat",
+  "env.__syscall_rmdir",
+  "wasi_snapshot_preview1.fd_sync",
+  "env._localtime_js",
+  "env._gmtime_js",
+  "wasi_snapshot_preview1.fd_seek",
+  "env._munmap_js",
+  "env._mmap_js",
+  "env.__syscall_ftruncate64",
 ];
 
 /** The counter's instructions where global `counter` is the counter. */
 function tick(counter: number): number[] {
   // global.get, i32.const 1, i32.sub, global.set, global.get, i32.eqz, if, unreachable, end
-  return [0x23, counter, 0x41, 0x01, 0x6b, 0x24, counter, 0x23, counter, 0x45, 0x04, 0x40, 0x00, 0x0b];
+  return [
+    0x23,
+    counter,
+    0x41,
+    0x01,
+    0x6b,
+    0x24,
+    counter,
+    0x23,
+    counter,
+    0x45,
+    0x04,
+    0x40,
+    0x00,
+    0x0b,
+  ];
 }
 
 /**
@@ -92,8 +140,8 @@ const LOOPING = [
   [0x06, 0x06, 0x01, 0x7f, 0x01, 0x41, 0x00, 0x0b],
   [0x07, 0x07, 0x01, 0x03, 0x72, 0x75, 0x6e, 0x00, 0x00],
   [
-    0x0a, 0x17, 0x01, 0x15, 0x01, 0x01, 0x7f, 0x03, 0x40, 0x20, 0x01, 0x41, 0x01, 0x6a, 0x22, 0x01, 0x20, 0x00,
-    0x49, 0x0d, 0x00, 0x0b, 0x20, 0x01, 0x0b,
+    0x0a, 0x17, 0x01, 0x15, 0x01, 0x01, 0x7f, 0x03, 0x40, 0x20, 0x01, 0x41, 0x01, 0x6a, 0x22, 0x01,
+    0x20, 0x00, 0x49, 0x0d, 0x00, 0x0b, 0x20, 0x01, 0x0b,
   ],
 ];
 /** An import section that imports a global, `e.g`, an immutable i32. */
@@ -104,10 +152,10 @@ const GLOBAL_IMPORT = [0x02, 0x08, 0x01, 0x01, 0x65, 0x01, 0x67, 0x03, 0x7f, 0x0
  * imported and exported again as `r` and `p`.
  */
 const THUNKS = [
-  0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00,
-  0x01, 0x0e, 0x02, 0x60, 0x04, 0x7f, 0x7f, 0x7f, 0x7f, 0x01, 0x7f, 0x60, 0x01, 0x7f, 0x01, 0x7f,
-  0x02, 0x0d, 0x02, 0x01, 0x65, 0x01, 0x72, 0x00, 0x00, 0x01, 0x65, 0x01, 0x70, 0x00, 0x01,
-  0x07, 0x09, 0x02, 0x01, 0x72, 0x00, 0x00, 0x01, 0x70, 0x00, 0x01,
+  0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00, 0x01, 0x0e, 0x02, 0x60, 0x04, 0x7f, 0x7f, 0x7f,
+  0x7f, 0x01, 0x7f, 0x60, 0x01, 0x7f, 0x01, 0x7f, 0x02, 0x0d, 0x02, 0x01, 0x65, 0x01, 0x72, 0x00,
+  0x00, 0x01, 0x65, 0x01, 0x70, 0x00, 0x01, 0x07, 0x09, 0x02, 0x01, 0x72, 0x00, 0x00, 0x01, 0x70,
+  0x00, 0x01,
 ];
 
 /** Reads text that must be UTF-8, and leaves every byte of it in what it gives. */
@@ -161,7 +209,9 @@ type ModuleState = {
 function moduleState(bytes: Uint8Array): ModuleState {
   let at = 8;
   let leb = (): number => {
-    let value = 0, shift = 0, byte: number;
+    let value = 0,
+      shift = 0,
+      byte: number;
     do {
       byte = bytes[at++]!;
       value += (byte & 0x7f) * 2 ** shift;
@@ -170,15 +220,26 @@ function moduleState(bytes: Uint8Array): ModuleState {
     return value;
   };
   let skipLeb = () => {
-    while (bytes[at++]! & 0x80) { /* to the number's last byte */ }
+    while (bytes[at++]! & 0x80) {
+      /* to the number's last byte */
+    }
   };
   let state: ModuleState = {
     bodies: 0,
     instructions: {
-      "table.set": 0, "table.grow": 0, "table.fill": 0, "table.copy": 0, "table.init": 0,
-      "memory.grow": 0, "memory.copy": 0, "memory.fill": 0,
+      "table.set": 0,
+      "table.grow": 0,
+      "table.fill": 0,
+      "table.copy": 0,
+      "table.init": 0,
+      "memory.grow": 0,
+      "memory.copy": 0,
+      "memory.fill": 0,
     },
-    globals: [], tables: 0, memories: 0, exported: [],
+    globals: [],
+    tables: 0,
+    memories: 0,
+    exported: [],
   };
   let count = (name: string) => {
     state.instructions[name]!++;
@@ -255,8 +316,14 @@ function moduleState(bytes: Uint8Array): ModuleState {
           throw new Error(`an instruction this does not follow, 0xfc ${sub}, at ${at}`);
         }
       } else if (
-        (op >= 0x45 && op <= 0xc4) || op <= 0x01 || op === 0x05 || op === 0x0b || op === 0x0f ||
-        op === 0x1a || op === 0x1b || op === 0xd1
+        (op >= 0x45 && op <= 0xc4) ||
+        op <= 0x01 ||
+        op === 0x05 ||
+        op === 0x0b ||
+        op === 0x0f ||
+        op === 0x1a ||
+        op === 0x1b ||
+        op === 0xd1
       ) {
         // Nothing follows it.
       } else {
@@ -267,7 +334,8 @@ function moduleState(bytes: Uint8Array): ModuleState {
     state.bodies++;
   };
   while (at < bytes.length) {
-    let id = bytes[at++]!, size = leb();
+    let id = bytes[at++]!,
+      size = leb();
     let end = at + size;
     if (id === 4) state.tables = leb();
     if (id === 5) state.memories = leb();
@@ -276,9 +344,11 @@ function moduleState(bytes: Uint8Array): ModuleState {
         at++;
         let mutable = bytes[at++] === 1;
         // The value it begins with: a constant, here always an i32's, and `end`.
-        if (bytes[at++] !== 0x41) throw new Error(`a global that does not begin as an i32 constant, at ${at}`);
+        if (bytes[at++] !== 0x41)
+          throw new Error(`a global that does not begin as an i32 constant, at ${at}`);
         skipLeb();
-        if (bytes[at++] !== 0x0b) throw new Error(`a global's first value is more than a constant, at ${at}`);
+        if (bytes[at++] !== 0x0b)
+          throw new Error(`a global's first value is more than a constant, at ${at}`);
         state.globals.push({ mutable });
       }
     }
@@ -287,8 +357,14 @@ function moduleState(bytes: Uint8Array): ModuleState {
         let length = leb();
         let name = new TextDecoder().decode(bytes.subarray(at, at + length));
         at += length;
-        let kind = bytes[at++]!, index = leb();
-        if (kind !== 0) state.exported.push({ name, kind: (["table", "memory", "global"] as const)[kind - 1]!, index });
+        let kind = bytes[at++]!,
+          index = leb();
+        if (kind !== 0)
+          state.exported.push({
+            name,
+            kind: (["table", "memory", "global"] as const)[kind - 1]!,
+            index,
+          });
       }
     }
     if (id === 10) {
@@ -308,12 +384,18 @@ function moduleState(bytes: Uint8Array): ModuleState {
  * UTF-8 but FreeType's, which is ISO-8859-1, so that the whole is UTF-8.
  */
 function notices(): string {
-  let names = ["LICENSE", ...readdirSync(join(VENDOR_DIR, "licenses")).toSorted().map(name => `licenses/${name}`)];
-  let parts = names.map(name => {
+  let names = [
+    "LICENSE",
+    ...readdirSync(join(VENDOR_DIR, "licenses"))
+      .toSorted()
+      .map((name) => `licenses/${name}`),
+  ];
+  let parts = names.map((name) => {
     let bytes = vendored(name);
-    let text = name === "licenses/freetype.txt"
-      ? Array.from(bytes, byte => String.fromCharCode(byte)).join("")
-      : UTF8.decode(bytes);
+    let text =
+      name === "licenses/freetype.txt"
+        ? Array.from(bytes, (byte) => String.fromCharCode(byte)).join("")
+        : UTF8.decode(bytes);
     return `==== ${name} ====\n${text}${text.endsWith("\n") ? "" : "\n"}\n`;
   });
   return `${NOTICES_OPENING.join("\n")}\n\n${parts.join("")}`;
@@ -348,8 +430,14 @@ describe("the vendored PDFium build", () => {
     expect(state.bodies).toBe(6686);
     // The code writes no table, never grows the memory, and moves no bytes in bulk by itself.
     expect(state.instructions).toEqual({
-      "table.set": 0, "table.grow": 0, "table.fill": 0, "table.copy": 0, "table.init": 0,
-      "memory.grow": 0, "memory.copy": 0, "memory.fill": 0,
+      "table.set": 0,
+      "table.grow": 0,
+      "table.fill": 0,
+      "table.copy": 0,
+      "table.init": 0,
+      "memory.grow": 0,
+      "memory.copy": 0,
+      "memory.fill": 0,
     });
     // Three globals, all its own and all mutable, of which only the last, the counter, is exported.
     expect(state.globals).toEqual([{ mutable: true }, { mutable: true }, { mutable: true }]);
@@ -362,8 +450,8 @@ describe("the vendored PDFium build", () => {
     ]);
     // Nothing but functions is imported: no global, table or memory comes from outside.
     let imports = WebAssembly.Module.imports(compiled(build));
-    expect(imports.map(entry => entry.kind)).toEqual(BUILD_IMPORTS.map(() => "function"));
-    expect(imports.map(entry => `${entry.module}.${entry.name}`)).toEqual(BUILD_IMPORTS);
+    expect(imports.map((entry) => entry.kind)).toEqual(BUILD_IMPORTS.map(() => "function"));
+    expect(imports.map((entry) => `${entry.module}.${entry.name}`)).toEqual(BUILD_IMPORTS);
     expect(BUILD_IMPORTS).toHaveLength(34);
   });
 });
@@ -381,14 +469,16 @@ describe("the work counter", () => {
     expect([...counted.subarray(places[0]! - 3, places[0])]).toEqual([0x01, 0x01, 0x7f]);
     expect([...counted.subarray(places[1]! - 2, places[1])]).toEqual([0x03, 0x40]);
     expect(WebAssembly.Module.exports(compiled(counted))).toEqual([
-      { name: "run", kind: "function" }, { name: "work", kind: "global" },
+      { name: "run", kind: "function" },
+      { name: "work", kind: "global" },
     ]);
     expect([...unmetered(counted)]).toEqual([...looping]);
   });
 
   it("ends a call when it comes to zero, and not before", () => {
     let { run, work } = new WebAssembly.Instance(compiled(counted)).exports as {
-      run: (passes: number) => number; work: WebAssembly.Global;
+      run: (passes: number) => number;
+      work: WebAssembly.Global;
     };
     // One for the function's start and one a pass.
     work.value = 12;
@@ -414,13 +504,18 @@ describe("the work counter", () => {
     // every place and is the last global, and nothing outside can set it.
     let exports = found(counted, [0x07, 0x0e, 0x02, 0x03, 0x72, 0x75, 0x6e]);
     expect(exports).toHaveLength(1);
-    let unexported = Uint8Array.from([...counted.subarray(0, exports[0]), ...counted.subarray(exports[0]! + 16)]);
+    let unexported = Uint8Array.from([
+      ...counted.subarray(0, exports[0]),
+      ...counted.subarray(exports[0]! + 16),
+    ]);
     expect(WebAssembly.validate(unexported)).toBe(true);
     expect(() => unmetered(unexported)).toThrow("the last export is not the work counter");
   });
 
   it("is not added to a module that imports a global", () => {
-    let importing = Uint8Array.from([...LOOPING.slice(0, 2), GLOBAL_IMPORT, ...LOOPING.slice(2)].flat());
+    let importing = Uint8Array.from(
+      [...LOOPING.slice(0, 2), GLOBAL_IMPORT, ...LOOPING.slice(2)].flat(),
+    );
     expect(WebAssembly.validate(importing)).toBe(true);
     expect(() => metered(importing)).toThrow("imports something that is not a function");
   });
@@ -436,7 +531,10 @@ describe("the thunks", () => {
   it("make two JavaScript functions into functions a table holds", () => {
     let seen: number[][] = [];
     let module = compiled(Uint8Array.from(THUNKS));
-    expect(WebAssembly.Module.exports(module)).toEqual([{ name: "r", kind: "function" }, { name: "p", kind: "function" }]);
+    expect(WebAssembly.Module.exports(module)).toEqual([
+      { name: "r", kind: "function" },
+      { name: "p", kind: "function" },
+    ]);
     let { r, p } = new WebAssembly.Instance(module, {
       e: {
         r: (...args: number[]) => {
@@ -462,15 +560,37 @@ describe("the vendored notices", () => {
   it("are the archive's files, unchanged, and the four it lacks", () => {
     let names = readdirSync(join(VENDOR_DIR, "licenses")).toSorted();
     expect(names).toEqual([
-      "abseil.txt", "agg23.txt", "brotli.txt", "dragonbox-Apache2-LLVM.txt", "dragonbox-Boost.txt",
-      "emscripten.txt", "fast_float.txt", "freetype.txt", "harfbuzz.txt", "highway.txt", "icu.txt", "lcms.txt",
-      "libjpeg_turbo.ijg", "libjpeg_turbo.md", "libopenjpeg.txt", "libpng.txt", "musl.txt", "openjpeg.txt",
-      "pdfium.txt", "simdutf.txt", "zlib.txt",
+      "abseil.txt",
+      "agg23.txt",
+      "brotli.txt",
+      "dragonbox-Apache2-LLVM.txt",
+      "dragonbox-Boost.txt",
+      "emscripten.txt",
+      "fast_float.txt",
+      "freetype.txt",
+      "harfbuzz.txt",
+      "highway.txt",
+      "icu.txt",
+      "lcms.txt",
+      "libjpeg_turbo.ijg",
+      "libjpeg_turbo.md",
+      "libopenjpeg.txt",
+      "libpng.txt",
+      "musl.txt",
+      "openjpeg.txt",
+      "pdfium.txt",
+      "simdutf.txt",
+      "zlib.txt",
     ]);
     let pinned = { ...ARCHIVE_SHA256, ...ADDED_SHA256 };
-    expect(Object.keys(pinned).filter(name => name.startsWith("licenses/")).toSorted())
-      .toEqual(names.map(name => `licenses/${name}`));
-    expect(Object.fromEntries(Object.keys(pinned).map(name => [name, sha256(vendored(name))]))).toEqual(pinned);
+    expect(
+      Object.keys(pinned)
+        .filter((name) => name.startsWith("licenses/"))
+        .toSorted(),
+    ).toEqual(names.map((name) => `licenses/${name}`));
+    expect(
+      Object.fromEntries(Object.keys(pinned).map((name) => [name, sha256(vendored(name))])),
+    ).toEqual(pinned);
   });
 
   it("are gathered in NOTICES.txt, which says what was changed in the build", () => {
@@ -482,19 +602,24 @@ describe("the vendored notices", () => {
 });
 
 describe("the sources", () => {
-  let sources = readdirSync(SOURCE_DIR).filter(name => name.endsWith(".ts"))
-    .map(name => ({ name, text: readFileSync(join(SOURCE_DIR, name), "utf8") }));
-  let source = (name: string) => sources.find(file => file.name === name)!.text;
+  let sources = readdirSync(SOURCE_DIR)
+    .filter((name) => name.endsWith(".ts"))
+    .map((name) => ({ name, text: readFileSync(join(SOURCE_DIR, name), "utf8") }));
+  let source = (name: string) => sources.find((file) => file.name === name)!.text;
 
   it("name the binaries in pdfium-module.ts alone, each in a dynamic import", () => {
-    expect(sources.filter(({ text }) => /\.wasm["'`?]/.test(text)).map(({ name }) => name)).toEqual(["pdfium-module.ts"]);
-    expect([...source("pdfium-module.ts").matchAll(/\bimport\(([^)]*)\)/g)].map(match => match[1])).toEqual([
-      '"../vendor/pdfium/pdfium-metered.wasm"', '"./pdfium-thunks.wasm"',
-    ]);
+    expect(sources.filter(({ text }) => /\.wasm["'`?]/.test(text)).map(({ name }) => name)).toEqual(
+      ["pdfium-module.ts"],
+    );
+    expect(
+      [...source("pdfium-module.ts").matchAll(/\bimport\(([^)]*)\)/g)].map((match) => match[1]),
+    ).toEqual(['"../vendor/pdfium/pdfium-metered.wasm"', '"./pdfium-thunks.wasm"']);
   });
 
   it("import the notices in worker.ts, which is what puts them in the bundle that carries the build", () => {
-    expect(sources.filter(({ text }) => text.includes("NOTICES.txt")).map(({ name }) => name)).toEqual(["worker.ts"]);
+    expect(
+      sources.filter(({ text }) => text.includes("NOTICES.txt")).map(({ name }) => name),
+    ).toEqual(["worker.ts"]);
     expect(source("worker.ts")).toContain('\nimport "../vendor/pdfium/NOTICES.txt";\n');
   });
 });

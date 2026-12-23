@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import { MarkdownWriter, escapeMarkdownText, renderTable, safeLinkTarget } from "../src/markdown";
 
 describe("escapeMarkdownText", () => {
@@ -24,12 +24,16 @@ describe("safeLinkTarget", () => {
     expect(safeLinkTarget("mailto:someone@example.com")).toBe("mailto:someone@example.com");
   });
 
-  it.each(["javascript:alert(1)", "JAVASCRIPT:alert(1)", "data:text/html,<script>", "file:///etc/passwd", "vbscript:x", "not a url"])(
-    "drops %j",
-    target => {
-      expect(safeLinkTarget(target)).toBeUndefined();
-    },
-  );
+  it.each([
+    "javascript:alert(1)",
+    "JAVASCRIPT:alert(1)",
+    "data:text/html,<script>",
+    "file:///etc/passwd",
+    "vbscript:x",
+    "not a url",
+  ])("drops %j", (target) => {
+    expect(safeLinkTarget(target)).toBeUndefined();
+  });
 });
 
 describe("renderTable", () => {

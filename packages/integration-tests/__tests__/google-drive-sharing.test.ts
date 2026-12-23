@@ -9,17 +9,27 @@
 // its sharing, and no collaborator who cannot open it (docs/observers.md).
 
 import type { RpcStub } from "capnweb";
-import { afterAll, beforeAll, expect, it } from "vitest";
+import { afterAll, beforeAll, expect, it } from "vite-plus/test";
 import type { AuthenticatedApi, Overseer } from "@gadgets/workshop-shared/api";
 import type { DriveSharing } from "../../gatekeeper-google/src/drive-types.js";
 import { startHarness, type Harness } from "../src/harness.js";
 import {
-  SCRIPTED_MODEL_ID, scriptedModelRouter, type ChatCompletionStep, type RoutedScriptedModel,
+  SCRIPTED_MODEL_ID,
+  scriptedModelRouter,
+  type ChatCompletionStep,
+  type RoutedScriptedModel,
 } from "../src/mock-model.js";
 import { NetworkInterceptor } from "../src/network-interceptor.js";
 import {
-  connect, MAX_OBSERVER_PROMPTS, nextUsernames, ObserverConfigRecorder, signUp, stubFor, waitFor,
-  waitForIdleChat, type ConnectedAccount,
+  connect,
+  MAX_OBSERVER_PROMPTS,
+  nextUsernames,
+  ObserverConfigRecorder,
+  signUp,
+  stubFor,
+  waitFor,
+  waitForIdleChat,
+  type ConnectedAccount,
 } from "../src/rpc-client.js";
 import { FakeGoogle, googleGatekeeper } from "./google-fake.js";
 
@@ -80,8 +90,11 @@ type OwnerWorkspace = Disposable & {
  * account and bound under `name` to a gadget, so the workspace's chats get it too; the agent
  * follows `steps`.
  */
-async function bound(owner: GoogleUser, steps: ChatCompletionStep[], connections: [string, string][])
-    : Promise<OwnerWorkspace> {
+async function bound(
+  owner: GoogleUser,
+  steps: ChatCompletionStep[],
+  connections: [string, string][],
+): Promise<OwnerWorkspace> {
   using stack = new DisposableStack();
   const model = models.script(steps);
   await owner.api.addModel(model.userModel.profile, model.userModel.config);
@@ -102,10 +115,14 @@ async function bound(owner: GoogleUser, steps: ChatCompletionStep[], connections
 }
 
 /** `collaborator` opens the workspace, choosing their own Google account at every prompt. */
-async function opens(collaborator: GoogleUser, workspaceId: string)
-    : Promise<{ recorder: ObserverConfigRecorder; error?: Error }> {
-  const recorder = new ObserverConfigRecorder()
-    .alwaysChoose(collaborator.account.id, MAX_OBSERVER_PROMPTS);
+async function opens(
+  collaborator: GoogleUser,
+  workspaceId: string,
+): Promise<{ recorder: ObserverConfigRecorder; error?: Error }> {
+  const recorder = new ObserverConfigRecorder().alwaysChoose(
+    collaborator.account.id,
+    MAX_OBSERVER_PROMPTS,
+  );
   using callback = stubFor(recorder);
   try {
     (await collaborator.api.openWorkspace(workspaceId, undefined, callback))[Symbol.dispose]();
@@ -117,9 +134,13 @@ async function opens(collaborator: GoogleUser, workspaceId: string)
 
 /** One step of the agent: tool call `id`, which runs `body` as the code of an `executeCode` call. */
 const runs = (id: string, body: string): ChatCompletionStep => ({
-  toolCall: { id, name: "executeCode", arguments: {
-    code: `export default async function(self, env) {\n${body}\n}`,
-  } },
+  toolCall: {
+    id,
+    name: "executeCode",
+    arguments: {
+      code: `export default async function(self, env) {\n${body}\n}`,
+    },
+  },
 });
 
 /** What the code of tool call `id` returned, as the agent's `nth` model request carries it. */
@@ -127,7 +148,7 @@ function returned(model: RoutedScriptedModel, nth: number, id: string): string {
   const { messages } = model.requests[nth] as {
     messages: { role: string; tool_call_id?: string; content?: unknown }[];
   };
-  const result = messages.find(message => message.role === "tool" && message.tool_call_id === id);
+  const result = messages.find((message) => message.role === "tool" && message.tool_call_id === id);
   const prefix = "Return value: ";
   if (typeof result?.content !== "string" || !result.content.startsWith(prefix)) {
     throw new Error(`Tool call ${id} returned no value`);
@@ -154,8 +175,7 @@ async function approvalRefusal(ws: RpcStub<Overseer>, id: number): Promise<strin
   throw new Error(`Action ${id} was applied`);
 }
 
-it.concurrent("a share is shown pending, reaches Google only when approved, and can be seen there",
-    async () => {
+it.concurrent("a share is shown pending, reaches Google only when approved, and can be seen there", async () => {
   using owner = await googleUser("driveshareowner");
   const fileId = `doc-${owner.username}`;
   google.driveFile(fileId);
@@ -166,13 +186,21 @@ it.concurrent("a share is shown pending, reaches Google only when approved, and 
   // An address outside the owner's own domain, which is example.com.
   const address = "bob@partner.example";
   // The agent shares the file, then lists who it is shared with.
-  using state = await bound(owner, [
-    runs("share", `  const pending = await env.DRIVE.share(${file}, { type: "user", emailAddress: ${
-      JSON.stringify(address)} }, "reader", { notify: false });
+  using state = await bound(
+    owner,
+    [
+      runs(
+        "share",
+        `  const pending = await env.DRIVE.share(${file}, { type: "user", emailAddress: ${JSON.stringify(
+          address,
+        )} }, "reader", { notify: false });
   const listed = await env.DRIVE.listAccess(${file});
-  return JSON.stringify({ pending, listed });`),
-    { text: "Shared." },
-  ], [["DRIVE", `${fileUrl(fileId)}?access=write`]]);
+  return JSON.stringify({ pending, listed });`,
+      ),
+      { text: "Shared." },
+    ],
+    [["DRIVE", `${fileUrl(fileId)}?access=write`]],
+  );
   const { ws, model } = state;
 
   const chatId = await ws.newChat("Share the file.", SCRIPTED_MODEL_ID, "auto");
@@ -181,10 +209,13 @@ it.concurrent("a share is shown pending, reaches Google only when approved, and 
   expect(model.remainingSteps()).toBe(0);
   // The share is answered with its pending entry, which the listing made after it ends with.
   const { pending, listed } = JSON.parse(returned(model, 1, "share")) as {
-    pending: Record<string, unknown>; listed: unknown[];
+    pending: Record<string, unknown>;
+    listed: unknown[];
   };
   expect(pending).toMatchObject({
-    id: expect.stringMatching(/^pending:/), pending: true, emailAddress: address,
+    id: expect.stringMatching(/^pending:/),
+    pending: true,
+    emailAddress: address,
   });
   expect(listed.at(-1)).toEqual(pending);
 
@@ -204,27 +235,35 @@ it.concurrent("a share is shown pending, reaches Google only when approved, and 
 
   // Approved, it is given once, as Google holds it.
   await ws.approveAction(entry.id);
-  await waitFor("the share to reach Google", async () =>
-    google.drivePermissions(fileId).length > 0 || null);
+  await waitFor(
+    "the share to reach Google",
+    async () => google.drivePermissions(fileId).length > 0 || null,
+  );
   expect(google.drivePermissions(fileId)).toEqual([
     expect.objectContaining({ type: "user", role: "reader", emailAddress: address }),
   ]);
-  expect(google.requests.filter(request => request === post)).toHaveLength(1);
+  expect(google.requests.filter((request) => request === post)).toHaveLength(1);
 
   // Exercise the real facet RPC. The bound file and its recorded read need only one ACL lookup.
   const get = `GET www.googleapis.com/drive/v3/files/${fileId}/permissions`;
-  const before = google.requests.filter(request => request === get).length;
-  const report = await ws.preflightShare([address, "other@example.com", "constructor", "__proto__"], "workspace");
+  const before = google.requests.filter((request) => request === get).length;
+  const report = await ws.preflightShare(
+    [address, "other@example.com", "constructor", "__proto__"],
+    "workspace",
+  );
   expect(report.connections).toContainEqual({
     gatekeeperId: state.connectionIds.get("DRIVE"),
     recipients: [
       { recipient: address, result: { status: "allowed" } },
-      { recipient: "other@example.com", result: { status: "denied", resources: [{ url: fileUrl(fileId) }] } },
+      {
+        recipient: "other@example.com",
+        result: { status: "denied", resources: [{ url: fileUrl(fileId) }] },
+      },
       { recipient: "constructor", result: { status: "unknown" } },
       { recipient: "__proto__", result: { status: "unknown" } },
     ],
   });
-  expect(google.requests.filter(request => request === get)).toHaveLength(before + 1);
+  expect(google.requests.filter((request) => request === get)).toHaveLength(before + 1);
 });
 
 it.concurrent("preflights a live gadget against a file read through account-wide Drive", async () => {
@@ -232,12 +271,17 @@ it.concurrent("preflights a live gadget against a file read through account-wide
   const fileId = `doc-${owner.username}`;
   google.driveFile(fileId);
   await askDrive(owner.username, "POST", `files/${fileId}/permissions?fields=id`, {
-    type: "user", role: "reader", emailAddress: "reader@example.com",
+    type: "user",
+    role: "reader",
+    emailAddress: "reader@example.com",
   });
   await google.grant(harness, owner.api, owner.account, owner.username, [WRITES]);
   using ws = await owner.api.newWorkspace();
   using gadget = await ws.createGadget("Reader", undefined, "READER");
-  using drive = await ws.newGatekeeper(owner.account.id, "https://drive.google.com/drive/my-drive?access=write");
+  using drive = await ws.newGatekeeper(
+    owner.account.id,
+    "https://drive.google.com/drive/my-drive?access=write",
+  );
   if (!drive) throw new Error("Drive is not connected");
   const gatekeeperId = await drive.getId();
   await gadget.bind("DRIVE", gatekeeperId);
@@ -245,13 +289,17 @@ it.concurrent("preflights a live gadget against a file read through account-wide
   const recipient = "other@example.com";
   const check = () => ws.preflightShare([recipient], grant);
   expect((await check()).connections).toContainEqual({
-    gatekeeperId, recipients: [{ recipient, result: { status: "unknown" } }],
+    gatekeeperId,
+    recipients: [{ recipient, result: { status: "unknown" } }],
   });
   // No file is bound. Only the recorded read supplies the file ID to the gatekeeper.
-  using session = await drive.openSession() as RpcStub<DriveSharing>;
+  using session = (await drive.openSession()) as RpcStub<DriveSharing>;
   await session.listAccess(fileId);
   expect((await check()).connections).toContainEqual({
-    gatekeeperId, recipients: [{ recipient, result: { status: "denied", resources: [{ url: fileUrl(fileId) }] } }],
+    gatekeeperId,
+    recipients: [
+      { recipient, result: { status: "denied", resources: [{ url: fileUrl(fileId) }] } },
+    ],
   });
 });
 
@@ -267,11 +315,18 @@ it.concurrent("a move waits for its approval and then lands", async () => {
   await google.grant(harness, owner.api, owner.account, owner.username, [WRITES]);
 
   // The agent moves the file into the child folder.
-  using state = await bound(owner, [
-    runs("move", `  await env.DRIVE.move(${JSON.stringify(fileId)}, ${JSON.stringify(childId)});
-  return "queued";`),
-    { text: "Moved." },
-  ], [["DRIVE", `${folderUrl(rootId)}?access=write`]]);
+  using state = await bound(
+    owner,
+    [
+      runs(
+        "move",
+        `  await env.DRIVE.move(${JSON.stringify(fileId)}, ${JSON.stringify(childId)});
+  return "queued";`,
+      ),
+      { text: "Moved." },
+    ],
+    [["DRIVE", `${folderUrl(rootId)}?access=write`]],
+  );
   const { ws, model } = state;
 
   const chatId = await ws.newChat("File it in the archive.", SCRIPTED_MODEL_ID, "auto");
@@ -280,7 +335,9 @@ it.concurrent("a move waits for its approval and then lands", async () => {
     return entries[0] ?? null;
   });
   expect(entry.description).toMatchObject({
-    title: "Move a Google Drive file", awaitDecision: true, autoApprovable: false,
+    title: "Move a Google Drive file",
+    awaitDecision: true,
+    autoApprovable: false,
   });
   // The move is not simulated: the file is where it was, and the turn waits for the decision
   // without asking the model anything more.
@@ -292,8 +349,10 @@ it.concurrent("a move waits for its approval and then lands", async () => {
 
   // Approved, the file is in the child folder, and the turn goes on from the move's result.
   await ws.approveAction(entry.id);
-  await waitFor("the move to reach Google", async () =>
-    google.driveParent(fileId) === childId || null);
+  await waitFor(
+    "the move to reach Google",
+    async () => google.driveParent(fileId) === childId || null,
+  );
   await waitFor("the turn to resume", async () => model.requests.length === 2 || null);
   expect(returned(model, 1, "move")).toBe("queued");
   await waitForIdleChat(ws, chatId);
@@ -309,12 +368,20 @@ it.concurrent("an organization's refusal reaches the approver with Google's reas
   google.forbidSharingOutside(owner.username, "example.com");
 
   // The agent shares the file with an address at another domain.
-  using state = await bound(owner, [
-    runs("share", `  const pending = await env.DRIVE.share(${JSON.stringify(fileId)
-      }, { type: "user", emailAddress: "erin@partner.example" }, "reader", { notify: false });
-  return pending.id;`),
-    { text: "Shared." },
-  ], [["DRIVE", `${fileUrl(fileId)}?access=write`]]);
+  using state = await bound(
+    owner,
+    [
+      runs(
+        "share",
+        `  const pending = await env.DRIVE.share(${JSON.stringify(
+          fileId,
+        )}, { type: "user", emailAddress: "erin@partner.example" }, "reader", { notify: false });
+  return pending.id;`,
+      ),
+      { text: "Shared." },
+    ],
+    [["DRIVE", `${fileUrl(fileId)}?access=write`]],
+  );
   const { ws, model } = state;
 
   const chatId = await ws.newChat("Share the file.", SCRIPTED_MODEL_ID, "auto");
@@ -325,25 +392,25 @@ it.concurrent("an organization's refusal reaches the approver with Google's reas
   // Google refuses the approved share, and the approver is told why, with Google's own code.
   const post = `POST www.googleapis.com/drive/v3/files/${fileId}/permissions`;
   const refusal = await approvalRefusal(ws, entry.id);
-  expect(refusal)
-    .toContain("Your organization does not allow sharing this outside the organization.");
+  expect(refusal).toContain(
+    "Your organization does not allow sharing this outside the organization.",
+  );
   expect(refusal).toContain("[http=403 reason=shareOutNotPermitted]");
   expect(google.drivePermissions(fileId)).toEqual([]);
-  expect(google.requests.filter(request => request === post)).toHaveLength(1);
+  expect(google.requests.filter((request) => request === post)).toHaveLength(1);
 
   // The Workshop's action log has no failed state, so the action is still pending there. Approved
   // again, it is answered from what the gatekeeper stored, and Google is not asked a second time.
   expect((await pendingAction(ws)).id).toBe(entry.id);
   expect(await approvalRefusal(ws, entry.id)).toBe(refusal);
-  expect(google.requests.filter(request => request === post)).toHaveLength(1);
+  expect(google.requests.filter((request) => request === post)).toHaveLength(1);
 
   // Rejecting it clears it.
   await ws.rejectAction(entry.id);
   expect((await ws.listActions({ filter: "pending" })).entries).toEqual([]);
 });
 
-it.concurrent("a collaborator who can open a file sees its sharing in a shared workspace, whether or not they can share it",
-    async () => {
+it.concurrent("a collaborator who can open a file sees its sharing in a shared workspace, whether or not they can share it", async () => {
   using owner = await googleUser("driveaccessowner");
   using carol = await googleUser("driveaccesscarol");
   using dave = await googleUser("driveaccessdave");
@@ -354,10 +421,17 @@ it.concurrent("a collaborator who can open a file sees its sharing in a shared w
 
   // All of Drive, read and write. An account binding on purpose: a file binding's own admission
   // check would refuse Dave for the bound file, before what the listing reported is asked about.
-  using state = await bound(owner, [
-    runs("list", `  return JSON.stringify(await env.DRIVE.listAccess(${JSON.stringify(fileId)}));`),
-    { text: "Read." },
-  ], [["DRIVE", "https://drive.google.com/drive/my-drive?access=write"]]);
+  using state = await bound(
+    owner,
+    [
+      runs(
+        "list",
+        `  return JSON.stringify(await env.DRIVE.listAccess(${JSON.stringify(fileId)}));`,
+      ),
+      { text: "Read." },
+    ],
+    [["DRIVE", "https://drive.google.com/drive/my-drive?access=write"]],
+  );
   const { ws, workspaceId, connectionIds, model } = state;
   const connectionId = connectionIds.get("DRIVE");
   if (connectionId === undefined) throw new Error("DRIVE is not connected");
@@ -370,7 +444,9 @@ it.concurrent("a collaborator who can open a file sees its sharing in a shared w
   expect(model.remainingSteps()).toBe(0);
   expect(returned(model, 1, "list")).toBe("[]");
   const { entries: observations } = await ws.listActions({ filter: "observation" });
-  expect(observations.map(entry => entry.description.title)).toContain("Read Google Drive sharing");
+  expect(observations.map((entry) => entry.description.title)).toContain(
+    "Read Google Drive sharing",
+  );
 
   // Carol can open the file and not share it, so Google itself would refuse her its permission
   // list. She is admitted, checked with her own token: the file is all the listing requires.
@@ -383,46 +459,61 @@ it.concurrent("a collaborator who can open a file sees its sharing in a shared w
   await ws.addCollaborator(dave.username, "workspace");
   const refused = await opens(dave, workspaceId);
   expect(refused.error).toBeDefined();
-  expect(refused.recorder.calls.at(-1)?.filter(need => need.failure)).toEqual([
+  expect(refused.recorder.calls.at(-1)?.filter((need) => need.failure)).toEqual([
     expect.objectContaining({ gatekeeperId: connectionId }),
   ]);
   expect(google.driveLookups).toContain(`${dave.username} ${fileId}`);
 });
 
 /** Ask the fake, as the Google account of OAuth code `code`, for `method` on Drive's `path`. */
-async function askDrive(code: string, method: string, path: string, body?: unknown): Promise<Response> {
+async function askDrive(
+  code: string,
+  method: string,
+  path: string,
+  body?: unknown,
+): Promise<Response> {
   const request = new Request(`https://www.googleapis.com/drive/v3/${path}`, {
     method,
     headers: { Authorization: `Bearer token-${code}` },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
-  const response = await google.handler(new URL(request.url), request.method, request.headers, request);
+  const response = await google.handler(
+    new URL(request.url),
+    request.method,
+    request.headers,
+    request,
+  );
   if (!response) throw new Error(`The fake declined ${method} ${path}`);
   return response;
 }
 
 /** The status of Drive's answer `response`, and the reason its error body names. */
 async function driveRefusal(response: Response) {
-  const { error } = await response.json() as { error: { errors: { reason: string }[] } };
+  const { error } = (await response.json()) as { error: { errors: { reason: string }[] } };
   return { status: response.status, reason: error.errors[0]?.reason };
 }
 
 /** What Drive's answer `response` lists a permission as: its ID, its role, and each detail's. */
 async function listedAs(response: Response) {
-  const { id, role, permissionDetails } = await response.json() as {
-    id: string; role: string; permissionDetails: { role: string; inherited: boolean }[];
+  const { id, role, permissionDetails } = (await response.json()) as {
+    id: string;
+    role: string;
+    permissionDetails: { role: string; inherited: boolean }[];
   };
   return {
-    status: response.status, id, role,
-    details: permissionDetails.map(detail => `${detail.role}${detail.inherited ? " inherited" : ""}`),
+    status: response.status,
+    id,
+    role,
+    details: permissionDetails.map(
+      (detail) => `${detail.role}${detail.inherited ? " inherited" : ""}`,
+    ),
   };
 }
 
 // The fake itself, asked directly, for what no test above reaches: the gatekeeper holds Google's
 // answers to what an approval described, so what the fake does with a permission that exists, with
 // access a folder gives, and with a move, has to be what Google was seen to do.
-it("Google's fake gives, changes and removes access as Google does, for an account that can share the file",
-    async () => {
+it("Google's fake gives, changes and removes access as Google does, for an account that can share the file", async () => {
   const [code] = nextUsernames("drivefakesharer");
   if (!code) throw new Error("No username was issued");
   const viewer = `${code}-viewer`;
@@ -441,7 +532,8 @@ it("Google's fake gives, changes and removes access as Google does, for an accou
     user: { permissionId: `perm-${code}`, emailAddress: `${code}@example.com` },
   });
   expect(await (await askDrive(code, "GET", `files/${fileId}?fields=id`)).json()).toMatchObject({
-    parents: [folderId], capabilities: { canShare: true, canMoveItemWithinDrive: true },
+    parents: [folderId],
+    capabilities: { canShare: true, canMoveItemWithinDrive: true },
   });
   expect(await (await askDrive(viewer, "GET", `files/${fileId}?fields=id`)).json()).toMatchObject({
     capabilities: { canShare: false, canMoveItemWithinDrive: false },
@@ -453,113 +545,195 @@ it("Google's fake gives, changes and removes access as Google does, for an accou
   // An account that cannot share the file is refused its sharing, and one that cannot see it is
   // told only that.
   for (const [method, path] of [
-    ["GET", permissions], ["POST", `${permissions}?fields=id`], ["PATCH", `${permissions}/${bobsId}`],
+    ["GET", permissions],
+    ["POST", `${permissions}?fields=id`],
+    ["PATCH", `${permissions}/${bobsId}`],
     ["DELETE", `${permissions}/${bobsId}`],
   ] as const) {
-    expect(await driveRefusal(await askDrive(viewer, method, path, method === "GET" ? undefined : bob)),
-      `${method} as an account that cannot share`)
-      .toEqual({ status: 403, reason: "insufficientFilePermissions" });
-    expect(await driveRefusal(await askDrive(`${code}-hidden`, method, path)), `${method} unseen`)
-      .toEqual({ status: 404, reason: "notFound" });
+    expect(
+      await driveRefusal(await askDrive(viewer, method, path, method === "GET" ? undefined : bob)),
+      `${method} as an account that cannot share`,
+    ).toEqual({ status: 403, reason: "insufficientFilePermissions" });
+    expect(
+      await driveRefusal(await askDrive(`${code}-hidden`, method, path)),
+      `${method} unseen`,
+    ).toEqual({ status: 404, reason: "notFound" });
   }
-  expect(await driveRefusal(await give(permissions, { ...bob, role: "reader" }, "")))
-    .toEqual({ status: 400, reason: "required" });
-  expect(await driveRefusal(await give(permissions, { ...bob, role: "reader" },
-    "fields=id&sendNotificationEmail=false&emailMessage=Hello")))
-    .toEqual({ status: 403, reason: "forbidden" });
+  expect(await driveRefusal(await give(permissions, { ...bob, role: "reader" }, ""))).toEqual({
+    status: 400,
+    reason: "required",
+  });
+  expect(
+    await driveRefusal(
+      await give(
+        permissions,
+        { ...bob, role: "reader" },
+        "fields=id&sendNotificationEmail=false&emailMessage=Hello",
+      ),
+    ),
+  ).toEqual({ status: 403, reason: "forbidden" });
   expect(google.drivePermissions(fileId)).toEqual([]);
 
   // A create only ever raises: a lower role answers the permission as it is.
-  for (const [given, held] of [["commenter", "commenter"], ["reader", "commenter"], ["writer", "writer"]]) {
-    expect(await listedAs(await give(permissions, { ...bob, role: given })), `given ${given}`)
-      .toEqual({ status: 200, id: bobsId, role: held, details: [held] });
+  for (const [given, held] of [
+    ["commenter", "commenter"],
+    ["reader", "commenter"],
+    ["writer", "writer"],
+  ]) {
+    expect(
+      await listedAs(await give(permissions, { ...bob, role: given })),
+      `given ${given}`,
+    ).toEqual({ status: 200, id: bobsId, role: held, details: [held] });
   }
   // A mailbox is one grantee however its address is capitalized.
-  expect(await listedAs(await give(permissions,
-    { type: "user", emailAddress: "Bob@Partner.Example", role: "reader" })))
-    .toEqual({ status: 200, id: bobsId, role: "writer", details: ["writer"] });
+  expect(
+    await listedAs(
+      await give(permissions, {
+        type: "user",
+        emailAddress: "Bob@Partner.Example",
+        role: "reader",
+      }),
+    ),
+  ).toEqual({ status: 200, id: bobsId, role: "writer", details: ["writer"] });
   expect(google.drivePermissions(fileId)).toEqual([{ id: bobsId, ...bob, role: "writer" }]);
 
   // Anyone's access is one permission under two IDs: a create makes it searchable and never the
   // reverse, and either ID reaches it.
   const anyone = { type: "anyone", role: "reader" };
   expect(await listedAs(await give(permissions, anyone))).toMatchObject({ id: "anyoneWithLink" });
-  expect(await listedAs(await give(permissions, { ...anyone, allowFileDiscovery: true })))
-    .toMatchObject({ id: "anyone" });
-  expect(await listedAs(await give(permissions, { ...anyone, role: "commenter" })))
-    .toMatchObject({ id: "anyone", role: "commenter" });
-  expect(await listedAs(await askDrive(code, "PATCH", `${permissions}/anyoneWithLink`, { role: "reader" })))
-    .toMatchObject({ id: "anyone", role: "reader" });
+  expect(
+    await listedAs(await give(permissions, { ...anyone, allowFileDiscovery: true })),
+  ).toMatchObject({ id: "anyone" });
+  expect(await listedAs(await give(permissions, { ...anyone, role: "commenter" }))).toMatchObject({
+    id: "anyone",
+    role: "commenter",
+  });
+  expect(
+    await listedAs(
+      await askDrive(code, "PATCH", `${permissions}/anyoneWithLink`, { role: "reader" }),
+    ),
+  ).toMatchObject({ id: "anyone", role: "reader" });
   expect(google.drivePermissions(fileId)).toHaveLength(2);
   expect((await askDrive(code, "DELETE", `${permissions}/anyoneWithLink`)).status).toBe(204);
-  expect(await driveRefusal(await askDrive(code, "DELETE", `${permissions}/anyone`)))
-    .toEqual({ status: 404, reason: "notFound" });
-  expect(await driveRefusal(await askDrive(code, "PATCH", `${permissions}/perm-nobody`, { role: "reader" })))
-    .toEqual({ status: 404, reason: "notFound" });
+  expect(await driveRefusal(await askDrive(code, "DELETE", `${permissions}/anyone`))).toEqual({
+    status: 404,
+    reason: "notFound",
+  });
+  expect(
+    await driveRefusal(
+      await askDrive(code, "PATCH", `${permissions}/perm-nobody`, { role: "reader" }),
+    ),
+  ).toEqual({ status: 404, reason: "notFound" });
 
   // What the folder gives is listed on the file as inherited: beside what the file gives the same
   // grantee, and after the file's own permissions for a grantee it gives nothing.
   const group = { type: "group", emailAddress: "team@partner.example" };
   await give(`files/${folderId}/permissions`, { ...bob, role: "commenter" });
   await give(`files/${folderId}/permissions`, { ...group, role: "reader" });
-  expect(await (await askDrive(code, "GET", permissions)).json()).toEqual({ permissions: [
-    {
-      id: bobsId, ...bob, role: "writer", permissionDetails: [
-        { permissionType: "file", role: "commenter", inherited: true },
-        { permissionType: "file", role: "writer", inherited: false },
-      ],
-    },
-    {
-      id: "perm-team-partner-example", ...group, role: "reader",
-      permissionDetails: [{ permissionType: "file", role: "reader", inherited: true }],
-    },
-  ] });
+  expect(await (await askDrive(code, "GET", permissions)).json()).toEqual({
+    permissions: [
+      {
+        id: bobsId,
+        ...bob,
+        role: "writer",
+        permissionDetails: [
+          { permissionType: "file", role: "commenter", inherited: true },
+          { permissionType: "file", role: "writer", inherited: false },
+        ],
+      },
+      {
+        id: "perm-team-partner-example",
+        ...group,
+        role: "reader",
+        permissionDetails: [{ permissionType: "file", role: "reader", inherited: true }],
+      },
+    ],
+  });
   // A create at or below what the folder gives adds nothing to the file.
-  expect(await listedAs(await give(permissions, { ...group, role: "reader" })))
-    .toMatchObject({ details: ["reader inherited"] });
+  expect(await listedAs(await give(permissions, { ...group, role: "reader" }))).toMatchObject({
+    details: ["reader inherited"],
+  });
   // Inherited access is neither lowered nor removed on the file, and a role set to exactly what the
   // folder gives leaves nothing on the file itself.
   const bobs = `${permissions}/${bobsId}`;
-  expect(await driveRefusal(await askDrive(code, "PATCH", bobs, { role: "reader" })))
-    .toEqual({ status: 403, reason: "cannotModifyInheritedPermission" });
-  expect(await driveRefusal(await askDrive(code, "DELETE", bobs)))
-    .toEqual({ status: 403, reason: "cannotDeletePermission" });
+  expect(await driveRefusal(await askDrive(code, "PATCH", bobs, { role: "reader" }))).toEqual({
+    status: 403,
+    reason: "cannotModifyInheritedPermission",
+  });
+  expect(await driveRefusal(await askDrive(code, "DELETE", bobs))).toEqual({
+    status: 403,
+    reason: "cannotDeletePermission",
+  });
   expect(google.drivePermissions(fileId)).toHaveLength(1);
-  expect(await listedAs(await askDrive(code, "PATCH", bobs, { role: "commenter" })))
-    .toMatchObject({ status: 200, role: "commenter", details: ["commenter inherited"] });
+  expect(await listedAs(await askDrive(code, "PATCH", bobs, { role: "commenter" }))).toMatchObject({
+    status: 200,
+    role: "commenter",
+    details: ["commenter inherited"],
+  });
   expect(google.drivePermissions(fileId)).toEqual([]);
 
   // An organization's rule refuses its own account's shares outside its domain, and no other's.
   google.forbidSharingOutside(code, "example.com");
   for (const grant of [bob, { type: "domain", domain: "partner.example" }]) {
-    expect(await driveRefusal(await give(permissions, { ...grant, role: "reader" })))
-      .toEqual({ status: 403, reason: "shareOutNotPermitted" });
+    expect(await driveRefusal(await give(permissions, { ...grant, role: "reader" }))).toEqual({
+      status: 403,
+      reason: "shareOutNotPermitted",
+    });
   }
-  expect((await give(permissions, { type: "user", emailAddress: `${viewer}@example.com`, role: "reader" }))
-    .status).toBe(200);
-  expect((await askDrive(viewer, "POST", `files/${folderId}/permissions?fields=id`,
-    { type: "domain", domain: "partner.example", role: "reader" })).status).toBe(200);
+  expect(
+    (
+      await give(permissions, {
+        type: "user",
+        emailAddress: `${viewer}@example.com`,
+        role: "reader",
+      })
+    ).status,
+  ).toBe(200);
+  expect(
+    (
+      await askDrive(viewer, "POST", `files/${folderId}/permissions?fields=id`, {
+        type: "domain",
+        domain: "partner.example",
+        role: "reader",
+      })
+    ).status,
+  ).toBe(200);
 
   // An account's address and a domain name the same grantee in capitals: the account's permission
   // ID is the one Drive tells the account it has, and nothing is given a second time.
-  expect(await listedAs(await give(permissions,
-    { type: "user", emailAddress: `${viewer}@example.com`.toUpperCase(), role: "reader" })))
-    .toMatchObject({ status: 200, id: `perm-${viewer}` });
-  expect(await (await askDrive(viewer, "GET", "about?fields=user")).json())
-    .toMatchObject({ user: { permissionId: `perm-${viewer}` } });
+  expect(
+    await listedAs(
+      await give(permissions, {
+        type: "user",
+        emailAddress: `${viewer}@example.com`.toUpperCase(),
+        role: "reader",
+      }),
+    ),
+  ).toMatchObject({ status: 200, id: `perm-${viewer}` });
+  expect(await (await askDrive(viewer, "GET", "about?fields=user")).json()).toMatchObject({
+    user: { permissionId: `perm-${viewer}` },
+  });
   expect(google.drivePermissions(fileId)).toHaveLength(1);
-  expect(await listedAs(await askDrive(viewer, "POST", `files/${folderId}/permissions?fields=id`,
-    { type: "domain", domain: "Partner.Example", role: "reader" })))
-    .toMatchObject({ status: 200, id: "perm-domain-partner-example" });
-  expect(google.drivePermissions(folderId).filter(permission => permission.type === "domain"))
-    .toHaveLength(1);
+  expect(
+    await listedAs(
+      await askDrive(viewer, "POST", `files/${folderId}/permissions?fields=id`, {
+        type: "domain",
+        domain: "Partner.Example",
+        role: "reader",
+      }),
+    ),
+  ).toMatchObject({ status: 200, id: "perm-domain-partner-example" });
+  expect(
+    google.drivePermissions(folderId).filter((permission) => permission.type === "domain"),
+  ).toHaveLength(1);
 });
 
 it("Google's fake moves a file into a folder, once or again, for an account that can move it", async () => {
   const [code] = nextUsernames("drivefakemover");
   if (!code) throw new Error("No username was issued");
-  const [fromId, toId, innerId, fileId, otherId] =
-    ["from", "to", "inner", "doc", "other"].map(name => `${name}-${code}`);
+  const [fromId, toId, innerId, fileId, otherId] = ["from", "to", "inner", "doc", "other"].map(
+    (name) => `${name}-${code}`,
+  );
   if (!fromId || !toId || !innerId || !fileId || !otherId) throw new Error("No file ID was made");
   google.driveFolder(fromId);
   google.driveFolder(toId);
@@ -567,23 +741,40 @@ it("Google's fake moves a file into a folder, once or again, for an account that
   google.driveFile(fileId, { parent: fromId, sharers: [code], hidden: [`${code}-hidden`] });
   google.driveFile(otherId, { parent: fromId });
   const move = (as: string, file: string, to: string) =>
-    askDrive(as, "PATCH", `files/${file}?addParents=${to}&removeParents=${fromId}&fields=id,parents`, {});
+    askDrive(
+      as,
+      "PATCH",
+      `files/${file}?addParents=${to}&removeParents=${fromId}&fields=id,parents`,
+      {},
+    );
 
-  expect(await driveRefusal(await move(`${code}-viewer`, fileId, toId)))
-    .toEqual({ status: 403, reason: "insufficientFilePermissions" });
-  expect(await driveRefusal(await move(`${code}-hidden`, fileId, toId)))
-    .toEqual({ status: 404, reason: "notFound" });
-  expect(await driveRefusal(await move(code, `missing-${code}`, toId)))
-    .toEqual({ status: 404, reason: "notFound" });
-  expect(await driveRefusal(await move(code, fileId, `missing-${code}`)))
-    .toEqual({ status: 404, reason: "notFound" });
-  expect(await driveRefusal(await move(code, fileId, otherId)))
-    .toEqual({ status: 403, reason: "parentNotAFolder" });
+  expect(await driveRefusal(await move(`${code}-viewer`, fileId, toId))).toEqual({
+    status: 403,
+    reason: "insufficientFilePermissions",
+  });
+  expect(await driveRefusal(await move(`${code}-hidden`, fileId, toId))).toEqual({
+    status: 404,
+    reason: "notFound",
+  });
+  expect(await driveRefusal(await move(code, `missing-${code}`, toId))).toEqual({
+    status: 404,
+    reason: "notFound",
+  });
+  expect(await driveRefusal(await move(code, fileId, `missing-${code}`))).toEqual({
+    status: 404,
+    reason: "notFound",
+  });
+  expect(await driveRefusal(await move(code, fileId, otherId))).toEqual({
+    status: 403,
+    reason: "parentNotAFolder",
+  });
   expect(google.driveParent(fileId)).toBe(fromId);
   // A folder goes neither into itself nor into a folder inside it, and stays where it was.
   for (const inside of [toId, innerId]) {
-    expect(await driveRefusal(await move(code, toId, inside)), `into ${inside}`)
-      .toEqual({ status: 400, reason: "badRequest" });
+    expect(await driveRefusal(await move(code, toId, inside)), `into ${inside}`).toEqual({
+      status: 400,
+      reason: "badRequest",
+    });
   }
   expect(google.driveParent(toId)).toBeUndefined();
   expect(google.driveParent(innerId)).toBe(toId);
@@ -595,5 +786,5 @@ it("Google's fake moves a file into a folder, once or again, for an account that
     expect(google.driveParent(fileId), attempt).toBe(toId);
   }
   // Only a lookup is one: no move was recorded as a read of the file.
-  expect(google.driveLookups.filter(lookup => lookup.endsWith(fileId))).toEqual([]);
+  expect(google.driveLookups.filter((lookup) => lookup.endsWith(fileId))).toEqual([]);
 });

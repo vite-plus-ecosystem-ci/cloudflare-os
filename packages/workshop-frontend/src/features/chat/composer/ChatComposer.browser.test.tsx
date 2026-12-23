@@ -5,7 +5,7 @@
 
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import type { RpcStub } from "capnweb";
 import { Toasty, TooltipProvider } from "@cloudflare/kumo";
 import type { Overseer } from "@gadgets/workshop-shared/api";
@@ -44,23 +44,32 @@ describe("the composer's bottom line", () => {
     container = document.body.appendChild(document.createElement("div"));
     container.style.width = "280px";
     root = createRoot(container);
-    await act(async () => root!.render(
-      <TooltipProvider><Toasty><ChatComposer
-        createCapsuleGatekeeper={async () => null}
-        getOverseer={() => ({} as RpcStub<Overseer>)}
-        onSend={() => {}}
-        isAgentActive
-        onStop={async () => {}}
-        models={[{ type: "agent", id: "claude-opus-5-5", name: "Claude Opus 5.5" }]}
-        selectedModel={{ id: "claude-opus-5-5" }}
-        onModelChange={() => {}}
-        mode={{ mode: "review", restricted: false, onModeChange: () => {} }}
-        onToggleThinkingTraces={() => {}}
-      /></Toasty></TooltipProvider>,
-    ));
+    await act(async () =>
+      root!.render(
+        <TooltipProvider>
+          <Toasty>
+            <ChatComposer
+              createCapsuleGatekeeper={async () => null}
+              getOverseer={() => ({}) as RpcStub<Overseer>}
+              onSend={() => {}}
+              isAgentActive
+              onStop={async () => {}}
+              models={[{ type: "agent", id: "claude-opus-5-5", name: "Claude Opus 5.5" }]}
+              selectedModel={{ id: "claude-opus-5-5" }}
+              onModelChange={() => {}}
+              mode={{ mode: "review", restricted: false, onModeChange: () => {} }}
+              onToggleThinkingTraces={() => {}}
+            />
+          </Toasty>
+        </TooltipProvider>,
+      ),
+    );
     const textarea = container.querySelector("textarea")!;
     await act(async () => {
-      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set?.call(textarea, "Also add a map");
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set?.call(
+        textarea,
+        "Also add a map",
+      );
       textarea.dispatchEvent(new Event("input", { bubbles: true }));
     });
 
@@ -68,7 +77,12 @@ describe("the composer's bottom line", () => {
     const send = container.querySelector<HTMLElement>('button[aria-label="Send message"]')!;
     const stop = container.querySelector<HTMLElement>('button[aria-label="Stop agent"]')!;
     const mode = container.querySelector<HTMLElement>('button[aria-label="Mode: Review"]')!;
-    for (const control of [send, stop, mode, ...container.querySelectorAll<HTMLElement>("button")]) {
+    for (const control of [
+      send,
+      stop,
+      mode,
+      ...container.querySelectorAll<HTMLElement>("button"),
+    ]) {
       const rect = control.getBoundingClientRect();
       expect(rect.left).toBeGreaterThanOrEqual(box.left - 0.5);
       expect(rect.right).toBeLessThanOrEqual(box.right + 0.5);

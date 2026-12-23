@@ -2,7 +2,7 @@
 // Chromium at narrow and wide widths so long attribute labels (such as GitHub diff comment file
 // paths) wrap and stack rather than crushing the comment column.
 
-import { afterEach, beforeEach, expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it } from "vite-plus/test";
 import { itemCard } from "@gadgets/gatekeeper-kit/action-card";
 
 let frame: HTMLIFrameElement;
@@ -20,7 +20,7 @@ afterEach(() => {
 
 async function mountCard(widthPx: number, htmlFragment: string): Promise<Document> {
   frame.style.width = `${widthPx}px`;
-  const loaded = new Promise<void>(resolve => {
+  const loaded = new Promise<void>((resolve) => {
     frame.addEventListener("load", () => resolve(), { once: true });
   });
   frame.srcdoc = `<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;padding:0;box-sizing:border-box}</style></head><body>${htmlFragment}</body></html>`;
@@ -29,14 +29,17 @@ async function mountCard(widthPx: number, htmlFragment: string): Promise<Documen
 }
 
 it("keeps GitHub diff comment text readable beside or below long file paths at 390px and 600px", async () => {
-  const longPath = "packages/workshop-frontend-experimental/src/chat/ChatPane.browser.test.tsx:42 (new)";
+  const longPath =
+    "packages/workshop-frontend-experimental/src/chat/ChatPane.browser.test.tsx:42 (new)";
   const markup = itemCard({
     key: "acme/widgets#7",
     status: { label: "comment", tone: "neutral" },
-    attributes: [{
-      label: longPath,
-      value: "Check null guard before dereferencing the response body.",
-    }],
+    attributes: [
+      {
+        label: longPath,
+        value: "Check null guard before dereferencing the response body.",
+      },
+    ],
   }).toHtml();
 
   // At 390px, narrow media query stacks the label above the comment so the comment gets full width.

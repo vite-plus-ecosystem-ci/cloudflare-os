@@ -5,7 +5,7 @@
 
 import { RpcStub, RpcTarget } from "cloudflare:workers";
 import { env, runInDurableObject } from "cloudflare:test";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import type { GatekeeperProps, GitHubActionData, Outcome } from "./worker";
 
 const OWNER = "acme";
@@ -14,9 +14,18 @@ const REPO_PATH = new RegExp(`^/(repos/${OWNER}/${REPO}|repositories/1)(?=/|$)`)
 
 function issue(number: number, title: string): Record<string, unknown> {
   return {
-    number, html_url: `https://github.com/${OWNER}/${REPO}/issues/${number}`, title, state: "open", body: "",
-    user: { login: "ada" }, labels: [], assignees: [], created_at: "2026-01-01T00:00:00Z",
-    updated_at: "2026-01-01T00:00:00Z", closed_at: null, comments: 0,
+    number,
+    html_url: `https://github.com/${OWNER}/${REPO}/issues/${number}`,
+    title,
+    state: "open",
+    body: "",
+    user: { login: "ada" },
+    labels: [],
+    assignees: [],
+    created_at: "2026-01-01T00:00:00Z",
+    updated_at: "2026-01-01T00:00:00Z",
+    closed_at: null,
+    comments: 0,
   };
 }
 
@@ -26,7 +35,9 @@ class FakeGitHub {
   created = 0;
 
   constructor() {
-    vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) => this.#handle(new Request(input, init)));
+    vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) =>
+      this.#handle(new Request(input, init)),
+    );
   }
 
   async #handle(request: Request): Promise<Response> {
@@ -34,8 +45,13 @@ class FakeGitHub {
     const path = url.pathname.replace(REPO_PATH, "");
     if (path === "") {
       return Response.json({
-        id: 1, name: REPO, owner: { login: OWNER }, description: null, visibility: "public",
-        private: false, default_branch: "main",
+        id: 1,
+        name: REPO,
+        owner: { login: OWNER },
+        description: null,
+        visibility: "public",
+        private: false,
+        default_branch: "main",
       });
     }
     if (path === "/user") return Response.json({ login: "ada" });
@@ -46,7 +62,8 @@ class FakeGitHub {
     }
     if (path === "/issues") return Response.json([...this.issues.values()]);
     const match = /^\/issues\/(\d+)$/.exec(path);
-    if (match && this.issues.has(Number(match[1]))) return Response.json(this.issues.get(Number(match[1])));
+    if (match && this.issues.has(Number(match[1])))
+      return Response.json(this.issues.get(Number(match[1])));
     throw new Error(`test: unexpected fetch ${request.method} ${request.url}`);
   }
 }
@@ -68,10 +85,17 @@ async function repoGatekeeper() {
   await runInDurableObject(env.USER_ACCOUNT.get(accountId), async (_instance, state) => {
     state.storage.kv.put("accessToken", "test-token");
   });
-  const props: GatekeeperProps = { userObjectId: accountId.toString(), resourceKind: "repo", owner: OWNER, repo: REPO };
+  const props: GatekeeperProps = {
+    userObjectId: accountId.toString(),
+    resourceKind: "repo",
+    owner: OWNER,
+    repo: REPO,
+  };
   const hooks = env.TEST_HOOKS.getByName(scenario);
   const apply = (actionId: number) =>
-    unwrap(hooks.applyAction(scenario, props, actionId, new RpcStub(new UnusedGitCache()) as never));
+    unwrap(
+      hooks.applyAction(scenario, props, actionId, new RpcStub(new UnusedGitCache()) as never),
+    );
   const reject = (actionId: number) => unwrap(hooks.rejectAction(scenario, props, actionId));
 
   /**
@@ -79,7 +103,10 @@ async function repoGatekeeper() {
    * drain may, then replies, or fails as a refusal or a lost reply would.
    */
   class ResolvingQueue extends RpcTarget {
-    constructor(readonly before: "apply" | "reject" | "none", readonly reply: "ok" | "throw") {
+    constructor(
+      readonly before: "apply" | "reject" | "none",
+      readonly reply: "ok" | "throw",
+    ) {
       super();
     }
     async authorizeObservation(): Promise<void> {}
@@ -95,17 +122,36 @@ async function repoGatekeeper() {
     /** Submits a `createIssue` for provisional `~1` through `queue`; answers its approval ID. */
     createIssue: async (before: "apply" | "reject" | "none", reply: "ok" | "throw") => {
       const action: GitHubActionData = {
-        approvalId: nextApprovalId++, submittedAt: Date.now(), owner: OWNER, repo: REPO,
-        type: "createIssue", provisionalId: "~1", options: { title: "Bug" },
+        approvalId: nextApprovalId++,
+        submittedAt: Date.now(),
+        owner: OWNER,
+        repo: REPO,
+        type: "createIssue",
+        provisionalId: "~1",
+        options: { title: "Bug" },
       };
-      await unwrap(hooks.submitAction(scenario, props, new RpcStub(new ResolvingQueue(before, reply)) as never, action,
-        { title: "Create issue", description: "Create issue", implementsRevert: false }));
+      await unwrap(
+        hooks.submitAction(
+          scenario,
+          props,
+          new RpcStub(new ResolvingQueue(before, reply)) as never,
+          action,
+          { title: "Create issue", description: "Create issue", implementsRevert: false },
+        ),
+      );
       return action.approvalId;
     },
     apply,
     openIssue: (id: string) => unwrap(hooks.openIssue(scenario, props, id)),
-    listedIds: async () => (await unwrap(hooks.listingPages(scenario, props, "listIssues", undefined, 100)) as
-      ({ id: string }[] | null)[]).flatMap(page => page ?? []).map(item => item.id),
+    listedIds: async () =>
+      (
+        (await unwrap(hooks.listingPages(scenario, props, "listIssues", undefined, 100))) as (
+          | { id: string }[]
+          | null
+        )[]
+      )
+        .flatMap((page) => page ?? [])
+        .map((item) => item.id),
   };
 }
 

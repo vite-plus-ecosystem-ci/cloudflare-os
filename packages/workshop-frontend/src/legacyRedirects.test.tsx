@@ -12,7 +12,7 @@ import {
   RouterProvider,
   type AnyRouter,
 } from "@tanstack/react-router";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vite-plus/test";
 import { MAX_FOCUS_ANCHOR_LENGTH } from "@gadgets/workshop-shared/api";
 import { Route as GadgetRouteImport } from "./routes/gadget.$id";
 import { Route as WorkspaceRouteImport } from "./routes/workspace.$id";
@@ -33,16 +33,16 @@ function makeRouter(initialEntry: string, realWorkspace = false) {
   const rootRoute = createRootRoute({ component: () => <Outlet /> });
   const workspaceRoute = realWorkspace
     ? WorkspaceRouteImport.update({
-      id: "/workspace/$id",
-      path: "/workspace/$id",
-      getParentRoute: () => rootRoute,
-      component: () => null,
-    } as never)
+        id: "/workspace/$id",
+        path: "/workspace/$id",
+        getParentRoute: () => rootRoute,
+        component: () => null,
+      } as never)
     : createRoute({
-      getParentRoute: () => rootRoute,
-      path: "/workspace/$id",
-      component: () => null,
-    });
+        getParentRoute: () => rootRoute,
+        path: "/workspace/$id",
+        component: () => null,
+      });
   const gadgetRoute = GadgetRouteImport.update({
     id: "/gadget/$id",
     path: "/gadget/$id",
@@ -107,12 +107,14 @@ describe("/gadget/ and /workspace/ addresses", () => {
     };
     expect(spotOf(await renderAt(`/gadget/${URL_ID}?at=x`))).toBe("x");
     expect(spotOf(await renderAt(`/gadget/${URL_ID}?at=42`))).toBeUndefined();
-    expect(spotOf(await renderAt(`/gadget/${URL_ID}?at=${"a".repeat(MAX_FOCUS_ANCHOR_LENGTH + 1)}`)))
-      .toBeUndefined();
+    expect(
+      spotOf(await renderAt(`/gadget/${URL_ID}?at=${"a".repeat(MAX_FOCUS_ANCHOR_LENGTH + 1)}`)),
+    ).toBeUndefined();
   });
 
   it("writes a workspace's address with its url id once known, whichever name it was given", async () => {
-    const id = "a".repeat(64), urlId = "b".repeat(22);
+    const id = "a".repeat(64),
+      urlId = "b".repeat(22);
     const router = await renderAt(`/workspace/${id}?chat=5&w=0#fullscreen`, true);
     // Not known yet: the address is left as it was opened.
     expect(router.state.location.pathname).toBe(`/workspace/${id}`);
@@ -126,13 +128,16 @@ describe("/gadget/ and /workspace/ addresses", () => {
     expect(router.history.length).toBe(1);
 
     // Every later navigation to it by its id is written with the url id too.
-    await act(async () => router.navigate({ to: "/workspace/$id", params: { id }, search: { chat: 7 } }));
+    await act(async () =>
+      router.navigate({ to: "/workspace/$id", params: { id }, search: { chat: 7 } }),
+    );
     expect(router.state.location.pathname).toBe(`/workspace/${urlId}`);
     expect(router.state.location.search).toEqual({ chat: 7 });
   });
 
   it("sends a legacy /gadget/ address of a workspace with a known url id to that", async () => {
-    const id = "c".repeat(64), urlId = "d".repeat(22);
+    const id = "c".repeat(64),
+      urlId = "d".repeat(22);
     rememberWorkspaceUrlId(id, urlId);
     const router = await renderAt(`/gadget/${id}?chat=5`, true);
     expect(router.state.location.pathname).toBe(`/workspace/${urlId}`);

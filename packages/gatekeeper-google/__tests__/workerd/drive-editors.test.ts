@@ -1,5 +1,5 @@
 import { env } from "cloudflare:test";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import type { PresentationInfo } from "../../src/slides-read-types";
 import { GooglePresentationReadSessionImpl, GooglePresentationSessionImpl } from "../../src/slides";
 import type { DriveBindingScope } from "../../src/drive-session";
@@ -26,13 +26,14 @@ const FILE_KINDS = [
 const OUT_OF_SCOPE = "That file is no longer in this connection's scope.";
 const IN_TRASH = "That file is in the trash, so it cannot be changed.";
 const NOT_ALLOWED = "The connected Google account cannot edit that file.";
-const OUT_OF_ORDER = "Changes to one file apply in the order they were queued. Approve or " +
+const OUT_OF_ORDER =
+  "Changes to one file apply in the order they were queued. Approve or " +
   "reject the earlier change to this file first.";
 const UNKNOWN_OUTCOME = "may or may not have taken effect";
 const GRANT_MISSING =
   "Changes need a permission this Google account hasn't granted, or no longer grants. In " +
   "Workshop, start adding a Google Drive connection for this account, choose all of Drive or a " +
-  "folder, then \"Read and write\", and select \"Allow changes\". The permission covers every " +
+  'folder, then "Read and write", and select "Allow changes". The permission covers every ' +
   "read and write Drive connection on the account, so the dialog can then be closed.";
 const DEPLOYMENT_READ_ONLY =
   "This deployment keeps Google Drive read-only, so no Google Drive connection can make " +
@@ -52,7 +53,8 @@ class SlidesRequests implements ProviderFake {
 
   async handle(request: Request): Promise<Response | undefined> {
     let url = new URL(request.url);
-    if (url.hostname === "slides.googleapis.com") this.requests.push(`${request.method} ${url.pathname}`);
+    if (url.hostname === "slides.googleapis.com")
+      this.requests.push(`${request.method} ${url.pathname}`);
     return undefined;
   }
 }
@@ -69,7 +71,10 @@ type Binding = { scope: DriveBindingScope; access?: "write"; deployment?: "read"
 
 const ACCOUNT: Binding = { scope: { kind: "account" }, access: "write" };
 const FOLDER: Binding = { scope: { kind: "folder", folderId: ROOT }, access: "write" };
-const fileBinding = (fileId: string): Binding => ({ scope: { kind: "file", fileId }, access: "write" });
+const fileBinding = (fileId: string): Binding => ({
+  scope: { kind: "file", fileId },
+  access: "write",
+});
 
 let facetCount = 0;
 
@@ -85,14 +90,28 @@ function connection(binding: Binding, facet = `drive-editors-${++facetCount}`) {
       hooks().callDriveNative(facet, binding, "openGoogleSlides", fileId, method, args, path),
     queued: async (fileId: string, method: string, ...args: unknown[]) => {
       let outcome = await hooks().callDriveNative(
-        facet, binding, "openGoogleSlides", fileId, method, args);
+        facet,
+        binding,
+        "openGoogleSlides",
+        fileId,
+        method,
+        args,
+      );
       if (outcome.error !== undefined) throw new Error(outcome.error);
       if (outcome.actionId === undefined) throw new Error(`${method} queued nothing`);
       return outcome.actionId;
     },
     outline: async (fileId: string) =>
-      (await hooks().callDriveNative(facet, binding, "openGoogleSlides", fileId, "getPresentation", []))
-        .value as PresentationInfo,
+      (
+        await hooks().callDriveNative(
+          facet,
+          binding,
+          "openGoogleSlides",
+          fileId,
+          "getPresentation",
+          [],
+        )
+      ).value as PresentationInfo,
     drive: (method: "comment" | "copyFile", ...args: unknown[]) =>
       hooks().callDrive(facet, binding, method, args),
     apply: (actionId: number) => hooks().applyDrive(facet, binding, actionId),
@@ -142,18 +161,32 @@ describe("Slides edits through a read and write Drive binding", () => {
 
     // Each presentation's reads show its own changes alone.
     let first = await account.outline("deck-1");
-    expect(first.slides.map(({ id, skipped }) => [id, skipped])).toEqual([["s1", true], ["s2", false]]);
+    expect(first.slides.map(({ id, skipped }) => [id, skipped])).toEqual([
+      ["s1", true],
+      ["s2", false],
+    ]);
     let other = await account.outline("deck-2");
-    expect(other.slides.map(({ id, skipped }) => [id, skipped]))
-      .toEqual([["s1", true], ["s2", false], ["s3", false]]);
+    expect(other.slides.map(({ id, skipped }) => [id, skipped])).toEqual([
+      ["s1", true],
+      ["s2", false],
+      ["s3", false],
+    ]);
 
     // Only an earlier change to the same presentation holds a change back.
     expect(await account.apply(removeFirst)).toBe(OUT_OF_ORDER);
     expect(await account.apply(skipOther)).toBeNull();
     expect(deck1.batches).toEqual([]);
-    expect(deck2.batches.map(({ requests }) => requests)).toEqual([[{
-      updateSlideProperties: { objectId: "s1", slideProperties: { isSkipped: true }, fields: "isSkipped" },
-    }]]);
+    expect(deck2.batches.map(({ requests }) => requests)).toEqual([
+      [
+        {
+          updateSlideProperties: {
+            objectId: "s1",
+            slideProperties: { isSkipped: true },
+            fields: "isSkipped",
+          },
+        },
+      ],
+    ]);
 
     // A restart is asked for when the same presentation's later change was built on the rejected
     // one, and another presentation's later change does not count.
@@ -172,8 +205,13 @@ describe("Slides edits through a read and write Drive binding", () => {
     let hold = drive.holdNextBatch();
 
     let calling = hooks().callDriveNativeTwice(
-      file.facet, fileBinding("deck-1"), "openGoogleSlides", "deck-1",
-      ["setSlidesSkipped", ["s1"], true], ["setSlidesSkipped", ["s1"], false]);
+      file.facet,
+      fileBinding("deck-1"),
+      "openGoogleSlides",
+      "deck-1",
+      ["setSlidesSkipped", ["s1"], true],
+      ["setSlidesSkipped", ["s1"], false],
+    );
     // The first change's proof waits on Drive while the second is sent: a second proof made
     // meanwhile would be answered first, and its change queued first.
     await hold.reached;
@@ -185,17 +223,19 @@ describe("Slides edits through a read and write Drive binding", () => {
     // Unskipping s1 queues only where skipping it was queued first.
     expect(outcomes).toEqual([{}, {}]);
     expect(submitted).toEqual([
-      { actionId: 1, title: "Skip slide 1 (\"Q3 review\")" },
-      { actionId: 2, title: "Stop skipping slide 1 (\"Q3 review\")" },
+      { actionId: 1, title: 'Skip slide 1 ("Q3 review")' },
+      { actionId: 2, title: 'Stop skipping slide 1 ("Q3 review")' },
     ]);
   });
 
   it("refuses every write of a presentation that left the folder before any Slides request, and fails what it queued", async () => {
     let folder = connection(FOLDER);
     let queued = await folder.queued("deck-1", "setSlidesSkipped", ["s1"], true);
-    let writes = Object.getOwnPropertyNames(GooglePresentationSessionImpl.prototype)
-      .filter(name => name !== "constructor" &&
-        !Object.getOwnPropertyNames(GooglePresentationReadSessionImpl.prototype).includes(name));
+    let writes = Object.getOwnPropertyNames(GooglePresentationSessionImpl.prototype).filter(
+      (name) =>
+        name !== "constructor" &&
+        !Object.getOwnPropertyNames(GooglePresentationReadSessionImpl.prototype).includes(name),
+    );
     let args: Record<string, unknown[]> = {
       updateSlides: [[{ op: "editText", slideId: "s2", elementId: "t2", replace: "Sales" }]],
       duplicateSlide: ["s2"],
@@ -220,12 +260,25 @@ describe("Slides edits through a read and write Drive binding", () => {
     for (let method of writes) {
       slidesRequests.requests.length = 0;
       let refused = await hooks().callDriveNativeAfter(
-        folder.facet, FOLDER, "openGoogleSlides", "deck-1", method, args[method], [],
-        async () => { drive.files.get("deck-1")!.parents = ["elsewhere"]; });
+        folder.facet,
+        FOLDER,
+        "openGoogleSlides",
+        "deck-1",
+        method,
+        args[method],
+        [],
+        async () => {
+          drive.files.get("deck-1")!.parents = ["elsewhere"];
+        },
+      );
       drive.files.get("deck-1")!.parents = [ROOT];
-      expect(refused.error, method)
-        .toBe(method === "getRenderingTypes" ? undefined
-          : method in reads ? "The requested file is outside this Drive binding." : OUT_OF_SCOPE);
+      expect(refused.error, method).toBe(
+        method === "getRenderingTypes"
+          ? undefined
+          : method in reads
+            ? "The requested file is outside this Drive binding."
+            : OUT_OF_SCOPE,
+      );
       expect(refused.actionId, method).toBeUndefined();
       expect(slidesRequests.requests, method).toEqual([]);
     }
@@ -246,17 +299,20 @@ describe("Slides edits through a read and write Drive binding", () => {
     { name: "in the trash", change: { trashed: true }, refusal: IN_TRASH },
     { name: "no longer editable by the account", change: { canEdit: false }, refusal: NOT_ALLOWED },
     { name: "no longer a presentation", change: { mimeType: DOC_MIME }, refusal: OUT_OF_SCOPE },
-  ])("fails a change for good, sending nothing, once its presentation is $name", async ({ change, refusal }) => {
-    let account = connection(ACCOUNT);
-    let queued = await account.queued("deck-1", "deleteSlide", "s3");
-    Object.assign(drive.files.get("deck-1")!, change);
-    slidesRequests.requests.length = 0;
+  ])(
+    "fails a change for good, sending nothing, once its presentation is $name",
+    async ({ change, refusal }) => {
+      let account = connection(ACCOUNT);
+      let queued = await account.queued("deck-1", "deleteSlide", "s3");
+      Object.assign(drive.files.get("deck-1")!, change);
+      slidesRequests.requests.length = 0;
 
-    expect(await account.apply(queued)).toBe(refusal);
-    expect(slidesRequests.requests).toEqual([]);
-    expect(await account.queuedIds()).toEqual([]);
-    expect(await account.apply(queued)).toBe(refusal);
-  });
+      expect(await account.apply(queued)).toBe(refusal);
+      expect(slidesRequests.requests).toEqual([]);
+      expect(await account.queuedIds()).toEqual([]);
+      expect(await account.apply(queued)).toBe(refusal);
+    },
+  );
 
   it("refuses to queue a change to a presentation the account cannot edit, before reading it", async () => {
     let account = connection(ACCOUNT);
@@ -309,7 +365,11 @@ describe("Slides edits through a read and write Drive binding", () => {
     expect(refused.error).toBe('The RPC receiver does not implement the method "deleteSlide".');
     expect(refused.actionId).toBeUndefined();
     // A read-only binding's sessions show the presentation as Google holds it.
-    expect((await readOnly.outline("deck-1")).slides.map(({ id }) => id)).toEqual(["s1", "s2", "s3"]);
+    expect((await readOnly.outline("deck-1")).slides.map(({ id }) => id)).toEqual([
+      "s1",
+      "s2",
+      "s3",
+    ]);
     expect(await readOnly.autoApprovable()).toEqual([]);
     expect(await readOnly.apply(queued)).toBe(DEPLOYMENT_READ_ONLY);
     expect(deck1.batches).toEqual([]);
@@ -339,8 +399,9 @@ describe("Slides edits through a read and write Drive binding", () => {
 
     let refused = await readOnly.call("deck-1", "setSlidesSkipped", ["s1"], true);
 
-    expect(refused.error)
-      .toBe('The RPC receiver does not implement the method "setSlidesSkipped".');
+    expect(refused.error).toBe(
+      'The RPC receiver does not implement the method "setSlidesSkipped".',
+    );
     expect((await readOnly.outline("deck-1")).slides).toHaveLength(3);
     expect(await readOnly.autoApprovable()).toEqual([]);
   });
@@ -354,10 +415,22 @@ describe("Slides edits through a read and write Drive binding", () => {
   });
 
   it("lists renames, and the presentations' kinds where the binding can edit them", async () => {
-    expect(await connection(ACCOUNT).autoApprovable())
-      .toEqual([COMMENTS, RENAMES, ...FILE_KINDS, ...DRIVE_SLIDES_KINDS, ...DRIVE_SHEETS_KINDS, ...DRIVE_DOCS_KINDS]);
-    expect(await connection(FOLDER).autoApprovable())
-      .toEqual([COMMENTS, RENAMES, ...FILE_KINDS, ...DRIVE_SLIDES_KINDS, ...DRIVE_SHEETS_KINDS, ...DRIVE_DOCS_KINDS]);
+    expect(await connection(ACCOUNT).autoApprovable()).toEqual([
+      COMMENTS,
+      RENAMES,
+      ...FILE_KINDS,
+      ...DRIVE_SLIDES_KINDS,
+      ...DRIVE_SHEETS_KINDS,
+      ...DRIVE_DOCS_KINDS,
+    ]);
+    expect(await connection(FOLDER).autoApprovable()).toEqual([
+      COMMENTS,
+      RENAMES,
+      ...FILE_KINDS,
+      ...DRIVE_SLIDES_KINDS,
+      ...DRIVE_SHEETS_KINDS,
+      ...DRIVE_DOCS_KINDS,
+    ]);
 
     // An exact-file binding lists its own file's editor alone, once it has described the file.
     let doc = connection(fileBinding("doc-1"));
@@ -368,6 +441,10 @@ describe("Slides edits through a read and write Drive binding", () => {
     let presentationFile = connection(fileBinding("deck-1"));
     expect(await presentationFile.autoApprovable()).toEqual([COMMENTS, RENAMES]);
     await presentationFile.describe();
-    expect(await presentationFile.autoApprovable()).toEqual([COMMENTS, RENAMES, ...DRIVE_SLIDES_KINDS]);
+    expect(await presentationFile.autoApprovable()).toEqual([
+      COMMENTS,
+      RENAMES,
+      ...DRIVE_SLIDES_KINDS,
+    ]);
   });
 });

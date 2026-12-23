@@ -5,9 +5,11 @@
 // namespace and a logger that note what they are given, and a record built from recordOf()'s
 // arguments. Each view has a suite of its own for what it reads and records.
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import {
-  ADMIN_ACCESS_ERROR_CODES, getAdminAccessErrorCode, type AdminAccessRecord,
+  ADMIN_ACCESS_ERROR_CODES,
+  getAdminAccessErrorCode,
+  type AdminAccessRecord,
 } from "@gadgets/workshop-shared/api";
 import { assertAdminViewLive, type AdminViewTerms } from "../src/admin-access.js";
 import { adminViewCall, type AdminViewCallHost } from "../src/admin-view.js";
@@ -28,16 +30,27 @@ function termsOf(overrides: Partial<AdminViewTerms> = {}): AdminViewTerms {
 // The record the fake host builds for a call: fixed but for what adminViewCall() decides.
 function recordOf(terms: AdminViewTerms, refused?: Refusal): AdminAccessRecord {
   return {
-    kind: "workspace", workspaceId: "workspace-1", workspaceOwner: "owner@example.test",
-    workspaceTitle: "Title", at: new Date(0), admin: ADMIN, sessionId: "session-1",
-    via: terms.via, method: "describe", args: {}, reason: REASON,
-    access: refused ? "off" : "metadata", ...(refused ? { refused } : {}),
+    kind: "workspace",
+    workspaceId: "workspace-1",
+    workspaceOwner: "owner@example.test",
+    workspaceTitle: "Title",
+    at: new Date(0),
+    admin: ADMIN,
+    sessionId: "session-1",
+    via: terms.via,
+    method: "describe",
+    args: {},
+    reason: REASON,
+    access: refused ? "off" : "metadata",
+    ...(refused ? { refused } : {}),
   };
 }
 
 function deferred(): { promise: Promise<void>; resolve: () => void } {
   let resolve!: () => void;
-  let promise = new Promise<void>(done => { resolve = done; });
+  let promise = new Promise<void>((done) => {
+    resolve = done;
+  });
   return { promise, resolve };
 }
 
@@ -48,14 +61,16 @@ function deferred(): { promise: Promise<void>; resolve: () => void } {
  * log. `log` lists what the call did, in order; `recorded` holds what recordOf() was given,
  * `appended` the audit namespace's calls and `warnings` the logger's.
  */
-function fakeView(options: {
-  config?: Partial<Record<keyof AdminConfig, unknown>>;
-  vars?: Record<string, unknown>;
-  terms?: Partial<AdminViewTerms>;
-  onConfigRead?: () => void | Promise<void>;
-  microtaskAtCheck?: number;
-  append?: () => Promise<void>;
-} = {}) {
+function fakeView(
+  options: {
+    config?: Partial<Record<keyof AdminConfig, unknown>>;
+    vars?: Record<string, unknown>;
+    terms?: Partial<AdminViewTerms>;
+    onConfigRead?: () => void | Promise<void>;
+    microtaskAtCheck?: number;
+    append?: () => Promise<void>;
+  } = {},
+) {
   let log: string[] = [];
   let checks = 0;
   let recorded: (Refusal | undefined)[] = [];
@@ -86,26 +101,32 @@ function fakeView(options: {
       }),
     } as unknown as AdminViewCallHost["audits"],
     logger: {
-      warn: (...args: unknown[]) => { warnings.push(args); },
+      warn: (...args: unknown[]) => {
+        warnings.push(args);
+      },
     } as unknown as AdminViewCallHost["logger"],
     assertLive: () => {
       log.push("assertLive");
       assertAdminViewLive(terms, ADMIN, env());
       if (++checks === options.microtaskAtCheck) queueMicrotask(() => log.push("microtask"));
     },
-    recordOf: refused => {
+    recordOf: (refused) => {
       log.push("recordOf");
       recorded.push(refused);
       return recordOf(terms, refused);
     },
   };
   // Replaces the environment under the view, as a deployment's can change under a live one.
-  let setVars = (changed: Record<string, unknown>) => { vars = { ...vars, ...changed }; };
-  // A read that notes it ran and answers with `answer`.
-  let reads = <T>(answer: T) => () => {
-    log.push("read");
-    return answer;
+  let setVars = (changed: Record<string, unknown>) => {
+    vars = { ...vars, ...changed };
   };
+  // A read that notes it ran and answers with `answer`.
+  let reads =
+    <T>(answer: T) =>
+    () => {
+      log.push("read");
+      return answer;
+    };
   return { host, terms, log, recorded, appended, warnings, setVars, reads };
 }
 
@@ -136,13 +157,19 @@ describe("adminViewCall", () => {
     let view = fakeView({ microtaskAtCheck: 3, append: () => appending.promise });
 
     let answered = false;
-    let call = adminViewCall(view.host, view.reads("answer")).then(answer => {
+    let call = adminViewCall(view.host, view.reads("answer")).then((answer) => {
       answered = true;
       return answer;
     });
-    await new Promise(resolve => setTimeout(resolve, 0));
+    await new Promise((resolve) => setTimeout(resolve, 0));
     expect(view.log).toStrictEqual([
-      "assertLive", "config", "assertLive", "read", "assertLive", "recordOf", "append",
+      "assertLive",
+      "config",
+      "assertLive",
+      "read",
+      "assertLive",
+      "recordOf",
+      "append",
       "microtask",
     ]);
     expect(answered).toBe(false);
@@ -163,7 +190,8 @@ describe("adminViewCall", () => {
     expect(await adminViewCall(view.host, read)).toStrictEqual({ text: "a title" });
     expect(await adminViewCall(view.host, async () => "later")).toBe("later");
     let content = fakeView({
-      config: { adminWorkspaceAccess: "content" }, vars: { ADMIN_WORKSPACE_ACCESS_MAX: "content" },
+      config: { adminWorkspaceAccess: "content" },
+      vars: { ADMIN_WORKSPACE_ACCESS_MAX: "content" },
     });
     expect(await adminViewCall(content.host, read)).toStrictEqual({ text: "a title" });
 
@@ -187,20 +215,22 @@ describe("adminViewCall", () => {
       { vars: { ADMIN_WORKSPACE_ACCESS_MAX: "full" } },
     ]) {
       let view = fakeView(deployment);
-      expect(await codeOf(adminViewCall(view.host, view.reads("answer"))),
-          JSON.stringify(deployment)).toBe(accessOff);
+      expect(
+        await codeOf(adminViewCall(view.host, view.reads("answer"))),
+        JSON.stringify(deployment),
+      ).toBe(accessOff);
       expect(view.log).toStrictEqual(["assertLive", "config", "assertLive", "recordOf", "append"]);
       expect(view.recorded).toStrictEqual([accessOff]);
-      expect(view.appended).toStrictEqual(
-          [{ name: "", args: [recordOf(view.terms, accessOff)] }]);
+      expect(view.appended).toStrictEqual([{ name: "", args: [recordOf(view.terms, accessOff)] }]);
     }
   });
 
   it("answers again once the level is back at metadata", async () => {
     let config: { adminWorkspaceAccess: string } = { adminWorkspaceAccess: "off" };
     let view = fakeView({ config });
-    expect(await codeOf(adminViewCall(view.host, view.reads("answer"))))
-        .toBe(ADMIN_ACCESS_ERROR_CODES.accessOff);
+    expect(await codeOf(adminViewCall(view.host, view.reads("answer")))).toBe(
+      ADMIN_ACCESS_ERROR_CODES.accessOff,
+    );
 
     config.adminWorkspaceAccess = "metadata";
     expect(await adminViewCall(view.host, view.reads("answer"))).toBe("answer");
@@ -210,7 +240,12 @@ describe("adminViewCall", () => {
   it("records a read that fails as an attempt", async () => {
     let failure = new Error("no such chat");
     // A read that throws, and one that rejects.
-    for (let fail of [() => { throw failure; }, () => Promise.reject(failure)]) {
+    for (let fail of [
+      () => {
+        throw failure;
+      },
+      () => Promise.reject(failure),
+    ]) {
       let view = fakeView();
       let read = () => {
         view.log.push("read");
@@ -218,7 +253,13 @@ describe("adminViewCall", () => {
       };
       expect(await rejection(adminViewCall(view.host, read))).toBe(failure);
       expect(view.log).toStrictEqual([
-        "assertLive", "config", "assertLive", "read", "assertLive", "recordOf", "append",
+        "assertLive",
+        "config",
+        "assertLive",
+        "read",
+        "assertLive",
+        "recordOf",
+        "append",
       ]);
       expect(view.recorded).toStrictEqual([undefined]);
       expect(view.appended).toStrictEqual([{ name: "", args: [recordOf(view.terms)] }]);
@@ -283,15 +324,19 @@ describe("adminViewCall", () => {
   it("fails, logging the method alone, when the record cannot be written", async () => {
     let failure = new Error("audit store down");
     let view = fakeView({ append: () => Promise.reject(failure) });
-    let outcome = await adminViewCall(view.host, view.reads("answer"))
-        .then(answer => ({ answer }), error => ({ error }));
+    let outcome = await adminViewCall(view.host, view.reads("answer")).then(
+      (answer) => ({ answer }),
+      (error) => ({ error }),
+    );
     expect(outcome).toStrictEqual({ error: failure });
     expect(view.log).toContain("read");
     // Never the record: it holds the reason and the call's arguments.
-    expect(view.warnings).toStrictEqual([[
-      "failed to append to the admin audit log",
-      { event: "admin.audit.append.failed", operation: "describe", error: failure },
-    ]]);
+    expect(view.warnings).toStrictEqual([
+      [
+        "failed to append to the admin audit log",
+        { event: "admin.audit.append.failed", operation: "describe", error: failure },
+      ],
+    ]);
   });
 
   it("fails a refusal and a failed read alike when the record cannot be written", async () => {
@@ -312,10 +357,13 @@ describe("adminViewCall", () => {
     // The cap allows "metadata" until the setting has been read and is "off" after it, as an
     // environment replaced under a live view is: the policy takes the cap as it is by then.
     let view = fakeView({
-      onConfigRead: () => { view.setVars({ ADMIN_WORKSPACE_ACCESS_MAX: "off" }); },
+      onConfigRead: () => {
+        view.setVars({ ADMIN_WORKSPACE_ACCESS_MAX: "off" });
+      },
     });
-    expect(await codeOf(adminViewCall(view.host, view.reads("answer"))))
-        .toBe(ADMIN_ACCESS_ERROR_CODES.accessOff);
+    expect(await codeOf(adminViewCall(view.host, view.reads("answer")))).toBe(
+      ADMIN_ACCESS_ERROR_CODES.accessOff,
+    );
     expect(view.log).not.toContain("read");
     expect(view.recorded).toStrictEqual([ADMIN_ACCESS_ERROR_CODES.accessOff]);
   });

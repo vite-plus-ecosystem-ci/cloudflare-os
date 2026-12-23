@@ -1,24 +1,42 @@
 import { env, type RpcStub } from "cloudflare:workers";
 import { runInDurableObject } from "cloudflare:test";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import type { AccessTokenRequest } from "../../src/auth-retry";
 import type { OfficeConversionResult, OfficeFileInspection } from "../../src/office-conversion";
-import { GOOGLE_DOC_MIME_TYPE, GOOGLE_SHEET_MIME_TYPE, GOOGLE_SLIDES_MIME_TYPE } from "../../src/drive-session";
+import {
+  GOOGLE_DOC_MIME_TYPE,
+  GOOGLE_SHEET_MIME_TYPE,
+  GOOGLE_SLIDES_MIME_TYPE,
+} from "../../src/drive-session";
 import { GatekeeperUserImpl, UserAccount } from "../../src/google";
 import {
-  calendarPickerRank, hasCalendarPrivateAccessRole, hasCalendarReadRole, hasCalendarWriteRole,
+  calendarPickerRank,
+  hasCalendarPrivateAccessRole,
+  hasCalendarReadRole,
+  hasCalendarWriteRole,
 } from "../../src/calendar-api";
 import {
-  BigQueryConfiguratorUI, CalendarConfiguratorUI, CreationLocationConfiguratorUI, DriveConfiguratorUI,
+  BigQueryConfiguratorUI,
+  CalendarConfiguratorUI,
+  CreationLocationConfiguratorUI,
+  DriveConfiguratorUI,
   GoogleGroupConfiguratorUI,
 } from "../../src/google-configurators";
 import type { GoogleAccessToken } from "../../src/google-api";
 import { FOLDER_MIME_TYPE as FOLDER, SHORTCUT_MIME_TYPE as SHORTCUT } from "../../src/drive-api";
 import {
-  CREATED_FILES_GRANT, DRIVE_WRITES_GRANT, GOOGLE_DOC_RESOURCE, GOOGLE_DRIVE_FILE_RESOURCE, GOOGLE_DRIVE_FOLDER_RESOURCE,
-  GOOGLE_DRIVE_RESOURCE, GOOGLE_SHEETS_RESOURCE, GOOGLE_SLIDES_RESOURCE,
-  OFFICE_IMPORT_GRANT, SUPPORTED_RESOURCES,
-  SHARED_DRIVES_GRANT, resourceUrlPatternsToOAuthScopes,
+  CREATED_FILES_GRANT,
+  DRIVE_WRITES_GRANT,
+  GOOGLE_DOC_RESOURCE,
+  GOOGLE_DRIVE_FILE_RESOURCE,
+  GOOGLE_DRIVE_FOLDER_RESOURCE,
+  GOOGLE_DRIVE_RESOURCE,
+  GOOGLE_SHEETS_RESOURCE,
+  GOOGLE_SLIDES_RESOURCE,
+  OFFICE_IMPORT_GRANT,
+  SUPPORTED_RESOURCES,
+  SHARED_DRIVES_GRANT,
+  resourceUrlPatternsToOAuthScopes,
 } from "../../src/resources";
 
 const token = (value: string): GoogleAccessToken => ({
@@ -33,7 +51,11 @@ const token = (value: string): GoogleAccessToken => ({
 const colleagueListing = (url: URL, role: string) => {
   let shown = { summary: "Colleague", accessRole: role };
   let fields = url.searchParams.get("fields")?.split(",");
-  return Response.json(fields ? Object.fromEntries(Object.entries(shown).filter(([key]) => fields.includes(key))) : shown);
+  return Response.json(
+    fields
+      ? Object.fromEntries(Object.entries(shown).filter(([key]) => fields.includes(key)))
+      : shown,
+  );
 };
 
 afterEach(() => {
@@ -44,20 +66,29 @@ afterEach(() => {
 describe("Google resource configurators", () => {
   it("resolves the primary Calendar alias to its stable ID", async () => {
     let getToken = vi.fn(async () => token("access-token"));
-    vi.stubGlobal("fetch", vi.fn(async () => Response.json({
-      id: "person@example.com",
-      summary: "Primary calendar",
-      primary: true,
-    })));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        Response.json({
+          id: "person@example.com",
+          summary: "Primary calendar",
+          primary: true,
+        }),
+      ),
+    );
 
-    await expect(new CalendarConfiguratorUI(getToken).getPrimaryCalendarId())
-      .resolves.toBe("person@example.com");
+    await expect(new CalendarConfiguratorUI(getToken).getPrimaryCalendarId()).resolves.toBe(
+      "person@example.com",
+    );
   });
 
   describe("Drive picker", () => {
-    const picker = (holdsSharedDrivesGrant = true) => new DriveConfiguratorUI(
-      async () => token("access-token"), async grant => grant !== SHARED_DRIVES_GRANT || holdsSharedDrivesGrant,
-      true);
+    const picker = (holdsSharedDrivesGrant = true) =>
+      new DriveConfiguratorUI(
+        async () => token("access-token"),
+        async (grant) => grant !== SHARED_DRIVES_GRANT || holdsSharedDrivesGrant,
+        true,
+      );
 
     /**
      * Answers each Drive request from `routes` by path, recording every URL asked for. A batch is
@@ -65,29 +96,40 @@ describe("Google resource configurators", () => {
      */
     const stubDrive = (routes: Record<string, unknown>) => {
       const calls: URL[] = [];
-      vi.stubGlobal("fetch", vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
-        const url = new URL(input instanceof Request ? input.url : input.toString());
-        calls.push(url);
-        if (url.pathname === "/batch/drive/v3") return batchResponse(String(init?.body), routes);
-        const path = url.pathname.replace(/^\/drive\/v3/, "");
-        return path in routes
-          ? Response.json(routes[path])
-          : Response.json({ error: { code: 404, message: "File not found" } }, { status: 404 });
-      }));
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+          const url = new URL(input instanceof Request ? input.url : input.toString());
+          calls.push(url);
+          if (url.pathname === "/batch/drive/v3") return batchResponse(String(init?.body), routes);
+          const path = url.pathname.replace(/^\/drive\/v3/, "");
+          return path in routes
+            ? Response.json(routes[path])
+            : Response.json({ error: { code: 404, message: "File not found" } }, { status: 404 });
+        }),
+      );
       return calls;
     };
 
     const batchResponse = (body: string, routes: Record<string, unknown>) => {
-      const parts = [...body.matchAll(/GET \/drive\/v3\/files\/([^?]+)\?/g)].map(([, id], index) => {
-        const file = routes[`/files/${decodeURIComponent(id)}`];
-        return [
-          "--batch", "Content-Type: application/http", `Content-ID: <response-item-${index}>`, "",
-          file ? "HTTP/1.1 200 OK" : "HTTP/1.1 404 Not Found", "Content-Type: application/json", "",
-          JSON.stringify(file ?? {}),
-        ].join("\r\n");
+      const parts = [...body.matchAll(/GET \/drive\/v3\/files\/([^?]+)\?/g)].map(
+        ([, id], index) => {
+          const file = routes[`/files/${decodeURIComponent(id)}`];
+          return [
+            "--batch",
+            "Content-Type: application/http",
+            `Content-ID: <response-item-${index}>`,
+            "",
+            file ? "HTTP/1.1 200 OK" : "HTTP/1.1 404 Not Found",
+            "Content-Type: application/json",
+            "",
+            JSON.stringify(file ?? {}),
+          ].join("\r\n");
+        },
+      );
+      return new Response(`${parts.join("\r\n")}\r\n--batch--\r\n`, {
+        headers: { "Content-Type": "multipart/mixed; boundary=batch" },
       });
-      return new Response(`${parts.join("\r\n")}\r\n--batch--\r\n`,
-        { headers: { "Content-Type": "multipart/mixed; boundary=batch" } });
     };
 
     // My Drive's root can be bound only by its real ID: the folder scope refuses the `root` alias.
@@ -122,19 +164,34 @@ describe("Google resource configurators", () => {
           nextPageToken: "page-3",
           files: [
             { id: "sub", name: "Plans", mimeType: FOLDER, capabilities: { canListChildren: true } },
-            { id: "locked", name: "Archive", mimeType: FOLDER, capabilities: { canListChildren: false } },
             {
-              id: "doc", name: "Notes", mimeType: "application/vnd.google-apps.document",
-              modifiedTime: "2026-10-01T10:00:00Z", size: "1536",
+              id: "locked",
+              name: "Archive",
+              mimeType: FOLDER,
+              capabilities: { canListChildren: false },
             },
             {
-              id: "link", name: "Team folder", mimeType: SHORTCUT,
+              id: "doc",
+              name: "Notes",
+              mimeType: "application/vnd.google-apps.document",
+              modifiedTime: "2026-10-01T10:00:00Z",
+              size: "1536",
+            },
+            {
+              id: "link",
+              name: "Team folder",
+              mimeType: SHORTCUT,
               shortcutDetails: { targetId: "team", targetMimeType: FOLDER },
             },
             { id: "dangling", name: "Gone", mimeType: SHORTCUT, shortcutDetails: {} },
           ],
         },
-        "/files/team": { id: "team", mimeType: FOLDER, trashed: false, capabilities: { canListChildren: true } },
+        "/files/team": {
+          id: "team",
+          mimeType: FOLDER,
+          trashed: false,
+          capabilities: { canListChildren: true },
+        },
       });
 
       await expect(picker().listDriveNodes("folder:F1", "", "page-2")).resolves.toEqual({
@@ -142,8 +199,12 @@ describe("Google resource configurators", () => {
           { id: "folder:sub", title: "Plans", kind: "folder", listable: true },
           { id: "folder:locked", title: "Archive", kind: "folder", listable: false },
           {
-            id: "doc:doc", title: "Notes", kind: "file", mimeType: "application/vnd.google-apps.document",
-            modifiedTime: "2026-10-01T10:00:00Z", size: 1536,
+            id: "doc:doc",
+            title: "Notes",
+            kind: "file",
+            mimeType: "application/vnd.google-apps.document",
+            modifiedTime: "2026-10-01T10:00:00Z",
+            size: 1536,
           },
           { id: "folder:team", title: "Team folder", kind: "folder", listable: true },
         ],
@@ -159,12 +220,26 @@ describe("Google resource configurators", () => {
       const calls = stubDrive({
         "/files": {
           files: [
-            { id: "open", name: "Plans", mimeType: FOLDER, capabilities: { canListChildren: true, canAddChildren: true } },
-            { id: "viewer", name: "Archive", mimeType: FOLDER, capabilities: { canListChildren: true, canAddChildren: false } },
+            {
+              id: "open",
+              name: "Plans",
+              mimeType: FOLDER,
+              capabilities: { canListChildren: true, canAddChildren: true },
+            },
+            {
+              id: "viewer",
+              name: "Archive",
+              mimeType: FOLDER,
+              capabilities: { canListChildren: true, canAddChildren: false },
+            },
           ],
         },
       });
-      const creating = new CreationLocationConfiguratorUI(async () => token("access-token"), async () => true, "create");
+      const creating = new CreationLocationConfiguratorUI(
+        async () => token("access-token"),
+        async () => true,
+        "create",
+      );
 
       await expect(creating.listFolders("folder:root", "", null)).resolves.toEqual({
         nodes: [
@@ -172,14 +247,21 @@ describe("Google resource configurators", () => {
           { id: "folder:viewer", title: "Archive", kind: "folder", listable: true },
         ],
       });
-      expect(calls[0].searchParams.get("q")).toBe(`trashed = false and mimeType = '${FOLDER}' and 'root' in parents`);
+      expect(calls[0].searchParams.get("q")).toBe(
+        `trashed = false and mimeType = '${FOLDER}' and 'root' in parents`,
+      );
     });
 
     // The creation picker's My Drive tab is Drive's `root` alias, so a folder's path, pasted or
     // looked up, must start there or at the Shared drives tab for the picker to open it in place.
     it("finds a creation's folder with its path under its tab", async () => {
       const folder = (id: string, name: string, parents?: string[], driveId?: string) => ({
-        id, name, mimeType: FOLDER, trashed: false, ...parents && { parents }, ...driveId && { driveId },
+        id,
+        name,
+        mimeType: FOLDER,
+        trashed: false,
+        ...(parents && { parents }),
+        ...(driveId && { driveId }),
         capabilities: { canListChildren: true, canAddChildren: true },
       });
       stubDrive({
@@ -188,25 +270,55 @@ describe("Google resource configurators", () => {
         "/files/plans": folder("plans", "Plans", ["0AMyRoot"]),
         "/files/specs": folder("specs", "Specs", ["0ADrive"], "0ADrive"),
         "/files/0ADrive": folder("0ADrive", "Engineering", undefined, "0ADrive"),
-        "/files/notes": { id: "notes", name: "Notes", mimeType: GOOGLE_DOC_MIME_TYPE, trashed: false },
-        "/files/archive": { ...folder("archive", "Archive", ["0AMyRoot"]), capabilities: { canListChildren: true, canAddChildren: false } },
+        "/files/notes": {
+          id: "notes",
+          name: "Notes",
+          mimeType: GOOGLE_DOC_MIME_TYPE,
+          trashed: false,
+        },
+        "/files/archive": {
+          ...folder("archive", "Archive", ["0AMyRoot"]),
+          capabilities: { canListChildren: true, canAddChildren: false },
+        },
       });
-      const creating = new CreationLocationConfiguratorUI(async () => token("access-token"), async () => true, "create");
+      const creating = new CreationLocationConfiguratorUI(
+        async () => token("access-token"),
+        async () => true,
+        "create",
+      );
       const pasted = async (id: string) =>
-        (await creating.listFolders("folder:root", `https://drive.google.com/drive/folders/${id}`, null)).nodes;
+        (
+          await creating.listFolders(
+            "folder:root",
+            `https://drive.google.com/drive/folders/${id}`,
+            null,
+          )
+        ).nodes;
 
-      await expect(pasted("plans")).resolves.toEqual([{
-        id: "folder:plans", title: "Plans", kind: "folder", listable: true, addable: true,
-        path: [{ id: "folder:root", title: "My Drive", listable: true, addable: true }],
-      }]);
-      await expect(pasted("0AMyRoot"))
-        .resolves.toMatchObject([{ id: "folder:root", title: "My Drive", addable: true, path: [] }]);
-      await expect(pasted("specs")).resolves.toMatchObject([{
-        id: "folder:specs", path: [{ id: "shared-drives" }, { id: "folder:0ADrive", title: "Engineering" }],
-      }]);
+      await expect(pasted("plans")).resolves.toEqual([
+        {
+          id: "folder:plans",
+          title: "Plans",
+          kind: "folder",
+          listable: true,
+          addable: true,
+          path: [{ id: "folder:root", title: "My Drive", listable: true, addable: true }],
+        },
+      ]);
+      await expect(pasted("0AMyRoot")).resolves.toMatchObject([
+        { id: "folder:root", title: "My Drive", addable: true, path: [] },
+      ]);
+      await expect(pasted("specs")).resolves.toMatchObject([
+        {
+          id: "folder:specs",
+          path: [{ id: "shared-drives" }, { id: "folder:0ADrive", title: "Engineering" }],
+        },
+      ]);
       // A looked-up folder is the node a pasted link to it lists.
       for (let id of ["plans", "0AMyRoot", "specs"]) {
-        await expect(creating.getFolder(`folder:${id}`), id).resolves.toEqual((await pasted(id))[0]);
+        await expect(creating.getFolder(`folder:${id}`), id).resolves.toEqual(
+          (await pasted(id))[0],
+        );
       }
       await expect(creating.getFolder("folder:notes")).resolves.toBeNull();
       await expect(creating.getFolder("folder:gone")).resolves.toBeNull();
@@ -223,14 +335,19 @@ describe("Google resource configurators", () => {
         ["https://drive.google.com/drive/folders/%E0%A4%A", null],
         ["https://docs.google.com/document/d/notes/edit", null],
         ["not a url", null],
-      ] as const) await expect(creating.folderForUrl(url), url).resolves.toBe(id);
+      ] as const)
+        await expect(creating.folderForUrl(url), url).resolves.toBe(id);
     });
 
     // A shortcut outlives its target being deleted, unshared or trashed, and a listing says nothing
     // of the target, so what the shortcut offers is decided by the target as read.
     it("offers a shortcut only for a target that could be connected", async () => {
-      const shortcut = (id: string, targetId: string, targetMimeType: string) =>
-        ({ id, name: id, mimeType: SHORTCUT, shortcutDetails: { targetId, targetMimeType } });
+      const shortcut = (id: string, targetId: string, targetMimeType: string) => ({
+        id,
+        name: id,
+        mimeType: SHORTCUT,
+        shortcutDetails: { targetId, targetMimeType },
+      });
       stubDrive({
         "/files": {
           files: [
@@ -242,7 +359,12 @@ describe("Google resource configurators", () => {
           ],
         },
         "/files/q3": { id: "q3", mimeType: "application/pdf", trashed: false },
-        "/files/limited": { id: "limited", mimeType: FOLDER, trashed: false, capabilities: { canListChildren: false } },
+        "/files/limited": {
+          id: "limited",
+          mimeType: FOLDER,
+          trashed: false,
+          capabilities: { canListChildren: false },
+        },
         "/files/trashed": { id: "trashed", mimeType: "application/pdf", trashed: true },
       });
 
@@ -276,10 +398,22 @@ describe("Google resource configurators", () => {
         "/files": {
           files: [
             { id: "d1", name: "Notes", mimeType: "application/vnd.google-apps.document" },
-            { id: "d2", name: "Notes.docx", mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" },
+            {
+              id: "d2",
+              name: "Notes.docx",
+              mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            },
             { id: "s1", name: "Budget", mimeType: "application/vnd.google-apps.spreadsheet" },
-            { id: "s2", name: "Budget.XLSM", mimeType: "application/vnd.ms-excel.sheet.macroEnabled.12" },
-            { id: "p1", name: "Deck.pptx", mimeType: "application/vnd.openxmlformats-officedocument.presentationml.presentation" },
+            {
+              id: "s2",
+              name: "Budget.XLSM",
+              mimeType: "application/vnd.ms-excel.sheet.macroEnabled.12",
+            },
+            {
+              id: "p1",
+              name: "Deck.pptx",
+              mimeType: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+            },
             { id: "f1", name: "Data.csv", mimeType: "text/csv" },
           ],
         },
@@ -287,8 +421,14 @@ describe("Google resource configurators", () => {
 
       const { nodes } = await picker().listDriveNodes("folder:F1", "", null);
 
-      expect(nodes.map(node => node.id)).toEqual(
-        ["doc:d1", "doc:d2", "sheets:s1", "sheets:s2", "slides:p1", "file:f1"]);
+      expect(nodes.map((node) => node.id)).toEqual([
+        "doc:d1",
+        "doc:d2",
+        "sheets:s1",
+        "sheets:s2",
+        "slides:p1",
+        "file:f1",
+      ]);
     });
 
     it("lists recent files, newest first, leaving folders to be browsed", async () => {
@@ -297,16 +437,30 @@ describe("Google resource configurators", () => {
           files: [
             { id: "d1", name: "Notes", mimeType: "application/vnd.google-apps.document" },
             {
-              id: "link", name: "Team folder", mimeType: SHORTCUT,
+              id: "link",
+              name: "Team folder",
+              mimeType: SHORTCUT,
               shortcutDetails: { targetId: "team", targetMimeType: FOLDER },
             },
           ],
         },
-        "/files/team": { id: "team", mimeType: FOLDER, trashed: false, capabilities: { canListChildren: true } },
+        "/files/team": {
+          id: "team",
+          mimeType: FOLDER,
+          trashed: false,
+          capabilities: { canListChildren: true },
+        },
       });
 
       await expect(picker().listDriveNodes("recent", "", null)).resolves.toEqual({
-        nodes: [{ id: "doc:d1", title: "Notes", kind: "file", mimeType: "application/vnd.google-apps.document" }],
+        nodes: [
+          {
+            id: "doc:d1",
+            title: "Notes",
+            kind: "file",
+            mimeType: "application/vnd.google-apps.document",
+          },
+        ],
       });
       // Folders before paging, so they cannot empty a page; a shortcut to one only once resolved.
       expect(calls[0].searchParams.get("q")).toBe(`trashed = false and mimeType != '${FOLDER}'`);
@@ -318,8 +472,10 @@ describe("Google resource configurators", () => {
     it("names the grant listing shared drives needs, without asking Drive, until the account holds it", async () => {
       const calls = stubDrive({ "/drives": { drives: [] } });
 
-      await expect(picker(false).listDriveNodes("shared-drives", "", null))
-        .resolves.toEqual({ nodes: [], needsGrant: SHARED_DRIVES_GRANT });
+      await expect(picker(false).listDriveNodes("shared-drives", "", null)).resolves.toEqual({
+        nodes: [],
+        needsGrant: SHARED_DRIVES_GRANT,
+      });
       expect(calls).toEqual([]);
     });
 
@@ -328,7 +484,12 @@ describe("Google resource configurators", () => {
       const calls = stubDrive({
         "/files": {
           files: [
-            { id: "mine", name: "Team plans", mimeType: FOLDER, capabilities: { canListChildren: true } },
+            {
+              id: "mine",
+              name: "Team plans",
+              mimeType: FOLDER,
+              capabilities: { canListChildren: true },
+            },
             { id: "theirs", name: "Team budget", owners: [{ displayName: "Ada" }] },
             { id: "in-drive", name: "Team drive notes", driveId: "drive-1" },
           ],
@@ -337,7 +498,7 @@ describe("Google resource configurators", () => {
 
       const { nodes } = await picker().listDriveNodes("folder:F1", "Team", null);
 
-      expect(nodes.map(node => [node.id, node.detail])).toEqual([
+      expect(nodes.map((node) => [node.id, node.detail])).toEqual([
         ["folder:mine", "My Drive"],
         ["file:theirs", "Ada"],
         ["file:in-drive", "In a shared drive"],
@@ -351,7 +512,14 @@ describe("Google resource configurators", () => {
     // unique name needs none.
     it("tells apart nodes whose names look the same", async () => {
       const long = "x".repeat(240);
-      const names = ["Budget", "Budget\u200e", "budget\u200b", "Budget plan", `${long}A`, `${long}B`];
+      const names = [
+        "Budget",
+        "Budget\u200e",
+        "budget\u200b",
+        "Budget plan",
+        `${long}A`,
+        `${long}B`,
+      ];
       stubDrive({
         "/files": {
           files: [
@@ -363,24 +531,50 @@ describe("Google resource configurators", () => {
 
       const { nodes } = await picker().listDriveNodes("drive", "Budget", null);
 
-      expect(nodes.map(node => node.detail)).toEqual([
-        "My Drive · id0", "My Drive · id1", "My Drive · id2", "My Drive", "My Drive · id4",
-        "My Drive · id5", "In a shared drive",
+      expect(nodes.map((node) => node.detail)).toEqual([
+        "My Drive · id0",
+        "My Drive · id1",
+        "My Drive · id2",
+        "My Drive",
+        "My Drive · id4",
+        "My Drive · id5",
+        "In a shared drive",
       ]);
     });
 
     // The links Drive's and Docs' Copy link give out, and a browser's address bar, which adds the
     // signed-in account's index when there are several. A link finds the node the picker would list.
     it.each([
-      ["a folder's sharing link", "https://drive.google.com/drive/folders/D2?usp=sharing", "folder:D2"],
-      ["a folder from the address bar", "https://drive.google.com/drive/u/1/folders/D2", "folder:D2"],
-      ["a file's sharing link", " https://drive.google.com/file/d/F7/view?usp=drive_link ", "file:F7"],
+      [
+        "a folder's sharing link",
+        "https://drive.google.com/drive/folders/D2?usp=sharing",
+        "folder:D2",
+      ],
+      [
+        "a folder from the address bar",
+        "https://drive.google.com/drive/u/1/folders/D2",
+        "folder:D2",
+      ],
+      [
+        "a file's sharing link",
+        " https://drive.google.com/file/d/F7/view?usp=drive_link ",
+        "file:F7",
+      ],
       ["a Google Doc's file sharing link", "https://drive.google.com/file/d/F9/view", "doc:F9"],
       ["a Google Doc's link", "https://docs.google.com/document/d/F9/edit?usp=sharing", "doc:F9"],
-      ["a Google Sheet from the address bar", "https://docs.google.com/spreadsheets/u/0/d/F8/edit#gid=0", "sheets:F8"],
+      [
+        "a Google Sheet from the address bar",
+        "https://docs.google.com/spreadsheets/u/0/d/F8/edit#gid=0",
+        "sheets:F8",
+      ],
     ])("finds the node %s names, instead of searching for it by name", async (_, link, id) => {
       const calls = stubDrive({
-        "/files/D2": { id: "D2", name: "Specs", mimeType: FOLDER, capabilities: { canListChildren: true } },
+        "/files/D2": {
+          id: "D2",
+          name: "Specs",
+          mimeType: FOLDER,
+          capabilities: { canListChildren: true },
+        },
         "/files/F7": { id: "F7", name: "Q3.pdf", mimeType: "application/pdf" },
         "/files/F8": { id: "F8", name: "Q3", mimeType: "application/vnd.google-apps.spreadsheet" },
         "/files/F9": { id: "F9", name: "Q3", mimeType: "application/vnd.google-apps.document" },
@@ -389,15 +583,16 @@ describe("Google resource configurators", () => {
 
       const { nodes } = await picker().listDriveNodes("folder:F1", link, null);
 
-      expect(nodes.map(node => node.id)).toEqual([id]);
-      expect(calls.map(url => url.pathname)).not.toContain("/drive/v3/files");
+      expect(nodes.map((node) => node.id)).toEqual([id]);
+      expect(calls.map((url) => url.pathname)).not.toContain("/drive/v3/files");
     });
 
     it("finds nothing for a Docs link to a file of another kind", async () => {
       stubDrive({ "/files/F7": { id: "F7", name: "Q3.pdf", mimeType: "application/pdf" } });
 
-      await expect(picker().listDriveNodes("drive", "https://docs.google.com/document/d/F7/edit", null))
-        .resolves.toEqual({ nodes: [] });
+      await expect(
+        picker().listDriveNodes("drive", "https://docs.google.com/document/d/F7/edit", null),
+      ).resolves.toEqual({ nodes: [] });
     });
 
     // An agent asking for a Drive file connection of a native file asked for it as a Drive file.
@@ -407,17 +602,24 @@ describe("Google resource configurators", () => {
         "/files/root": { id: "0AMyRoot", name: "My Drive", mimeType: FOLDER },
       });
 
-      await expect(picker().getDriveNode("file:F9")).resolves.toMatchObject({ id: "file:F9", kind: "file" });
-      await expect(picker().getDriveNode("doc:F9")).resolves.toMatchObject({ id: "doc:F9", kind: "file" });
+      await expect(picker().getDriveNode("file:F9")).resolves.toMatchObject({
+        id: "file:F9",
+        kind: "file",
+      });
+      await expect(picker().getDriveNode("doc:F9")).resolves.toMatchObject({
+        id: "doc:F9",
+        kind: "file",
+      });
       await expect(picker().getDriveNode("sheets:F9")).resolves.toBeNull();
     });
 
     it("finds nothing for a link to a node this account cannot see", async () => {
       const calls = stubDrive({});
 
-      await expect(picker().listDriveNodes("drive", "https://drive.google.com/file/d/F0/view", null))
-        .resolves.toEqual({ nodes: [] });
-      expect(calls.map(url => url.pathname)).not.toContain("/drive/v3/files");
+      await expect(
+        picker().listDriveNodes("drive", "https://drive.google.com/file/d/F0/view", null),
+      ).resolves.toEqual({ nodes: [] });
+      expect(calls.map((url) => url.pathname)).not.toContain("/drive/v3/files");
     });
 
     // A folder with limited access shows its name to a reader of a file inside it, but not its
@@ -427,15 +629,22 @@ describe("Google resource configurators", () => {
       stubDrive({
         "/files/F9": { id: "F9", name: "Q3.pdf", mimeType: "application/pdf", parents: ["A"] },
         "/files/A": {
-          id: "A", name: "Archive", mimeType: FOLDER, parents: ["0AMyRoot"],
-          trashed: false, capabilities: { canListChildren: false },
+          id: "A",
+          name: "Archive",
+          mimeType: FOLDER,
+          parents: ["0AMyRoot"],
+          trashed: false,
+          capabilities: { canListChildren: false },
         },
         "/files/0AMyRoot": { id: "0AMyRoot", name: "My Drive", mimeType: FOLDER, ...listable },
         "/files/root": { id: "0AMyRoot", name: "My Drive", mimeType: FOLDER, ...listable },
       });
 
       await expect(picker().getDriveNode("file:F9")).resolves.toEqual({
-        id: "file:F9", title: "Q3.pdf", kind: "file", mimeType: "application/pdf",
+        id: "file:F9",
+        title: "Q3.pdf",
+        kind: "file",
+        mimeType: "application/pdf",
         path: [
           { id: "folder:0AMyRoot", title: "My Drive", listable: true },
           { id: "folder:A", title: "Archive", listable: false },
@@ -446,17 +655,29 @@ describe("Google resource configurators", () => {
     it("places a pre-filled folder in its shared drive, without asking for My Drive", async () => {
       const calls = stubDrive({
         "/files/D2": {
-          id: "D2", name: "Specs", mimeType: FOLDER, driveId: "0ADrive", parents: ["0ADrive"],
+          id: "D2",
+          name: "Specs",
+          mimeType: FOLDER,
+          driveId: "0ADrive",
+          parents: ["0ADrive"],
           capabilities: { canListChildren: true },
         },
-        "/files/0ADrive": { id: "0ADrive", name: "Engineering", mimeType: FOLDER, driveId: "0ADrive" },
+        "/files/0ADrive": {
+          id: "0ADrive",
+          name: "Engineering",
+          mimeType: FOLDER,
+          driveId: "0ADrive",
+        },
       });
 
       await expect(picker().getDriveNode("folder:D2")).resolves.toMatchObject({
         id: "folder:D2",
-        path: [{ id: "shared-drives", title: "Shared drives" }, { id: "folder:0ADrive", title: "Engineering" }],
+        path: [
+          { id: "shared-drives", title: "Shared drives" },
+          { id: "folder:0ADrive", title: "Engineering" },
+        ],
       });
-      expect(calls.map(url => url.pathname)).not.toContain("/drive/v3/files/root");
+      expect(calls.map((url) => url.pathname)).not.toContain("/drive/v3/files/root");
     });
 
     // The walk costs a request per level, so it stops 20 folders up.
@@ -466,10 +687,23 @@ describe("Google resource configurators", () => {
     ])("%s", async (_, depth, pathLength) => {
       const ids = Array.from({ length: depth }, (_, index) => `F${index}`);
       stubDrive({
-        "/files/leaf": { id: "leaf", name: "Leaf.pdf", mimeType: "application/pdf", parents: [ids[0]] },
-        ...Object.fromEntries(ids.map((id, index) => [`/files/${id}`, {
-          id, name: id, mimeType: FOLDER, ...(index + 1 < depth ? { parents: [ids[index + 1]] } : {}),
-        }])),
+        "/files/leaf": {
+          id: "leaf",
+          name: "Leaf.pdf",
+          mimeType: "application/pdf",
+          parents: [ids[0]],
+        },
+        ...Object.fromEntries(
+          ids.map((id, index) => [
+            `/files/${id}`,
+            {
+              id,
+              name: id,
+              mimeType: FOLDER,
+              ...(index + 1 < depth ? { parents: [ids[index + 1]] } : {}),
+            },
+          ]),
+        ),
         "/files/root": { id: ids.at(-1), name: "My Drive", mimeType: FOLDER },
       });
 
@@ -480,7 +714,9 @@ describe("Google resource configurators", () => {
 
     // A partial path would show the node somewhere it is not.
     it("leaves out the path of a file shared from a folder this account cannot see", async () => {
-      stubDrive({ "/files/S1": { id: "S1", name: "Shared", mimeType: "text/plain", parents: ["hidden"] } });
+      stubDrive({
+        "/files/S1": { id: "S1", name: "Shared", mimeType: "text/plain", parents: ["hidden"] },
+      });
 
       const node = await picker().getDriveNode("file:S1");
 
@@ -499,7 +735,8 @@ describe("Google resource configurators", () => {
 
     // Every Drive type opens the one picker, and each is where a connection is made read and write.
     it.each([GOOGLE_DRIVE_RESOURCE, GOOGLE_DRIVE_FOLDER_RESOURCE, GOOGLE_DRIVE_FILE_RESOURCE])(
-      "names the writes grant and reads it live, without asking Drive ($urlPattern)", async resource => {
+      "names the writes grant and reads it live, without asking Drive ($urlPattern)",
+      async (resource) => {
         const calls = stubDrive({});
         const granted: string[] = [SHARED_DRIVES_GRANT];
         const account = {
@@ -510,17 +747,26 @@ describe("Google resource configurators", () => {
           props: { userObjectId: "account-id" },
           exports: { UserAccount: { idFromString: () => "account-id", get: () => account } },
         };
-        const frame = await new GatekeeperUserImpl(ctx as never, {} as never)
-          .startResourceConfigurator(resource.urlPattern);
+        const frame = await new GatekeeperUserImpl(
+          ctx as never,
+          {} as never,
+        ).startResourceConfigurator(resource.urlPattern);
         const ui = frame.ui as unknown as { getWriteAccess(): Promise<unknown> };
 
-        await expect(ui.getWriteAccess()).resolves.toEqual({ grant: DRIVE_WRITES_GRANT, held: false });
+        await expect(ui.getWriteAccess()).resolves.toEqual({
+          grant: DRIVE_WRITES_GRANT,
+          held: false,
+        });
         // The grant lands while the dialog is open, and the same configurator sees it.
         granted.push(DRIVE_WRITES_GRANT);
-        await expect(ui.getWriteAccess()).resolves.toEqual({ grant: DRIVE_WRITES_GRANT, held: true });
+        await expect(ui.getWriteAccess()).resolves.toEqual({
+          grant: DRIVE_WRITES_GRANT,
+          held: true,
+        });
         expect(account.getGrantedResourceUrlPatterns).toHaveBeenCalledTimes(2);
         expect(calls).toEqual([]);
-      });
+      },
+    );
 
     it("says whether the deployment offers read and write", async () => {
       const calls = stubDrive({});
@@ -534,8 +780,10 @@ describe("Google resource configurators", () => {
       };
       /** What the picker's frame is told on a deployment whose Worker has the environment `deployed`. */
       const offers = async (deployed: { GOOGLE_DRIVE_ACCESS?: string }) => {
-        const frame = await new GatekeeperUserImpl(ctx as never, deployed as never)
-          .startResourceConfigurator(GOOGLE_DRIVE_RESOURCE.urlPattern);
+        const frame = await new GatekeeperUserImpl(
+          ctx as never,
+          deployed as never,
+        ).startResourceConfigurator(GOOGLE_DRIVE_RESOURCE.urlPattern);
         // The Drive pattern's frame is the picker's, which the frame's own type does not say.
         const ui = frame.ui as RpcStub<DriveConfiguratorUI>;
         return await ui.offersWriteAccess();
@@ -554,10 +802,13 @@ describe("Google resource configurators", () => {
   it("offers every calendar the account can read, but not free/busy-only ones", async () => {
     let getToken = vi.fn(async () => token("access-token"));
     let requestUrl: URL | undefined;
-    vi.stubGlobal("fetch", vi.fn(async (input: string | URL | Request) => {
-      requestUrl = new URL(input instanceof Request ? input.url : input);
-      return Response.json({ items: [] });
-    }));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: string | URL | Request) => {
+        requestUrl = new URL(input instanceof Request ? input.url : input);
+        return Response.json({ items: [] });
+      }),
+    );
 
     await new CalendarConfiguratorUI(getToken).listCalendars("");
 
@@ -566,50 +817,80 @@ describe("Google resource configurators", () => {
 
   it("ranks editable calendars first and finds any calendar by search, past a full page of read-only ones", async () => {
     let getToken = vi.fn(async () => token("access-token"));
-    let readers = Array.from({ length: 250 }, (_, index) =>
-      ({ id: `reader${index}@example.com`, summary: `Reader ${index} (zebra@example.com)`, accessRole: "reader" }));
-    vi.stubGlobal("fetch", vi.fn(async (input: string | URL | Request) => {
-      let url = new URL(input instanceof Request ? input.url : input);
-      return url.searchParams.has("pageToken")
-        ? Response.json({ items: [
-          { id: "team@example.com", summary: "Team", accessRole: "writer" },
-          { id: "zebra@example.com", summary: "Zebra Engineering", accessRole: "reader" },
-        ] })
-        : Response.json({ items: readers, nextPageToken: "page-2" });
+    let readers = Array.from({ length: 250 }, (_, index) => ({
+      id: `reader${index}@example.com`,
+      summary: `Reader ${index} (zebra@example.com)`,
+      accessRole: "reader",
     }));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: string | URL | Request) => {
+        let url = new URL(input instanceof Request ? input.url : input);
+        return url.searchParams.has("pageToken")
+          ? Response.json({
+              items: [
+                { id: "team@example.com", summary: "Team", accessRole: "writer" },
+                { id: "zebra@example.com", summary: "Zebra Engineering", accessRole: "reader" },
+              ],
+            })
+          : Response.json({ items: readers, nextPageToken: "page-2" });
+      }),
+    );
     let ui = new CalendarConfiguratorUI(getToken);
 
     let options = await ui.listCalendars("");
 
     expect(options).toHaveLength(250);
     expect(options[0]).toMatchObject({ value: "team@example.com" });
-    await expect(ui.listCalendars("Zebra Engineering")).resolves.toMatchObject([{ value: "zebra@example.com" }]);
+    await expect(ui.listCalendars("Zebra Engineering")).resolves.toMatchObject([
+      { value: "zebra@example.com" },
+    ]);
     // Its full ID finds it first, though every calendar ranked ahead of it mentions that address.
-    expect((await ui.listCalendars("zebra@example.com"))[0]).toMatchObject({ value: "zebra@example.com" });
+    expect((await ui.listCalendars("zebra@example.com"))[0]).toMatchObject({
+      value: "zebra@example.com",
+    });
   });
 
   it("opens a calendar typed in by its ID, even one not on the account's list", async () => {
     let getToken = vi.fn(async () => token("access-token"));
-    let roles: Record<string, string> = { "reader@example.com": "reader", "busy@example.com": "freeBusyReader" };
+    let roles: Record<string, string> = {
+      "reader@example.com": "reader",
+      "busy@example.com": "freeBusyReader",
+    };
     let requests: string[] = [];
-    vi.stubGlobal("fetch", vi.fn(async (input: string | URL | Request) => {
-      let url = new URL(input instanceof Request ? input.url : input);
-      requests.push(url.pathname);
-      if (url.pathname === "/calendar/v3/users/me/calendarList") {
-        return Response.json({ items: [{ id: "team@example.com", summary: "Team", accessRole: "owner" }] });
-      }
-      let listed = url.pathname.match(/^\/calendar\/v3\/calendars\/([^/]+)\/events$/);
-      let calendarId = listed && decodeURIComponent(listed[1]);
-      if (calendarId?.endsWith("@example.co")) return new Response("rate limit", { status: 403 });
-      let role = calendarId && roles[calendarId];
-      return role ? colleagueListing(url, role) : new Response("Not Found", { status: 404 });
-    }));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: string | URL | Request) => {
+        let url = new URL(input instanceof Request ? input.url : input);
+        requests.push(url.pathname);
+        if (url.pathname === "/calendar/v3/users/me/calendarList") {
+          return Response.json({
+            items: [{ id: "team@example.com", summary: "Team", accessRole: "owner" }],
+          });
+        }
+        let listed = url.pathname.match(/^\/calendar\/v3\/calendars\/([^/]+)\/events$/);
+        let calendarId = listed && decodeURIComponent(listed[1]);
+        if (calendarId?.endsWith("@example.co")) return new Response("rate limit", { status: 403 });
+        let role = calendarId && roles[calendarId];
+        return role ? colleagueListing(url, role) : new Response("Not Found", { status: 404 });
+      }),
+    );
     let ui = new CalendarConfiguratorUI(getToken);
-    let team = { value: "team@example.com", title: "Team", subtitle: "team@example.com", meta: "owner" };
+    let team = {
+      value: "team@example.com",
+      title: "Team",
+      subtitle: "team@example.com",
+      meta: "owner",
+    };
 
-    await expect(ui.listCalendars(" reader@example.com ")).resolves.toEqual([{
-      value: "reader@example.com", title: "Colleague", subtitle: "reader@example.com", meta: "reader",
-    }]);
+    await expect(ui.listCalendars(" reader@example.com ")).resolves.toEqual([
+      {
+        value: "reader@example.com",
+        title: "Colleague",
+        subtitle: "reader@example.com",
+        meta: "reader",
+      },
+    ]);
     await expect(ui.getCalendarAccess("reader@example.com")).resolves.toBe("read");
     // Free/busy alone, or no access at all, offers nothing to connect, though not over what the list
     // matched.
@@ -627,26 +908,34 @@ describe("Google resource configurators", () => {
   });
 
   it("fails on a malformed Google response without quoting it", async () => {
-    vi.stubGlobal("fetch", vi.fn(async (input: string | URL | Request) => {
-      let url = new URL(input instanceof Request ? input.url : input);
-      return url.pathname.endsWith("/events")
-        ? new Response('{"summary": "Secret offsite with', { status: 200 })
-        : new Response("Not Found", { status: 404 });
-    }));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: string | URL | Request) => {
+        let url = new URL(input instanceof Request ? input.url : input);
+        return url.pathname.endsWith("/events")
+          ? new Response('{"summary": "Secret offsite with', { status: 200 })
+          : new Response("Not Found", { status: 404 });
+      }),
+    );
 
-    let lookup = new CalendarConfiguratorUI(vi.fn(async () => token("access-token")))
-      .getCalendarAccess("colleague@example.com");
+    let lookup = new CalendarConfiguratorUI(
+      vi.fn(async () => token("access-token")),
+    ).getCalendarAccess("colleague@example.com");
 
     await expect(lookup).rejects.toThrow(/^Google Calendar's response was not valid JSON\.$/);
   });
 
   it("reports only Google's code when the token for looking up a typed-in calendar can't be refreshed", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ items: [] })));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Response.json({ items: [] })),
+    );
     let getToken = vi.fn(async () => token("access-token"));
     let ui = new CalendarConfiguratorUI(getToken);
     await expect(ui.listCalendars("")).resolves.toEqual([]);
     getToken.mockRejectedValueOnce(
-      new Error("Failed to refresh access token: temporarily_unavailable SECRET_OAUTH_BODY_TEXT"));
+      new Error("Failed to refresh access token: temporarily_unavailable SECRET_OAUTH_BODY_TEXT"),
+    );
 
     let failed = await ui.listCalendars("colleague@example.com").catch((error: Error) => error);
 
@@ -656,13 +945,19 @@ describe("Google resource configurators", () => {
   });
 
   it("refuses a connection, as the picker does, to a calendar the account sees only as free/busy", async () => {
-    let roles: Record<string, string> = { "reader@example.com": "reader", "busy@example.com": "freeBusyReader" };
-    vi.stubGlobal("fetch", vi.fn(async (input: string | URL | Request) => {
-      let url = new URL(input instanceof Request ? input.url : input);
-      let listed = url.pathname.match(/^\/calendar\/v3\/calendars\/([^/]+)\/events$/);
-      let role = listed && roles[decodeURIComponent(listed[1])];
-      return role ? colleagueListing(url, role) : new Response("Not Found", { status: 404 });
-    }));
+    let roles: Record<string, string> = {
+      "reader@example.com": "reader",
+      "busy@example.com": "freeBusyReader",
+    };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: string | URL | Request) => {
+        let url = new URL(input instanceof Request ? input.url : input);
+        let listed = url.pathname.match(/^\/calendar\/v3\/calendars\/([^/]+)\/events$/);
+        let role = listed && roles[decodeURIComponent(listed[1])];
+        return role ? colleagueListing(url, role) : new Response("Not Found", { status: 404 });
+      }),
+    );
     const account = { getAccessToken: async () => token("access-token") };
     const ctx = {
       props: { userObjectId: "account-id" },
@@ -673,17 +968,27 @@ describe("Google resource configurators", () => {
     };
     const user = new GatekeeperUserImpl(ctx as never, {} as never);
 
-    await expect(user.getGatekeeperClassFor("https://calendar.google.com/calendar/busy%40example.com/"))
-      .rejects.toThrow("can't read that calendar's events");
+    await expect(
+      user.getGatekeeperClassFor("https://calendar.google.com/calendar/busy%40example.com/"),
+    ).rejects.toThrow("can't read that calendar's events");
     // Minted to report what its reads show, so readers are admitted rather than held to the writer check
     // of bindings made before reads did.
-    await expect(user.getGatekeeperClassFor("https://calendar.google.com/calendar/reader%40example.com/"))
-      .resolves.toMatchObject({ class: { calendarId: "reader@example.com", reportsSubresources: true } });
+    await expect(
+      user.getGatekeeperClassFor("https://calendar.google.com/calendar/reader%40example.com/"),
+    ).resolves.toMatchObject({
+      class: { calendarId: "reader@example.com", reportsSubresources: true },
+    });
     // The binding, not just the URL, carries a connection kept to reading.
-    await expect(user.getGatekeeperClassFor("https://calendar.google.com/calendar/reader%40example.com/?access=read"))
-      .resolves.toMatchObject({ class: { readOnly: true } });
-    await expect(user.getGatekeeperClassFor("https://calendar.google.com/calendar/reader%40example.com/"))
-      .resolves.toMatchObject({ class: expect.not.objectContaining({ readOnly: expect.anything() }) });
+    await expect(
+      user.getGatekeeperClassFor(
+        "https://calendar.google.com/calendar/reader%40example.com/?access=read",
+      ),
+    ).resolves.toMatchObject({ class: { readOnly: true } });
+    await expect(
+      user.getGatekeeperClassFor("https://calendar.google.com/calendar/reader%40example.com/"),
+    ).resolves.toMatchObject({
+      class: expect.not.objectContaining({ readOnly: expect.anything() }),
+    });
   });
 
   // A limited writer can edit the calendar but sees private events only as busy blocks, as a reader
@@ -696,8 +1001,9 @@ describe("Google resource configurators", () => {
     ["freeBusyReader", { read: false, write: false, private: false }],
     ["none", { read: false, write: false, private: false }],
   ])("separates reading, writing and private-event access for %s", (accessRole, expected) => {
-    const calendar = { id: "shared@example.com", summary: "Shared", accessRole } as
-      Parameters<typeof hasCalendarWriteRole>[0];
+    const calendar = { id: "shared@example.com", summary: "Shared", accessRole } as Parameters<
+      typeof hasCalendarWriteRole
+    >[0];
 
     expect({
       read: hasCalendarReadRole(calendar),
@@ -708,9 +1014,12 @@ describe("Google resource configurators", () => {
 
   it("ranks calendars the account can edit before ones it can only read", () => {
     const calendar = (accessRole: string) =>
-      ({ id: "shared@example.com", summary: "Shared", accessRole }) as Parameters<typeof calendarPickerRank>[0];
-    expect(calendarPickerRank(calendar("writerWithoutPrivateAccess")))
-      .toBeLessThan(calendarPickerRank(calendar("reader")));
+      ({ id: "shared@example.com", summary: "Shared", accessRole }) as Parameters<
+        typeof calendarPickerRank
+      >[0];
+    expect(calendarPickerRank(calendar("writerWithoutPrivateAccess"))).toBeLessThan(
+      calendarPickerRank(calendar("reader")),
+    );
   });
 
   it.each([
@@ -719,62 +1028,88 @@ describe("Google resource configurators", () => {
     ["writerWithoutPrivateAccess", "write"],
     ["reader", "read"],
     ["freeBusyReader", "none"],
-  ] as const)("reports %s access accurately for an exact calendar", async (accessRole, expected) => {
-    let getToken = vi.fn(async () => token("access-token"));
-    vi.stubGlobal("fetch", vi.fn(async () => Response.json({
-      id: "shared@example.com",
-      summary: "Shared calendar",
-      accessRole,
-    })));
+  ] as const)(
+    "reports %s access accurately for an exact calendar",
+    async (accessRole, expected) => {
+      let getToken = vi.fn(async () => token("access-token"));
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async () =>
+          Response.json({
+            id: "shared@example.com",
+            summary: "Shared calendar",
+            accessRole,
+          }),
+        ),
+      );
 
-    await expect(new CalendarConfiguratorUI(getToken).getCalendarAccess("shared@example.com"))
-      .resolves.toBe(expected);
-  });
+      await expect(
+        new CalendarConfiguratorUI(getToken).getCalendarAccess("shared@example.com"),
+      ).resolves.toBe(expected);
+    },
+  );
 
   it("treats inaccessible exact calendars as unavailable", async () => {
     let getToken = vi.fn(async () => token("access-token"));
-    vi.stubGlobal("fetch", vi.fn(async () => new Response("not found", { status: 404 })));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response("not found", { status: 404 })),
+    );
 
-    await expect(new CalendarConfiguratorUI(getToken).getCalendarAccess("private@example.com"))
-      .resolves.toBe("none");
+    await expect(
+      new CalendarConfiguratorUI(getToken).getCalendarAccess("private@example.com"),
+    ).resolves.toBe("none");
   });
 
   it("surfaces transient exact-calendar failures", async () => {
     let getToken = vi.fn(async () => token("access-token"));
-    vi.stubGlobal("fetch", vi.fn(async () => new Response("unavailable", { status: 500 })));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response("unavailable", { status: 500 })),
+    );
 
-    await expect(new CalendarConfiguratorUI(getToken).getCalendarAccess("shared@example.com"))
-      .rejects.toThrow("Google Calendar API request failed: 500");
+    await expect(
+      new CalendarConfiguratorUI(getToken).getCalendarAccess("shared@example.com"),
+    ).rejects.toThrow("Google Calendar API request failed: 500");
   });
 
   it("does not mistake a quota 403 for missing Calendar access", async () => {
     let getToken = vi.fn(async () => token("access-token"));
-    vi.stubGlobal("fetch", vi.fn(async () => new Response("rate limit", { status: 403 })));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response("rate limit", { status: 403 })),
+    );
 
-    await expect(new CalendarConfiguratorUI(getToken).getCalendarAccess("shared@example.com"))
-      .rejects.toThrow("Google Calendar API request failed: 403");
+    await expect(
+      new CalendarConfiguratorUI(getToken).getCalendarAccess("shared@example.com"),
+    ).rejects.toThrow("Google Calendar API request failed: 403");
   });
 
   it("refreshes a rejected Calendar access token", async () => {
     let getToken = vi.fn(async (opts?: AccessTokenRequest) =>
-      token(opts?.forceRefresh ? "fresh" : "stale"));
-    vi.stubGlobal("fetch", vi.fn(async (_input: string | URL | Request, init?: RequestInit) => {
-      let authorization = new Headers(init?.headers).get("Authorization");
-      if (authorization === "Bearer stale") {
-        return Response.json({ error: { code: 401 } }, { status: 401 });
-      }
-      return Response.json({
-        items: [{ id: "person@example.com", summary: "Primary calendar", primary: true }],
-      });
-    }));
+      token(opts?.forceRefresh ? "fresh" : "stale"),
+    );
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_input: string | URL | Request, init?: RequestInit) => {
+        let authorization = new Headers(init?.headers).get("Authorization");
+        if (authorization === "Bearer stale") {
+          return Response.json({ error: { code: 401 } }, { status: 401 });
+        }
+        return Response.json({
+          items: [{ id: "person@example.com", summary: "Primary calendar", primary: true }],
+        });
+      }),
+    );
 
-    await expect(new CalendarConfiguratorUI(getToken).listCalendars(""))
-      .resolves.toEqual([{
+    await expect(new CalendarConfiguratorUI(getToken).listCalendars("")).resolves.toEqual([
+      {
         value: "person@example.com",
         title: "Primary calendar",
         subtitle: "Primary calendar",
         meta: undefined,
-      }]);
+      },
+    ]);
     expect(getToken.mock.calls).toEqual([
       [undefined],
       [{ forceRefresh: true, staleToken: "stale" }],
@@ -783,31 +1118,35 @@ describe("Google resource configurators", () => {
 
   it("reloads a widened BigQuery access token after a scope 403", async () => {
     let getToken = vi.fn(async (opts?: AccessTokenRequest) =>
-      token(opts?.reloadStored ? "widened" : "narrow"));
-    vi.stubGlobal("fetch", vi.fn(async (_input: string | URL | Request, init?: RequestInit) => {
-      let authorization = new Headers(init?.headers).get("Authorization");
-      if (authorization === "Bearer narrow") {
-        return Response.json({ error: { code: 403 } }, { status: 403 });
-      }
-      return Response.json({
-        projects: [{
-          id: "project-1",
-          friendlyName: "Project One",
-          projectReference: { projectId: "project-1" },
-        }],
-      });
-    }));
+      token(opts?.reloadStored ? "widened" : "narrow"),
+    );
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_input: string | URL | Request, init?: RequestInit) => {
+        let authorization = new Headers(init?.headers).get("Authorization");
+        if (authorization === "Bearer narrow") {
+          return Response.json({ error: { code: 403 } }, { status: 403 });
+        }
+        return Response.json({
+          projects: [
+            {
+              id: "project-1",
+              friendlyName: "Project One",
+              projectReference: { projectId: "project-1" },
+            },
+          ],
+        });
+      }),
+    );
 
-    await expect(new BigQueryConfiguratorUI(getToken).listProjects(""))
-      .resolves.toEqual([{
+    await expect(new BigQueryConfiguratorUI(getToken).listProjects("")).resolves.toEqual([
+      {
         value: "project-1",
         title: "project-1",
         subtitle: "Project One",
-      }]);
-    expect(getToken.mock.calls).toEqual([
-      [undefined],
-      [{ reloadStored: true }],
+      },
     ]);
+    expect(getToken.mock.calls).toEqual([[undefined], [{ reloadStored: true }]]);
   });
 });
 
@@ -831,19 +1170,31 @@ type OfficeKindCase = {
 
 const OFFICE_KIND_CASES: OfficeKindCase[] = [
   {
-    kind: "sheets", pattern: GOOGLE_SHEETS_RESOURCE.urlPattern, title: "Sheets", native: GOOGLE_SHEET_MIME_TYPE,
-    office: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", label: "xlsx",
+    kind: "sheets",
+    pattern: GOOGLE_SHEETS_RESOURCE.urlPattern,
+    title: "Sheets",
+    native: GOOGLE_SHEET_MIME_TYPE,
+    office: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    label: "xlsx",
     other: "application/vnd.ms-excel.sheet.macroEnabled.12",
   },
   {
-    kind: "doc", pattern: GOOGLE_DOC_RESOURCE.urlPattern, title: "Docs", native: GOOGLE_DOC_MIME_TYPE,
+    kind: "doc",
+    pattern: GOOGLE_DOC_RESOURCE.urlPattern,
+    title: "Docs",
+    native: GOOGLE_DOC_MIME_TYPE,
     office: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-    label: "docx", other: "application/msword",
+    label: "docx",
+    other: "application/msword",
   },
   {
-    kind: "slides", pattern: GOOGLE_SLIDES_RESOURCE.urlPattern, title: "Slides", native: GOOGLE_SLIDES_MIME_TYPE,
+    kind: "slides",
+    pattern: GOOGLE_SLIDES_RESOURCE.urlPattern,
+    title: "Slides",
+    native: GOOGLE_SLIDES_MIME_TYPE,
     office: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-    label: "pptx", other: "application/vnd.ms-powerpoint",
+    label: "pptx",
+    other: "application/vnd.ms-powerpoint",
   },
 ];
 
@@ -875,17 +1226,20 @@ class FakeDrive {
   }
 
   get copies() {
-    return this.requests.filter(request => request.method === "POST");
+    return this.requests.filter((request) => request.method === "POST");
   }
 
   install(): this {
-    vi.stubGlobal("fetch", vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
-      let url = new URL(input instanceof Request ? input.url : input.toString());
-      let method = init?.method ?? "GET";
-      let body = init?.body === undefined ? undefined : JSON.parse(String(init.body));
-      this.requests.push({ method, url, ...(body === undefined ? {} : { body }) });
-      return this.#answer(method, url, body);
-    }));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+        let url = new URL(input instanceof Request ? input.url : input.toString());
+        let method = init?.method ?? "GET";
+        let body = init?.body === undefined ? undefined : JSON.parse(String(init.body));
+        this.requests.push({ method, url, ...(body === undefined ? {} : { body }) });
+        return this.#answer(method, url, body);
+      }),
+    );
     return this;
   }
 
@@ -895,17 +1249,25 @@ class FakeDrive {
     if (path === "/about") return Response.json({ maxImportSizes: {} });
     if (path === "/files") {
       let q = url.searchParams.get("q") ?? "";
-      let sourceId = /appProperties has \{ key='gadgetsConvertedFrom' and value='([^']+)' \}/.exec(q)?.[1];
-      let files = [...this.files.values()].filter(file => sourceId === undefined
-        ? q.includes(`mimeType = '${file.mimeType}'`)
-        : file.appProperties?.gadgetsConvertedFrom === sourceId && !file.trashed);
-      return Response.json({ files: files.map(file => this.#fields(file)) });
+      let sourceId = /appProperties has \{ key='gadgetsConvertedFrom' and value='([^']+)' \}/.exec(
+        q,
+      )?.[1];
+      let files = [...this.files.values()].filter((file) =>
+        sourceId === undefined
+          ? q.includes(`mimeType = '${file.mimeType}'`)
+          : file.appProperties?.gadgetsConvertedFrom === sourceId && !file.trashed,
+      );
+      return Response.json({ files: files.map((file) => this.#fields(file)) });
     }
     let copy = /^\/files\/([^/]+)\/copy$/.exec(path);
     if (copy && method === "POST") {
       let made: FakeFile = {
-        id: `copy-of-${copy[1]}`, name: body.name, mimeType: body.mimeType, trashed: false,
-        parents: body.parents, createdTime: "2026-10-15T10:00:00.000Z",
+        id: `copy-of-${copy[1]}`,
+        name: body.name,
+        mimeType: body.mimeType,
+        trashed: false,
+        parents: body.parents,
+        createdTime: "2026-10-15T10:00:00.000Z",
         appProperties: body.appProperties,
       };
       this.files.set(made.id, made);
@@ -921,8 +1283,13 @@ class FakeDrive {
 
   #fields(file: FakeFile) {
     return {
-      id: file.id, name: file.name, mimeType: file.mimeType, trashed: file.trashed ?? false,
-      parents: file.parents, createdTime: file.createdTime, modifiedTime: file.modifiedTime,
+      id: file.id,
+      name: file.name,
+      mimeType: file.mimeType,
+      trashed: file.trashed ?? false,
+      parents: file.parents,
+      createdTime: file.createdTime,
+      modifiedTime: file.modifiedTime,
       appProperties: file.appProperties,
       capabilities: { canCopy: file.canCopy ?? true, canEdit: file.canEdit ?? true },
     };
@@ -948,10 +1315,12 @@ async function startOfficeConfigurator(testCase: OfficeKindCase, granted: string
   // Each result is awaited into a plain promise: an RpcPromise is callable, and `expect().rejects`
   // would call it.
   let ui: OfficeConfigurator = {
-    inspectFile: async fileId => await stub.inspectFile(testCase.kind, fileId),
+    inspectFile: async (fileId) => await stub.inspectFile(testCase.kind, fileId),
     hasConversionAccess: async () => await stub.hasConversionAccess(),
-    convertFile: async (fileId, opts) => opts === undefined
-      ? await stub.convertFile(testCase.kind, fileId) : await stub.convertFile(testCase.kind, fileId, opts),
+    convertFile: async (fileId, opts) =>
+      opts === undefined
+        ? await stub.convertFile(testCase.kind, fileId)
+        : await stub.convertFile(testCase.kind, fileId, opts),
   };
   return { ui, account, user, frame };
 }
@@ -961,24 +1330,34 @@ async function startOfficeConfigurator(testCase: OfficeKindCase, granted: string
  * workerd reports a rejection through a local RPC stub as uncaught even once it is handled.
  */
 function directOfficeConfigurator(testCase: OfficeKindCase): OfficeConfigurator {
-  let target = new DriveConfiguratorUI(async () => token("access-token"), async () => true, true);
+  let target = new DriveConfiguratorUI(
+    async () => token("access-token"),
+    async () => true,
+    true,
+  );
   return {
-    inspectFile: fileId => target.inspectFile(testCase.kind, fileId),
+    inspectFile: (fileId) => target.inspectFile(testCase.kind, fileId),
     hasConversionAccess: () => target.hasConversionAccess(),
     convertFile: (fileId, opts) => target.convertFile(testCase.kind, fileId, opts),
   };
 }
 
 const officeSource = (testCase: OfficeKindCase, overrides: Partial<FakeFile> = {}): FakeFile => ({
-  id: "source-1", name: `Report.${testCase.label}`, mimeType: testCase.office,
-  parents: ["folder-1"], modifiedTime: "2026-10-01T00:00:00.000Z", ...overrides,
+  id: "source-1",
+  name: `Report.${testCase.label}`,
+  mimeType: testCase.office,
+  parents: ["folder-1"],
+  modifiedTime: "2026-10-01T00:00:00.000Z",
+  ...overrides,
 });
 
-describe.each(OFFICE_KIND_CASES)("the $title type's Office files", testCase => {
+describe.each(OFFICE_KIND_CASES)("the $title type's Office files", (testCase) => {
   it("are chosen in the Drive picker, which the type shares a card with", async () => {
     let { frame, user } = await startOfficeConfigurator(testCase);
     let drive = await user.startResourceConfigurator(GOOGLE_DRIVE_RESOURCE.urlPattern);
-    let resource = SUPPORTED_RESOURCES.find(resource => resource.urlPattern === testCase.pattern)!;
+    let resource = SUPPORTED_RESOURCES.find(
+      (resource) => resource.urlPattern === testCase.pattern,
+    )!;
     let byId = await user.startResourceConfigurator(resource.id!);
 
     expect(frame.iframeHtml).toBe(drive.iframeHtml);
@@ -996,8 +1375,9 @@ describe.each(OFFICE_KIND_CASES)("the $title type's Office files", testCase => {
 
     await expect(ui.inspectFile("native-1")).resolves.toEqual({ type: "native" });
     await expect(ui.inspectFile("source-1")).resolves.toEqual({ type: "office", canCopy: true });
-    await expect(ui.inspectFile("locked-1")).resolves
-      .toEqual(expect.objectContaining({ type: "office", canCopy: false }));
+    await expect(ui.inspectFile("locked-1")).resolves.toEqual(
+      expect.objectContaining({ type: "office", canCopy: false }),
+    );
     await expect(ui.inspectFile("csv-1")).resolves.toEqual({ type: "unsupported" });
   });
 
@@ -1006,26 +1386,45 @@ describe.each(OFFICE_KIND_CASES)("the $title type's Office files", testCase => {
     let { ui } = await startOfficeConfigurator(testCase);
 
     await expect(ui.inspectFile("source-1")).resolves.toEqual({
-      type: "refused", message: "This file is in the Drive trash. Restore it before converting it.",
+      type: "refused",
+      message: "This file is in the Drive trash. Restore it before converting it.",
     });
   });
 
   it("offers the copy made before, with the date it was made, and only one the account can edit", async () => {
-    new FakeDrive(officeSource(testCase), {
-      id: "theirs", name: "Report", mimeType: testCase.native, parents: ["shared-folder"],
-      canEdit: false, createdTime: "2026-10-05T00:00:00.000Z",
-      appProperties: { gadgetsConvertedFrom: "source-1" },
-    }, {
-      id: "copy-a", name: "Report", mimeType: testCase.native, parents: ["folder-1"],
-      createdTime: "2026-10-04T00:00:00.000Z", appProperties: { gadgetsConvertedFrom: "source-1" },
-    }).install();
+    new FakeDrive(
+      officeSource(testCase),
+      {
+        id: "theirs",
+        name: "Report",
+        mimeType: testCase.native,
+        parents: ["shared-folder"],
+        canEdit: false,
+        createdTime: "2026-10-05T00:00:00.000Z",
+        appProperties: { gadgetsConvertedFrom: "source-1" },
+      },
+      {
+        id: "copy-a",
+        name: "Report",
+        mimeType: testCase.native,
+        parents: ["folder-1"],
+        createdTime: "2026-10-04T00:00:00.000Z",
+        appProperties: { gadgetsConvertedFrom: "source-1" },
+      },
+    ).install();
     let { ui } = await startOfficeConfigurator(testCase);
 
     let inspection = await ui.inspectFile("source-1");
 
-    expect(inspection).toEqual(expect.objectContaining({
-      existingCopy: { fileId: "copy-a", title: "Report", convertedAt: new Date("2026-10-04T00:00:00.000Z") },
-    }));
+    expect(inspection).toEqual(
+      expect.objectContaining({
+        existingCopy: {
+          fileId: "copy-a",
+          title: "Report",
+          convertedAt: new Date("2026-10-04T00:00:00.000Z"),
+        },
+      }),
+    );
   });
 
   it("asks for access, without calling Drive, until the account holds the grant", async () => {
@@ -1049,17 +1448,31 @@ describe.each(OFFICE_KIND_CASES)("the $title type's Office files", testCase => {
     let { ui } = await startOfficeConfigurator(testCase, [OFFICE_IMPORT_GRANT]);
 
     await expect(ui.convertFile("source-1")).resolves.toEqual({
-      type: "converted", fileId: "copy-of-source-1", title: "Report", location: "besideOriginal",
+      type: "converted",
+      fileId: "copy-of-source-1",
+      title: "Report",
+      location: "besideOriginal",
       reused: false,
     });
-    expect(drive.copies.map(copy => copy.body)).toEqual([{
-      name: "Report", mimeType: testCase.native, parents: ["folder-1"],
-      appProperties: { gadgetsConvertedFrom: "source-1", gadgetsSourceModified: "2026-10-01T00:00:00.000Z" },
-    }]);
-    expect(info).toHaveBeenCalledWith(expect.objectContaining({
-      event: "google.office.converted", conversionKind: testCase.kind, fileId: "source-1",
-      copyFileId: "copy-of-source-1",
-    }));
+    expect(drive.copies.map((copy) => copy.body)).toEqual([
+      {
+        name: "Report",
+        mimeType: testCase.native,
+        parents: ["folder-1"],
+        appProperties: {
+          gadgetsConvertedFrom: "source-1",
+          gadgetsSourceModified: "2026-10-01T00:00:00.000Z",
+        },
+      },
+    ]);
+    expect(info).toHaveBeenCalledWith(
+      expect.objectContaining({
+        event: "google.office.converted",
+        conversionKind: testCase.kind,
+        fileId: "source-1",
+        copyFileId: "copy-of-source-1",
+      }),
+    );
   });
 
   it("copies into My Drive's root when the original's folder cannot take it", async () => {
@@ -1067,22 +1480,32 @@ describe.each(OFFICE_KIND_CASES)("the $title type's Office files", testCase => {
     let drive = new FakeDrive(officeSource(testCase, { parents: ["read-only-folder"] })).install();
     let { ui } = await startOfficeConfigurator(testCase, [OFFICE_IMPORT_GRANT]);
 
-    await expect(ui.convertFile("source-1")).resolves.toEqual(expect.objectContaining({
-      type: "converted", location: "myDrive",
-    }));
-    expect(drive.copies.map(copy => copy.body.parents)).toEqual([["root"]]);
+    await expect(ui.convertFile("source-1")).resolves.toEqual(
+      expect.objectContaining({
+        type: "converted",
+        location: "myDrive",
+      }),
+    );
+    expect(drive.copies.map((copy) => copy.body.parents)).toEqual([["root"]]);
   });
 
   it("reuses a copy made before without the grant", async () => {
     vi.spyOn(console, "info").mockImplementation(() => {});
     let drive = new FakeDrive(officeSource(testCase), {
-      id: "copy-a", name: "Report", mimeType: testCase.native, parents: ["folder-1"],
+      id: "copy-a",
+      name: "Report",
+      mimeType: testCase.native,
+      parents: ["folder-1"],
       appProperties: { gadgetsConvertedFrom: "source-1" },
     }).install();
     let { ui, account } = await startOfficeConfigurator(testCase);
 
     await expect(ui.convertFile("source-1", { reuse: "copy-a" })).resolves.toEqual({
-      type: "converted", fileId: "copy-a", title: "Report", location: "besideOriginal", reused: true,
+      type: "converted",
+      fileId: "copy-a",
+      title: "Report",
+      location: "besideOriginal",
+      reused: true,
     });
     expect(account.getGrantedResourceUrlPatterns).not.toHaveBeenCalled();
     expect(drive.copies).toEqual([]);
@@ -1091,13 +1514,17 @@ describe.each(OFFICE_KIND_CASES)("the $title type's Office files", testCase => {
   it("still reuses a copy made before once the owner has turned off copying", async () => {
     vi.spyOn(console, "info").mockImplementation(() => {});
     let drive = new FakeDrive(officeSource(testCase, { canCopy: false }), {
-      id: "copy-a", name: "Report", mimeType: testCase.native, parents: ["folder-1"],
+      id: "copy-a",
+      name: "Report",
+      mimeType: testCase.native,
+      parents: ["folder-1"],
       appProperties: { gadgetsConvertedFrom: "source-1" },
     }).install();
     let ui = directOfficeConfigurator(testCase);
 
     await expect(ui.convertFile("source-1", { reuse: "copy-a" })).resolves.toEqual(
-      expect.objectContaining({ type: "converted", fileId: "copy-a", reused: true }));
+      expect.objectContaining({ type: "converted", fileId: "copy-a", reused: true }),
+    );
     expect(drive.copies).toEqual([]);
   });
 
@@ -1119,8 +1546,9 @@ describe.each(OFFICE_KIND_CASES)("the $title type's Office files", testCase => {
     let ui = directOfficeConfigurator(testCase);
 
     await expect(ui.convertFile("../source-1")).rejects.toThrow("Not a Google Drive file ID.");
-    await expect(ui.convertFile("source-1", { reuse: "copy/1" }))
-      .rejects.toThrow("Not a Google Drive file ID.");
+    await expect(ui.convertFile("source-1", { reuse: "copy/1" })).rejects.toThrow(
+      "Not a Google Drive file ID.",
+    );
     expect(drive.requests).toEqual([]);
   });
 
@@ -1129,43 +1557,90 @@ describe.each(OFFICE_KIND_CASES)("the $title type's Office files", testCase => {
     let warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     let drive = new FakeDrive(
       officeSource(testCase),
-      { id: "copy-a", name: "Report", mimeType: testCase.native, parents: ["folder-1"],
-        appProperties: { gadgetsConvertedFrom: "source-1" } },
-      { id: "copy-b", name: "Other", mimeType: testCase.native,
-        appProperties: { gadgetsConvertedFrom: "source-2" } },
-      { id: "copy-c", name: "Report", mimeType: testCase.native, trashed: true,
-        appProperties: { gadgetsConvertedFrom: "source-1" } },
-      { id: "copy-d", name: "Report", mimeType: testCase.native, canEdit: false,
-        appProperties: { gadgetsConvertedFrom: "source-1" } },
+      {
+        id: "copy-a",
+        name: "Report",
+        mimeType: testCase.native,
+        parents: ["folder-1"],
+        appProperties: { gadgetsConvertedFrom: "source-1" },
+      },
+      {
+        id: "copy-b",
+        name: "Other",
+        mimeType: testCase.native,
+        appProperties: { gadgetsConvertedFrom: "source-2" },
+      },
+      {
+        id: "copy-c",
+        name: "Report",
+        mimeType: testCase.native,
+        trashed: true,
+        appProperties: { gadgetsConvertedFrom: "source-1" },
+      },
+      {
+        id: "copy-d",
+        name: "Report",
+        mimeType: testCase.native,
+        canEdit: false,
+        appProperties: { gadgetsConvertedFrom: "source-1" },
+      },
     ).install();
     let ui = directOfficeConfigurator(testCase);
 
     await expect(ui.convertFile("source-1", { reuse: "copy-a" })).resolves.toEqual({
-      type: "converted", fileId: "copy-a", title: "Report", location: "besideOriginal", reused: true,
+      type: "converted",
+      fileId: "copy-a",
+      title: "Report",
+      location: "besideOriginal",
+      reused: true,
     });
-    await expect(ui.convertFile("source-1", { reuse: "copy-b" })).rejects.toThrow("no longer available");
-    await expect(ui.convertFile("source-1", { reuse: "copy-c" })).rejects.toThrow("no longer available");
-    await expect(ui.convertFile("source-1", { reuse: "copy-d" })).rejects.toThrow("no longer available");
+    await expect(ui.convertFile("source-1", { reuse: "copy-b" })).rejects.toThrow(
+      "no longer available",
+    );
+    await expect(ui.convertFile("source-1", { reuse: "copy-c" })).rejects.toThrow(
+      "no longer available",
+    );
+    await expect(ui.convertFile("source-1", { reuse: "copy-d" })).rejects.toThrow(
+      "no longer available",
+    );
     expect(drive.copies).toEqual([]);
-    expect(info).toHaveBeenCalledWith(expect.objectContaining({
-      event: "google.office.reused", conversionKind: testCase.kind, fileId: "source-1",
-      copyFileId: "copy-a",
-    }));
-    expect(warn).toHaveBeenCalledWith(expect.objectContaining({
-      event: "google.office.failed", conversionKind: testCase.kind, fileId: "source-1",
-      method: "reuse",
-    }));
+    expect(info).toHaveBeenCalledWith(
+      expect.objectContaining({
+        event: "google.office.reused",
+        conversionKind: testCase.kind,
+        fileId: "source-1",
+        copyFileId: "copy-a",
+      }),
+    );
+    expect(warn).toHaveBeenCalledWith(
+      expect.objectContaining({
+        event: "google.office.failed",
+        conversionKind: testCase.kind,
+        fileId: "source-1",
+        method: "reuse",
+      }),
+    );
     expect(JSON.stringify([...info.mock.calls, ...warn.mock.calls])).not.toContain("Other");
   });
 });
 
 describe("the Office import grant", () => {
   it("is held by the account but left out of what the Workshop is told it was granted", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => Response.json({
-      sub: "1234", name: "Ada", email: "ada@example.com", picture: "https://example.com/ada.png",
-    })));
-    let { user } = await startOfficeConfigurator(
-      OFFICE_KIND_CASES[0], [GOOGLE_SHEETS_RESOURCE.urlPattern, OFFICE_IMPORT_GRANT]);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        Response.json({
+          sub: "1234",
+          name: "Ada",
+          email: "ada@example.com",
+          picture: "https://example.com/ada.png",
+        }),
+      ),
+    );
+    let { user } = await startOfficeConfigurator(OFFICE_KIND_CASES[0], [
+      GOOGLE_SHEETS_RESOURCE.urlPattern,
+      OFFICE_IMPORT_GRANT,
+    ]);
 
     let description = await user.describe();
 
@@ -1199,18 +1674,25 @@ async function storedAccount(
   return { account, user: new GatekeeperUserImpl(ctx as never, {} as never) };
 }
 
-it.each(SUPPORTED_RESOURCES.filter(resource => resource.creatable))(
-  "opens $title's creation configurator by stable ID or legacy pattern", async resource => {
+it.each(SUPPORTED_RESOURCES.filter((resource) => resource.creatable))(
+  "opens $title's creation configurator by stable ID or legacy pattern",
+  async (resource) => {
     let { user } = await storedAccount([]);
     let byPattern = await user.startCreationConfigurator(resource.urlPattern);
     try {
       let byId = await user.startCreationConfigurator(resource.id!, "save");
       try {
         expect(byId.iframeHtml).toBe(byPattern.iframeHtml);
-        let purposes = [byPattern, byId].map(frame => (frame.ui as unknown as CreationLocationConfiguratorUI).purpose());
+        let purposes = [byPattern, byId].map((frame) =>
+          (frame.ui as unknown as CreationLocationConfiguratorUI).purpose(),
+        );
         await expect(Promise.all(purposes)).resolves.toEqual(["create", "save"]);
-      } finally { byId.ui[Symbol.dispose](); }
-    } finally { byPattern.ui[Symbol.dispose](); }
+      } finally {
+        byId.ui[Symbol.dispose]();
+      }
+    } finally {
+      byPattern.ui[Symbol.dispose]();
+    }
   },
 );
 
@@ -1219,39 +1701,65 @@ it("saves a file to a stored account's Drive with the created-files grant alone"
   let file = () => new Blob(["PK"]).stream();
   let uploads: Request[] = [];
   let session = "https://www.googleapis.com/upload/drive/v3/files?upload_id=session-1";
-  vi.stubGlobal("fetch", vi.fn(async (input: string, init?: RequestInit) => {
-    if (new URL(input).pathname === "/drive/v3/about") return Response.json({});
-    uploads.push(new Request(input, init));
-    return input === session
-      ? Response.json({ id: "new-1", mimeType: GOOGLE_DOC_MIME_TYPE })
-      : new Response(null, { headers: { Location: session } });
-  }));
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: string, init?: RequestInit) => {
+      if (new URL(input).pathname === "/drive/v3/about") return Response.json({});
+      uploads.push(new Request(input, init));
+      return input === session
+        ? Response.json({ id: "new-1", mimeType: GOOGLE_DOC_MIME_TYPE })
+        : new Response(null, { headers: { Location: session } });
+    }),
+  );
   let folder = "https://drive.google.com/drive/folders/root";
 
   let { user } = await storedAccount([CREATED_FILES_GRANT]);
-  await expect(user.saveFile(GOOGLE_DOC_RESOURCE.id!, folder, "Plan", DOCX, file()))
-    .resolves.toEqual({ url: "https://docs.google.com/document/d/new-1/edit" });
-  expect(uploads.map(({ method, url, headers }) => [method, new URL(url).pathname, headers.get("Authorization")]))
-    .toEqual([["POST", "/upload/drive/v3/files", "Bearer access-token"], ["PUT", "/upload/drive/v3/files", null]]);
+  await expect(
+    user.saveFile(GOOGLE_DOC_RESOURCE.id!, folder, "Plan", DOCX, file()),
+  ).resolves.toEqual({ url: "https://docs.google.com/document/d/new-1/edit" });
+  expect(
+    uploads.map(({ method, url, headers }) => [
+      method,
+      new URL(url).pathname,
+      headers.get("Authorization"),
+    ]),
+  ).toEqual([
+    ["POST", "/upload/drive/v3/files", "Bearer access-token"],
+    ["PUT", "/upload/drive/v3/files", null],
+  ]);
 
   let without = await storedAccount([GOOGLE_DOC_RESOURCE.urlPattern]);
-  await expect(without.user.saveFile(GOOGLE_DOC_RESOURCE.id!, folder, "Plan", DOCX, file()))
-    .rejects.toThrow(/hasn't let this app save files to its Drive/);
+  await expect(
+    without.user.saveFile(GOOGLE_DOC_RESOURCE.id!, folder, "Plan", DOCX, file()),
+  ).rejects.toThrow(/hasn't let this app save files to its Drive/);
   expect(uploads).toHaveLength(2);
 });
 
 describe("the Office import grant on a stored account", () => {
   it("is kept by the account, so asking for it again needs no consent, but is never described", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => Response.json({
-      sub: "1234", name: "Ada", email: "ada@example.com", picture: "https://example.com/ada.png",
-    })));
-    let { account, user } = await storedAccount([GOOGLE_SHEETS_RESOURCE.urlPattern, OFFICE_IMPORT_GRANT]);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        Response.json({
+          sub: "1234",
+          name: "Ada",
+          email: "ada@example.com",
+          picture: "https://example.com/ada.png",
+        }),
+      ),
+    );
+    let { account, user } = await storedAccount([
+      GOOGLE_SHEETS_RESOURCE.urlPattern,
+      OFFICE_IMPORT_GRANT,
+    ]);
 
     expect(await account.getGrantedResourceUrlPatterns()).toEqual(
-      expect.arrayContaining([GOOGLE_SHEETS_RESOURCE.urlPattern, OFFICE_IMPORT_GRANT]));
+      expect.arrayContaining([GOOGLE_SHEETS_RESOURCE.urlPattern, OFFICE_IMPORT_GRANT]),
+    );
     await expect(user.ensureResources([OFFICE_IMPORT_GRANT])).resolves.toEqual({});
-    expect((await user.describe()).grantedResourceUrlPatterns)
-      .toEqual([GOOGLE_SHEETS_RESOURCE.urlPattern]);
+    expect((await user.describe()).grantedResourceUrlPatterns).toEqual([
+      GOOGLE_SHEETS_RESOURCE.urlPattern,
+    ]);
   });
 
   it("is asked for, with everything already recorded, when the account does not hold it", async () => {
@@ -1262,16 +1770,21 @@ describe("the Office import grant on a stored account", () => {
     expect(url).toMatch(new RegExp(`/${account.id.toString()}/[^/]+$`));
     expect(await account.getGrantedResourceUrlPatterns()).not.toContain(OFFICE_IMPORT_GRANT);
     let flow = await runInDurableObject(account, (_instance: unknown, state: DurableObjectState) =>
-      state.storage.kv.get<{ requestedResources: string[] }>(OAUTH_FLOW_KEY));
-    expect(flow?.requestedResources.toSorted())
-      .toEqual([GOOGLE_SHEETS_RESOURCE.urlPattern, OFFICE_IMPORT_GRANT].toSorted());
+      state.storage.kv.get<{ requestedResources: string[] }>(OAUTH_FLOW_KEY),
+    );
+    expect(flow?.requestedResources.toSorted()).toEqual(
+      [GOOGLE_SHEETS_RESOURCE.urlPattern, OFFICE_IMPORT_GRANT].toSorted(),
+    );
   });
 });
 
 /** The grants the consent flow `account` last prepared will ask Google for. */
 const requested = (account: DurableObjectStub<UserAccount>) =>
-  runInDurableObject(account, (_instance: unknown, state: DurableObjectState) =>
-    state.storage.kv.get<{ requestedResources: string[] }>(OAUTH_FLOW_KEY)?.requestedResources);
+  runInDurableObject(
+    account,
+    (_instance: unknown, state: DurableObjectState) =>
+      state.storage.kv.get<{ requestedResources: string[] }>(OAUTH_FLOW_KEY)?.requestedResources,
+  );
 
 // A consent records what it asked for when it completes, whatever Google returned, and every later
 // consent asks for all of it again.
@@ -1281,16 +1794,25 @@ describe("the Drive writes grant on a stored account", () => {
 
   it("is asked for again by every later consent once it was asked for, granted or not", async () => {
     // What a completed consent leaves when Drive's line was left unchecked.
-    let declined = await storedAccount([FILE, DRIVE_WRITES_GRANT], resourceUrlPatternsToOAuthScopes([FILE]));
-    expect(await declined.account.getGrantedResourceUrlPatterns()).not.toContain(DRIVE_WRITES_GRANT);
+    let declined = await storedAccount(
+      [FILE, DRIVE_WRITES_GRANT],
+      resourceUrlPatternsToOAuthScopes([FILE]),
+    );
+    expect(await declined.account.getGrantedResourceUrlPatterns()).not.toContain(
+      DRIVE_WRITES_GRANT,
+    );
 
     // A widening for another resource asks for it too.
     let { url } = await declined.user.ensureResources([SHEETS]);
     expect(url).toMatch(new RegExp(`/${declined.account.id.toString()}/[^/]+$`));
-    expect((await requested(declined.account))?.toSorted()).toEqual([FILE, SHEETS, DRIVE_WRITES_GRANT].toSorted());
+    expect((await requested(declined.account))?.toSorted()).toEqual(
+      [FILE, SHEETS, DRIVE_WRITES_GRANT].toSorted(),
+    );
 
     await declined.user.reconnect();
-    expect((await requested(declined.account))?.toSorted()).toEqual([FILE, DRIVE_WRITES_GRANT].toSorted());
+    expect((await requested(declined.account))?.toSorted()).toEqual(
+      [FILE, DRIVE_WRITES_GRANT].toSorted(),
+    );
 
     let granted = await storedAccount([FILE, DRIVE_WRITES_GRANT]);
     expect(await granted.account.getGrantedResourceUrlPatterns()).toContain(DRIVE_WRITES_GRANT);
@@ -1299,7 +1821,10 @@ describe("the Drive writes grant on a stored account", () => {
   });
 
   it("lets the account create in a folder with no further consent", async () => {
-    let { user } = await storedAccount([GOOGLE_DRIVE_FOLDER_RESOURCE.urlPattern, DRIVE_WRITES_GRANT]);
+    let { user } = await storedAccount([
+      GOOGLE_DRIVE_FOLDER_RESOURCE.urlPattern,
+      DRIVE_WRITES_GRANT,
+    ]);
     expect(await user.ensureResources([CREATED_FILES_GRANT])).toEqual({});
 
     let readOnly = await storedAccount([GOOGLE_DRIVE_FOLDER_RESOURCE.urlPattern]);
@@ -1310,7 +1835,9 @@ describe("the Drive writes grant on a stored account", () => {
     let { account, user } = await storedAccount([FILE]);
 
     await user.ensureResources([SHEETS]);
-    expect((await requested(account))?.toSorted()).toEqual([FILE, SHEETS, DRIVE_WRITES_GRANT].toSorted());
+    expect((await requested(account))?.toSorted()).toEqual(
+      [FILE, SHEETS, DRIVE_WRITES_GRANT].toSorted(),
+    );
 
     await user.reconnect();
     expect(await requested(account)).toEqual([FILE, DRIVE_WRITES_GRANT]);
@@ -1335,9 +1862,14 @@ describe("the Drive writes grant on a stored account", () => {
 
     // The account as a deployment that sets the variable runs it: its own class over its own state.
     let nonce = await reconnect();
-    let capped = await runInDurableObject(account, (_instance: unknown, state: DurableObjectState) =>
-      new UserAccount(state, { ...env, GOOGLE_DRIVE_ACCESS: "read" } as never)
-        .beginOAuthFlow(nonce, REDIRECT_URI));
+    let capped = await runInDurableObject(
+      account,
+      (_instance: unknown, state: DurableObjectState) =>
+        new UserAccount(state, { ...env, GOOGLE_DRIVE_ACCESS: "read" } as never).beginOAuthFlow(
+          nonce,
+          REDIRECT_URI,
+        ),
+    );
     expect(capped?.scopes).toEqual(resourceUrlPatternsToOAuthScopes([FILE]));
     expect(capped?.scopes).not.toContain(DRIVE_SCOPE);
     // The grant is still what completing that consent records, so the next one asks again.
@@ -1349,10 +1881,18 @@ describe("the Drive writes grant on a stored account", () => {
 });
 
 describe("BigQuery picker", () => {
-  const dataset = (projectId: string, datasetId: string, extra = {}) =>
-    ({ datasetReference: { projectId, datasetId }, location: "US", ...extra });
-  const table = (projectId: string, datasetId: string, tableId: string, type = "TABLE", friendlyName?: string) =>
-    ({ tableReference: { projectId, datasetId, tableId }, type, friendlyName });
+  const dataset = (projectId: string, datasetId: string, extra = {}) => ({
+    datasetReference: { projectId, datasetId },
+    location: "US",
+    ...extra,
+  });
+  const table = (
+    projectId: string,
+    datasetId: string,
+    tableId: string,
+    type = "TABLE",
+    friendlyName?: string,
+  ) => ({ tableReference: { projectId, datasetId, tableId }, type, friendlyName });
 
   /**
    * An account BigQuery lists a role in `mine` for, which was shared `theirs.events`, and which may
@@ -1360,66 +1900,135 @@ describe("BigQuery picker", () => {
    */
   function bigQuery() {
     const calls: string[] = [];
-    vi.stubGlobal("fetch", vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
-      const url = new URL(typeof input === "string" || input instanceof URL ? input : input.url);
-      const path = decodeURIComponent(url.pathname.replace("/bigquery/v2", ""));
-      calls.push(path);
-      switch (path) {
-        case "/projects":
-          return Response.json({ projects: [
-            { id: "mine", friendlyName: "My project", projectReference: { projectId: "mine" } },
-            { id: "theirs-app", projectReference: { projectId: "theirs-app" } },
-          ] });
-        case "/projects/mine/datasets":
-          return Response.json({ datasets: [dataset("mine", "web", { friendlyName: "Web v2.0" }), dataset("mine", "sales", { friendlyName: "Sales" })] });
-        case "/projects/mine/datasets/sales/tables":
-          return Response.json({ tables: [table("mine", "sales", "orders", "TABLE", "Customer purchases"), table("mine", "sales", "daily", "VIEW")] });
-        case "/projects/mine/datasets/web/tables":
-          // Date-sharded, as a GA4 export is: one table a day.
-          return Response.json({ tables: Array.from({ length: 250 }, (_, i) => table("mine", "web", `events_${20240000 + i}`)) });
-        case "/projects/theirs/datasets":
-          return Response.json({ datasets: [dataset("theirs", "events")] });
-        case "/projects/theirs/datasets/events":
-          return Response.json(dataset("theirs", "events", { description: "Shared events" }));
-        case "/projects/theirs/datasets/events/tables/clicks":
-          return Response.json(table("theirs", "events", "clicks"));
-        case "/projects/example.com:legacy/datasets/events/tables/clicks":
-          return Response.json(table("example.com:legacy", "events", "clicks", "SNAPSHOT"));
-        case "/projects/granted/datasets":
-          return Response.json({ datasets: [dataset("granted", "reports")] });
-        case "/projects/granted/jobs":
-          // Accepts only a dry run: a probe that ran a real job, billed to the project, fails here.
-          return init?.method === "POST" && JSON.parse(String(init.body)).configuration?.dryRun === true
-            ? Response.json({ status: { state: "DONE" } })
-            : Response.json({ error: { code: 400, message: "Not a dry run", errors: [{ reason: "invalid" }] } }, { status: 400 });
-        case "/projects/flaky/datasets":
-          return Response.json({ datasets: [dataset("flaky", "logs")] });
-        case "/projects/flaky/jobs":
-          return Response.json({ error: { code: 503, message: "Backend Error", errors: [{ reason: "backendError" }] } }, { status: 503 });
-      }
-      return Response.json({ error: { code: 403, message: "Access Denied", errors: [{ reason: "accessDenied" }] } }, { status: 403 });
-    }));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+        const url = new URL(typeof input === "string" || input instanceof URL ? input : input.url);
+        const path = decodeURIComponent(url.pathname.replace("/bigquery/v2", ""));
+        calls.push(path);
+        switch (path) {
+          case "/projects":
+            return Response.json({
+              projects: [
+                { id: "mine", friendlyName: "My project", projectReference: { projectId: "mine" } },
+                { id: "theirs-app", projectReference: { projectId: "theirs-app" } },
+              ],
+            });
+          case "/projects/mine/datasets":
+            return Response.json({
+              datasets: [
+                dataset("mine", "web", { friendlyName: "Web v2.0" }),
+                dataset("mine", "sales", { friendlyName: "Sales" }),
+              ],
+            });
+          case "/projects/mine/datasets/sales/tables":
+            return Response.json({
+              tables: [
+                table("mine", "sales", "orders", "TABLE", "Customer purchases"),
+                table("mine", "sales", "daily", "VIEW"),
+              ],
+            });
+          case "/projects/mine/datasets/web/tables":
+            // Date-sharded, as a GA4 export is: one table a day.
+            return Response.json({
+              tables: Array.from({ length: 250 }, (_, i) =>
+                table("mine", "web", `events_${20240000 + i}`),
+              ),
+            });
+          case "/projects/theirs/datasets":
+            return Response.json({ datasets: [dataset("theirs", "events")] });
+          case "/projects/theirs/datasets/events":
+            return Response.json(dataset("theirs", "events", { description: "Shared events" }));
+          case "/projects/theirs/datasets/events/tables/clicks":
+            return Response.json(table("theirs", "events", "clicks"));
+          case "/projects/example.com:legacy/datasets/events/tables/clicks":
+            return Response.json(table("example.com:legacy", "events", "clicks", "SNAPSHOT"));
+          case "/projects/granted/datasets":
+            return Response.json({ datasets: [dataset("granted", "reports")] });
+          case "/projects/granted/jobs":
+            // Accepts only a dry run: a probe that ran a real job, billed to the project, fails here.
+            return init?.method === "POST" &&
+              JSON.parse(String(init.body)).configuration?.dryRun === true
+              ? Response.json({ status: { state: "DONE" } })
+              : Response.json(
+                  {
+                    error: { code: 400, message: "Not a dry run", errors: [{ reason: "invalid" }] },
+                  },
+                  { status: 400 },
+                );
+          case "/projects/flaky/datasets":
+            return Response.json({ datasets: [dataset("flaky", "logs")] });
+          case "/projects/flaky/jobs":
+            return Response.json(
+              {
+                error: {
+                  code: 503,
+                  message: "Backend Error",
+                  errors: [{ reason: "backendError" }],
+                },
+              },
+              { status: 503 },
+            );
+        }
+        return Response.json(
+          { error: { code: 403, message: "Access Denied", errors: [{ reason: "accessDenied" }] } },
+          { status: 403 },
+        );
+      }),
+    );
     return { ui: new BigQueryConfiguratorUI(async () => token("t")), calls };
   }
 
   it("lists the projects the account holds a role in, and inside one its datasets and tables, by name", async () => {
     const { ui } = bigQuery();
-    expect(await ui.listNodes("bigquery", "", null)).toEqual({ nodes: [
-      { id: "project:mine", kind: "project", title: "mine", subtitle: "My project", runsQueries: true },
-      { id: "project:theirs-app", kind: "project", title: "theirs-app", subtitle: undefined, runsQueries: true },
-    ] });
-    expect(await ui.listNodes("project:mine", "", null)).toMatchObject({ nodes: [
-      { id: "dataset:mine/sales", title: "sales", subtitle: "Sales", runsQueries: true, path: [{ id: "project:mine", title: "mine" }] },
-      { id: "dataset:mine/web", title: "web" },
-    ] });
-    expect(await ui.listNodes("dataset:mine/sales", "dai", null)).toMatchObject({ nodes: [
-      { id: "table:mine/sales/daily", kind: "table", subtitle: "View", view: true, path: [{ id: "project:mine" }, { id: "dataset:mine/sales" }] },
-    ] });
+    expect(await ui.listNodes("bigquery", "", null)).toEqual({
+      nodes: [
+        {
+          id: "project:mine",
+          kind: "project",
+          title: "mine",
+          subtitle: "My project",
+          runsQueries: true,
+        },
+        {
+          id: "project:theirs-app",
+          kind: "project",
+          title: "theirs-app",
+          subtitle: undefined,
+          runsQueries: true,
+        },
+      ],
+    });
+    expect(await ui.listNodes("project:mine", "", null)).toMatchObject({
+      nodes: [
+        {
+          id: "dataset:mine/sales",
+          title: "sales",
+          subtitle: "Sales",
+          runsQueries: true,
+          path: [{ id: "project:mine", title: "mine" }],
+        },
+        { id: "dataset:mine/web", title: "web" },
+      ],
+    });
+    expect(await ui.listNodes("dataset:mine/sales", "dai", null)).toMatchObject({
+      nodes: [
+        {
+          id: "table:mine/sales/daily",
+          kind: "table",
+          subtitle: "View",
+          view: true,
+          path: [{ id: "project:mine" }, { id: "dataset:mine/sales" }],
+        },
+      ],
+    });
     // A table's friendly name is shown and searched, as before the picker.
-    expect(await ui.listNodes("dataset:mine/sales", "customer", null)).toMatchObject({ nodes: [
-      { id: "table:mine/sales/orders", subtitle: "Customer purchases", view: undefined },
-    ] });
-    expect(await ui.listProjects("proj")).toEqual([{ value: "mine", title: "mine", subtitle: "My project" }]);
+    expect(await ui.listNodes("dataset:mine/sales", "customer", null)).toMatchObject({
+      nodes: [{ id: "table:mine/sales/orders", subtitle: "Customer purchases", view: undefined }],
+    });
+    expect(await ui.listProjects("proj")).toEqual([
+      { value: "mine", title: "mine", subtitle: "My project" },
+    ]);
   });
 
   it("pages a long listing within the picker's limit", async () => {
@@ -1432,62 +2041,122 @@ describe("BigQuery picker", () => {
     const last = await ui.listNodes("dataset:mine/web", "", second.nextCursor!);
     expect(last).toEqual({ nodes: expect.any(Array) });
     expect(last.nodes).toHaveLength(50);
-    expect((await ui.listNodes("dataset:mine/web", "events_202400", null)).nextCursor).toBeUndefined();
+    expect(
+      (await ui.listNodes("dataset:mine/web", "events_202400", null)).nextCursor,
+    ).toBeUndefined();
     await expect(ui.listNodes("dataset:mine/web", "", "later")).rejects.toThrow("Unknown page");
   });
 
   it("reaches a project the account holds no role in by its ID, a Console link or a reference", async () => {
     const { ui, calls } = bigQuery();
     // Ahead of a listed project whose name merely contains the ID typed.
-    expect(await ui.listNodes("bigquery", "theirs", null)).toEqual({ nodes: [
-      { id: "project:theirs", kind: "project", title: "theirs", subtitle: undefined, runsQueries: false },
-      { id: "project:theirs-app", kind: "project", title: "theirs-app", subtitle: undefined, runsQueries: true },
-    ] });
+    expect(await ui.listNodes("bigquery", "theirs", null)).toEqual({
+      nodes: [
+        {
+          id: "project:theirs",
+          kind: "project",
+          title: "theirs",
+          subtitle: undefined,
+          runsQueries: false,
+        },
+        {
+          id: "project:theirs-app",
+          kind: "project",
+          title: "theirs-app",
+          subtitle: undefined,
+          runsQueries: true,
+        },
+      ],
+    });
     expect(calls).toContain("/projects/theirs/datasets");
-    expect(await ui.listNodes("project:theirs", "", null)).toMatchObject({ nodes: [{ id: "dataset:theirs/events", runsQueries: false }] });
-    const console = "https://console.cloud.google.com/bigquery?project=mine&p=theirs&d=events&page=dataset";
-    expect(await ui.listNodes("bigquery", console, null)).toMatchObject({ nodes: [
-      { id: "dataset:theirs/events", subtitle: "Shared events", runsQueries: false, path: [{ id: "project:theirs" }] },
-    ] });
-    expect(await ui.listNodes("dataset:mine/sales", "`theirs.events.clicks`", null)).toMatchObject({ nodes: [
-      { id: "table:theirs/events/clicks", kind: "table", runsQueries: false },
-    ] });
+    expect(await ui.listNodes("project:theirs", "", null)).toMatchObject({
+      nodes: [{ id: "dataset:theirs/events", runsQueries: false }],
+    });
+    const console =
+      "https://console.cloud.google.com/bigquery?project=mine&p=theirs&d=events&page=dataset";
+    expect(await ui.listNodes("bigquery", console, null)).toMatchObject({
+      nodes: [
+        {
+          id: "dataset:theirs/events",
+          subtitle: "Shared events",
+          runsQueries: false,
+          path: [{ id: "project:theirs" }],
+        },
+      ],
+    });
+    expect(await ui.listNodes("dataset:mine/sales", "`theirs.events.clicks`", null)).toMatchObject({
+      nodes: [{ id: "table:theirs/events/clicks", kind: "table", runsQueries: false }],
+    });
     // A legacy domain-scoped project ID parses as a URL, but is a reference all the same.
-    expect(await ui.listNodes("bigquery", "example.com:legacy.events.clicks", null)).toMatchObject({ nodes: [
-      { id: "table:example.com:legacy/events/clicks", subtitle: "Snapshot", view: undefined, runsQueries: false },
-    ] });
-    expect(await ui.listNodes("bigquery", "https://console.cloud.google.com/bigquery?project=theirs", null)).toMatchObject({ nodes: [
-      { id: "project:theirs", runsQueries: false },
-    ] });
-    expect(await ui.getNode("dataset:theirs/events")).toMatchObject({ title: "events", runsQueries: false });
+    expect(await ui.listNodes("bigquery", "example.com:legacy.events.clicks", null)).toMatchObject({
+      nodes: [
+        {
+          id: "table:example.com:legacy/events/clicks",
+          subtitle: "Snapshot",
+          view: undefined,
+          runsQueries: false,
+        },
+      ],
+    });
+    expect(
+      await ui.listNodes(
+        "bigquery",
+        "https://console.cloud.google.com/bigquery?project=theirs",
+        null,
+      ),
+    ).toMatchObject({ nodes: [{ id: "project:theirs", runsQueries: false }] });
+    expect(await ui.getNode("dataset:theirs/events")).toMatchObject({
+      title: "events",
+      runsQueries: false,
+    });
   });
 
   it("runs queries in a project BigQuery does not list when it lets the account create jobs there", async () => {
     const { ui, calls } = bigQuery();
-    expect(await ui.getNode("project:granted")).toMatchObject({ id: "project:granted", runsQueries: true });
-    expect(await ui.listNodes("project:granted", "", null)).toMatchObject({ nodes: [{ id: "dataset:granted/reports", runsQueries: true }] });
+    expect(await ui.getNode("project:granted")).toMatchObject({
+      id: "project:granted",
+      runsQueries: true,
+    });
+    expect(await ui.listNodes("project:granted", "", null)).toMatchObject({
+      nodes: [{ id: "dataset:granted/reports", runsQueries: true }],
+    });
     expect(await ui.getNode("dataset:theirs/events")).toMatchObject({ runsQueries: false });
     // Each project BigQuery does not list is asked once; one it lists, never.
-    expect(calls.filter(path => path.endsWith("/jobs"))).toEqual(["/projects/granted/jobs", "/projects/theirs/jobs"]);
+    expect(calls.filter((path) => path.endsWith("/jobs"))).toEqual([
+      "/projects/granted/jobs",
+      "/projects/theirs/jobs",
+    ]);
   });
 
   it("asks for a query project, without failing the lookup, when a dry run fails for another reason than a refusal", async () => {
     const { ui } = bigQuery();
-    expect(await ui.getNode("project:flaky")).toMatchObject({ id: "project:flaky", runsQueries: false });
-    expect(await ui.listNodes("project:flaky", "", null)).toMatchObject({ nodes: [{ id: "dataset:flaky/logs", runsQueries: false }] });
+    expect(await ui.getNode("project:flaky")).toMatchObject({
+      id: "project:flaky",
+      runsQueries: false,
+    });
+    expect(await ui.listNodes("project:flaky", "", null)).toMatchObject({
+      nodes: [{ id: "dataset:flaky/logs", runsQueries: false }],
+    });
   });
 
   it("asks for a query project once the dry run's deadline passes, even while a token is being refreshed", async () => {
     // The probe's 10-second deadline is taken in hand; every other timeout runs as usual.
     const deadline = new AbortController();
     const timeout = AbortSignal.timeout.bind(AbortSignal);
-    vi.spyOn(AbortSignal, "timeout").mockImplementation(ms => ms === 10_000 ? deadline.signal : timeout(ms));
-    vi.stubGlobal("fetch", vi.fn(async (input: string | URL | Request) => {
-      const path = decodeURIComponent(new URL(String(input)).pathname.replace("/bigquery/v2", ""));
-      if (path === "/projects") return Response.json({ projects: [] });
-      if (path === "/projects/expired/datasets") return Response.json({ datasets: [] });
-      return Response.json({ error: { code: 401, message: "Expired" } }, { status: 401 });
-    }));
+    vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) =>
+      ms === 10_000 ? deadline.signal : timeout(ms),
+    );
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: string | URL | Request) => {
+        const path = decodeURIComponent(
+          new URL(String(input)).pathname.replace("/bigquery/v2", ""),
+        );
+        if (path === "/projects") return Response.json({ projects: [] });
+        if (path === "/projects/expired/datasets") return Response.json({ datasets: [] });
+        return Response.json({ error: { code: 401, message: "Expired" } }, { status: 401 });
+      }),
+    );
     // The dry run's 401 asks for a fresh token, which doesn't come until the test is done.
     const refresh = Promise.withResolvers<GoogleAccessToken>();
     let refreshing = false;
@@ -1506,22 +2175,30 @@ describe("BigQuery picker", () => {
   it("asks for a query project once the dry run's deadline passes, even while its answer is being read", async () => {
     const deadline = new AbortController();
     const timeout = AbortSignal.timeout.bind(AbortSignal);
-    vi.spyOn(AbortSignal, "timeout").mockImplementation(ms => ms === 10_000 ? deadline.signal : timeout(ms));
+    vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) =>
+      ms === 10_000 ? deadline.signal : timeout(ms),
+    );
     let answering = false;
-    vi.stubGlobal("fetch", vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
-      const path = decodeURIComponent(new URL(String(input)).pathname.replace("/bigquery/v2", ""));
-      if (path === "/projects") return Response.json({ projects: [] });
-      if (path === "/projects/slow/datasets") return Response.json({ datasets: [] });
-      // The dry run's answer begins and then stalls. As a fetch's does, its body fails once the
-      // request's signal aborts.
-      const signal = init?.signal;
-      if (!signal) throw new Error("The dry run was sent with no signal.");
-      answering = true;
-      const body = new ReadableStream<Uint8Array>({
-        start: controller => signal.addEventListener("abort", () => controller.error(signal.reason), { once: true }),
-      });
-      return new Response(body, { headers: { "Content-Type": "application/json" } });
-    }));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+        const path = decodeURIComponent(
+          new URL(String(input)).pathname.replace("/bigquery/v2", ""),
+        );
+        if (path === "/projects") return Response.json({ projects: [] });
+        if (path === "/projects/slow/datasets") return Response.json({ datasets: [] });
+        // The dry run's answer begins and then stalls. As a fetch's does, its body fails once the
+        // request's signal aborts.
+        const signal = init?.signal;
+        if (!signal) throw new Error("The dry run was sent with no signal.");
+        answering = true;
+        const body = new ReadableStream<Uint8Array>({
+          start: (controller) =>
+            signal.addEventListener("abort", () => controller.error(signal.reason), { once: true }),
+        });
+        return new Response(body, { headers: { "Content-Type": "application/json" } });
+      }),
+    );
     const ui = new BigQueryConfiguratorUI(async () => token("t"));
     const node = ui.getNode("project:slow");
     await vi.waitFor(() => expect(answering).toBe(true));
@@ -1531,18 +2208,35 @@ describe("BigQuery picker", () => {
 
   it("fails a lookup when the project list fails, rather than calling what it names unseen, so it can be asked again", async () => {
     let lists = 0;
-    vi.stubGlobal("fetch", vi.fn(async (input: string | URL | Request) => {
-      const path = decodeURIComponent(new URL(String(input)).pathname.replace("/bigquery/v2", ""));
-      if (path === "/projects" && ++lists === 1) {
-        return Response.json({ error: { code: 400, message: "Invalid page token", errors: [{ reason: "invalid" }] } }, { status: 400 });
-      }
-      if (path === "/projects") return Response.json({ projects: [] });
-      if (path === "/projects/theirs/datasets/events") return Response.json(dataset("theirs", "events"));
-      return Response.json({ error: { code: 403, message: "Access Denied", errors: [{ reason: "accessDenied" }] } }, { status: 403 });
-    }));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: string | URL | Request) => {
+        const path = decodeURIComponent(
+          new URL(String(input)).pathname.replace("/bigquery/v2", ""),
+        );
+        if (path === "/projects" && ++lists === 1) {
+          return Response.json(
+            {
+              error: { code: 400, message: "Invalid page token", errors: [{ reason: "invalid" }] },
+            },
+            { status: 400 },
+          );
+        }
+        if (path === "/projects") return Response.json({ projects: [] });
+        if (path === "/projects/theirs/datasets/events")
+          return Response.json(dataset("theirs", "events"));
+        return Response.json(
+          { error: { code: 403, message: "Access Denied", errors: [{ reason: "accessDenied" }] } },
+          { status: 403 },
+        );
+      }),
+    );
     const ui = new BigQueryConfiguratorUI(async () => token("t"));
     await expect(ui.getNode("dataset:theirs/events")).rejects.toThrow("http=400");
-    expect(await ui.getNode("dataset:theirs/events")).toMatchObject({ id: "dataset:theirs/events", runsQueries: false });
+    expect(await ui.getNode("dataset:theirs/events")).toMatchObject({
+      id: "dataset:theirs/events",
+      runsQueries: false,
+    });
   });
 
   it("answers nothing for what the account cannot see, saying so only for an explicit link", async () => {
@@ -1550,21 +2244,26 @@ describe("BigQuery picker", () => {
     expect(await ui.getNode("project:nowhere")).toBeNull();
     expect(await ui.getNode("not an id")).toBeNull();
     expect(await ui.listNodes("bigquery", "nowhere", null)).toEqual({ nodes: [] });
-    expect(await ui.listNodes("bigquery", "https://console.cloud.google.com/bigquery?p=nowhere", null))
-      .toEqual({ nodes: [], notice: expect.stringContaining("can't see") });
+    expect(
+      await ui.listNodes("bigquery", "https://console.cloud.google.com/bigquery?p=nowhere", null),
+    ).toEqual({ nodes: [], notice: expect.stringContaining("can't see") });
     // A listing's own words, not a project ID, never trigger a lookup.
     expect(await ui.listNodes("project:mine", "nowhere", null)).toEqual({ nodes: [] });
     // A dotted term is tried as a reference, then searched for like any other word.
     expect(await ui.listNodes("project:mine", "sales.v2", null)).toEqual({ nodes: [] });
-    expect(await ui.listNodes("project:mine", "v2.0", null)).toMatchObject({ nodes: [{ id: "dataset:mine/web" }] });
-    expect(calls.filter(path => path.startsWith("/projects/nowhere"))).toHaveLength(1);
+    expect(await ui.listNodes("project:mine", "v2.0", null)).toMatchObject({
+      nodes: [{ id: "dataset:mine/web" }],
+    });
+    expect(calls.filter((path) => path.startsWith("/projects/nowhere"))).toHaveLength(1);
   });
 
   it("looks up a word typed at the root only once it is long enough to be a project ID", async () => {
     const { ui, calls } = bigQuery();
     for (const prefix of ["th", "thei", "their"]) await ui.listNodes("bigquery", prefix, null);
-    expect(calls.filter(path => path !== "/projects")).toEqual([]);
-    expect((await ui.listNodes("bigquery", "theirs", null)).nodes[0]).toMatchObject({ id: "project:theirs" });
+    expect(calls.filter((path) => path !== "/projects")).toEqual([]);
+    expect((await ui.listNodes("bigquery", "theirs", null)).nodes[0]).toMatchObject({
+      id: "project:theirs",
+    });
   });
 });
 
@@ -1573,62 +2272,92 @@ describe("Google Group check", () => {
   const OWNER = "owner@example.com";
 
   /** Cloud Identity and Gmail for one group whose newest mail is `mail`. */
-  function mockGroup(
-      { mail, membership, primary = GROUP }: {
-        mail: Array<Array<[string, string]>>; membership: "member" | "manager" | "none" | "hidden"; primary?: string;
-      }) {
-    vi.stubGlobal("fetch", vi.fn(async (input: string | URL | Request) => {
-      let url = new URL(typeof input === "string" || input instanceof URL ? input : input.url);
-      if (url.href === "https://www.googleapis.com/oauth2/v3/userinfo") {
-        return Response.json({ sub: "owner-subject", email: OWNER, email_verified: true });
-      }
-      if (url.pathname === "/v1/groups:lookup") return Response.json({ name: "groups/0team" });
-      if (url.pathname === "/v1/groups/0team") {
-        return Response.json({
-          name: "groups/0team", groupKey: { id: primary },
-          labels: { "cloudidentity.googleapis.com/groups.discussion_forum": "" },
-          createTime: "2020-01-01T00:00:00Z",
-        });
-      }
-      if (url.pathname === "/v1/groups/0team/memberships:lookup") {
-        if (membership === "member" || membership === "manager") {
-          return Response.json({ name: "groups/0team/memberships/owner" });
+  function mockGroup({
+    mail,
+    membership,
+    primary = GROUP,
+  }: {
+    mail: Array<Array<[string, string]>>;
+    membership: "member" | "manager" | "none" | "hidden";
+    primary?: string;
+  }) {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: string | URL | Request) => {
+        let url = new URL(typeof input === "string" || input instanceof URL ? input : input.url);
+        if (url.href === "https://www.googleapis.com/oauth2/v3/userinfo") {
+          return Response.json({ sub: "owner-subject", email: OWNER, email_verified: true });
         }
-        let code = membership === "hidden" ? 403 : 404;
-        return Response.json({ error: { code, details: [{ reason: "PERMISSION_DENIED" }] } }, { status: code });
-      }
-      if (url.pathname === "/v1/groups/0team/memberships/owner") {
-        return Response.json({
-          name: "groups/0team/memberships/owner",
-          roles: [{ name: "MEMBER" }, ...(membership === "manager" ? [{ name: "MANAGER" }] : [])],
-        });
-      }
-      if (url.pathname === "/gmail/v1/users/me/messages") {
-        return Response.json({ messages: mail.map((_, n) => ({ id: `a${n}`, threadId: `f${n}` })) });
-      }
-      let message = /^\/gmail\/v1\/users\/me\/messages\/a(\d+)$/.exec(url.pathname);
-      if (message) {
-        return Response.json({
-          id: `a${message[1]}`, threadId: `f${message[1]}`, labelIds: ["INBOX"], internalDate: "1767225600000",
-          payload: { headers: mail[Number(message[1])].map(([name, value]) => ({ name, value })) },
-        });
-      }
-      throw new Error(`Unexpected request: ${url}`);
-    }));
+        if (url.pathname === "/v1/groups:lookup") return Response.json({ name: "groups/0team" });
+        if (url.pathname === "/v1/groups/0team") {
+          return Response.json({
+            name: "groups/0team",
+            groupKey: { id: primary },
+            labels: { "cloudidentity.googleapis.com/groups.discussion_forum": "" },
+            createTime: "2020-01-01T00:00:00Z",
+          });
+        }
+        if (url.pathname === "/v1/groups/0team/memberships:lookup") {
+          if (membership === "member" || membership === "manager") {
+            return Response.json({ name: "groups/0team/memberships/owner" });
+          }
+          let code = membership === "hidden" ? 403 : 404;
+          return Response.json(
+            { error: { code, details: [{ reason: "PERMISSION_DENIED" }] } },
+            { status: code },
+          );
+        }
+        if (url.pathname === "/v1/groups/0team/memberships/owner") {
+          return Response.json({
+            name: "groups/0team/memberships/owner",
+            roles: [{ name: "MEMBER" }, ...(membership === "manager" ? [{ name: "MANAGER" }] : [])],
+          });
+        }
+        if (url.pathname === "/gmail/v1/users/me/messages") {
+          return Response.json({
+            messages: mail.map((_, n) => ({ id: `a${n}`, threadId: `f${n}` })),
+          });
+        }
+        let message = /^\/gmail\/v1\/users\/me\/messages\/a(\d+)$/.exec(url.pathname);
+        if (message) {
+          return Response.json({
+            id: `a${message[1]}`,
+            threadId: `f${message[1]}`,
+            labelIds: ["INBOX"],
+            internalDate: "1767225600000",
+            payload: {
+              headers: mail[Number(message[1])].map(([name, value]) => ({ name, value })),
+            },
+          });
+        }
+        throw new Error(`Unexpected request: ${url}`);
+      }),
+    );
   }
 
-  const ui = () => new GoogleGroupConfiguratorUI(async () => token("access-token"), async () => true);
+  const ui = () =>
+    new GoogleGroupConfiguratorUI(
+      async () => token("access-token"),
+      async () => true,
+    );
   const check = (outsideSenders = false) => ui().checkGroup(GROUP, outsideSenders);
   const authenticated: Array<[string, string]> = [
     ["Authentication-Results", "mx.google.com; dmarc=pass (p=REJECT) header.from=example.com"],
-    ["From", "Bea <bea@example.com>"], ["To", GROUP], ["Subject", "Venue"],
+    ["From", "Bea <bea@example.com>"],
+    ["To", GROUP],
+    ["Subject", "Venue"],
   ];
   /** Authenticated, but from outside the group's domain and never delivered by the group. */
   const outside: Array<[string, string]> = [
     ["Authentication-Results", "mx.google.com; dmarc=pass (p=REJECT) header.from=example.org"],
-    ["From", "Dan <dan@example.org>"], ["To", GROUP], ["Subject", "Read this"],
+    ["From", "Dan <dan@example.org>"],
+    ["To", GROUP],
+    ["Subject", "Read this"],
   ];
-  const forged: Array<[string, string]> = [["From", "Mallory <mallory@example.org>"], ["To", GROUP]];
+  const forged: Array<[string, string]> = [
+    ["From", "Mallory <mallory@example.org>"],
+    ["To", GROUP],
+  ];
 
   it.for([
     ["mail it can show", [authenticated], "ready"],
@@ -1636,7 +2365,7 @@ describe("Google Group check", () => {
     ["only mail Google doesn't vouch for", [forged], "unverified"],
     ["only outside mail the group didn't deliver", [outside], "unverified"],
   ] as const)("reports %s", async ([, mail, finding]) => {
-    mockGroup({ mail: mail.map(headers => [...headers]), membership: "member" });
+    mockGroup({ mail: mail.map((headers) => [...headers]), membership: "member" });
     await expect(check()).resolves.toEqual({ mail: finding, membership: "member" });
   });
 
@@ -1657,41 +2386,63 @@ describe("Google Group check", () => {
 
     function mockGroups(groups: () => Response) {
       let searches = 0;
-      vi.stubGlobal("fetch", vi.fn(async (input: string | URL | Request) => {
-        let url = new URL(typeof input === "string" || input instanceof URL ? input : input.url);
-        if (url.href === "https://www.googleapis.com/oauth2/v3/userinfo") {
-          return Response.json({ sub: "owner-subject", email: OWNER, email_verified: true });
-        }
-        if (url.pathname === "/v1/groups/-/memberships:searchDirectGroups") {
-          searches++;
-          return groups();
-        }
-        throw new Error(`Unexpected request: ${url}`);
-      }));
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async (input: string | URL | Request) => {
+          let url = new URL(typeof input === "string" || input instanceof URL ? input : input.url);
+          if (url.href === "https://www.googleapis.com/oauth2/v3/userinfo") {
+            return Response.json({ sub: "owner-subject", email: OWNER, email_verified: true });
+          }
+          if (url.pathname === "/v1/groups/-/memberships:searchDirectGroups") {
+            searches++;
+            return groups();
+          }
+          throw new Error(`Unexpected request: ${url}`);
+        }),
+      );
       return () => searches;
     }
 
     it("offers the account's groups by address, searched by name or address, from one lookup", async () => {
-      let searches = mockGroups(() => Response.json({ memberships: [
-        { group: "groups/0team", groupKey: { id: GROUP }, displayName: "Team", labels: FORUM },
-        { group: "groups/0ops", groupKey: { id: "ops@example.com" }, labels: FORUM },
-        { group: "groups/0acl", groupKey: { id: "acl@example.com" }, displayName: "Access only", labels: {} },
-      ] }));
+      let searches = mockGroups(() =>
+        Response.json({
+          memberships: [
+            { group: "groups/0team", groupKey: { id: GROUP }, displayName: "Team", labels: FORUM },
+            { group: "groups/0ops", groupKey: { id: "ops@example.com" }, labels: FORUM },
+            {
+              group: "groups/0acl",
+              groupKey: { id: "acl@example.com" },
+              displayName: "Access only",
+              labels: {},
+            },
+          ],
+        }),
+      );
       let groups = ui();
       await expect(groups.listGroups("")).resolves.toEqual([
         { value: GROUP, title: "Team", subtitle: GROUP },
         { value: "ops@example.com", title: "ops@example.com" },
       ]);
-      await expect(groups.listGroups("OPS")).resolves.toEqual([{ value: "ops@example.com", title: "ops@example.com" }]);
+      await expect(groups.listGroups("OPS")).resolves.toEqual([
+        { value: "ops@example.com", title: "ops@example.com" },
+      ]);
       expect(searches()).toBe(1);
     });
 
     it("says why when Google won't list them, and asks again next time", async () => {
       let searches = mockGroups(() =>
-        Response.json({ error: { code: 403, details: [{ reason: "PERMISSION_DENIED" }] } }, { status: 403 }));
+        Response.json(
+          { error: { code: 403, details: [{ reason: "PERMISSION_DENIED" }] } },
+          { status: 403 },
+        ),
+      );
       let groups = ui();
-      await expect(groups.listGroups("")).rejects.toThrow("Google won't let this account look up its groups.");
-      await expect(groups.listGroups("")).rejects.toThrow("Google won't let this account look up its groups.");
+      await expect(groups.listGroups("")).rejects.toThrow(
+        "Google won't let this account look up its groups.",
+      );
+      await expect(groups.listGroups("")).rejects.toThrow(
+        "Google won't let this account look up its groups.",
+      );
       expect(searches()).toBe(2);
     });
   });

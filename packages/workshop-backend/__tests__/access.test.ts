@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import type * as Jose from "jose";
 import { accessRateLimitKey, verifyCfAccessJwt } from "../src/access.js";
 
@@ -30,10 +30,12 @@ describe("verifyCfAccessJwt", () => {
 
     expect(joseMocks.createRemoteJWKSet).toHaveBeenCalledTimes(2);
     expect(joseMocks.createRemoteJWKSet).toHaveBeenNthCalledWith(
-      1, new URL("https://team.cloudflareaccess.com/cdn-cgi/access/certs"),
+      1,
+      new URL("https://team.cloudflareaccess.com/cdn-cgi/access/certs"),
     );
     expect(joseMocks.createRemoteJWKSet).toHaveBeenNthCalledWith(
-      2, new URL("https://other-team.cloudflareaccess.com/cdn-cgi/access/certs"),
+      2,
+      new URL("https://other-team.cloudflareaccess.com/cdn-cgi/access/certs"),
     );
   });
 
@@ -57,11 +59,13 @@ describe("verifyCfAccessJwt", () => {
       headers: { "cf-access-jwt-assertion": "signed-token" },
     });
     const verifier = vi.fn().mockResolvedValue({
-      sub: "user-1", email: "person@example.com",
+      sub: "user-1",
+      email: "person@example.com",
     });
 
     await expect(verifyCfAccessJwt(request, accessEnv, verifier)).resolves.toEqual({
-      sub: "user-1", email: "person@example.com",
+      sub: "user-1",
+      email: "person@example.com",
     });
   });
 });
@@ -79,16 +83,17 @@ describe("verifyCfAccessJwt audience", () => {
     const jwks = jose.createLocalJWKSet({ keys: [await jose.exportJWK(publicKey)] });
     joseMocks.createRemoteJWKSet.mockReturnValueOnce(jwks);
     joseMocks.jwtVerify.mockImplementation(jose.jwtVerify);
-    mint = async (aud) => new Request("https://workshop.example/api", {
-      headers: {
-        "cf-access-jwt-assertion": await new jose.SignJWT({ sub: "user-1" })
-          .setProtectedHeader({ alg: "ES256" })
-          .setIssuer(issuer)
-          .setAudience([aud])
-          .setExpirationTime("5m")
-          .sign(privateKey),
-      },
-    });
+    mint = async (aud) =>
+      new Request("https://workshop.example/api", {
+        headers: {
+          "cf-access-jwt-assertion": await new jose.SignJWT({ sub: "user-1" })
+            .setProtectedHeader({ alg: "ES256" })
+            .setIssuer(issuer)
+            .setAudience([aud])
+            .setExpirationTime("5m")
+            .sign(privateKey),
+        },
+      });
   });
 
   afterAll(() => {
@@ -96,10 +101,12 @@ describe("verifyCfAccessJwt audience", () => {
   });
 
   it("accepts a token for CF_ACCESS_AUD", async () => {
-    await expect(verifyCfAccessJwt(await mint("new-audience"), env))
-      .resolves.toMatchObject({ sub: "user-1" });
-    await expect(verifyCfAccessJwt(await mint("new-audience"), withList))
-      .resolves.toMatchObject({ sub: "user-1" });
+    await expect(verifyCfAccessJwt(await mint("new-audience"), env)).resolves.toMatchObject({
+      sub: "user-1",
+    });
+    await expect(verifyCfAccessJwt(await mint("new-audience"), withList)).resolves.toMatchObject({
+      sub: "user-1",
+    });
   });
 
   it("accepts a token for any audience in a comma-separated CF_ACCESS_AUD", async () => {
@@ -109,15 +116,15 @@ describe("verifyCfAccessJwt audience", () => {
   });
 
   it("rejects an audience the list does not name", async () => {
-    await expect(verifyCfAccessJwt(await mint("other-audience"), withList))
-      .resolves.toBeNull();
+    await expect(verifyCfAccessJwt(await mint("other-audience"), withList)).resolves.toBeNull();
   });
 });
 
 describe("accessRateLimitKey", () => {
   it("uses the verified subject and hashes email only as a fallback", async () => {
-    await expect(accessRateLimitKey({ sub: "user-1", email: "person@example.com" }))
-      .resolves.toBe("access-sub:user-1");
+    await expect(accessRateLimitKey({ sub: "user-1", email: "person@example.com" })).resolves.toBe(
+      "access-sub:user-1",
+    );
     const emailKey = await accessRateLimitKey({ email: "person@example.com" });
     expect(emailKey).toMatch(/^access-email:[0-9a-f]{64}$/);
     expect(emailKey).not.toContain("person@example.com");

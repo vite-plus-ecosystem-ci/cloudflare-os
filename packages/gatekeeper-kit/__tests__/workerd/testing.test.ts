@@ -1,5 +1,5 @@
 import { env } from "cloudflare:test";
-import { expect, it } from "vitest";
+import { expect, it } from "vite-plus/test";
 import { CredentialCoordinator, scopeAuthority } from "../../src/credentials";
 import { failure, outcome, RecordingQueue, seedCredentials, unwrap } from "../../src/testing";
 import { fakeKv } from "../fake-kv";
@@ -9,7 +9,7 @@ it("seeds credentials that a coordinator serves as a connect flow's", async () =
   seedCredentials(kv, { accessToken: "token", scopes: ["read"] });
 
   const coordinator = new CredentialCoordinator<{ accessToken: string; scopes: string[] }>(kv);
-  const { creds, identity, generation } = await coordinator.snapshot(async current => current);
+  const { creds, identity, generation } = await coordinator.snapshot(async (current) => current);
   expect(creds).toEqual({ accessToken: "token", scopes: ["read"] });
   // The fences a connected account's reads are adjudicated against.
   expect(identity).toBe(coordinator.identity());
@@ -18,21 +18,23 @@ it("seeds credentials that a coordinator serves as a connect flow's", async () =
 
   // Also initializes a fresh partition for scoped coordinators, and reseeding rotates both.
   const scoped = new CredentialCoordinator<{ accessToken: string; scopes: string[] }>(kv, {
-    authority: c => scopeAuthority(c.scopes),
+    authority: (c) => scopeAuthority(c.scopes),
   });
-  const scopedBefore = await scoped.snapshot(async current => current);
+  const scopedBefore = await scoped.snapshot(async (current) => current);
   expect(scopedBefore.generation).not.toBe(generation);
 
   // A connect, not a write of the record: seeding again is a new connection.
   seedCredentials(kv, { accessToken: "second", scopes: ["read"] });
   expect(coordinator.connectionGeneration()).not.toBe(generation);
-  const scopedAfter = await scoped.snapshot(async current => current);
+  const scopedAfter = await scoped.snapshot(async (current) => current);
   expect(scopedAfter.generation).not.toBe(scopedBefore.generation);
 });
 
 it("carries a call's result, or its failure's message, as plain data", async () => {
   const done = await outcome(async () => 1);
-  const failed = await outcome(async () => { throw new Error("refused"); });
+  const failed = await outcome(async () => {
+    throw new Error("refused");
+  });
   expect([done, failed]).toEqual([{ ok: 1 }, { error: "refused" }]);
   expect([unwrap(done), failure(failed)]).toEqual([1, "refused"]);
   expect(() => unwrap(failed)).toThrow("refused");
@@ -44,10 +46,15 @@ it("records each observation its queue authorizes, and none it is told to refuse
   const read = { title: "Read an item", description: "Read item 1.", subresources: [] };
   await queue.authorizeObservation(read);
   queue.refuseObservations = true;
-  expect(failure(await outcome(() => queue.authorizeObservation(read)))).toMatch(/refused this observation/);
+  expect(failure(await outcome(() => queue.authorizeObservation(read)))).toMatch(
+    /refused this observation/,
+  );
   expect(queue.observations).toEqual([read]);
   await queue.submitAction(1, {
-    title: "Rename", description: "Rename item.", autoApprovable: true, implementsRevert: false,
+    title: "Rename",
+    description: "Rename item.",
+    autoApprovable: true,
+    implementsRevert: false,
   });
   expect(await queue.holdsAction(1)).toBe(true);
   expect(await queue.holdsAction(2)).toBe(false);
@@ -65,9 +72,8 @@ it("lets a facet mint stubs to itself with ctx.restore() that restore it after a
 it("tracks pending action transitions through GatekeeperTestHost and a facet while keeping submission history", async () => {
   const host = env.TEST_HOST.getByName("transitions");
   const facet = "facet-1";
-  const holds = async (ids: number[]) => Promise.all(
-    ids.map(async id => unwrap(await host.run(facet, {}, [["holds", id]]))),
-  );
+  const holds = async (ids: number[]) =>
+    Promise.all(ids.map(async (id) => unwrap(await host.run(facet, {}, [["holds", id]]))));
   const takeCalls = async () => unwrap(await host.run(facet, {}, [["takeCalls"]]));
 
   // Submit 1..6 and verify all are held.
@@ -88,23 +94,42 @@ it("tracks pending action transitions through GatekeeperTestHost and a facet whi
 
   // Partial apply with a reached-but-omitted action (2), failure at 3, and unvisited tail (4):
   // 1 (applied) and 2 (omitted before failed.action) stop being held; 3 (failed) and 4 (tail) stay held.
-  unwrap(await host.run(facet, {}, [["scriptApply", {
-    kind: "result",
-    result: { applied: [1], failed: { action: 3, message: "timeout", retryable: false, outcomeUnknown: true } },
-  }]]));
+  unwrap(
+    await host.run(facet, {}, [
+      [
+        "scriptApply",
+        {
+          kind: "result",
+          result: {
+            applied: [1],
+            failed: { action: 3, message: "timeout", retryable: false, outcomeUnknown: true },
+          },
+        },
+      ],
+    ]),
+  );
   unwrap(await host.applyActions(facet, {}, [1, 2, 3, 4]));
   expect(await holds([1, 2, 3, 4, 5, 6])).toEqual([false, false, true, true, true, true]);
 
   // No-failure partial apply: 3 omitted before 4 (applied) clears 3 & 4, while omitted tail 5 stays held.
-  unwrap(await host.run(facet, {}, [["scriptApply", { kind: "result", result: { applied: [4] } }]]));
+  unwrap(
+    await host.run(facet, {}, [["scriptApply", { kind: "result", result: { applied: [4] } }]]),
+  );
   unwrap(await host.applyActions(facet, {}, [3, 4, 5]));
   expect(await holds([1, 2, 3, 4, 5, 6])).toEqual([false, false, false, false, true, true]);
 
   // Unrequested IDs in `applied` are ignored, and duplicate requested IDs failing keep the ID held.
-  unwrap(await host.run(facet, {}, [["scriptApply", {
-    kind: "result",
-    result: { applied: [6], failed: { action: 5, message: "still failed", retryable: true } },
-  }]]));
+  unwrap(
+    await host.run(facet, {}, [
+      [
+        "scriptApply",
+        {
+          kind: "result",
+          result: { applied: [6], failed: { action: 5, message: "still failed", retryable: true } },
+        },
+      ],
+    ]),
+  );
   unwrap(await host.applyActions(facet, {}, [5, 5]));
   expect(await holds([5, 6])).toEqual([true, true]);
   // The facet receives each requested ID once, on the default branch-less view.
@@ -116,10 +141,17 @@ it("tracks pending action transitions through GatekeeperTestHost and a facet whi
   ]);
 
   // Unknown failed.action with no applied IDs leaves requested actions held.
-  unwrap(await host.run(facet, {}, [["scriptApply", {
-    kind: "result",
-    result: { applied: [], failed: { action: 999, message: "unknown", retryable: false } },
-  }]]));
+  unwrap(
+    await host.run(facet, {}, [
+      [
+        "scriptApply",
+        {
+          kind: "result",
+          result: { applied: [], failed: { action: 999, message: "unknown", retryable: false } },
+        },
+      ],
+    ]),
+  );
   unwrap(await host.applyActions(facet, {}, [5]));
   expect(await holds([5, 6])).toEqual([true, true]);
 
@@ -132,7 +164,9 @@ it("tracks pending action transitions through GatekeeperTestHost and a facet whi
   for (const id of [7, 8, 9]) unwrap(await host.run(facet, {}, [["submit", id]]));
 
   // Throwing rejectAction leaves held state unchanged.
-  unwrap(await host.run(facet, {}, [["scriptReject", { kind: "throw", message: "reject failed" }]]));
+  unwrap(
+    await host.run(facet, {}, [["scriptReject", { kind: "throw", message: "reject failed" }]]),
+  );
   expect(failure(await host.rejectAction(facet, {}, 6))).toBe("reject failed");
   expect(await holds([6, 7, 8, 9])).toEqual([true, true, true, true]);
 
@@ -142,18 +176,22 @@ it("tracks pending action transitions through GatekeeperTestHost and a facet whi
   expect(await holds([6, 7, 8, 9])).toEqual([false, true, true, true]);
 
   // Reject returning dependents clears the requested action and every reported dependent, leaving 9 held.
-  unwrap(await host.run(facet, {}, [["scriptReject", { kind: "result", result: { rejected: [8] } }]]));
+  unwrap(
+    await host.run(facet, {}, [["scriptReject", { kind: "result", result: { rejected: [8] } }]]),
+  );
   expect(unwrap(await host.rejectAction(facet, {}, 7))).toEqual({ rejected: [8] });
   expect(await holds([7, 8, 9])).toEqual([false, false, true]);
 
   // Reject returning restart-only clears only the requested action and returns { restart: true }.
-  unwrap(await host.run(facet, {}, [["scriptReject", { kind: "result", result: { restart: true } }]]));
+  unwrap(
+    await host.run(facet, {}, [["scriptReject", { kind: "result", result: { restart: true } }]]),
+  );
   expect(unwrap(await host.rejectAction(facet, {}, 9))).toEqual({ restart: true });
   expect(await holds([9])).toEqual([false]);
 
   // Append-only submission log retains every submitted action.
   const log = await host.queueLog(facet);
-  expect(log.submitted.map(entry => entry.actionId)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
+  expect(log.submitted.map((entry) => entry.actionId)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
 });
 
 it("refuses and disposes capability-bearing final results in GatekeeperTestHost.run()", async () => {
@@ -162,7 +200,9 @@ it("refuses and disposes capability-bearing final results in GatekeeperTestHost.
   const openCursors = async () => unwrap(await host.run(facet, {}, [["openCursors"]]));
 
   // Walking through a cursor stub to a plain-data step succeeds and disposes the cursor.
-  expect(unwrap(await host.run(facet, {}, [["list"], ["nextPage"]]))).toEqual({ items: ["a", "b"] });
+  expect(unwrap(await host.run(facet, {}, [["list"], ["nextPage"]]))).toEqual({
+    items: ["a", "b"],
+  });
   await expect.poll(openCursors).toBe(0);
 
   // Ending on a bare capability fails and disposes it rather than leaking it in Outcome.ok.

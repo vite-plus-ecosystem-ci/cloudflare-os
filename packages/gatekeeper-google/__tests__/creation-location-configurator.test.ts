@@ -1,15 +1,20 @@
 // The approver of a creation picks the Drive folder it goes in. This drives that frame as the
 // sandbox runtime would, and reads what it mints back as the gatekeeper does.
 
-import { describe, expect, it, onTestFinished, vi } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vite-plus/test";
 import {
-  CREATED_FILES_GRANT, GOOGLE_DRIVE_FOLDER_RESOURCE, GOOGLE_SHEETS_RESOURCE, parseResourceUrl,
+  CREATED_FILES_GRANT,
+  GOOGLE_DRIVE_FOLDER_RESOURCE,
+  GOOGLE_SHEETS_RESOURCE,
+  parseResourceUrl,
 } from "../src/resources";
 import { nodes, text } from "./configurator-tree";
 
 vi.mock("@gadgets/configurator-ui", () => ({
   h: (component: unknown, props: unknown, ...children: unknown[]) => ({
-    component, props: props ?? {}, children,
+    component,
+    props: props ?? {},
+    children,
   }),
   Field: "Field",
   HierarchyPicker: "HierarchyPicker",
@@ -29,7 +34,8 @@ type Spec = {
 /** A fresh module, since it keeps what it learned of grants at module level, opened for `pattern`. */
 async function open(pattern: string, held: boolean, purpose: "create" | "save" = "create") {
   vi.resetModules();
-  const spec = (await import("../src/configurator/creation-location-configurator-ui")).default as unknown as Spec;
+  const spec = (await import("../src/configurator/creation-location-configurator-ui"))
+    .default as unknown as Spec;
   let values: Values = { ...spec.initial };
   const accepted = [pattern];
   const ui = {
@@ -41,24 +47,35 @@ async function open(pattern: string, held: boolean, purpose: "create" | "save" =
   };
   const ensureResources = vi.fn(async (_patterns: string[]) => true);
   const context = () => ({
-    values, setValues: (patch: Values) => { values = { ...values, ...patch }; }, ensureResources, ui,
+    values,
+    setValues: (patch: Values) => {
+      values = { ...values, ...patch };
+    },
+    ensureResources,
+    ui,
     acceptedResourceUrlPatterns: accepted,
   });
-  const picker = () => nodes(spec.render(context())).find(node => node.component === "HierarchyPicker")!.props;
-  const notices = () => nodes(spec.render(context())).filter(node => node.component === "Notice");
+  const picker = () =>
+    nodes(spec.render(context())).find((node) => node.component === "HierarchyPicker")!.props;
+  const notices = () => nodes(spec.render(context())).filter((node) => node.component === "Notice");
   return {
-    ui, ensureResources, notices,
+    ui,
+    ensureResources,
+    notices,
     /** The notices and the picker's field, in the order they render. */
-    order: () => nodes(spec.render(context()))
-      .map(node => node.component).filter(component => component === "Notice" || component === "Field"),
-    label: () => nodes(spec.render(context())).find(node => node.component === "Field")!.props.label,
+    order: () =>
+      nodes(spec.render(context()))
+        .map((node) => node.component)
+        .filter((component) => component === "Notice" || component === "Field"),
+    label: () =>
+      nodes(spec.render(context())).find((node) => node.component === "Field")!.props.label,
     ready: () => spec.isReady({ values, acceptedResourceUrlPatterns: accepted }),
     location: () => parseResourceUrl(spec.resourceUrl({ values })),
     list: (parentId: string) => picker().loadItems({ parentId, query: "", cursor: null }),
     lookUp: (id: string) => picker().loadItem(id),
     choose: (folder: string | null) => picker().onChange(folder),
     prefill: async (resourceUrl: string) => {
-      values = { ...values, ...await spec.initialValuesFromResourceUrl({ resourceUrl, ui }) };
+      values = { ...values, ...(await spec.initialValuesFromResourceUrl({ resourceUrl, ui })) };
     },
   };
 }
@@ -111,7 +128,9 @@ describe("the creation location picker", () => {
     const without = await open(GOOGLE_DRIVE_FOLDER_RESOURCE.urlPattern, false);
     await without.list("folder:root");
     expect(without.ready()).toBe(false);
-    expect(text(without.notices()[0])).toMatch(/only the specific Google Drive files you use with this app/);
+    expect(text(without.notices()[0])).toMatch(
+      /only the specific Google Drive files you use with this app/,
+    );
     expect(without.order()).toEqual(["Notice", "Field"]);
 
     const held = await open(GOOGLE_DRIVE_FOLDER_RESOURCE.urlPattern, true);
@@ -126,7 +145,9 @@ describe("the creation location picker", () => {
     await without.list("folder:root");
     expect(without.ready()).toBe(false);
     expect(without.label()).toBe("Where to save it");
-    expect(text(without.notices()[0])).toMatch(/It is used only to put what you save where you choose\.$/);
+    expect(text(without.notices()[0])).toMatch(
+      /It is used only to put what you save where you choose\.$/,
+    );
 
     await without.notices()[0].props.action.onClick();
     expect(without.ensureResources).toHaveBeenCalledWith([CREATED_FILES_GRANT]);
@@ -144,11 +165,19 @@ describe("the creation location picker", () => {
     frame.ui.listFolders.mockResolvedValueOnce({
       nodes: [
         { id: "folder:open-1", title: "Open", kind: "folder", listable: true, addable: true },
-        { id: "folder:viewer-1", title: "Read only", kind: "folder", listable: true, addable: false },
+        {
+          id: "folder:viewer-1",
+          title: "Read only",
+          kind: "folder",
+          listable: true,
+          addable: false,
+        },
       ],
     });
     const page = await frame.list("folder:root");
-    expect(page.items.map(({ id, kind, selectable }: Values) => ({ id, kind, selectable }))).toEqual([
+    expect(
+      page.items.map(({ id, kind, selectable }: Values) => ({ id, kind, selectable })),
+    ).toEqual([
       { id: "folder:open-1", kind: "container", selectable: true },
       { id: "folder:viewer-1", kind: "container", selectable: false },
     ]);
@@ -160,9 +189,13 @@ describe("the creation location picker", () => {
     const frame = await open(GOOGLE_SHEETS_RESOURCE.urlPattern, true);
     frame.ui.folderForUrl.mockResolvedValueOnce("folder:plans-1");
     await frame.prefill("https://drive.google.com/drive/u/1/folders/plans-1");
-    expect(frame.ui.folderForUrl).toHaveBeenCalledWith("https://drive.google.com/drive/u/1/folders/plans-1");
+    expect(frame.ui.folderForUrl).toHaveBeenCalledWith(
+      "https://drive.google.com/drive/u/1/folders/plans-1",
+    );
     expect(frame.location()).toEqual({ kind: "driveFolder", folderId: "plans-1" });
-    expect(frame.notices().map(text)).toEqual([expect.stringMatching(/^The agent suggested this folder/)]);
+    expect(frame.notices().map(text)).toEqual([
+      expect.stringMatching(/^The agent suggested this folder/),
+    ]);
 
     frame.choose("folder:root");
     expect(frame.notices()).toEqual([]);
@@ -174,7 +207,10 @@ describe("the creation location picker", () => {
     vi.useFakeTimers();
     onTestFinished(() => void vi.useRealTimers());
     const frame = await open(GOOGLE_DRIVE_FOLDER_RESOURCE.urlPattern, false);
-    frame.ui.listFolders.mockResolvedValueOnce({ nodes: [], needsGrant: "https://drive.google.com/drive/shared-drives" });
+    frame.ui.listFolders.mockResolvedValueOnce({
+      nodes: [],
+      needsGrant: "https://drive.google.com/drive/shared-drives",
+    });
     await frame.list("shared-drives");
     await vi.waitFor(() => expect(frame.notices()).toHaveLength(2));
     frame.ensureResources.mockResolvedValueOnce(false);
@@ -199,7 +235,10 @@ describe("the creation location picker", () => {
     vi.useFakeTimers();
     onTestFinished(() => void vi.useRealTimers());
     const frame = await open(GOOGLE_DRIVE_FOLDER_RESOURCE.urlPattern, false);
-    frame.ui.listFolders.mockResolvedValueOnce({ nodes: [], needsGrant: "https://drive.google.com/drive/shared-drives" });
+    frame.ui.listFolders.mockResolvedValueOnce({
+      nodes: [],
+      needsGrant: "https://drive.google.com/drive/shared-drives",
+    });
     await frame.list("shared-drives");
     await vi.waitFor(() => expect(frame.notices()).toHaveLength(2));
     frame.ensureResources.mockResolvedValue(false);
@@ -252,13 +291,20 @@ describe("the creation location picker", () => {
   // Falling back to My Drive would have the approver approve it believing it is the agent's place.
   it.each([
     ["names no folder this account can add files to", async () => null],
-    ["cannot be looked up", async () => { throw new Error("Drive is down"); }],
+    [
+      "cannot be looked up",
+      async () => {
+        throw new Error("Drive is down");
+      },
+    ],
   ])("selects nothing, and says so, when a suggestion %s", async (_name, lookUp) => {
     const frame = await open(GOOGLE_SHEETS_RESOURCE.urlPattern, true);
     frame.ui.folderForUrl.mockImplementationOnce(lookUp);
     await frame.prefill("https://drive.google.com/open?id=plans-1");
     expect(frame.ready()).toBe(false);
-    expect(frame.notices().map(text)).toEqual([expect.stringMatching(/^The agent suggested a place this Google account can't find/)]);
+    expect(frame.notices().map(text)).toEqual([
+      expect.stringMatching(/^The agent suggested a place this Google account can't find/),
+    ]);
 
     frame.choose("folder:root");
     expect(frame.ready()).toBe(true);
@@ -268,12 +314,23 @@ describe("the creation location picker", () => {
   it("shows a pre-selected folder where it lives, selectable only if it takes new files", async () => {
     const frame = await open(GOOGLE_SHEETS_RESOURCE.urlPattern, true);
     frame.ui.getFolder.mockResolvedValueOnce({
-      id: "folder:plans-1", title: "Plans", kind: "folder", listable: true, addable: true,
-      path: [{ id: "folder:root", title: "My Drive", listable: true, addable: true }, { id: "folder:team", title: "Team", listable: true }],
+      id: "folder:plans-1",
+      title: "Plans",
+      kind: "folder",
+      listable: true,
+      addable: true,
+      path: [
+        { id: "folder:root", title: "My Drive", listable: true, addable: true },
+        { id: "folder:team", title: "Team", listable: true },
+      ],
     });
     expect(await frame.lookUp("folder:plans-1")).toMatchObject({
-      id: "folder:plans-1", selectable: true,
-      path: [{ id: "folder:root", selectable: true }, { id: "folder:team", selectable: false }],
+      id: "folder:plans-1",
+      selectable: true,
+      path: [
+        { id: "folder:root", selectable: true },
+        { id: "folder:team", selectable: false },
+      ],
     });
     expect(frame.ui.getFolder).toHaveBeenCalledWith("folder:plans-1");
     expect(await frame.lookUp("folder:gone")).toBeNull();

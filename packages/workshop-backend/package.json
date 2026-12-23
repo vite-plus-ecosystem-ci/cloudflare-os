@@ -8,9 +8,9 @@
     "deploy": "wrangler deploy",
     "build:worker": "node ../api-schema/scripts/generate.ts --if-stale && node scripts/build-browser-runtime.ts && pnpm exec capnweb-validate build --out .wrangler/validate",
     "clean": "rm -rf dist",
-    "test:integration": "node ../api-schema/scripts/generate.ts --if-stale && node scripts/build-browser-runtime.ts && node scripts/build-bundled-blueprints.ts && vitest run --config vitest.integration.config.ts",
-    "test:run": "node ../api-schema/scripts/generate.ts --if-stale && node scripts/build-browser-runtime.ts && node scripts/build-bundled-blueprints.ts && vitest run && vitest run --config vitest.integration.config.ts && vitest run --config vitest.native.config.ts",
-    "test:watch": "node ../api-schema/scripts/generate.ts --if-stale && node scripts/build-browser-runtime.ts && node scripts/build-bundled-blueprints.ts && vitest",
+    "test:integration": "node ../api-schema/scripts/generate.ts --if-stale && node scripts/build-browser-runtime.ts && node scripts/build-bundled-blueprints.ts && vp test run --config vitest.integration.config.ts",
+    "test:run": "node ../api-schema/scripts/generate.ts --if-stale && node scripts/build-browser-runtime.ts && node scripts/build-bundled-blueprints.ts && vp test run && vp test run --config vitest.integration.config.ts && vp test run --config vitest.native.config.ts",
+    "test:watch": "node ../api-schema/scripts/generate.ts --if-stale && node scripts/build-browser-runtime.ts && node scripts/build-bundled-blueprints.ts && vp test",
     "import:bundled-blueprint": "node scripts/import-bundled-blueprint.ts"
   },
   "dependencies": {
@@ -42,6 +42,7 @@
     "fast-check": "catalog:",
     "miniflare": "catalog:",
     "typescript": "catalog:",
+    "vite": "catalog:",
     "vitest": "catalog:",
     "wrangler": "catalog:"
   }

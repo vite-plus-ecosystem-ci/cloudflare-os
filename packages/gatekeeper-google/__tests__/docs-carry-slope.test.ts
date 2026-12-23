@@ -3,7 +3,7 @@
 
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vite-plus/test";
 import type { GoogleDocsTab } from "../src/docs-api";
 import { DocStore, docStoreCost, fetchedMarkdown, type DocPending } from "../src/docs-store";
 import { initialCarry } from "../src/markdown-converter";
@@ -13,7 +13,7 @@ import { listedTablesTab } from "./doc-store-scenarios";
 import { documentOf } from "./docs-fetched-corpus";
 
 // Every pass, and each pair's second side, owns a counted carry.
-vi.mock("../src/markdown-converter", async importOriginal => {
+vi.mock("../src/markdown-converter", async (importOriginal) => {
   let converter = await importOriginal<typeof import("../src/markdown-converter")>();
   let { countedCarry } = await import("./carry-count");
   return { ...converter, initialCarry: () => countedCarry(converter.initialCarry()) };
@@ -45,7 +45,7 @@ function spent(run: () => unknown) {
 
 /** The paragraph of each table's cell of a `listedTablesTab`, in order. */
 function cellsOf(tab: GoogleDocsTab) {
-  return tab.body.content.flatMap(element => {
+  return tab.body.content.flatMap((element) => {
     let paragraph = element.table?.tableRows?.[0]?.tableCells?.[0]?.content?.[0]?.paragraph;
     return paragraph ? [paragraph] : [];
   });
@@ -77,7 +77,7 @@ describe("the carry of a pass over a tab of thousands of numbered lists", () => 
 
   // One list a table; a pass that listed or copied its numbers would touch ~`lists * lists / 2`.
   it("a fetch's keep touches the lists each run counts in", () => {
-    let touched = [3_000, 7_700].map(lists => {
+    let touched = [3_000, 7_700].map((lists) => {
       let cost = spent(() => keep(opened(), listedTablesTab("t1", lists), "r1"));
       expect(cost).toMatchObject({ carries: 1, runsRendered: 2 * lists + 1 });
       expect(cost.touched).toBeLessThanOrEqual(6 * lists);
@@ -98,8 +98,9 @@ describe("the carry of a pass over a tab of thousands of numbered lists", () => 
     });
     expect(movers.toSorted()).toEqual(["fetchedMarkdown", "passed"]);
     // No source copies a carry, compares two whole, or keeps one where the module loads.
-    let files = readdirSync(SOURCES, { recursive: true, withFileTypes: true })
-      .filter(entry => entry.isFile());
+    let files = readdirSync(SOURCES, { recursive: true, withFileTypes: true }).filter((entry) =>
+      entry.isFile(),
+    );
     expect(files.length).toBeGreaterThan(50);
     for (let file of files) {
       let text = readFileSync(path.join(file.parentPath, file.name), "utf8");

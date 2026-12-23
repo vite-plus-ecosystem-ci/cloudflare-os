@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import {
   cardExcerpt,
   html,
@@ -31,8 +31,15 @@ describe("html tagged template and SafeHtml", () => {
     expect(html`<p>Total = ${42}</p>`.toHtml()).toBe("<p>Total = 42</p>");
     expect(html`<div data-eq="a=${"b"}"></div>`.toHtml()).toBe(`<div data-eq="a=b"></div>`);
     expect(() => html`<div title=${"x"}></div>`).toThrow(/Quote attribute/);
-    expect(() => html`<div class=tag-${"x"}></div>`).toThrow(/Quote attribute/);
-    expect(() => html`<style>.a{color:${"red"}}</style>`).toThrow(/style/);
+    expect(() => html`<div class="tag-${"x"}"></div>`).toThrow(/Quote attribute/);
+    expect(
+      () =>
+        html`<style>
+          .a {
+            color: ${"red"};
+          }
+        </style>`,
+    ).toThrow(/style/);
     expect(() => html`<div>${{ html: "<b>evil</b>" } as unknown as SafeHtml}</div>`).toThrow();
     expect(() => new SafeHtml(Symbol("fake"), "<b>evil</b>")).toThrow(/html/);
     const forged = Object.setPrototypeOf({ toHtml: () => "<b>forged</b>" }, SafeHtml.prototype);
@@ -40,17 +47,21 @@ describe("html tagged template and SafeHtml", () => {
     expect(() => html`<div>${forged as SafeHtml}</div>`).toThrow();
     const fragment = html`<span class="label">hi</span>`;
     expect(() => html`<div title="${fragment}"></div>`).toThrow(/attributes/);
-    expect(() => html`<div title='${[fragment]}'></div>`).toThrow(/attributes/);
+    expect(() => html`<div title="${[fragment]}"></div>`).toThrow(/attributes/);
     // Comments with apostrophes do not enter quoted-attribute mode, and stray quotes in unquoted
     // attributes do not open a quoted attribute value.
-    expect(html`<!-- don't break -->${fragment}`.toHtml()).toBe(`<!-- don't break --><span class="label">hi</span>`);
+    expect(html`<!-- don't break -->${fragment}`.toHtml()).toBe(
+      `<!-- don't break --><span class="label">hi</span>`,
+    );
     expect(() => html`<!-- ${"nope"} -->`).toThrow(/comments/);
-    expect(() => html`<div data-x=foo"bar${"x"}></div>`).toThrow(/Quote attribute/);
-    expect(html`<div data-x=foo"bar title="${"ok"}"></div>`.toHtml()).toBe(`<div data-x=foo"bar title="ok"></div>`);
+    expect(() => html`<div data-x='foo"bar${"x"}'></div>`).toThrow(/Quote attribute/);
+    expect(html`<div data-x='foo"bar' title="${"ok"}"></div>`.toHtml()).toBe(
+      `<div data-x=foo"bar title="ok"></div>`,
+    );
     // Trailing `<` cannot turn an interpolated value into a tag name, and `<style/>` still opens
     // a raw-text style block (style is not a void element in HTML).
     expect(() => html`<p>Alex <${"alex@example.com"}></p>`).toThrow(/Escape literal '<'/);
-    expect(() => html`<style/>${"ok"}</style>`).toThrow(/<style>/);
+    expect(() => html`<style />${"ok"}</style>`).toThrow(/<style>/);
   });
 });
 
@@ -96,7 +107,7 @@ describe("itemCard", () => {
     expect(markup).toContain("&rarr;");
     expect(markup).not.toContain("<a ");
     // No non-Latin-1 code point in generated card markup (Worker release bundle check).
-    expect([...markup].every(ch => ch.charCodeAt(0) <= 0xff)).toBe(true);
+    expect([...markup].every((ch) => ch.charCodeAt(0) <= 0xff)).toBe(true);
   });
 
   it("drops unsafe icon URLs", () => {

@@ -2,27 +2,52 @@
 // a card reads (`changedMarkdown`) are the rule's worked out on the two whole Markdown strings,
 // read without joining what is not shown.
 
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { assertGoogleDocDisplaySize, googleDocDisplayLimit } from "../src/doc-actions";
 import type { GoogleDocsRequest, GoogleDocsTab, StructuralElement } from "../src/docs-api";
 import {
-  changedSpan, docEditResult, editedSlice, findUniqueMarkdown, isBlankDocTab, makeDocEdit, renderTab,
+  changedSpan,
+  docEditResult,
+  editedSlice,
+  findUniqueMarkdown,
+  isBlankDocTab,
+  makeDocEdit,
+  renderTab,
   type DocEdit,
 } from "../src/docs-replay";
 import { RUN_SIZES, type RunSizes } from "../src/docs-runs";
 import { DocStore, docStoreCost, type DocVersion } from "../src/docs-store";
 import {
-  changedMarkdown, prepareAppend, prepareTableChange, prepareTextReplacement, tableCallChange,
-  tableChangeFrom, type ChangedMarkdown, type PreparedTableChange, type PreparedTextReplacement,
+  changedMarkdown,
+  prepareAppend,
+  prepareTableChange,
+  prepareTextReplacement,
+  tableCallChange,
+  tableChangeFrom,
+  type ChangedMarkdown,
+  type PreparedTableChange,
+  type PreparedTextReplacement,
   type TableCall,
 } from "../src/docs-table-actions";
 import {
-  chipCopies, pinnedAround, replacementPath, resolveTable, wholeTabReading, type TableChange,
+  chipCopies,
+  pinnedAround,
+  replacementPath,
+  resolveTable,
+  wholeTabReading,
+  type TableChange,
 } from "../src/docs-tables";
 import type { DocTableBorder, DocTableCellStyle } from "../src/docs-types";
 import type { DocTabSnapshot, MarkdownRange } from "../src/markdown-converter";
 import {
-  buildTab, diceOf, grid, item, para, presetLevels, type BlockSpec, type Lists,
+  buildTab,
+  diceOf,
+  grid,
+  item,
+  para,
+  presetLevels,
+  type BlockSpec,
+  type Lists,
 } from "./doc-fixture";
 import type { FakeDocStorage } from "./doc-store-fake";
 import { countedStorage, nestedItemsTab, proseTab, tinyTablesTab } from "./doc-store-scenarios";
@@ -34,12 +59,16 @@ import { pieceTableEdits, pieceTabs, tabEdits } from "./docs-piece-tabs";
 import { asFetched } from "./docs-store-slice-shadow";
 import { WIDER } from "./wider-run";
 
-const LABEL = "\"Main\" (tab-1)";
+const LABEL = '"Main" (tab-1)';
 const LIMIT = googleDocDisplayLimit("replaceText");
 
 /** Runs of exactly `elements` elements, a table alone: no run ends by its content. */
-const runsOf = (elements: number): RunSizes =>
-  ({ least: Infinity, target: Infinity, most: Infinity, elements });
+const runsOf = (elements: number): RunSizes => ({
+  least: Infinity,
+  target: Infinity,
+  most: Infinity,
+  elements,
+});
 const ONE = runsOf(1);
 const TWO = runsOf(2);
 const THREE = runsOf(3);
@@ -64,17 +93,28 @@ function outcome<T>(run: () => T): Outcome<T> {
 
 /** What `prepareTextReplacement` answers of a replacement in `tab`, or throws what it throws. */
 function wholeTextReplacement(
-  tab: GoogleDocsTab, oldMarkdown: string, newMarkdown: string, label: string,
+  tab: GoogleDocsTab,
+  oldMarkdown: string,
+  newMarkdown: string,
+  label: string,
 ): PreparedTextReplacement {
   let before = renderTab(tab);
   let { markdown } = before;
   let matchStart = findUniqueMarkdown(markdown, oldMarkdown, tab.tabId);
   let matchEnd = matchStart + oldMarkdown.length;
-  let inTable =
-    replacementPath(before, { matchStart, oldMarkdown, newMarkdown }).kind === "cells";
-  let after = renderTab(makeDocEdit(tab, {
-    type: "replaceText", oldMarkdown, newMarkdown, ...(inTable ? { inTable: true } : {}),
-  }, before).after).markdown;
+  let inTable = replacementPath(before, { matchStart, oldMarkdown, newMarkdown }).kind === "cells";
+  let after = renderTab(
+    makeDocEdit(
+      tab,
+      {
+        type: "replaceText",
+        oldMarkdown,
+        newMarkdown,
+        ...(inTable ? { inTable: true } : {}),
+      },
+      before,
+    ).after,
+  ).markdown;
   let span = changedSpan(markdown, after, { start: matchStart, end: matchEnd });
   return {
     inTable,
@@ -85,7 +125,9 @@ function wholeTextReplacement(
     syntax: inTable ? "html" : "markdown",
     shown: {
       old: markdown.slice(span.start, span.beforeEnd),
-      requested: markdown.slice(span.start, matchStart) + newMarkdown +
+      requested:
+        markdown.slice(span.start, matchStart) +
+        newMarkdown +
         markdown.slice(matchEnd, span.beforeEnd),
       rendered: after.slice(span.start, span.afterEnd),
     },
@@ -108,12 +150,13 @@ function wholeAppend(tab: GoogleDocsTab, markdown: string): string {
 /** What `prepareTableChange` answers of `call` on `tab`, or throws what it throws. */
 function wholeTableChange(tab: GoogleDocsTab, call: TableCall, label: string): PreparedTableChange {
   let rendering = renderTab(tab);
-  return tableChangeFrom(wholeTabReading(rendering), call, label, change => {
+  return tableChangeFrom(wholeTabReading(rendering), call, label, (change) => {
     let made = makeDocEdit(tab, change, rendering);
     return () => {
       let after = renderTab(made.after);
       return {
-        before: rendering.markdown, after: after.markdown,
+        before: rendering.markdown,
+        after: after.markdown,
         span: changedSpan(rendering.markdown, after.markdown),
         tables: after.sourceMap.tables,
       };
@@ -144,12 +187,14 @@ function styleOf(
   }
   if (style.padding) {
     call.padding = Object.fromEntries(
-      Object.entries(style.padding).map(([side, length]) => [side, pointsOf(length)]));
+      Object.entries(style.padding).map(([side, length]) => [side, pointsOf(length)]),
+    );
   }
   if (style.border !== undefined) call.border = borderOf(style.border);
   if (style.borders) {
     call.borders = Object.fromEntries(
-      Object.entries(style.borders).map(([edge, border]) => [edge, borderOf(border)]));
+      Object.entries(style.borders).map(([edge, border]) => [edge, borderOf(border)]),
+    );
   }
   return call;
 }
@@ -210,16 +255,21 @@ type ListedRun = { entry: string; markdown: string };
 
 /** The runs `version` lists, in order, each with its stored Markdown, read beneath the store. */
 function listedRuns(storage: FakeDocStorage, version: DocVersion): ListedRun[] {
-  return storage.sql.exec<{ run: string; context: string; carry: string; md: string }>(
-    `SELECT doc_seq.run, doc_seq.context, doc_seq.carry, doc_md.md FROM doc_seq
+  return storage.sql
+    .exec<{ run: string; context: string; carry: string; md: string }>(
+      `SELECT doc_seq.run, doc_seq.context, doc_seq.carry, doc_md.md FROM doc_seq
        JOIN doc_md ON doc_md.doc = ?2 AND doc_md.run = doc_seq.run
          AND doc_md.context = doc_seq.context AND doc_md.carry = doc_seq.carry
-     WHERE doc_seq.version = ?1 ORDER BY doc_seq.seq`, version.id, version.doc,
-  ).toArray().map(({ run, context, carry, md }) => ({
-    entry: `${run} ${context} ${carry}`,
-    // Markdown that holds half of a surrogate pair is stored as its JSON behind a mark.
-    markdown: md.startsWith("\u0001") ? JSON.parse(md.slice(1)) as string : md,
-  }));
+     WHERE doc_seq.version = ?1 ORDER BY doc_seq.seq`,
+      version.id,
+      version.doc,
+    )
+    .toArray()
+    .map(({ run, context, carry, md }) => ({
+      entry: `${run} ${context} ${carry}`,
+      // Markdown that holds half of a surrogate pair is stored as its JSON behind a mark.
+      markdown: md.startsWith("\u0001") ? (JSON.parse(md.slice(1)) as string) : md,
+    }));
 }
 
 /** Where each run of `runs` that writes a character starts in its tab's Markdown. */
@@ -239,8 +289,11 @@ function changedIn(before: readonly ListedRun[], after: readonly ListedRun[]) {
   while (from < before.length && before[from].entry === after[from]?.entry) from++;
   let more = after.length - before.length;
   let beforeTo = before.length;
-  while (beforeTo > from && beforeTo - 1 + more >= from &&
-      before[beforeTo - 1].entry === after[beforeTo - 1 + more]?.entry) {
+  while (
+    beforeTo > from &&
+    beforeTo - 1 + more >= from &&
+    before[beforeTo - 1].entry === after[beforeTo - 1 + more]?.entry
+  ) {
     beforeTo--;
   }
   return { from, beforeTo, afterTo: beforeTo + more };
@@ -248,7 +301,9 @@ function changedIn(before: readonly ListedRun[], after: readonly ListedRun[]) {
 
 /** The rows of large columns (`rows`) and the list pages (`pages`) `run` reads, on a store of its own. */
 function contentRows<T>(
-  storage: FakeDocStorage, sizes: RunSizes, run: (store: DocStore) => T,
+  storage: FakeDocStorage,
+  sizes: RunSizes,
+  run: (store: DocStore) => T,
 ): { value: T; rows: number; pages: number } {
   let counted = countedStorage(storage);
   let value = run(new DocStore(counted.storage, undefined, undefined, sizes));
@@ -279,17 +334,20 @@ type RuleStrings = {
  * whole Markdown strings `B` and `A` and the starts of `after`'s runs that write a character.
  */
 function ruleStrings(B: string, A: string, starts: readonly number[], named?: Range): RuleStrings {
-  let LB = B.length, LA = A.length, delta = LA - LB;
+  let LB = B.length,
+    LA = A.length,
+    delta = LA - LB;
   // The run that holds an offset: the last that starts at or before it.
   let holder = (offset: number) => {
     let held = -1;
     while (held + 1 < starts.length && starts[held + 1] <= offset) held++;
     return held;
   };
-  let endOf = (run: number) => run < 0 ? LA : starts[run + 1] ?? LA;
-  let T = 0, differs = false;
+  let endOf = (run: number) => (run < 0 ? LA : (starts[run + 1] ?? LA));
+  let T = 0,
+    differs = false;
   let limit = named ? named.start : Infinity;
-  for (;; T++) {
+  for (; ; T++) {
     if (T >= limit) break;
     if (T >= LB || T >= LA) {
       differs = LB !== LA;
@@ -302,8 +360,14 @@ function ruleStrings(B: string, A: string, starts: readonly number[], named?: Ra
   }
   if (!named && !differs) {
     return {
-      mdStart: 0, before: "", after: "", span: { start: 0, beforeEnd: 0, afterEnd: 0 },
-      extensions: { before: 0, after: 0 }, T, differs, U: T,
+      mdStart: 0,
+      before: "",
+      after: "",
+      span: { start: 0, beforeEnd: 0, afterEnd: 0 },
+      extensions: { before: 0, after: 0 },
+      T,
+      differs,
+      U: T,
     };
   }
   let first = holder(T);
@@ -317,10 +381,12 @@ function ruleStrings(B: string, A: string, starts: readonly number[], named?: Ra
   let Ea = endOf(last);
   let extensions = { before: 0, after: 0 };
   for (;;) {
-    let before = B.slice(O, Ea - delta), after = A.slice(O, Ea);
-    let span = changedSpan(
-      before, after, named && { start: named.start - O, end: named.end - O },
-      { before: O > 0, after: Ea < LA });
+    let before = B.slice(O, Ea - delta),
+      after = A.slice(O, Ea);
+    let span = changedSpan(before, after, named && { start: named.start - O, end: named.end - O }, {
+      before: O > 0,
+      after: Ea < LA,
+    });
     if (!("more" in span)) return { mdStart: O, before, after, span, extensions, T, differs, U };
     extensions[span.more]++;
     if (span.more === "after") Ea = endOf(++last);
@@ -329,19 +395,27 @@ function ruleStrings(B: string, A: string, starts: readonly number[], named?: Ra
 }
 
 /** `span`, in the offsets of strings that start at `by`, in the tab's. */
-const moved = (span: RuleStrings["span"], by: number) =>
-  ({ start: span.start + by, beforeEnd: span.beforeEnd + by, afterEnd: span.afterEnd + by });
+const moved = (span: RuleStrings["span"], by: number) => ({
+  start: span.start + by,
+  beforeEnd: span.beforeEnd + by,
+  afterEnd: span.afterEnd + by,
+});
 
 /** What a comparison's readers did: the runs they handed, and those whose Markdown was read. */
 type Reads = { handed: number; read: number; most: number };
 
 /** What the strings of every card held to the rule came to, for the file's last test. */
 const ruled = {
-  cards: 0, alike: 0, extensions: { before: 0, after: 0 }, longest: 0,
+  cards: 0,
+  alike: 0,
+  extensions: { before: 0, after: 0 },
+  longest: 0,
   /** The Markdown rows a card read in all, and the most one card read. */
-  rows: 0, most: 0,
+  rows: 0,
+  most: 0,
   /** What the comparison from the front and the one from the end read, over every card. */
-  front: { handed: 0, read: 0, most: 0 } as Reads, end: { handed: 0, read: 0, most: 0 } as Reads,
+  front: { handed: 0, read: 0, most: 0 } as Reads,
+  end: { handed: 0, read: 0, most: 0 } as Reads,
 };
 
 /** Runs `run` counting the readers of each comparison: two for the front, then two for the end. */
@@ -359,8 +433,11 @@ function countedReaders<T>(run: () => T): T {
       if (!handed) return handed;
       counts.handed++;
       return {
-        place: handed.place, size: handed.size, summary: handed.summary,
-        content: handed.content, elements: handed.elements,
+        place: handed.place,
+        size: handed.size,
+        summary: handed.summary,
+        content: handed.content,
+        elements: handed.elements,
         get entry() {
           return handed.entry;
         },
@@ -389,25 +466,41 @@ function countedReaders<T>(run: () => T): T {
  * `most`; with `tables`, the tables of the tab after that stand in the string after.
  */
 function expectRuled(
-  kept: { storage: FakeDocStorage; sizes: RunSizes }, before: DocVersion, after: DocVersion,
-  B: string, A: string, named?: MarkdownRange | "end", most?: number,
+  kept: { storage: FakeDocStorage; sizes: RunSizes },
+  before: DocVersion,
+  after: DocVersion,
+  B: string,
+  A: string,
+  named?: MarkdownRange | "end",
+  most?: number,
   tables?: readonly MarkdownRange[],
 ): { answer: ChangedMarkdown | "too-long"; rule: RuleStrings; rows: number; pages: number } {
-  let range = named === undefined ? undefined
-    : named === "end" ? { start: B.length, end: B.length } : { start: named.mdStart, end: named.mdEnd };
+  let range =
+    named === undefined
+      ? undefined
+      : named === "end"
+        ? { start: B.length, end: B.length }
+        : { start: named.mdStart, end: named.mdEnd };
   let rule = ruleStrings(B, A, writingStarts(listedRuns(kept.storage, after)), range);
   let cost = { ...docStoreCost };
-  let { value: answer, rows, pages } = contentRows(
-    kept.storage, kept.sizes,
-    store => countedReaders(() => changedMarkdown(store, before, after, named, most)));
+  let {
+    value: answer,
+    rows,
+    pages,
+  } = contentRows(kept.storage, kept.sizes, (store) =>
+    countedReaders(() => changedMarkdown(store, before, after, named, most)),
+  );
   expect(docStoreCost.runsDecoded - cost.runsDecoded).toBe(0);
   expect(docStoreCost.runsRendered - cost.runsRendered).toBe(0);
   ruled.cards++;
   ruled.rows += rows;
   ruled.most = Math.max(ruled.most, rows);
   if (answer === "too-long") {
-    expect(range && most !== undefined &&
-      ((rule.differs && range.start - rule.T > most) || rule.U - range.end > most)).toBe(true);
+    expect(
+      range &&
+        most !== undefined &&
+        ((rule.differs && range.start - rule.T > most) || rule.U - range.end > most),
+    ).toBe(true);
     return { answer, rule, rows, pages };
   }
   if (range && most !== undefined) {
@@ -416,7 +509,10 @@ function expectRuled(
   }
   let { mdStart, span } = answer;
   expect({ mdStart, before: answer.before, after: answer.after, span }).toEqual({
-    mdStart: rule.mdStart, before: rule.before, after: rule.after, span: rule.span,
+    mdStart: rule.mdStart,
+    before: rule.before,
+    after: rule.after,
+    span: rule.span,
   });
   if (B === A && !range) {
     ruled.alike++;
@@ -429,9 +525,16 @@ function expectRuled(
   // The tables of the string after are those of the tab after that stand in it.
   if (tables) {
     let end = mdStart + answer.after.length;
-    expect(answer.tables.map(table => ({ mdStart: table.mdStart + mdStart, mdEnd: table.mdEnd + mdStart })))
-      .toEqual(tables.flatMap(({ mdStart: start, mdEnd }) =>
-        start >= mdStart && mdEnd <= end ? [{ mdStart: start, mdEnd }] : []));
+    expect(
+      answer.tables.map((table) => ({
+        mdStart: table.mdStart + mdStart,
+        mdEnd: table.mdEnd + mdStart,
+      })),
+    ).toEqual(
+      tables.flatMap(({ mdStart: start, mdEnd }) =>
+        start >= mdStart && mdEnd <= end ? [{ mdStart: start, mdEnd }] : [],
+      ),
+    );
   }
   return { answer, rule, rows, pages };
 }
@@ -443,7 +546,11 @@ const listed = { pairs: 0, runs: 0, anew: 0 };
  * Holds `DocStore.changed` to the two lists compared entry by entry, and every run listed to
  * read as nothing or end with a line break, which the strings lean on.
  */
-function expectChanged(kept: { storage: FakeDocStorage; store: DocStore }, before: DocVersion, after: DocVersion) {
+function expectChanged(
+  kept: { storage: FakeDocStorage; store: DocStore },
+  before: DocVersion,
+  after: DocVersion,
+) {
   let runs = listedRuns(kept.storage, after);
   let changed = kept.store.changed(before, after);
   expect(changed).toEqual(changedIn(listedRuns(kept.storage, before), runs));
@@ -463,11 +570,15 @@ function expectChanged(kept: { storage: FakeDocStorage; store: DocStore }, befor
 type Tally = Record<string, { prepared: number; refused: number; unmapped: number }>;
 
 const tallied = (tally: Tally, kind: string) =>
-  tally[kind] ??= { prepared: 0, refused: 0, unmapped: 0 };
+  (tally[kind] ??= { prepared: 0, refused: 0, unmapped: 0 });
 
 /** A tab in hand and the version of it in a store of its own, cut to `sizes`. */
 type Chain = {
-  tab: GoogleDocsTab; version: DocVersion; store: DocStore; storage: FakeDocStorage; sizes: RunSizes;
+  tab: GoogleDocsTab;
+  version: DocVersion;
+  store: DocStore;
+  storage: FakeDocStorage;
+  sizes: RunSizes;
 };
 
 function chainOf(tab: GoogleDocsTab, sizes: RunSizes): Chain {
@@ -481,7 +592,10 @@ function chainOf(tab: GoogleDocsTab, sizes: RunSizes): Chain {
  * the chain on.
  */
 function heldStep(
-  chain: Chain, edit: DocEdit | undefined, tally: Tally, call?: TableCall,
+  chain: Chain,
+  edit: DocEdit | undefined,
+  tally: Tally,
+  call?: TableCall,
 ): ReturnType<typeof expectRuled> | undefined {
   let { tab, version, store } = chain;
   let whole = renderTab(tab);
@@ -499,7 +613,9 @@ function heldStep(
     throw new Error("A step is an edit or a call.");
   } else if (edit.type === "replaceText") {
     let { oldMarkdown, newMarkdown } = edit;
-    stored = outcome(() => prepareTextReplacement(store, version, oldMarkdown, newMarkdown, LABEL, LIMIT));
+    stored = outcome(() =>
+      prepareTextReplacement(store, version, oldMarkdown, newMarkdown, LABEL, LIMIT),
+    );
     inHand = outcome(() => wholeTextReplacement(tab, oldMarkdown, newMarkdown, LABEL));
     let mdStart = whole.markdown.indexOf(oldMarkdown);
     named = { mdStart, mdEnd: mdStart + oldMarkdown.length };
@@ -530,8 +646,15 @@ function heldStep(
   if (!(edit.type === "appendText" && isBlankDocTab(whole))) {
     let rendered = renderTab(made);
     held = expectRuled(
-      chain, version, after, whole.markdown, rendered.markdown, named,
-      edit.type === "replaceText" ? LIMIT.chars : undefined, rendered.sourceMap.tables);
+      chain,
+      version,
+      after,
+      whole.markdown,
+      rendered.markdown,
+      named,
+      edit.type === "replaceText" ? LIMIT.chars : undefined,
+      rendered.sourceMap.tables,
+    );
   }
   chain.tab = made;
   chain.version = after;
@@ -540,13 +663,17 @@ function heldStep(
 
 /** Every recorded scenario with a recording: its tab before, as a fetch hands it, and its steps. */
 const RECORDED = readFixtures().map(({ name, before }) => ({
-  name, before: asFetched(before),
-  steps: SCENARIOS.find(candidate => candidate.name === name)!.steps,
+  name,
+  before: asFetched(before),
+  steps: SCENARIOS.find((candidate) => candidate.name === name)!.steps,
 }));
 
 /** Prepares a recording's steps in order on `tab`; a step its tab does not take is `skipped`. */
 function heldRecording(
-  tab: GoogleDocsTab, steps: (typeof RECORDED)[number]["steps"], sizes: RunSizes, tally: Tally,
+  tab: GoogleDocsTab,
+  steps: (typeof RECORDED)[number]["steps"],
+  sizes: RunSizes,
+  tally: Tally,
 ): void {
   let chain = chainOf(tab, sizes);
   for (let step of steps) {
@@ -563,18 +690,32 @@ function heldRecording(
     }
     // A recorded row insertion records what its reference row copies and whether it is pinned,
     // as one queued now does.
-    if (made.type === "insertTableRows" && (made.copies === undefined || made.pinned === undefined)) {
+    if (
+      made.type === "insertTableRows" &&
+      (made.copies === undefined || made.pinned === undefined)
+    ) {
       let target = whole.sourceMap.tables[resolveTable(whole, made, made.type)];
       let reference = Math.min(made.at, target.rows.length - 1);
-      made = { ...made, copies: chipCopies(target, reference), pinned: pinnedAround(target, made.at) };
+      made = {
+        ...made,
+        copies: chipCopies(target, reference),
+        pinned: pinnedAround(target, made.at),
+      };
     }
     // A table step is prepared by the call naming its table by number, which must give the same
     // change.
     let call = outcome(() => stepTableCall(made, whole));
-    let mapped = "value" in call
-      ? outcome(() => tableCallChange(wholeTabReading(whole), (call as { value: TableCall }).value))
-      : call;
-    if (!("value" in call) || !("value" in mapped) || !sameChange(mapped.value as TableChange, made)) {
+    let mapped =
+      "value" in call
+        ? outcome(() =>
+            tableCallChange(wholeTabReading(whole), (call as { value: TableCall }).value),
+          )
+        : call;
+    if (
+      !("value" in call) ||
+      !("value" in mapped) ||
+      !sameChange(mapped.value as TableChange, made)
+    ) {
       tallied(tally, made.type).unmapped++;
       // The step still moves the chain, as the model makes it.
       let after = outcome(() => makeDocEdit(chain.tab, made, whole).after);
@@ -600,22 +741,39 @@ function sameChange(left: TableChange, right: TableChange): boolean {
 
 /** A tally by what it counts: the steps prepared and those the call cannot say, by kind. */
 function summed(tally: Tally) {
-  let by = (count: keyof Tally[string]) => Object.fromEntries(
-    Object.entries(tally).flatMap(([kind, counts]) => counts[count] ? [[kind, counts[count]]] : []));
+  let by = (count: keyof Tally[string]) =>
+    Object.fromEntries(
+      Object.entries(tally).flatMap(([kind, counts]) =>
+        counts[count] ? [[kind, counts[count]]] : [],
+      ),
+    );
   return { prepared: by("prepared"), refused: by("refused"), unmapped: by("unmapped") };
 }
 
 /** The steps the recordings prepare, by kind: every step of every recording, and none refused. */
 const RECORDED_STEPS = {
-  appendText: 71, replaceText: 95, insertTable: 11, insertTableRows: 5, insertTableColumns: 4,
-  deleteTableRows: 3, deleteTableColumns: 1, deleteTable: 1, setTableCellStyle: 7,
-  setTableColumnWidths: 4, setTableRowHeights: 1, mergeTableCells: 3, unmergeTableCells: 3,
+  appendText: 71,
+  replaceText: 95,
+  insertTable: 11,
+  insertTableRows: 5,
+  insertTableColumns: 4,
+  deleteTableRows: 3,
+  deleteTableColumns: 1,
+  deleteTable: 1,
+  setTableCellStyle: 7,
+  setTableColumnWidths: 4,
+  setTableRowHeights: 1,
+  mergeTableCells: 3,
+  unmergeTableCells: 3,
 };
 
 /** What `ruled` held once the recorded and the seeded queues were prepared. */
 let queued: typeof ruled | undefined;
 
-const SIZINGS = [["one element a run", ONE], ["the real cut", RUN_SIZES]] as const;
+const SIZINGS = [
+  ["one element a run", ONE],
+  ["the real cut", RUN_SIZES],
+] as const;
 
 describe("the cards from stored runs against the cards from the whole tab", () => {
   it.each(SIZINGS)("the recorded queues, %s", (_name, sizes) => {
@@ -633,7 +791,8 @@ describe("the cards from stored runs against the cards from the whole tab", () =
       // Two text edits and two table calls by turns, each in the tab the steps before gave.
       let texts = tabEdits(tab, seed + 7919 * (number + 1), 4).slice(0, 2);
       let calls = pieceTableEdits(tab, seed + 104729 * (number + 1), 8)
-        .flatMap(({ call }) => call ? [call] : []).slice(0, 2);
+        .flatMap(({ call }) => (call ? [call] : []))
+        .slice(0, 2);
       for (let sizes of WIDER ? [ONE, RUN_SIZES] : [number % 2 ? RUN_SIZES : ONE]) {
         let chain = chainOf(tab.tab, sizes);
         for (let at of [0, 1]) {
@@ -643,10 +802,13 @@ describe("the cards from stored runs against the cards from the whole tab", () =
       }
     }
     let { prepared, refused } = summed(tally);
-    let sum = (counts: Record<string, number>) => Object.values(counts).reduce((all, count) => all + count, 0);
+    let sum = (counts: Record<string, number>) =>
+      Object.values(counts).reduce((all, count) => all + count, 0);
     queued = structuredClone(ruled);
     expect(prepared.replaceText + prepared.appendText).toBeGreaterThanOrEqual(WIDER ? 100 : 20);
-    expect(sum(prepared) - prepared.replaceText - prepared.appendText).toBeGreaterThanOrEqual(WIDER ? 60 : 12);
+    expect(sum(prepared) - prepared.replaceText - prepared.appendText).toBeGreaterThanOrEqual(
+      WIDER ? 60 : 12,
+    );
     expect(sum(refused)).toBeGreaterThanOrEqual(WIDER ? 40 : 8);
   });
 });
@@ -654,7 +816,11 @@ describe("the cards from stored runs against the cards from the whole tab", () =
 // --- A card that reads far from its edit
 
 /** A version made BY HAND: `requests` applied by the model and stored, with no edit or builder. */
-function madeByHand(store: DocStore, version: DocVersion, requests: readonly GoogleDocsRequest[]): DocVersion {
+function madeByHand(
+  store: DocStore,
+  version: DocVersion,
+  requests: readonly GoogleDocsRequest[],
+): DocVersion {
   let { slice, made } = editedSlice(store, version, "by hand", requests);
   return store.transaction(() => store.putSlice(slice, made));
 }
@@ -664,13 +830,19 @@ function madeByHand(store: DocStore, version: DocVersion, requests: readonly Goo
  * `change` (one that moves no index) made in their elements first.
  */
 function recut(
-  storage: FakeDocStorage, version: DocVersion, sizes: RunSizes, from: number, to: number,
+  storage: FakeDocStorage,
+  version: DocVersion,
+  sizes: RunSizes,
+  from: number,
+  to: number,
   change?: (content: StructuralElement[]) => void,
 ): DocVersion {
   let store = new DocStore(storage, undefined, undefined, sizes);
   let slice = store.slice(version, { from, to, behind: [] });
   change?.(slice.piece.content);
-  return store.transaction(() => store.putSlice(slice, { moved: 0, footnotesMoved: false, lists: [] }));
+  return store.transaction(() =>
+    store.putSlice(slice, { moved: 0, footnotesMoved: false, lists: [] }),
+  );
 }
 
 /** Gives the paragraph `element` another first character: its text reads otherwise, no index moves. */
@@ -680,13 +852,21 @@ function reworded(element: StructuralElement): void {
 }
 
 /** The request that removes the paragraph `element` of the tab `tabId` whole. */
-const removal = (tabId: string, { startIndex, endIndex }: StructuralElement): GoogleDocsRequest =>
-  ({ deleteContentRange: { range: { startIndex, endIndex, tabId } } });
+const removal = (
+  tabId: string,
+  { startIndex, endIndex }: StructuralElement,
+): GoogleDocsRequest => ({ deleteContentRange: { range: { startIndex, endIndex, tabId } } });
 
 /** A tab of `lines` paragraphs, line n holding its number and filler: 100 characters each. */
-const linesOf = (lines: number, then: BlockSpec[] = []): GoogleDocsTab => asFetched(buildTab([
-  ...Array.from({ length: lines }, (_, at) => para(`Line ${at} ${"-".repeat(100)}`.slice(0, 100))), ...then,
-]));
+const linesOf = (lines: number, then: BlockSpec[] = []): GoogleDocsTab =>
+  asFetched(
+    buildTab([
+      ...Array.from({ length: lines }, (_, at) =>
+        para(`Line ${at} ${"-".repeat(100)}`.slice(0, 100)),
+      ),
+      ...then,
+    ]),
+  );
 
 /** Where each run of `runs` starts in its tab's Markdown. */
 const runStarts = (runs: readonly ListedRun[]): number[] =>
@@ -697,18 +877,31 @@ const PRESET_NUMBERED: Lists = { N1: { listProperties: { nestingLevels: presetLe
 
 /** A numbered list of two items, `between` paragraphs and its third item, which an added item renumbers. */
 function continuedList(between: number, text = (at: number) => `Filler ${at}.`): GoogleDocsTab {
-  return asFetched(buildTab([
-    para("Intro"), item("one", "N1"), item("two", "N1"),
-    ...Array.from({ length: between }, (_, at) => para(text(at))),
-    item("three", "N1"), para("End"),
-  ], PRESET_NUMBERED));
+  return asFetched(
+    buildTab(
+      [
+        para("Intro"),
+        item("one", "N1"),
+        item("two", "N1"),
+        ...Array.from({ length: between }, (_, at) => para(text(at))),
+        item("three", "N1"),
+        para("End"),
+      ],
+      PRESET_NUMBERED,
+    ),
+  );
 }
 
 /** The item `continuedList`'s first part gains. */
 const ADDED = { oldMarkdown: "1. two\n", newMarkdown: "1. two\n1. added\n" };
 
 /** A replacement prepared on `tab` kept under `sizes` (`heldStep`), with the versions before and after. */
-function heldReplacementOf(tab: GoogleDocsTab, sizes: RunSizes, oldMarkdown: string, newMarkdown: string) {
+function heldReplacementOf(
+  tab: GoogleDocsTab,
+  sizes: RunSizes,
+  oldMarkdown: string,
+  newMarkdown: string,
+) {
   let chain = chainOf(tab, sizes);
   let before = chain.version;
   let tally: Tally = {};
@@ -734,7 +927,10 @@ describe("a card that reads far from its edit", () => {
   });
 
   /** What `docs.ts` checks of a replacement's card: what it shows beyond the two texts. */
-  function assertShown(shown: { old: string; requested: string; rendered: string }, oldMarkdown: string): void {
+  function assertShown(
+    shown: { old: string; requested: string; rendered: string },
+    oldMarkdown: string,
+  ): void {
     let at = shown.old.indexOf(oldMarkdown);
     assertGoogleDocDisplaySize("replaceText", {
       tab: LABEL,
@@ -745,16 +941,18 @@ describe("a card that reads far from its edit", () => {
 
   it.each(SIZINGS)("past the display limit, %s", (_name, sizes) => {
     // More than 1 MiB of paragraphs between the item added and the item renumbered.
-    let tab = continuedList(40, at => `Filler ${at}. ${"x".repeat(30_000)}`);
+    let tab = continuedList(40, (at) => `Filler ${at}. ${"x".repeat(30_000)}`);
     let { oldMarkdown, newMarkdown } = ADDED;
     let refusal = LIMIT.refusal().message;
     let whole = wholeTextReplacement(tab, oldMarkdown, newMarkdown, LABEL);
     expect(whole.shown.old.length).toBeGreaterThan(LIMIT.chars);
-    expect(outcome(() => assertShown(whole.shown, oldMarkdown)))
-      .toEqual({ refused: { name: "Error", message: refusal } });
+    expect(outcome(() => assertShown(whole.shown, oldMarkdown))).toEqual({
+      refused: { name: "Error", message: refusal },
+    });
     // The stored tab's card is refused with the same text, first and with its result stored.
     let { storage, store, base } = pieceStore(tab, sizes);
-    let prepare = () => outcome(() => prepareTextReplacement(store, base, oldMarkdown, newMarkdown, LABEL, LIMIT));
+    let prepare = () =>
+      outcome(() => prepareTextReplacement(store, base, oldMarkdown, newMarkdown, LABEL, LIMIT));
     expect(prepare()).toEqual({ refused: { name: "Error", message: refusal } });
     docStoreCost.peakMarkdownCharsInHand = 0;
     expect(prepare()).toEqual({ refused: { name: "Error", message: refusal } });
@@ -764,11 +962,19 @@ describe("a card that reads far from its edit", () => {
     // In hand: the builders' piece (under three runs) and one run of each version compared.
     expect(peak).toBeLessThanOrEqual(3 * longest + oldMarkdown.length + newMarkdown.length);
     // `changedMarkdown` refuses having read a few runs and joined no string.
-    let B = renderTab(tab).markdown, A = store.markdown(after);
+    let B = renderTab(tab).markdown,
+      A = store.markdown(after);
     let mdStart = B.indexOf(oldMarkdown);
     docStoreCost.peakMarkdownCharsInHand = 0;
     let { answer, rows } = expectRuled(
-      { storage, sizes }, base, after, B, A, { mdStart, mdEnd: mdStart + oldMarkdown.length }, LIMIT.chars);
+      { storage, sizes },
+      base,
+      after,
+      B,
+      A,
+      { mdStart, mdEnd: mdStart + oldMarkdown.length },
+      LIMIT.chars,
+    );
     expect(answer).toBe("too-long");
     expect(docStoreCost.peakMarkdownCharsInHand).toBeLessThanOrEqual(longest);
     expect(docStoreCost.peakMarkdownCharsInHand).toBeGreaterThanOrEqual("3. three\n".length);
@@ -781,8 +987,9 @@ describe("a card that reads far from its edit", () => {
 
   describe("what the whole Markdown shows to fit is not refused early", () => {
     it.each(SIZINGS)("a replacement of 0.45 MiB that spans many runs, %s", (_name, sizes) => {
-      let line = (word: string, at: number) => `${word} ${at} ${"lorem ipsum ".repeat(840)}`.slice(0, 10_000);
-      let tab = asFetched(proseTab("tab-1", 60, at => line("Paragraph", at)));
+      let line = (word: string, at: number) =>
+        `${word} ${at} ${"lorem ipsum ".repeat(840)}`.slice(0, 10_000);
+      let tab = asFetched(proseTab("tab-1", 60, (at) => line("Paragraph", at)));
       let B = renderTab(tab).markdown;
       let oldMarkdown = B.slice(B.indexOf("Paragraph 5 "), B.indexOf("\n\nParagraph 53 "));
       let newMarkdown = Array.from({ length: 48 }, (_, at) => line("Other", at)).join("\n\n");
@@ -798,23 +1005,42 @@ describe("a card that reads far from its edit", () => {
     it("a deletion at the end of the runs read, before runs that repeat what was removed", () => {
       // A paragraph, and one line repeated in paragraphs that hold more than the limit.
       let line = "y".repeat(30_000);
-      let tab = asFetched(buildTab([para("Intro"), para("Only once"), ...Array.from({ length: 40 }, () => para(line))]));
+      let tab = asFetched(
+        buildTab([
+          para("Intro"),
+          para("Only once"),
+          ...Array.from({ length: 40 }, () => para(line)),
+        ]),
+      );
       let B = renderTab(tab).markdown;
-      let oldMarkdown = `Only once\n\n${line}\n\n${line}`, newMarkdown = "Only once";
+      let oldMarkdown = `Only once\n\n${line}\n\n${line}`,
+        newMarkdown = "Only once";
       let mdStart = B.indexOf(oldMarkdown);
       let named = { mdStart, mdEnd: mdStart + oldMarkdown.length };
       let { storage, before, after } = heldReplacement(tab, ONE, oldMarkdown, newMarkdown);
-      let A = renderTab(makeDocEdit(tab, { type: "replaceText", oldMarkdown, newMarkdown }).after).markdown;
+      let A = renderTab(
+        makeDocEdit(tab, { type: "replaceText", oldMarkdown, newMarkdown }).after,
+      ).markdown;
       // The lists differ past the last run of the range named, at the end of the equal runs.
       let runs = listedRuns(storage, before);
       let changed = changedIn(runs, listedRuns(storage, after));
-      let starts = runs.map((_, at) => runs.slice(0, at).reduce((sum, run) => sum + run.markdown.length, 0));
-      let lastNamed = starts.findLastIndex(start => start < named.mdEnd);
+      let starts = runs.map((_, at) =>
+        runs.slice(0, at).reduce((sum, run) => sum + run.markdown.length, 0),
+      );
+      let lastNamed = starts.findLastIndex((start) => start < named.mdEnd);
       expect(changed.from).toBeGreaterThan(lastNamed);
       expect(changed.from).toBe(runs.length - 2);
       // Read: two runs where the end's comparison meets the range, then the strings' (1 after, 3
       // before).
-      let { answer, rows } = expectRuled({ storage, sizes: ONE }, before, after, B, A, named, LIMIT.chars);
+      let { answer, rows } = expectRuled(
+        { storage, sizes: ONE },
+        before,
+        after,
+        B,
+        A,
+        named,
+        LIMIT.chars,
+      );
       expect(answer).not.toBe("too-long");
       expect(rows).toBe(2 + 1 + 3);
       // With no range named the span stands at the row's end, and no run is added for it.
@@ -827,18 +1053,28 @@ describe("a card that reads far from its edit", () => {
       // By hand: runs A, C, D, D, E before and A, D, E after; D one entry of 30,000 chars, range in
       // C.
       let long = "d".repeat(30_000);
-      let tab = asFetched(buildTab([para("A"), para("Short line here"), para(long), para(long), para("E")]));
+      let tab = asFetched(
+        buildTab([para("A"), para("Short line here"), para(long), para(long), para("E")]),
+      );
       let { storage, store, base } = pieceStore(tab, ONE);
       let [, , short, first] = tab.body.content;
       let after = madeByHand(store, base, [
-        { deleteContentRange: { range: { startIndex: short.startIndex, endIndex: first.endIndex, tabId: tab.tabId } } },
+        {
+          deleteContentRange: {
+            range: { startIndex: short.startIndex, endIndex: first.endIndex, tabId: tab.tabId },
+          },
+        },
       ]);
-      let before = listedRuns(storage, base), runs = listedRuns(storage, after);
-      expect(before.map(run => run.markdown.length)).toEqual([0, 2, 17, 30_002, 30_002, 3]);
-      expect(runs.map(run => run.entry)).toEqual([before[0], before[1], before[4], before[5]].map(run => run.entry));
+      let before = listedRuns(storage, base),
+        runs = listedRuns(storage, after);
+      expect(before.map((run) => run.markdown.length)).toEqual([0, 2, 17, 30_002, 30_002, 3]);
+      expect(runs.map((run) => run.entry)).toEqual(
+        [before[0], before[1], before[4], before[5]].map((run) => run.entry),
+      );
       expect(before[3].entry).toBe(before[4].entry);
       expect(changedIn(before, runs)).toEqual({ from: 2, beforeTo: 4, afterTo: 2 });
-      let B = before.map(run => run.markdown).join(""), A = runs.map(run => run.markdown).join("");
+      let B = before.map((run) => run.markdown).join(""),
+        A = runs.map((run) => run.markdown).join("");
       let mdStart = B.indexOf("line");
       let named = { mdStart, mdEnd: mdStart + "line".length };
       let whole = changedSpan(B, A, { start: named.mdStart, end: named.mdEnd });
@@ -857,37 +1093,65 @@ describe("a card that reads far from its edit", () => {
       expect(fits.answer.before.length).toBeGreaterThan(40_000);
       expect(whole.beforeEnd - whole.start).toBeLessThan(40_000);
       // Under a limit smaller than the D removed, the card is refused.
-      expect(expectRuled({ storage, sizes: ONE }, base, after, B, A, named, 20_000).answer).toBe("too-long");
+      expect(expectRuled({ storage, sizes: ONE }, base, after, B, A, named, 20_000).answer).toBe(
+        "too-long",
+      );
       expect(whole.beforeEnd - named.mdEnd).toBeGreaterThan(20_000);
     });
 
     it("a later run listed under another key that reads as before is compared, and not counted", () => {
       // More than the limit between the text replaced and a run near the tab's end.
-      let tab = asFetched(buildTab([
-        para("Intro"), para("Target line"),
-        ...Array.from({ length: 40 }, (_, at) => para(`Filler ${at}. ${"x".repeat(30_000)}`)),
-        para("Far line"), para("End"),
-      ]));
-      let oldMarkdown = "Target line", newMarkdown = "Changed line";
+      let tab = asFetched(
+        buildTab([
+          para("Intro"),
+          para("Target line"),
+          ...Array.from({ length: 40 }, (_, at) => para(`Filler ${at}. ${"x".repeat(30_000)}`)),
+          para("Far line"),
+          para("End"),
+        ]),
+      );
+      let oldMarkdown = "Target line",
+        newMarkdown = "Changed line";
       let { storage, store, before, after } = heldReplacement(tab, ONE, oldMarkdown, newMarkdown);
       // Beneath the store, the far run is listed under another carry key with the same rendering.
       let far = listedRuns(storage, after).length - 2;
       storage.sql.exec(
         `INSERT INTO doc_md (doc, run, context, carry, made, summary, md)
            SELECT doc, run, context, 'far', made, summary, md FROM doc_md WHERE (run, context, carry) IN
-             (SELECT run, context, carry FROM doc_seq WHERE version = ? AND seq = ?)`, after.id, far);
-      storage.sql.exec("UPDATE doc_seq SET carry = 'far' WHERE version = ? AND seq = ?", after.id, far);
-      let runs = listedRuns(storage, before), anew = listedRuns(storage, after);
+             (SELECT run, context, carry FROM doc_seq WHERE version = ? AND seq = ?)`,
+        after.id,
+        far,
+      );
+      storage.sql.exec(
+        "UPDATE doc_seq SET carry = 'far' WHERE version = ? AND seq = ?",
+        after.id,
+        far,
+      );
+      let runs = listedRuns(storage, before),
+        anew = listedRuns(storage, after);
       expect(anew[far].entry).not.toBe(runs[far].entry);
       expect(anew[far].markdown).toBe(runs[far].markdown);
-      expect(store.changed(before, after)).toEqual({ from: 2, beforeTo: far + 1, afterTo: far + 1 });
+      expect(store.changed(before, after)).toEqual({
+        from: 2,
+        beforeTo: far + 1,
+        afterTo: far + 1,
+      });
       // The card is the whole tab's: the far run is compared, reads alike, and is in neither string.
-      expect(prepareTextReplacement(store, before, oldMarkdown, newMarkdown, LABEL, LIMIT))
-        .toEqual(wholeTextReplacement(tab, oldMarkdown, newMarkdown, LABEL));
-      let B = runs.map(run => run.markdown).join(""), A = anew.map(run => run.markdown).join("");
+      expect(prepareTextReplacement(store, before, oldMarkdown, newMarkdown, LABEL, LIMIT)).toEqual(
+        wholeTextReplacement(tab, oldMarkdown, newMarkdown, LABEL),
+      );
+      let B = runs.map((run) => run.markdown).join(""),
+        A = anew.map((run) => run.markdown).join("");
       let mdStart = B.indexOf(oldMarkdown);
       let { answer, rows } = expectRuled(
-        { storage, sizes: ONE }, before, after, B, A, { mdStart, mdEnd: mdStart + oldMarkdown.length }, LIMIT.chars);
+        { storage, sizes: ONE },
+        before,
+        after,
+        B,
+        A,
+        { mdStart, mdEnd: mdStart + oldMarkdown.length },
+        LIMIT.chars,
+      );
       if (answer === "too-long") throw new Error("Refused what fits.");
       expect(answer.before.length + answer.after.length).toBeLessThan(100);
       // The edit's own run of each version, thrice, and the far run of each; none between.
@@ -910,26 +1174,43 @@ function heldOutdented(items: number, chars: number, sizes: RunSizes) {
   expect(summed(tally)).toEqual({ prepared: { replaceText: 1 }, refused: {}, unmapped: {} });
   let { storage, version: after } = chain;
   let runs = { before: listedRuns(storage, before), after: listedRuns(storage, after) };
-  let B = runs.before.map(run => run.markdown).join(""), A = runs.after.map(run => run.markdown).join("");
+  let B = runs.before.map((run) => run.markdown).join(""),
+    A = runs.after.map((run) => run.markdown).join("");
   let mdStart = B.indexOf(oldMarkdown);
   // The runs of a version that end at or before the range named, and the Markdown they write.
   let ahead = (of: readonly ListedRun[]) => {
-    let count = 0, length = 0;
+    let count = 0,
+      length = 0;
     while (length + of[count].markdown.length <= mdStart) length += of[count++].markdown.length;
     return { count, length };
   };
   let changed = chain.store.changed(before, after);
   docStoreCost.peakMarkdownCharsInHand = 0;
   let { answer, rows } = expectRuled(
-    chain, before, after, B, A, { mdStart, mdEnd: mdStart + oldMarkdown.length }, LIMIT.chars);
+    chain,
+    before,
+    after,
+    B,
+    A,
+    { mdStart, mdEnd: mdStart + oldMarkdown.length },
+    LIMIT.chars,
+  );
   if (answer === "too-long") throw new Error("Refused what fits.");
   return {
-    runs, changed, mdStart, answer, rows, texts: oldMarkdown.length + newMarkdown.length,
+    runs,
+    changed,
+    mdStart,
+    answer,
+    rows,
+    texts: oldMarkdown.length + newMarkdown.length,
     // Whether the two versions read alike before the range named.
     alike: A.slice(0, mdStart) === B.slice(0, mdStart),
     ahead: { before: ahead(runs.before), after: ahead(runs.after) },
     peak: docStoreCost.peakMarkdownCharsInHand,
-    longest: Math.max(...runs.before.map(run => run.markdown.length), ...runs.after.map(run => run.markdown.length)),
+    longest: Math.max(
+      ...runs.before.map((run) => run.markdown.length),
+      ...runs.after.map((run) => run.markdown.length),
+    ),
   };
 }
 
@@ -985,15 +1266,18 @@ describe("text listed anew that reads as before is not read into the strings", (
     // the range's start, and every run before is read once a version and never joined.
     let alike = recut(storage, base, FOUR, 0, content[85].endIndex);
     let after = listedRuns(storage, alike);
-    expect(after.map(run => run.markdown).join("")).toBe(B);
+    expect(after.map((run) => run.markdown).join("")).toBe(B);
     expect(changedIn(before, after).from).toBe(0);
-    expect(after.slice(0, 20).map(run => run.markdown.length)).not.toEqual(before.slice(0, 20).map(run => run.markdown.length));
+    expect(after.slice(0, 20).map((run) => run.markdown.length)).not.toEqual(
+      before.slice(0, 20).map((run) => run.markdown.length),
+    );
     docStoreCost.peakMarkdownCharsInHand = 0;
     let same = expectRuled(kept, base, alike, B, B, named, 10);
     if (same.answer === "too-long") throw new Error("Refused what fits.");
-    let holds = runStarts(after).findLast(start => start <= mdStart)!;
+    let holds = runStarts(after).findLast((start) => start <= mdStart)!;
     expect(same.answer.mdStart).toBe(holds);
-    let ahead = (runs: readonly ListedRun[]) => runStarts(runs).filter(start => start <= mdStart).length;
+    let ahead = (runs: readonly ListedRun[]) =>
+      runStarts(runs).filter((start) => start <= mdStart).length;
     expect(same.rows).toBeGreaterThanOrEqual(ahead(before) + ahead(after));
     expect(docStoreCost.peakMarkdownCharsInHand).toBeLessThanOrEqual(2 * 4 * 102);
 
@@ -1005,23 +1289,38 @@ describe("text listed anew that reads as before is not read into the strings", (
     let inShared = B.indexOf("Line 84 ") + 3;
     expect(inShared).toBeGreaterThan(shared);
     expect(inShared + 20).toBeLessThan(shared + after[c.afterTo].markdown.length);
-    let passed = expectRuled(kept, base, alike, B, B, { mdStart: inShared, mdEnd: inShared + 20 }, 10);
+    let passed = expectRuled(
+      kept,
+      base,
+      alike,
+      B,
+      B,
+      { mdStart: inShared, mdEnd: inShared + 20 },
+      10,
+    );
     if (passed.answer === "too-long") throw new Error("Refused what fits.");
     expect(passed.answer.mdStart).toBe(shared);
     expect(passed.answer.span).toEqual({
-      start: inShared - shared, beforeEnd: inShared + 20 - shared, afterEnd: inShared + 20 - shared,
+      start: inShared - shared,
+      beforeEnd: inShared + 20 - shared,
+      afterEnd: inShared + 20 - shared,
     });
 
     // One line far before that reads otherwise: refused where the front finds it, no run after read.
-    let far = recut(storage, base, FOUR, 0, content[85].endIndex, elements => reworded(elements[4]));
-    let A = listedRuns(storage, far).map(run => run.markdown).join("");
+    let far = recut(storage, base, FOUR, 0, content[85].endIndex, (elements) =>
+      reworded(elements[4]),
+    );
+    let A = listedRuns(storage, far)
+      .map((run) => run.markdown)
+      .join("");
     let differs = B.indexOf("Line 3 ");
     expect(A.indexOf("#ine 3 ")).toBe(differs);
     let whole = changedSpan(B, A, { start: named.mdStart, end: named.mdEnd });
     expect(named.mdStart - whole.start).toBeGreaterThan(5_000);
     let refused = expectRuled(kept, base, far, B, A, named, 5_000);
     expect(refused.answer).toBe("too-long");
-    let upTo = (runs: readonly ListedRun[]) => runStarts(runs).filter(start => start <= differs).length;
+    let upTo = (runs: readonly ListedRun[]) =>
+      runStarts(runs).filter((start) => start <= differs).length;
     expect(refused.rows).toBe(upTo(before) + upTo(listedRuns(storage, far)));
     // One list page of each version.
     expect(refused.pages).toBe(2);
@@ -1037,7 +1336,9 @@ describe("text listed anew that reads as before is not read into the strings", (
     // Under a larger limit the strings start at the run that holds the line.
     let shown = expectRuled(kept, base, far, B, A, named, 50_000);
     if (shown.answer === "too-long") throw new Error("Refused what fits.");
-    expect(shown.answer.mdStart).toBe(runStarts(listedRuns(storage, far)).findLast(start => start <= differs));
+    expect(shown.answer.mdStart).toBe(
+      runStarts(listedRuns(storage, far)).findLast((start) => start <= differs),
+    );
   });
 
   it("by hand: with no range named, the strings start one run before the first that differs", () => {
@@ -1045,33 +1346,49 @@ describe("text listed anew that reads as before is not read into the strings", (
     let tab = linesOf(30, [grid(["a", "b"], ["c", "d"]), para("End")]);
     let { storage, store, base } = pieceStore(tab, THREE);
     let table = tab.body.content[31];
-    let rowed = madeByHand(store, base, [{
-      insertTableRow: {
-        tableCellLocation: {
-          tableStartLocation: { index: table.startIndex, tabId: tab.tabId }, rowIndex: 1, columnIndex: 0,
+    let rowed = madeByHand(store, base, [
+      {
+        insertTableRow: {
+          tableCellLocation: {
+            tableStartLocation: { index: table.startIndex, tabId: tab.tabId },
+            rowIndex: 1,
+            columnIndex: 0,
+          },
+          insertBelow: true,
         },
-        insertBelow: true,
       },
-    }]);
+    ]);
     let after = recut(storage, rowed, FOUR, 0, table.startIndex);
-    let before = listedRuns(storage, base), runs = listedRuns(storage, after);
-    let B = before.map(run => run.markdown).join(""), A = runs.map(run => run.markdown).join("");
+    let before = listedRuns(storage, base),
+      runs = listedRuns(storage, after);
+    let B = before.map((run) => run.markdown).join(""),
+      A = runs.map((run) => run.markdown).join("");
     let tableStart = B.indexOf("<table>");
     expect(A.slice(0, tableStart)).toBe(B.slice(0, tableStart));
     expect(changedIn(before, runs).from).toBe(0);
-    expect(runs.slice(0, 8).map(run => run.markdown.length)).not.toEqual(before.slice(0, 8).map(run => run.markdown.length));
+    expect(runs.slice(0, 8).map((run) => run.markdown.length)).not.toEqual(
+      before.slice(0, 8).map((run) => run.markdown.length),
+    );
     let { answer, rule } = expectRuled(
-      { storage, sizes: THREE }, base, after, B, A, undefined, undefined,
-      renderTab(store.tab(after)).sourceMap.tables);
+      { storage, sizes: THREE },
+      base,
+      after,
+      B,
+      A,
+      undefined,
+      undefined,
+      renderTab(store.tab(after)).sourceMap.tables,
+    );
     if (answer === "too-long") throw new Error("No limit was handed.");
     // The first difference is in the table: the strings start one run before it.
     let starts = runStarts(runs).filter((_, at) => runs[at].markdown.length > 0);
-    let holder = starts.findLastIndex(start => start <= rule.T);
+    let holder = starts.findLastIndex((start) => start <= rule.T);
     expect(rule.T).toBeGreaterThan(tableStart);
     expect(starts[holder]).toBeLessThanOrEqual(tableStart);
     expect(answer.mdStart).toBe(starts[holder - 1]);
-    expect(answer.after.slice(answer.span.start, answer.span.afterEnd))
-      .toBe("  <tr>\n    <td><p></p></td>\n    <td><p></p></td>\n  </tr>\n");
+    expect(answer.after.slice(answer.span.start, answer.span.afterEnd)).toBe(
+      "  <tr>\n    <td><p></p></td>\n    <td><p></p></td>\n  </tr>\n",
+    );
     expect(answer.tables).toHaveLength(1);
   });
 
@@ -1081,9 +1398,10 @@ describe("text listed anew that reads as before is not read into the strings", (
     let { storage, store, base } = pieceStore(tab, THREE);
     let { content } = tab.body;
     let alike = recut(storage, base, FOUR, content[100].startIndex, content[130].endIndex);
-    let before = listedRuns(storage, base), after = listedRuns(storage, alike);
-    let B = before.map(run => run.markdown).join("");
-    expect(after.map(run => run.markdown).join("")).toBe(B);
+    let before = listedRuns(storage, base),
+      after = listedRuns(storage, alike);
+    let B = before.map((run) => run.markdown).join("");
+    expect(after.map((run) => run.markdown).join("")).toBe(B);
     let c = store.changed(base, alike);
     expect(c).toEqual(changedIn(before, after));
     expect(c.afterTo - c.from).toBeGreaterThan(5);
@@ -1092,12 +1410,16 @@ describe("text listed anew that reads as before is not read into the strings", (
     let counted = { alike: ruled.alike, front: ruled.front.handed, end: ruled.end.handed };
     let { answer, rows } = expectRuled({ storage, sizes: THREE }, base, alike, B, B);
     expect(answer).toEqual({
-      mdStart: 0, before: "", after: "", tables: [], span: { start: 0, beforeEnd: 0, afterEnd: 0 },
+      mdStart: 0,
+      before: "",
+      after: "",
+      tables: [],
+      span: { start: 0, beforeEnd: 0, afterEnd: 0 },
     });
     expect(ruled.alike - counted.alike).toBe(1);
     // The comparison ends where both sides reach the runs after those cut otherwise: it
     // reads the runs listed anew once each, and nothing from the end.
-    let anew = (c.beforeTo - c.from) + (c.afterTo - c.from);
+    let anew = c.beforeTo - c.from + (c.afterTo - c.from);
     expect(ruled.front.handed - counted.front).toBe(anew + 2);
     expect(rows).toBe(anew);
     expect(ruled.end.handed - counted.end).toBe(0);
@@ -1105,7 +1427,7 @@ describe("text listed anew that reads as before is not read into the strings", (
     // The same with the runs cut otherwise through the tab's last line.
     let tail = recut(storage, base, FOUR, content[560].startIndex, content.at(-1)!.endIndex - 1);
     let ending = listedRuns(storage, tail);
-    expect(ending.map(run => run.markdown).join("")).toBe(B);
+    expect(ending.map((run) => run.markdown).join("")).toBe(B);
     let e = store.changed(base, tail);
     expect(e).toEqual(changedIn(before, ending));
     expect([e.beforeTo, e.afterTo]).toEqual([before.length, ending.length]);
@@ -1114,7 +1436,7 @@ describe("text listed anew that reads as before is not read into the strings", (
     let ended = expectRuled({ storage, sizes: THREE }, base, tail, B, B);
     expect(ended.answer).toEqual(answer);
     expect(ruled.alike - counted.alike).toBe(1);
-    let last = (e.beforeTo - e.from) + (e.afterTo - e.from);
+    let last = e.beforeTo - e.from + (e.afterTo - e.from);
     expect(ruled.front.handed - counted.front).toBe(last);
     expect(ended.rows).toBe(last);
     expect(ruled.end.handed - counted.end).toBe(0);
@@ -1135,18 +1457,24 @@ describe("text listed anew that reads as before is not read into the strings", (
     // Every line after the range equal: the strings end with the run after the range.
     let alike = recut(storage, base, FOUR, content[10].startIndex, last);
     let after = listedRuns(storage, alike);
-    expect(after.map(run => run.markdown).join("")).toBe(B);
-    expect(after.slice(-20).map(run => run.markdown.length)).not.toEqual(before.slice(-20).map(run => run.markdown.length));
+    expect(after.map((run) => run.markdown).join("")).toBe(B);
+    expect(after.slice(-20).map((run) => run.markdown.length)).not.toEqual(
+      before.slice(-20).map((run) => run.markdown.length),
+    );
     let same = expectRuled(kept, base, alike, B, B, named, 10);
     if (same.answer === "too-long") throw new Error("Refused what fits.");
     let starts = runStarts(after);
-    let holder = starts.findLastIndex(start => start <= named.mdEnd);
-    expect(same.answer.mdStart + same.answer.after.length).toBe(starts[holder] + after[holder].markdown.length);
+    let holder = starts.findLastIndex((start) => start <= named.mdEnd);
+    expect(same.answer.mdStart + same.answer.after.length).toBe(
+      starts[holder] + after[holder].markdown.length,
+    );
 
     // One line far after that reads otherwise: refused where the end finds it, no run before read.
-    let far = recut(storage, base, FOUR, content[10].startIndex, last, elements => reworded(elements.at(-4)!));
+    let far = recut(storage, base, FOUR, content[10].startIndex, last, (elements) =>
+      reworded(elements.at(-4)!),
+    );
     let runs = listedRuns(storage, far);
-    let A = runs.map(run => run.markdown).join("");
+    let A = runs.map((run) => run.markdown).join("");
     let differs = B.indexOf("Line 86 ");
     expect(A.indexOf("#ine 86 ")).toBe(differs);
     let whole = changedSpan(B, A, { start: named.mdStart, end: named.mdEnd });
@@ -1163,31 +1491,43 @@ describe("text listed anew that reads as before is not read into the strings", (
     // The strings to the rule, no range named, with `shared` one entry of both lists at offsets
     // `starts`.
     let heldAtTwoOffsets = (
-      storage: FakeDocStorage, before: DocVersion, after: DocVersion, shared: string,
+      storage: FakeDocStorage,
+      before: DocVersion,
+      after: DocVersion,
+      shared: string,
       starts: readonly [number, number],
     ): ChangedMarkdown => {
       let lists = [listedRuns(storage, before), listedRuns(storage, after)];
-      let places = lists.map(runs => runs.findIndex(run => run.markdown === shared));
+      let places = lists.map((runs) => runs.findIndex((run) => run.markdown === shared));
       expect(lists[0][places[0]].entry).toBe(lists[1][places[1]].entry);
       expect(lists.map((runs, side) => runStarts(runs)[places[side]])).toEqual(starts);
-      let [B, A] = lists.map(runs => runs.map(run => run.markdown).join(""));
+      let [B, A] = lists.map((runs) => runs.map((run) => run.markdown).join(""));
       let { answer } = expectRuled({ storage, sizes: TWO }, before, after, B, A);
       if (answer === "too-long") throw new Error("No limit was handed.");
       return answer;
     };
 
     // From the front: a line "same" removed before a run that starts with "same".
-    let front = asFetched(buildTab([
-      para("a"), para("b"), para("same"), para("same"), para("other"), para("c"),
-    ]));
+    let front = asFetched(
+      buildTab([para("a"), para("b"), para("same"), para("same"), para("other"), para("c")]),
+    );
     let lines = front.body.content;
     let fronts = pieceStore(front, TWO);
     let split = recut(fronts.storage, fronts.base, ONE, lines[2].startIndex, lines[3].endIndex - 1);
     let joined = madeByHand(fronts.store, split, [removal(front.tabId, lines[3])]);
-    expect(listedRuns(fronts.storage, split).map(run => run.markdown))
-      .toEqual(["a\n", "\nb\n", "\nsame\n", "\nsame\n\nother\n", "\nc\n"]);
-    expect(listedRuns(fronts.storage, joined).map(run => run.markdown))
-      .toEqual(["a\n", "\nb\n", "\nsame\n\nother\n", "\nc\n"]);
+    expect(listedRuns(fronts.storage, split).map((run) => run.markdown)).toEqual([
+      "a\n",
+      "\nb\n",
+      "\nsame\n",
+      "\nsame\n\nother\n",
+      "\nc\n",
+    ]);
+    expect(listedRuns(fronts.storage, joined).map((run) => run.markdown)).toEqual([
+      "a\n",
+      "\nb\n",
+      "\nsame\n\nother\n",
+      "\nc\n",
+    ]);
     // The version before stands at the run's start.
     let removed = heldAtTwoOffsets(fronts.storage, split, joined, "\nsame\n\nother\n", [11, 5]);
     expect(removed.before.slice(removed.span.start, removed.span.beforeEnd)).toBe("same\n\n");
@@ -1199,31 +1539,46 @@ describe("text listed anew that reads as before is not read into the strings", (
 
     // From the end: a run "left, same" ending one version and followed by "same" in the
     // other; a comparison that passed it unread would find the tabs alike back to their start.
-    let end = asFetched(buildTab([
-      para("w"), para("x"), para("left"), para("left"), para("same"), para("same"),
-    ]));
+    let end = asFetched(
+      buildTab([para("w"), para("x"), para("left"), para("left"), para("same"), para("same")]),
+    );
     let ending = end.body.content;
     let ends = pieceStore(end, TWO);
     let short = madeByHand(ends.store, ends.base, [removal(end.tabId, ending.at(-2)!)]);
     let apart = recut(ends.storage, ends.base, ONE, ending[2].startIndex, ending[3].endIndex - 1);
     let long = recut(
-      ends.storage, madeByHand(ends.store, apart, [removal(end.tabId, ending[3])]), TWO,
-      ending[1].startIndex, ending[1].endIndex - 1,
-      elements => reworded(elements.find(element => element.paragraph)!));
-    expect(listedRuns(ends.storage, short).map(run => run.markdown))
-      .toEqual(["w\n", "\nx\n\nleft\n", "\nleft\n\nsame\n"]);
-    expect(listedRuns(ends.storage, long).map(run => run.markdown))
-      .toEqual(["#\n", "\nx\n", "\nleft\n\nsame\n", "\nsame\n"]);
+      ends.storage,
+      madeByHand(ends.store, apart, [removal(end.tabId, ending[3])]),
+      TWO,
+      ending[1].startIndex,
+      ending[1].endIndex - 1,
+      (elements) => reworded(elements.find((element) => element.paragraph)!),
+    );
+    expect(listedRuns(ends.storage, short).map((run) => run.markdown)).toEqual([
+      "w\n",
+      "\nx\n\nleft\n",
+      "\nleft\n\nsame\n",
+    ]);
+    expect(listedRuns(ends.storage, long).map((run) => run.markdown)).toEqual([
+      "#\n",
+      "\nx\n",
+      "\nleft\n\nsame\n",
+      "\nsame\n",
+    ]);
     // The version after stands at the run's end.
     let lengthened = heldAtTwoOffsets(ends.storage, short, long, "\nleft\n\nsame\n", [11, 5]);
     expect(lengthened).toMatchObject({
-      mdStart: 0, before: "w\n\nx\n\nleft\n\nleft\n", after: "#\n\nx\n\nleft\n\nsame\n",
+      mdStart: 0,
+      before: "w\n\nx\n\nleft\n\nleft\n",
+      after: "#\n\nx\n\nleft\n\nsame\n",
       span: { start: 0, beforeEnd: 16, afterEnd: 16 },
     });
     // The same pair the other way round: the version before stands at the run's end.
     let shortened = heldAtTwoOffsets(ends.storage, long, short, "\nleft\n\nsame\n", [5, 11]);
     expect(shortened).toMatchObject({
-      mdStart: 0, before: "#\n\nx\n\nleft\n\nsame\n\nsame\n", after: "w\n\nx\n\nleft\n\nleft\n\nsame\n",
+      mdStart: 0,
+      before: "#\n\nx\n\nleft\n\nsame\n\nsame\n",
+      after: "w\n\nx\n\nleft\n\nleft\n\nsame\n",
       span: { start: 0, beforeEnd: 16, afterEnd: 16 },
     });
   });
@@ -1236,23 +1591,42 @@ describe("text listed anew that reads as before is not read into the strings", (
       let mdStart = B.indexOf(`Line ${line} text`);
       let named = line === undefined ? undefined : { mdStart, mdEnd: mdStart + 4 };
       let { storage, store, base } = pieceStore(tab, ONE);
-      let after = recut(storage, base, ONE, 0, tab.body.content.at(-1)!.endIndex - 1, elements =>
-        reworded(elements.find(element => element.paragraph?.elements[0].textRun?.content === "Line 8 text\n")!));
-      let A = listedRuns(storage, after).map(run => run.markdown).join("");
+      let after = recut(storage, base, ONE, 0, tab.body.content.at(-1)!.endIndex - 1, (elements) =>
+        reworded(
+          elements.find(
+            (element) => element.paragraph?.elements[0].textRun?.content === "Line 8 text\n",
+          )!,
+        ),
+      );
+      let A = listedRuns(storage, after)
+        .map((run) => run.markdown)
+        .join("");
       expect(A).toBe(B.replace("Line 8 text", "#ine 8 text"));
       let changed = store.changed(base, after);
       expect(changed).toEqual({ from: 9, beforeTo: 10, afterTo: 10 });
       let sound = expectRuled({ storage, sizes: ONE }, base, after, B, A, named).answer;
       // Beneath the store, both lists name a key no rendering is stored under.
       let damaged = 4;
-      let carryAt = (version: DocVersion) => storage.sql.exec<{ carry: string }>(
-        "SELECT carry FROM doc_seq WHERE version = ? AND seq = ?", version.id, damaged).one().carry;
+      let carryAt = (version: DocVersion) =>
+        storage.sql
+          .exec<{ carry: string }>(
+            "SELECT carry FROM doc_seq WHERE version = ? AND seq = ?",
+            version.id,
+            damaged,
+          )
+          .one().carry;
       storage.sql.exec(
-        "UPDATE doc_seq SET carry = 'zz' WHERE version IN (?, ?) AND seq = ?", base.id, after.id, damaged);
+        "UPDATE doc_seq SET carry = 'zz' WHERE version IN (?, ?) AND seq = ?",
+        base.id,
+        after.id,
+        damaged,
+      );
       expect(carryAt(base)).toBe("zz");
       expect(store.changed(base, after)).toEqual(changed);
       // The version is keyed again and its runs handed afresh: the answer is the sound one.
-      expect(changedMarkdown(store, base, after, named), `the range in line ${line}`).toEqual(sound);
+      expect(changedMarkdown(store, base, after, named), `the range in line ${line}`).toEqual(
+        sound,
+      );
       expect(carryAt(base)).not.toBe("zz");
     }
   });
@@ -1263,36 +1637,88 @@ describe("text listed anew that reads as before is not read into the strings", (
 const PAIR = ["a", "b"];
 const equalTables = (count: number): BlockSpec[] =>
   Array.from({ length: count }, () => [grid(PAIR), para("")]).flat();
-const newTable = (after?: string): TableCall =>
-  ({ method: "insertTable", table: { rows: 1, columns: 2, cells: [PAIR], ...(after === undefined ? {} : { after }) } });
+const newTable = (after?: string): TableCall => ({
+  method: "insertTable",
+  table: { rows: 1, columns: 2, cells: [PAIR], ...(after === undefined ? {} : { after }) },
+});
 
 /**
  * Table changes whose span the text beyond the runs that differ could change, each with the
  * runs added before the strings under one and two elements a run, and the most rows read.
  */
-const LEAVING: readonly (readonly [string, () => BlockSpec[], TableCall, readonly number[], number])[] = [
-  ["a row added before rows that begin as it does",
+const LEAVING: readonly (readonly [
+  string,
+  () => BlockSpec[],
+  TableCall,
+  readonly number[],
+  number,
+])[] = [
+  [
+    "a row added before rows that begin as it does",
     () => [para("Intro"), grid(["a", "b"], ["a", "c"]), para("End")],
-    { method: "insertTableRows", lines: { table: 0, at: 0, cells: [["a", "z"]] } }, [0, 0], 8],
+    { method: "insertTableRows", lines: { table: 0, at: 0, cells: [["a", "z"]] } },
+    [0, 0],
+    8,
+  ],
   // At the tab's end after empty paragraphs, the walk back may reach the strings' start: one,
   // two and three of them put the table first or last in its run under each cut.
-  ["a table added after one empty paragraph", () => [para("Intro"), para("")], newTable(), [1, 1], 7],
-  ["a table added after two empty paragraphs",
-    () => [para("Intro"), para(""), para("")], newTable(), [1, 0], 7],
-  ["a table added after three empty paragraphs",
-    () => [para("Intro"), para(""), para(""), para("")], newTable(), [1, 1], 7],
-  ["a table added before a table that begins as it does",
-    () => [para("Anchor"), grid(PAIR, ["c", "d"]), para("End")], newTable("Anchor"), [0, 0], 10],
+  [
+    "a table added after one empty paragraph",
+    () => [para("Intro"), para("")],
+    newTable(),
+    [1, 1],
+    7,
+  ],
+  [
+    "a table added after two empty paragraphs",
+    () => [para("Intro"), para(""), para("")],
+    newTable(),
+    [1, 0],
+    7,
+  ],
+  [
+    "a table added after three empty paragraphs",
+    () => [para("Intro"), para(""), para(""), para("")],
+    newTable(),
+    [1, 1],
+    7,
+  ],
+  [
+    "a table added before a table that begins as it does",
+    () => [para("Anchor"), grid(PAIR, ["c", "d"]), para("End")],
+    newTable("Anchor"),
+    [0, 0],
+    10,
+  ],
   // The first difference is past the five tables: the walk back adds their ten runs.
-  ["a table added before five tables that read as it does",
-    () => [para("Anchor"), ...equalTables(5), para("End")], newTable("Anchor"), [10, 10], 22],
-  ["a table deleted before one that begins as it does",
+  [
+    "a table added before five tables that read as it does",
+    () => [para("Anchor"), ...equalTables(5), para("End")],
+    newTable("Anchor"),
+    [10, 10],
+    22,
+  ],
+  [
+    "a table deleted before one that begins as it does",
     () => [para("Intro"), grid(PAIR), para(""), grid(PAIR, ["c", "d"]), para("End")],
-    { method: "deleteTable", table: 0 }, [0, 0], 12],
-  ["a table added behind ten empty paragraphs",
-    () => [para("Intro"), ...Array.from({ length: 10 }, () => para(""))], newTable(), [1, 0], 7],
-  ["a table added behind five tables that read as it does",
-    () => [para("Intro"), ...equalTables(5)], newTable(), [10, 10], 16],
+    { method: "deleteTable", table: 0 },
+    [0, 0],
+    12,
+  ],
+  [
+    "a table added behind ten empty paragraphs",
+    () => [para("Intro"), ...Array.from({ length: 10 }, () => para(""))],
+    newTable(),
+    [1, 0],
+    7,
+  ],
+  [
+    "a table added behind five tables that read as it does",
+    () => [para("Intro"), ...equalTables(5)],
+    newTable(),
+    [10, 10],
+    16,
+  ],
 ];
 
 describe("a span that leaves its strings is placed where the whole tab places it", () => {
@@ -1320,16 +1746,39 @@ describe("what a card reads of its tab", () => {
 
   /** A line, `between`, a table of two rows and a last paragraph: a row added to that table. */
   function behind(between: BlockSpec[], tables: number) {
-    let tab = asFetched(buildTab([para("Named line"), ...between, grid(PAIR, ["c", "d"]), para("End")]));
-    let call: TableCall = { method: "insertTableRows", lines: { table: tables, cells: [["x", "y"]] } };
+    let tab = asFetched(
+      buildTab([para("Named line"), ...between, grid(PAIR, ["c", "d"]), para("End")]),
+    );
+    let call: TableCall = {
+      method: "insertTableRows",
+      lines: { table: tables, cells: [["x", "y"]] },
+    };
     return { tab, call };
   }
 
   it.each([
-    ...[0, 2, 20, 200].map(count =>
-      [`${count} empty paragraphs`, () => behind(Array.from({ length: count }, () => para("")), 0)] as const),
-    ...[2, 20, 200].map(count => [`a row of ${count} tables`, () => behind(
-      Array.from({ length: count }, (_, at) => [grid([`cell ${at}`]), para("")]).flat(), count)] as const),
+    ...[0, 2, 20, 200].map(
+      (count) =>
+        [
+          `${count} empty paragraphs`,
+          () =>
+            behind(
+              Array.from({ length: count }, () => para("")),
+              0,
+            ),
+        ] as const,
+    ),
+    ...[2, 20, 200].map(
+      (count) =>
+        [
+          `a row of ${count} tables`,
+          () =>
+            behind(
+              Array.from({ length: count }, (_, at) => [grid([`cell ${at}`]), para("")]).flat(),
+              count,
+            ),
+        ] as const,
+    ),
   ])("the text before a table behind %s", (_name, made) => {
     let { tab, call } = made();
     let chain = chainOf(tab, ONE);
@@ -1359,7 +1808,7 @@ describe("what a card reads of its tab", () => {
 
 /** The longest Markdown one run of `version` holds. */
 function longestOf(storage: FakeDocStorage, version: DocVersion): number {
-  return Math.max(...listedRuns(storage, version).map(run => run.markdown.length));
+  return Math.max(...listedRuns(storage, version).map((run) => run.markdown.length));
 }
 
 // --- What the tests above counted
@@ -1377,20 +1826,39 @@ describe("where two versions' lists differ", () => {
 
   it("an edit that never settles the carry and changes no later key differs in its own runs alone", () => {
     // An item added to a numbered list no later run continues.
-    let tab = asFetched(buildTab([
-      para("Intro"), item("one", "N1"), item("two", "N1"),
-      ...Array.from({ length: 30 }, (_, at) => para(`Filler ${at}.`)),
-    ], PRESET_NUMBERED));
+    let tab = asFetched(
+      buildTab(
+        [
+          para("Intro"),
+          item("one", "N1"),
+          item("two", "N1"),
+          ...Array.from({ length: 30 }, (_, at) => para(`Filler ${at}.`)),
+        ],
+        PRESET_NUMBERED,
+      ),
+    );
     let keyed = docStoreCost.runsKeyed;
-    let { storage, store, before, after } = heldReplacementOf(tab, ONE, ADDED.oldMarkdown, ADDED.newMarkdown);
+    let { storage, store, before, after } = heldReplacementOf(
+      tab,
+      ONE,
+      ADDED.oldMarkdown,
+      ADDED.newMarkdown,
+    );
     // The carry is never the earlier version's again: the keys are worked out to the tab's end.
     expect(docStoreCost.runsKeyed - keyed).toBeGreaterThanOrEqual(30);
     let runs = listedRuns(storage, before);
-    let place = runs.findIndex(run => run.markdown.includes("1. two"));
+    let place = runs.findIndex((run) => run.markdown.includes("1. two"));
     // The lists differ in the run of the item added alone.
-    expect(store.changed(before, after)).toEqual({ from: place + 1, beforeTo: place + 1, afterTo: place + 2 });
-    expect(listedRuns(storage, after).slice(place + 2).map(run => run.entry))
-      .toEqual(runs.slice(place + 1).map(run => run.entry));
+    expect(store.changed(before, after)).toEqual({
+      from: place + 1,
+      beforeTo: place + 1,
+      afterTo: place + 2,
+    });
+    expect(
+      listedRuns(storage, after)
+        .slice(place + 2)
+        .map((run) => run.entry),
+    ).toEqual(runs.slice(place + 1).map((run) => run.entry));
   });
 });
 
@@ -1414,16 +1882,33 @@ describe("the strings are the rule's", () => {
   it("the rule on two whole strings gives the whole strings' span", () => {
     // The reference itself, with no store: seeded pairs of strings of lines that repeat, one to
     // four lines a run, some runs empty; no range named, the lines replaced, or a range inside.
-    const LINES = ["", "a", "b", "- a", "  - a", "  - b", "1. a", "ab", "<table>x</table>", "    - a"];
+    const LINES = [
+      "",
+      "a",
+      "b",
+      "- a",
+      "  - a",
+      "  - b",
+      "1. a",
+      "ab",
+      "<table>x</table>",
+      "    - a",
+    ];
     let { below } = diceOf(20261119);
-    let lines = (count: number) => Array.from({ length: count }, () => `${LINES[below(LINES.length)]}\n`);
-    let extended = { before: 0, after: 0 }, alike = 0, long = 0, named = 0;
+    let lines = (count: number) =>
+      Array.from({ length: count }, () => `${LINES[below(LINES.length)]}\n`);
+    let extended = { before: 0, after: 0 },
+      alike = 0,
+      long = 0,
+      named = 0;
     for (let pair = 0; pair < 20_000; pair++) {
       let before = lines(below(14));
-      let from = below(before.length + 1), to = from + below(before.length - from + 1);
+      let from = below(before.length + 1),
+        to = from + below(before.length - from + 1);
       let after = [...before.slice(0, from), ...lines(below(4)), ...before.slice(to)];
       if (below(4) === 0) after.splice(below(after.length + 1), below(2), ...lines(below(2)));
-      let B = before.join(""), A = after.join("");
+      let B = before.join(""),
+        A = after.join("");
       // The starts of the runs of the string after that write a character.
       let starts: number[] = [];
       for (let line = 0, at = 0; line < after.length;) {
@@ -1434,8 +1919,12 @@ describe("the strings are the rule's", () => {
       let range: Range | undefined;
       let kind = below(3);
       if (kind > 0) {
-        range = { start: before.slice(0, from).join("").length, end: before.slice(0, to).join("").length };
-        if (kind === 2 && range.end - range.start > 2) range = { start: range.start + below(2), end: range.end - below(2) };
+        range = {
+          start: before.slice(0, from).join("").length,
+          end: before.slice(0, to).join("").length,
+        };
+        if (kind === 2 && range.end - range.start > 2)
+          range = { start: range.start + below(2), end: range.end - below(2) };
         named++;
       }
       let rule = ruleStrings(B, A, starts, range);
@@ -1453,7 +1942,9 @@ describe("the strings are the rule's", () => {
         for (let most of [0, 3, 8]) {
           if ((rule.differs && range.start - rule.T > most) || rule.U - range.end > most) {
             long++;
-            expect(range.start - whole.start > most || whole.beforeEnd - range.end > most).toBe(true);
+            expect(range.start - whole.start > most || whole.beforeEnd - range.end > most).toBe(
+              true,
+            );
           }
         }
       }
@@ -1469,11 +1960,14 @@ describe("the strings are the rule's", () => {
 // the characters its comparisons are handed (counted, not timed) grow with the tab, not its square.
 
 /** A table of one cell that reads as every table of an `equal` tab does, added at the tab's end. */
-const ADDED_TABLE: TableCall = { method: "insertTable", table: { rows: 1, columns: 1, cells: [["cell"]] } };
+const ADDED_TABLE: TableCall = {
+  method: "insertTable",
+  table: { rows: 1, columns: 1, cells: [["cell"]] },
+};
 
 /** A tab of `pairs` one-cell tables, each followed by an empty paragraph, kept in a store. */
 function tinyTables(pairs: number, equal: boolean) {
-  let tab = asFetched(tinyTablesTab("t1", pairs, equal ? () => "cell" : at => `cell ${at}`));
+  let tab = asFetched(tinyTablesTab("t1", pairs, equal ? () => "cell" : (at) => `cell ${at}`));
   return { tab, ...pieceStore(tab) };
 }
 
@@ -1485,13 +1979,18 @@ function spanChars(pairs: number): { compared: number; tabLength: number } {
   let { tab, store, base } = tinyTables(pairs, true);
   let compared = docStoreCost.spanCharsCompared;
   prepareTableChange(store, base, ADDED_TABLE, LABEL);
-  return { compared: docStoreCost.spanCharsCompared - compared, tabLength: renderTab(tab).markdown.length };
+  return {
+    compared: docStoreCost.spanCharsCompared - compared,
+    tabLength: renderTab(tab).markdown.length,
+  };
 }
 
 describe("the card of a table added after tables that read alike", () => {
-  it.each([1, 4, 5, 6, 7, 12, 40, 300])("is the whole tab's, after %i tables", pairs => {
+  it.each([1, 4, 5, 6, 7, 12, 40, 300])("is the whole tab's, after %i tables", (pairs) => {
     let { tab, store, base } = tinyTables(pairs, true);
-    expect(prepareTableChange(store, base, ADDED_TABLE, LABEL)).toEqual(wholeTableChange(tab, ADDED_TABLE, LABEL));
+    expect(prepareTableChange(store, base, ADDED_TABLE, LABEL)).toEqual(
+      wholeTableChange(tab, ADDED_TABLE, LABEL),
+    );
   });
 
   it("compares a small multiple of the tab's characters", () => {

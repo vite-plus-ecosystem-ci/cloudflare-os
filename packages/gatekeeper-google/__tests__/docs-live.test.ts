@@ -2,7 +2,7 @@
 // did with the batches the gatekeeper's builders sent: for every recorded step, the model
 // applied to the document before it gives the document Google returned after it.
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import { applyDocsRequests, hasModelIndexes } from "../src/docs-model";
 import { docTabToMarkdown } from "../src/markdown-converter";
 import { MODELS } from "./doc-fixture";
@@ -12,8 +12,9 @@ import { SCENARIOS } from "./docs-live-recorder";
 const FIXTURES = readFixtures();
 
 /** The recorder's scenarios that have no recording yet. */
-const UNRECORDED = SCENARIOS.filter(scenario =>
-  !FIXTURES.some(fixture => fixture.name === scenario.name));
+const UNRECORDED = SCENARIOS.filter(
+  (scenario) => !FIXTURES.some((fixture) => fixture.name === scenario.name),
+);
 
 describe("the recordings of Google Docs", () => {
   it("holds recordings", () => {
@@ -22,10 +23,12 @@ describe("the recordings of Google Docs", () => {
 
   it("holds only recordings of the recorder's scenarios, with every step of each", () => {
     for (let fixture of FIXTURES) {
-      let scenario = SCENARIOS.find(candidate => candidate.name === fixture.name);
+      let scenario = SCENARIOS.find((candidate) => candidate.name === fixture.name);
       expect(scenario, `a scenario named ${fixture.name}`).toBeDefined();
-      expect(fixture.steps.map(step => step.name), fixture.name)
-        .toEqual(scenario?.steps.map(step => step.name));
+      expect(
+        fixture.steps.map((step) => step.name),
+        fixture.name,
+      ).toEqual(scenario?.steps.map((step) => step.name));
     }
   });
 
@@ -39,7 +42,7 @@ describe("the recordings of Google Docs", () => {
 
 for (let fixture of FIXTURES) {
   describe(`the recording ${fixture.name}`, () => {
-    let tabs = [fixture.before, ...fixture.steps.map(step => step.after)];
+    let tabs = [fixture.before, ...fixture.steps.map((step) => step.after)];
 
     for (let [index, step] of fixture.steps.entries()) {
       it(step.name, () => {
@@ -47,11 +50,13 @@ for (let fixture of FIXTURES) {
         for (let options of MODELS) {
           let applied = applyDocsRequests(tabs[index], step.requests, options);
           // The model renders exactly as Google's answer does.
-          expect(docTabToMarkdown(applied).markdown, JSON.stringify(options))
-            .toBe(docTabToMarkdown(step.after).markdown);
+          expect(docTabToMarkdown(applied).markdown, JSON.stringify(options)).toBe(
+            docTabToMarkdown(step.after).markdown,
+          );
           // And it holds every index, the structure and every field it keeps as Google does.
-          expect(comparable(prunedTab(applied), sized), JSON.stringify(options))
-            .toEqual(comparable(step.after, sized));
+          expect(comparable(prunedTab(applied), sized), JSON.stringify(options)).toEqual(
+            comparable(step.after, sized),
+          );
         }
       });
     }

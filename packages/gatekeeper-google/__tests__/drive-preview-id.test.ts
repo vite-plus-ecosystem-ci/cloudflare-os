@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { expect, it } from "vite-plus/test";
 import { drivePreviewId } from "../src/drive-editors";
 
 it("names a file by its kind and the folders between the connected one and it", () => {

@@ -1,22 +1,36 @@
 // What the renderer says of each element of a run where it is asked, and the rendering of a
 // range of a tab's elements cut from runs joined: the same part of the tab rendered whole.
 
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vite-plus/test";
 import type { GoogleDocsTab, StructuralElement } from "../src/docs-api";
 import { CHIP_PLACEHOLDER } from "../src/docs-content";
 import {
-  advanceCarry, ELEMENT_BLOCK, ELEMENT_BREAKS, ELEMENT_DEEP,
-  ELEMENT_PROTECTS, ELEMENT_TABLE, ELEMENT_TEXT, initialCarry, joinRenderedRun,
-  noRenderedRuns, pieceRendering, renderRun,
+  advanceCarry,
+  ELEMENT_BLOCK,
+  ELEMENT_BREAKS,
+  ELEMENT_DEEP,
+  ELEMENT_PROTECTS,
+  ELEMENT_TABLE,
+  ELEMENT_TEXT,
+  initialCarry,
+  joinRenderedRun,
+  noRenderedRuns,
+  pieceRendering,
+  renderRun,
 } from "../src/markdown-converter";
-import type {
-  JoinedRuns, MarkdownRange, RenderedRun, SourceMap,
-} from "../src/markdown-converter";
+import type { JoinedRuns, MarkdownRange, RenderedRun, SourceMap } from "../src/markdown-converter";
 import { buildTab, diceOf, grid, heading, item, NUMBERED_LIST, para } from "./doc-fixture";
 import type { BlockSpec, Dice } from "./doc-fixture";
 import {
-  carryOf, expectSameRendering, forcedRuns, fuzzedTabs, largeTabs, oneElementRuns, plainOf,
-  recordedTabs, seededCutsInTwo,
+  carryOf,
+  expectSameRendering,
+  forcedRuns,
+  fuzzedTabs,
+  largeTabs,
+  oneElementRuns,
+  plainOf,
+  recordedTabs,
+  seededCutsInTwo,
 } from "./render-run-tabs";
 import type { NamedTab, PlainCarry, Rendering } from "./render-run-tabs";
 import { WIDER } from "./wider-run";
@@ -29,8 +43,8 @@ const CORPUS: NamedTab[] = [...recordedTabs(), ...largeTabs(20), ...fuzzedTabs(5
 /** The cuts every tab is rendered under, each the bounds of its runs. */
 const CUTS: readonly { name: string; of: (length: number) => number[] }[] = [
   { name: "one element a run", of: oneElementRuns },
-  { name: "runs of one to three elements", of: length => forcedRuns(length, 2) },
-  { name: "cut in two", of: length => seededCutsInTwo(length, 5, 1)[0] ?? [0, length] },
+  { name: "runs of one to three elements", of: (length) => forcedRuns(length, 2) },
+  { name: "cut in two", of: (length) => seededCutsInTwo(length, 5, 1)[0] ?? [0, length] },
 ];
 
 /** A tab rendered whole, with what the pass says of its elements. */
@@ -41,10 +55,14 @@ type Told = Rendering & {
 };
 
 function toldWhole(tab: GoogleDocsTab): Told {
-  let { markdown, sourceMap, elements } =
-    renderRun(tab.body.content, tab, initialCarry(), { mdStart: 0, elements: true });
+  let { markdown, sourceMap, elements } = renderRun(tab.body.content, tab, initialCarry(), {
+    mdStart: 0,
+    elements: true,
+  });
   return {
-    markdown, sourceMap, starts: [...elements!.starts, markdown.length],
+    markdown,
+    sourceMap,
+    starts: [...elements!.starts, markdown.length],
     flags: [...elements!.flags],
   };
 }
@@ -66,8 +84,10 @@ function cutTab(tab: GoogleDocsTab, bounds: readonly number[]): CutTab {
   for (let run = 0; run + 1 < bounds.length; run++) {
     cut.carries.push(plainOf(pass));
     cut.runStarts.push(at);
-    let rendered = renderRun(tab.body.content.slice(bounds[run], bounds[run + 1]), tab, pass,
-      { mdStart: at, elements: true });
+    let rendered = renderRun(tab.body.content.slice(bounds[run], bounds[run + 1]), tab, pass, {
+      mdStart: at,
+      elements: true,
+    });
     cut.runs.push(rendered);
     advanceCarry(pass, rendered.summary);
     at += rendered.markdown.length;
@@ -84,31 +104,52 @@ function joinedFor(cut: CutTab, first: number, from: number, to: number): Joined
   let joined = noRenderedRuns(cut.runStarts[first]);
   for (let run = first; run < cut.runs.length; run++) {
     let taken = bounds[run] < to && bounds[run + 1] > from;
-    joinRenderedRun(joined, !taken ? cut.runs[run] : renderRun(
-      tab.body.content.slice(bounds[run], bounds[run + 1]), tab, carryOf(cut.carries[run]),
-      { mdStart: cut.runStarts[run], elements: true }));
+    joinRenderedRun(
+      joined,
+      !taken
+        ? cut.runs[run]
+        : renderRun(
+            tab.body.content.slice(bounds[run], bounds[run + 1]),
+            tab,
+            carryOf(cut.carries[run]),
+            { mdStart: cut.runStarts[run], elements: true },
+          ),
+    );
   }
   return joined;
 }
 
 /** Whether a paragraph holds anything that is no text: what a protected range guards. */
 function holdsMoreThanText({ paragraph }: StructuralElement): boolean {
-  return !!paragraph && (!!paragraph.positionedObjectIds?.length || paragraph.elements.some(
-    element => !element.textRun || element.textRun.content.includes(CHIP_PLACEHOLDER)));
+  return (
+    !!paragraph &&
+    (!!paragraph.positionedObjectIds?.length ||
+      paragraph.elements.some(
+        (element) => !element.textRun || element.textRun.content.includes(CHIP_PLACEHOLDER),
+      ))
+  );
 }
 
 /** Whether an element owns a protected range, told from the element alone. */
 function protects(element: StructuralElement): boolean {
-  return !!element.table || !!element.tableOfContents ||
-    (!!element.sectionBreak && element.startIndex > 0) || holdsMoreThanText(element);
+  return (
+    !!element.table ||
+    !!element.tableOfContents ||
+    (!!element.sectionBreak && element.startIndex > 0) ||
+    holdsMoreThanText(element)
+  );
 }
 
 /** A copy of `value` with every Markdown offset in it counted from `by` characters later. */
 function movedCopy<T>(value: T, by: number): T {
-  if (Array.isArray(value)) return value.map(part => movedCopy(part, by)) as T;
+  if (Array.isArray(value)) return value.map((part) => movedCopy(part, by)) as T;
   if (value === null || typeof value !== "object") return value;
-  return Object.fromEntries(Object.entries(value).map(([key, held]) =>
-    [key, key === "mdStart" || key === "mdEnd" ? held - by : movedCopy(held, by)])) as T;
+  return Object.fromEntries(
+    Object.entries(value).map(([key, held]) => [
+      key,
+      key === "mdStart" || key === "mdEnd" ? held - by : movedCopy(held, by),
+    ]),
+  ) as T;
 }
 
 type Piece = Rendering & { mdStart: number; tablesBefore: number };
@@ -122,20 +163,22 @@ function partOfWhole(tab: GoogleDocsTab, whole: Told, from: number, to: number):
   let { content } = tab.body;
   let mdStart = whole.starts[from];
   let length = whole.starts[to] - mdStart;
-  let docFrom = from === to ? Infinity : content[from].startIndex ?? 0;
+  let docFrom = from === to ? Infinity : (content[from].startIndex ?? 0);
   let docTo = from === to ? Infinity : content[to - 1].endIndex;
   let own = ({ docStart }: { docStart: number }) => docStart >= docFrom && docStart < docTo;
-  let owners = content.flatMap((element, index) => protects(element) ? [index] : []);
+  let owners = content.flatMap((element, index) => (protects(element) ? [index] : []));
   let ranges = whole.sourceMap.protectedRanges;
   let protectedRanges = movedCopy(
-    ranges.filter((_, range) => owners[range] >= from && owners[range] < to), mdStart);
+    ranges.filter((_, range) => owners[range] >= from && owners[range] < to),
+    mdStart,
+  );
   let last = protectedRanges.at(-1);
   if (last) last.mdEnd = Math.min(last.mdEnd, length);
-  let before: MarkdownRange | undefined = ranges[owners.findLastIndex(owner => owner < from)];
+  let before: MarkdownRange | undefined = ranges[owners.findLastIndex((owner) => owner < from)];
   if (length > 0 && before && before.mdEnd > mdStart) {
     protectedRanges.unshift({ mdStart: 0, mdEnd: 1 });
   }
-  let firstIndex = from < content.length ? content[from].startIndex ?? 0 : Infinity;
+  let firstIndex = from < content.length ? (content[from].startIndex ?? 0) : Infinity;
   return {
     markdown: whole.markdown.slice(mdStart, mdStart + length),
     sourceMap: {
@@ -144,7 +187,7 @@ function partOfWhole(tab: GoogleDocsTab, whole: Told, from: number, to: number):
       tables: movedCopy(whole.sourceMap.tables.filter(own), mdStart),
     },
     mdStart,
-    tablesBefore: whole.sourceMap.tables.filter(table => table.docStart < firstIndex).length,
+    tablesBefore: whole.sourceMap.tables.filter((table) => table.docStart < firstIndex).length,
   };
 }
 
@@ -154,8 +197,10 @@ const protectedOf = ({ sourceMap }: { sourceMap: SourceMap }) => sourceMap.prote
 function expectSamePiece(got: Piece, want: Piece, where: () => string): void {
   expectSameRendering(got, want, where);
   if (got.mdStart !== want.mdStart || got.tablesBefore !== want.tablesBefore) {
-    expect({ mdStart: got.mdStart, tablesBefore: got.tablesBefore }, where())
-      .toEqual({ mdStart: want.mdStart, tablesBefore: want.tablesBefore });
+    expect({ mdStart: got.mdStart, tablesBefore: got.tablesBefore }, where()).toEqual({
+      mdStart: want.mdStart,
+      tablesBefore: want.tablesBefore,
+    });
   }
 }
 
@@ -216,22 +261,33 @@ describe("what a rendered run says of its elements", () => {
       let { blocks, protectedRanges, tables } = told.sourceMap;
       expect(told.flags.length, name).toBe(content.length);
       expect(told.starts.length, name).toBe(content.length + 1);
-      expect(told.starts.every((start, at) => at === 0 || start >= told.starts[at - 1]), name)
-        .toBe(true);
+      expect(
+        told.starts.every((start, at) => at === 0 || start >= told.starts[at - 1]),
+        name,
+      ).toBe(true);
       expectFlagsSayWhatIsWritten(told, name);
 
       let owned = (flag: number) =>
-        content.flatMap((_, element) => told.flags[element] & flag ? [element] : []);
-      let blockOwners = owned(ELEMENT_BLOCK), tableOwners = owned(ELEMENT_TABLE);
-      expect(blockOwners.map(element => content[element].startIndex), name)
-        .toEqual(blocks.map(block => block.docStart));
-      expect(tableOwners.map(element => content[element].startIndex), name)
-        .toEqual(tables.map(table => table.docStart));
-      expect(owned(ELEMENT_PROTECTS), name)
-        .toEqual(content.flatMap((element, index) => protects(element) ? [index] : []));
+        content.flatMap((_, element) => (told.flags[element] & flag ? [element] : []));
+      let blockOwners = owned(ELEMENT_BLOCK),
+        tableOwners = owned(ELEMENT_TABLE);
+      expect(
+        blockOwners.map((element) => content[element].startIndex),
+        name,
+      ).toEqual(blocks.map((block) => block.docStart));
+      expect(
+        tableOwners.map((element) => content[element].startIndex),
+        name,
+      ).toEqual(tables.map((table) => table.docStart));
+      expect(owned(ELEMENT_PROTECTS), name).toEqual(
+        content.flatMap((element, index) => (protects(element) ? [index] : [])),
+      );
       expect(protectedRanges.length, name).toBe(owned(ELEMENT_PROTECTS).length);
-      expect(owned(ELEMENT_DEEP), name).toEqual(blockOwners.filter((_, block) =>
-        blocks[block].listType !== null && blocks[block].listNestingLevel > 0));
+      expect(owned(ELEMENT_DEEP), name).toEqual(
+        blockOwners.filter(
+          (_, block) => blocks[block].listType !== null && blocks[block].listNestingLevel > 0,
+        ),
+      );
 
       // A paragraph's Markdown is its blank line, where it has one, and its block; a table's
       // the blank line, its HTML and the line break after it.
@@ -256,17 +312,16 @@ describe("what a rendered run says of its elements", () => {
       for (let cut of CUTS) {
         let { length } = tab.body.content;
         let joined = joinedFor(cutTab(tab, cut.of(length)), 0, 0, 0);
-        expect([...joined.starts, joined.markdown.length], `${name}, ${cut.name}`)
-          .toEqual(whole.starts);
+        expect([...joined.starts, joined.markdown.length], `${name}, ${cut.name}`).toEqual(
+          whole.starts,
+        );
         expect(joined.flags, `${name}, ${cut.name}`).toEqual(whole.flags);
       }
     }
   });
 
   it("what an element writes is told from the text it writes", () => {
-    let last: BlockSpec[] = [
-      { runs: ["\u000b\n"] }, heading(""), item("", "L1"), para(""),
-    ];
+    let last: BlockSpec[] = [{ runs: ["\u000b\n"] }, heading(""), item("", "L1"), para("")];
     for (let [index, block] of last.entries()) {
       for (let blocks of [[para("Before."), block], [block]]) {
         let tab = buildTab(blocks, NUMBERED_LIST);
@@ -277,8 +332,9 @@ describe("what a rendered run says of its elements", () => {
         expectFlagsSayWhatIsWritten(told, where);
         // An empty paragraph outside a list writes line breaks alone; a soft line break, a
         // heading's marker and a list item's are characters.
-        expect(told.flags.at(-1)! & (ELEMENT_BREAKS | ELEMENT_TEXT), where)
-          .toBe(index === 3 ? ELEMENT_BREAKS : ELEMENT_TEXT);
+        expect(told.flags.at(-1)! & (ELEMENT_BREAKS | ELEMENT_TEXT), where).toBe(
+          index === 3 ? ELEMENT_BREAKS : ELEMENT_TEXT,
+        );
       }
     }
   });
@@ -291,8 +347,10 @@ describe("what a rendered run says of its elements", () => {
       for (let run = 0; run + 1 < bounds.length; run++) {
         let elements = tab.body.content.slice(bounds[run], bounds[run + 1]);
         let plain = renderRun(elements, tab, pass, { mdStart: at });
-        let { elements: told, ...asked } =
-          renderRun(elements, tab, pass, { mdStart: at, elements: true });
+        let { elements: told, ...asked } = renderRun(elements, tab, pass, {
+          mdStart: at,
+          elements: true,
+        });
         expect("elements" in plain, name).toBe(false);
         expect(told?.starts.length, name).toBe(elements.length);
         expect(plain, `${name}, run ${run}`).toEqual(asked);
@@ -307,18 +365,29 @@ describe("what a rendered run says of its elements", () => {
     let tab = buildTab([grid(["Cell", "Next"]), para("After."), grid(["Last"])]);
     let { content } = tab.body;
     // The table first in its run, as each is on a tab of many tables, and after a paragraph.
-    for (let [from, to, tables] of [[1, 2, 1], [1, 4, 2], [0, 4, 2], [2, 4, 1]]) {
+    for (let [from, to, tables] of [
+      [1, 2, 1],
+      [1, 4, 2],
+      [0, 4, 2],
+      [2, 4, 1],
+    ]) {
       for (let elements of [false, true]) {
         let tested = textsTested(() =>
-          renderRun(content.slice(from, to), tab, initialCarry(), { mdStart: 0, elements }));
-        let { markdown, sourceMap } =
-          renderRun(content.slice(from, to), tab, initialCarry(), { mdStart: 0, elements });
+          renderRun(content.slice(from, to), tab, initialCarry(), { mdStart: 0, elements }),
+        );
+        let { markdown, sourceMap } = renderRun(content.slice(from, to), tab, initialCarry(), {
+          mdStart: 0,
+          elements,
+        });
         let where = `elements ${from} to ${to}, ${elements ? "asked" : "not asked"}`;
         expect(sourceMap.tables.length, where).toBe(tables);
         for (let { mdStart, mdEnd } of sourceMap.tables) {
           let html = markdown.slice(mdStart, mdEnd);
           expect(html, where).toMatch(/^<table[^]*<\/table>$/);
-          expect(tested.filter(text => text.includes(html)), where).toEqual([]);
+          expect(
+            tested.filter((text) => text.includes(html)),
+            where,
+          ).toEqual([]);
         }
         // What the paragraph writes is tested only where the pass tells its elements.
         expect(tested.includes("After."), where).toBe(elements && to === 4);
@@ -328,18 +397,21 @@ describe("what a rendered run says of its elements", () => {
 });
 
 describe("a piece cut from joined runs", () => {
-  it.each(CUTS)("is the same part of the whole: $name", cut => {
+  it.each(CUTS)("is the same part of the whole: $name", (cut) => {
     for (let [number, { name, tab }] of CORPUS.entries()) {
       let whole = toldWhole(tab);
       let runs = cutTab(tab, cut.of(tab.body.content.length));
       for (let [from, to] of rangesOf(tab, diceOf(1_000 + number))) {
-        expectSamePiece(pieceRendering(joinedFor(runs, 0, from, to), from, to),
-          partOfWhole(tab, whole, from, to), () => `${name}, elements ${from} to ${to}`);
+        expectSamePiece(
+          pieceRendering(joinedFor(runs, 0, from, to), from, to),
+          partOfWhole(tab, whole, from, to),
+          () => `${name}, elements ${from} to ${to}`,
+        );
       }
     }
   });
 
-  it.each(CUTS)("runs joined from a later run place a piece the same: $name", cut => {
+  it.each(CUTS)("runs joined from a later run place a piece the same: $name", (cut) => {
     for (let [number, { name, tab }] of CORPUS.entries()) {
       let whole = toldWhole(tab);
       let runs = cutTab(tab, cut.of(tab.body.content.length));
@@ -347,15 +419,17 @@ describe("a piece cut from joined runs", () => {
       for (let first of new Set([1, runs.runs.length >> 1])) {
         if (first < 1 || first >= runs.runs.length) continue;
         let skipped = runs.bounds[first];
-        let tablesSkipped =
-          whole.flags.slice(0, skipped).filter(flag => flag & ELEMENT_TABLE).length;
+        let tablesSkipped = whole.flags
+          .slice(0, skipped)
+          .filter((flag) => flag & ELEMENT_TABLE).length;
         for (let [from, to] of rangesOf(tab, diceOf(2_000 + number))) {
           if (from < skipped) continue;
           let want = partOfWhole(tab, whole, from, to);
           expectSamePiece(
             pieceRendering(joinedFor(runs, first, from, to), from - skipped, to - skipped),
             { ...want, tablesBefore: want.tablesBefore - tablesSkipped },
-            () => `${name}, elements ${from} to ${to}, joined from run ${first}`);
+            () => `${name}, elements ${from} to ${to}, joined from run ${first}`,
+          );
         }
       }
     }
@@ -393,8 +467,9 @@ describe("a piece cut from joined runs", () => {
       let before = piece(2, 3);
       expect(before.markdown).toBe(whole.markdown.slice(whole.starts[2], whole.starts[3]));
       expect(protectedOf(before)).toEqual([{ mdStart: 0, mdEnd: 1 }]);
-      expect(protectedOf(before).filter(range => range.mdEnd >= before.markdown.length))
-        .toEqual([]);
+      expect(protectedOf(before).filter((range) => range.mdEnd >= before.markdown.length)).toEqual(
+        [],
+      );
     });
 
     it("a piece that starts after a protected element holds the blank line as a range", () => {
@@ -416,10 +491,13 @@ describe("a piece cut from joined runs", () => {
         let runs = cutTab(tab, oneElementRuns(tab.body.content.length));
         let joined = joinedFor(runs, from, 0, 0);
         expect(joined.extendsProtected, `element ${from}`).toBe(true);
-        expect(protectedOf(pieceRendering(joined, 0, 1)), `element ${from}`)
-          .toEqual([{ mdStart: 0, mdEnd: 1 }]);
-        expect(piece(from, from + 1, from), `element ${from}`)
-          .toEqual({ ...piece(from, from + 1), tablesBefore: 0 });
+        expect(protectedOf(pieceRendering(joined, 0, 1)), `element ${from}`).toEqual([
+          { mdStart: 0, mdEnd: 1 },
+        ]);
+        expect(piece(from, from + 1, from), `element ${from}`).toEqual({
+          ...piece(from, from + 1),
+          tablesBefore: 0,
+        });
       }
     });
 
@@ -469,12 +547,20 @@ describe("a piece cut from joined runs", () => {
     expect(unasked.starts).toEqual([]);
     expect(() => pieceRendering(unasked, 0, 0)).toThrow(/do not say what their elements write/);
 
-    for (let [from, to] of [[-1, 1], [2, 1], [0, 3], [3, 3]]) {
+    for (let [from, to] of [
+      [-1, 1],
+      [2, 1],
+      [0, 3],
+      [3, 3],
+    ]) {
       let two = noRenderedRuns();
-      joinRenderedRun(two, renderRun(content.slice(0, 2), tab, initialCarry(),
-        { mdStart: 0, elements: true }));
-      expect(() => pieceRendering(two, from, to), `${from} to ${to}`)
-        .toThrow(/no range of the elements joined/);
+      joinRenderedRun(
+        two,
+        renderRun(content.slice(0, 2), tab, initialCarry(), { mdStart: 0, elements: true }),
+      );
+      expect(() => pieceRendering(two, from, to), `${from} to ${to}`).toThrow(
+        /no range of the elements joined/,
+      );
     }
   });
 });

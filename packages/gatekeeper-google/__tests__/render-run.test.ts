@@ -1,12 +1,18 @@
 // A tab rendered run by run is the tab rendered whole: the carry, a run's summary and its two
 // keys, and the second carry a walk beside another version holds.
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import type { GoogleDocsTab, StructuralElement } from "../src/docs-api";
 import { cutRuns, RUN_SIZES } from "../src/docs-runs";
 import {
-  advanceCarry, CarryBeside, docTabToMarkdown, initialCarry, namedListIds, renderRun,
-  runCarryKey, runContextKey,
+  advanceCarry,
+  CarryBeside,
+  docTabToMarkdown,
+  initialCarry,
+  namedListIds,
+  renderRun,
+  runCarryKey,
+  runContextKey,
 } from "../src/markdown-converter";
 import type { PassCarry, RenderedRun, RunSummary } from "../src/markdown-converter";
 import { buildTab, cellOf, diceOf, item, para } from "./doc-fixture";
@@ -14,9 +20,26 @@ import type { BlockSpec } from "./doc-fixture";
 import { countedCarry, touchedBy } from "./carry-count";
 import { listedTablesTab } from "./doc-store-scenarios";
 import {
-  advancedCopy, appendRun, carryOf, everyCutInTwo, expectRendersByRuns, expectSame,
-  expectSameRendering, forcedRuns, fuzzedTabs, INITIAL_CARRY, largeTabs, noRuns, oneElementRuns,
-  plainOf, recordedTabs, renderedByRuns, renderedFrom, sameCarry, seededCutsInTwo, storedByRuns,
+  advancedCopy,
+  appendRun,
+  carryOf,
+  everyCutInTwo,
+  expectRendersByRuns,
+  expectSame,
+  expectSameRendering,
+  forcedRuns,
+  fuzzedTabs,
+  INITIAL_CARRY,
+  largeTabs,
+  noRuns,
+  oneElementRuns,
+  plainOf,
+  recordedTabs,
+  renderedByRuns,
+  renderedFrom,
+  sameCarry,
+  seededCutsInTwo,
+  storedByRuns,
 } from "./render-run-tabs";
 import type { NamedTab, PlainCarry, Rendering, StoredByRunsOptions } from "./render-run-tabs";
 
@@ -42,7 +65,9 @@ for (let tab of RECORDED) {
 
 /** The first of `tabs` that `storedByRuns` fails under `options`; `renderings` is shared if given. */
 function firstFailing(
-  tabs: readonly NamedTab[], options: StoredByRunsOptions, renderings?: Map<string, string>,
+  tabs: readonly NamedTab[],
+  options: StoredByRunsOptions,
+  renderings?: Map<string, string>,
 ): string | undefined {
   return tabs.find(({ name, tab }) => {
     let { length } = tab.body.content;
@@ -79,7 +104,7 @@ const withoutItalic: typeof runContextKey = (summary, context) =>
 function keysOf(tab: GoogleDocsTab): { keys: string[]; carries: PlainCarry[] } {
   let pass = initialCarry();
   let carries = [plainOf(pass)];
-  let keys = tab.body.content.map(element => {
+  let keys = tab.body.content.map((element) => {
     let { summary } = renderRun([element], tab, pass, { mdStart: 0 });
     let key = runCarryKey(summary, pass);
     advanceCarry(pass, summary);
@@ -98,8 +123,9 @@ function keyOf(summary: RunSummary, carry: PlainCarry): string {
 function advanceWithout(part: keyof PassCarry): typeof advanceCarry {
   return (carry, summary) => {
     let before = { ...carry };
-    let numbers = Object.keys(summary.lists)
-      .map(listId => [listId, carry.listNumbers.get(listId)] as const);
+    let numbers = Object.keys(summary.lists).map(
+      (listId) => [listId, carry.listNumbers.get(listId)] as const,
+    );
     advanceCarry(carry, summary);
     if (part === "listNumbers") {
       for (let [listId, held] of numbers) {
@@ -118,12 +144,24 @@ function advanceWithout(part: keyof PassCarry): typeof advanceCarry {
 /** A view of `pass`, not a copy: what keeping a carry past a move comes to. */
 function viewOf(pass: PassCarry): PlainCarry {
   return {
-    get hasOutput() { return pass.hasOutput; },
-    get abutsProtected() { return pass.abutsProtected; },
-    get previousListId() { return pass.previousListId; },
-    get continuedListLevels() { return pass.continuedListLevels; },
-    get listNumbers() { return Object.fromEntries(pass.listNumbers); },
-    get footnoteBase() { return pass.footnoteBase; },
+    get hasOutput() {
+      return pass.hasOutput;
+    },
+    get abutsProtected() {
+      return pass.abutsProtected;
+    },
+    get previousListId() {
+      return pass.previousListId;
+    },
+    get continuedListLevels() {
+      return pass.continuedListLevels;
+    },
+    get listNumbers() {
+      return Object.fromEntries(pass.listNumbers);
+    },
+    get footnoteBase() {
+      return pass.footnoteBase;
+    },
   };
 }
 
@@ -146,15 +184,16 @@ const advanceByCopy: typeof advanceCarry = (carry, summary) => {
 
 /** The summary of each element of `tab`, one element a run: the same under any carry. */
 function summariesOf(tab: GoogleDocsTab): RunSummary[] {
-  return tab.body.content.map(element =>
-    renderRun([element], tab, initialCarry(), { mdStart: 0 }).summary);
+  return tab.body.content.map(
+    (element) => renderRun([element], tab, initialCarry(), { mdStart: 0 }).summary,
+  );
 }
 
 /** The list of another version beside `runs` runs: about one in eight dropped, repeated or moved. */
 function listBeside(runs: number, seed: number): number[] {
   let { below } = diceOf(seed);
   let kinds = Array.from({ length: runs }, () => below(8));
-  let theirs = kinds.flatMap((kind, run) => kind === 0 ? [] : kind === 1 ? [run, run] : [run]);
+  let theirs = kinds.flatMap((kind, run) => (kind === 0 ? [] : kind === 1 ? [run, run] : [run]));
   // From the end, so that a run moved on is not moved again by the one before it.
   for (let at = theirs.length - 3; at >= 0; at--) {
     if (kinds[theirs[at]] === 2) theirs.splice(at + 2, 0, ...theirs.splice(at, 1));
@@ -165,7 +204,8 @@ function listBeside(runs: number, seed: number): number[] {
 /** What a walk beside another list saw of `same()`. */
 type BesideWalk = {
   /** How many times the two carries were the same, and were not. */
-  same: number; apart: number;
+  same: number;
+  apart: number;
   /** Whether they were the same again after they were not. */
   settled: boolean;
   /** How many times `same()` was not what the two copies say. */
@@ -177,11 +217,15 @@ type BesideWalk = {
  * `sameCarry`. `outside` moves our carry outside the pair and only counts where `same()` is wrong.
  */
 function walkedBeside(
-  name: string, summaries: readonly RunSummary[], theirs: readonly number[], outside = false,
+  name: string,
+  summaries: readonly RunSummary[],
+  theirs: readonly number[],
+  outside = false,
 ): BesideWalk {
   let ours = initialCarry();
   let beside = new CarryBeside(ours, initialCarry());
-  let ourCopy = INITIAL_CARRY, theirCopy = INITIAL_CARRY;
+  let ourCopy = INITIAL_CARRY,
+    theirCopy = INITIAL_CARRY;
   let walk: BesideWalk = { same: 0, apart: 0, settled: false, wrong: 0 };
   let last = true;
   let check = (after: string) => {
@@ -199,12 +243,22 @@ function walkedBeside(
     if (!sameCarry(plainOf(ours), ourCopy)) expectSame(plainOf(ours), ourCopy, where);
     let { listNumbers, ...parts } = theirCopy;
     let view = beside.theirs;
-    expectSame({
-      hasOutput: view.hasOutput, abutsProtected: view.abutsProtected,
-      ...(view.previousListId === undefined ? {} : { previousListId: view.previousListId }),
-      continuedListLevels: view.continuedListLevels, footnoteBase: view.footnoteBase,
-    }, parts, () => `${where()}: their carry's parts`);
-    let listIds = [...Object.keys(ourCopy.listNumbers), ...Object.keys(listNumbers), "no such list"];
+    expectSame(
+      {
+        hasOutput: view.hasOutput,
+        abutsProtected: view.abutsProtected,
+        ...(view.previousListId === undefined ? {} : { previousListId: view.previousListId }),
+        continuedListLevels: view.continuedListLevels,
+        footnoteBase: view.footnoteBase,
+      },
+      parts,
+      () => `${where()}: their carry's parts`,
+    );
+    let listIds = [
+      ...Object.keys(ourCopy.listNumbers),
+      ...Object.keys(listNumbers),
+      "no such list",
+    ];
     for (let listId of listIds) {
       let want = Object.hasOwn(listNumbers, listId) ? listNumbers[listId] : undefined;
       let got = view.listNumbers.get(listId);
@@ -215,10 +269,10 @@ function walkedBeside(
   };
   // The places their list holds each of our runs at, in order.
   let places = new Map<number, number[]>();
-  for (let [place, run] of theirs.entries()) places.set(run, [...places.get(run) ?? [], place]);
+  for (let [place, run] of theirs.entries()) places.set(run, [...(places.get(run) ?? []), place]);
   let next = 0;
   for (let [run, summary] of summaries.entries()) {
-    let at = places.get(run)?.find(place => place >= next);
+    let at = places.get(run)?.find((place) => place >= next);
     if (at !== undefined) {
       for (; next < at; next++) {
         beside.advanceTheirs(summaries[theirs[next]]);
@@ -242,8 +296,10 @@ function walkedBeside(
 /** The summary of each run of `listedTablesTab("t1", 2_000)` as the store cuts it. */
 function listedSummaries(): RunSummary[] {
   let tab = listedTablesTab("t1", 2_000);
-  return Array.from(cutRuns(tab.body.content, RUN_SIZES), run =>
-    renderRun(run.elements, tab, initialCarry(), { mdStart: 0 }).summary);
+  return Array.from(
+    cutRuns(tab.body.content, RUN_SIZES),
+    (run) => renderRun(run.elements, tab, initialCarry(), { mdStart: 0 }).summary,
+  );
 }
 
 /** Whether two renderings differ, by the comparison every test of runs uses. */
@@ -273,18 +329,26 @@ function deepFreeze<T>(value: T): T {
 function expectWrittenOneWay(carry: PlainCarry, where: string): void {
   // `Array.from` reads a hole as `undefined`, which JSON would write as `null`.
   let levels = Array.from(carry.continuedListLevels);
-  let numbers = Object.values(carry.listNumbers).map(list => Array.from(list));
-  if ((carry.previousListId === undefined ? levels.length > 0 : levels.at(-1) === false) ||
-      levels.some(level => typeof level !== "boolean") ||
-      numbers.some(list => list.length === 0 || list.at(-1) === null ||
-        list.some(number => number !== null && !Number.isInteger(number)))) {
+  let numbers = Object.values(carry.listNumbers).map((list) => Array.from(list));
+  if (
+    (carry.previousListId === undefined ? levels.length > 0 : levels.at(-1) === false) ||
+    levels.some((level) => typeof level !== "boolean") ||
+    numbers.some(
+      (list) =>
+        list.length === 0 ||
+        list.at(-1) === null ||
+        list.some((number) => number !== null && !Number.isInteger(number)),
+    )
+  ) {
     expect.fail(`${where}: a carry written another way, ${JSON.stringify(carry)}`);
   }
 }
 
 /** Every boundary of `tab` as a cut: three elements either side as two runs, against one run. */
 function expectEveryBoundaryJoins(
-  tab: GoogleDocsTab, chain: ReturnType<typeof renderedByRuns>, name: string,
+  tab: GoogleDocsTab,
+  chain: ReturnType<typeof renderedByRuns>,
+  name: string,
 ): void {
   let { content } = tab.body;
   for (let cut = 1; cut < content.length; cut++) {
@@ -299,16 +363,22 @@ function expectEveryBoundaryJoins(
     let pass = carryOf(carry);
     let first = renderRun(content.slice(from, cut), tab, pass, { mdStart });
     advanceCarry(pass, first.summary);
-    let second = renderRun(
-      content.slice(cut, to), tab, pass, { mdStart: mdStart + first.markdown.length });
+    let second = renderRun(content.slice(cut, to), tab, pass, {
+      mdStart: mdStart + first.markdown.length,
+    });
     advanceCarry(pass, second.summary);
     let joined = noRuns(mdStart);
     appendRun(joined, first);
     appendRun(joined, second);
     let got = { ...joined, carry: plainOf(pass) };
     let want = {
-      markdown: one.markdown, sourceMap: one.sourceMap, extendsProtected: one.extendsProtected,
-      mdStart, starts: [], flags: [], carry: plainOf(whole),
+      markdown: one.markdown,
+      sourceMap: one.sourceMap,
+      extendsProtected: one.extendsProtected,
+      mdStart,
+      starts: [],
+      flags: [],
+      carry: plainOf(whole),
     };
     // By JSON text first, as `expectSameRendering` compares; `toEqual` gives the message.
     if (JSON.stringify(got) !== JSON.stringify(want)) {
@@ -329,17 +399,23 @@ describe("a tab rendered by runs", () => {
   });
 
   // One element a run, two long runs (a run entered with a non-initial carry), and every boundary.
-  it.each(LARGE)("a large tab rendered by runs is the tab rendered whole: $name", ({ name, tab }) => {
-    let whole = docTabToMarkdown(tab);
-    let { length } = tab.body.content;
-    let chain = renderedByRuns(tab, oneElementRuns(length));
-    expectSameRendering(chain, whole, `${name}, one element a run`);
-    for (let bounds of seededCutsInTwo(length, 5, 8)) {
-      expectSameRendering(renderedByRuns(tab, bounds), whole,
-        `${name}, cut in two at element ${bounds[1]}`);
-    }
-    expectEveryBoundaryJoins(tab, chain, name);
-  });
+  it.each(LARGE)(
+    "a large tab rendered by runs is the tab rendered whole: $name",
+    ({ name, tab }) => {
+      let whole = docTabToMarkdown(tab);
+      let { length } = tab.body.content;
+      let chain = renderedByRuns(tab, oneElementRuns(length));
+      expectSameRendering(chain, whole, `${name}, one element a run`);
+      for (let bounds of seededCutsInTwo(length, 5, 8)) {
+        expectSameRendering(
+          renderedByRuns(tab, bounds),
+          whole,
+          `${name}, cut in two at element ${bounds[1]}`,
+        );
+      }
+      expectEveryBoundaryJoins(tab, chain, name);
+    },
+  );
 
   it("the large tabs have the sizes and the distinct items their tests rest on", () => {
     for (let { name, tab, about } of LARGE) {
@@ -349,8 +425,9 @@ describe("a tab rendered by runs", () => {
 
     // A run is cut by the strings of its elements: no two of a list's items may be the same.
     for (let { name, tab } of LARGE.slice(0, 2)) {
-      let texts = tab.body.content.flatMap(({ paragraph }) => paragraph
-        ? [paragraph.elements.map(element => element.textRun?.content).join("")] : []);
+      let texts = tab.body.content.flatMap(({ paragraph }) =>
+        paragraph ? [paragraph.elements.map((element) => element.textRun?.content).join("")] : [],
+      );
       expect(texts.length, name).toBeGreaterThanOrEqual(19_000);
       expect(new Set(texts).size, name).toBe(texts.length);
     }
@@ -359,7 +436,7 @@ describe("a tab rendered by runs", () => {
     let { tab } = LARGE.find(({ name }) => name === "tables between lists")!;
     let whole = docTabToMarkdown(tab);
     let inTab = whole.sourceMap.tables
-      .map(table => ({ table, html: whole.markdown.slice(table.mdStart, table.mdEnd) }))
+      .map((table) => ({ table, html: whole.markdown.slice(table.mdStart, table.mdEnd) }))
       .find(({ html }) => html.includes('<ol start="'));
     expect(inTab).toBeDefined();
     let element = tab.body.content.find(({ startIndex }) => startIndex === inTab!.table.docStart)!;
@@ -368,8 +445,9 @@ describe("a tab rendered by runs", () => {
     expect(alone.markdown).not.toBe(`${inTab!.html}\n`);
     expect(alone.markdown).not.toContain('<ol start="');
     // Every second table continues the body's list, the others number a list of their own.
-    let continued = whole.sourceMap.tables.filter(table =>
-      whole.markdown.slice(table.mdStart, table.mdEnd).includes('<ol start="'));
+    let continued = whole.sourceMap.tables.filter((table) =>
+      whole.markdown.slice(table.mdStart, table.mdEnd).includes('<ol start="'),
+    );
     expect(continued.length).toBe(whole.sourceMap.tables.length / 2);
   });
 });
@@ -379,7 +457,7 @@ describe("the carry", () => {
     let footnotes = 0;
     for (let { name, tab } of CORPUS) {
       let { content } = tab.body;
-      let chain = renderedByRuns(tab, oneElementRuns(content.length), carry => carry);
+      let chain = renderedByRuns(tab, oneElementRuns(content.length), (carry) => carry);
       expectSameRendering(chain, docTabToMarkdown(tab), name);
       // The renderer counts `footnoteBase` and does not read it: it is held to the count here.
       let before = 0;
@@ -387,10 +465,14 @@ describe("the carry", () => {
         expectWrittenOneWay(chain.carries[run], `${name}, before element ${run}`);
         // A run of no elements writes nothing and leaves the carry as it found it.
         let none = renderedFrom([], tab, chain.carries[run], { mdStart: chain.starts[run] ?? 0 });
-        if (none.markdown !== "" || none.extendsProtected ||
-            JSON.stringify(none.carry) !== JSON.stringify(chain.carries[run])) {
+        if (
+          none.markdown !== "" ||
+          none.extendsProtected ||
+          JSON.stringify(none.carry) !== JSON.stringify(chain.carries[run])
+        ) {
           expect(none, `${name}, no elements before element ${run}`).toEqual({
-            ...noRuns(), carry: chain.carries[run],
+            ...noRuns(),
+            carry: chain.carries[run],
           });
         }
         if (chain.carries[run].footnoteBase !== before) {
@@ -424,11 +506,13 @@ describe("the carry", () => {
   it.each<{ name: string; first: BlockSpec; ends: string }>([
     { name: "a table", first: { table: [["a"]] }, ends: "</table>\n\nb\n" },
     {
-      name: "a table of contents", first: { structure: "tableOfContents" },
+      name: "a table of contents",
+      first: { structure: "tableOfContents" },
       ends: "[Table of contents]\n\nb\n",
     },
     {
-      name: "a section break", first: { structure: "sectionBreak" },
+      name: "a section break",
+      first: { structure: "sectionBreak" },
       ends: "[Section break]\n\nb\n",
     },
   ])("a structure that is the first thing written is output: $name", ({ name, first, ends }) => {
@@ -441,17 +525,26 @@ describe("the carry", () => {
     expect(opening.carry.hasOutput).toBe(false);
     let structure = renderedFrom(content.slice(1, 2), tab, opening.carry, { mdStart: 0 });
     expect(structure.carry.hasOutput).toBe(true);
-    expect(renderedFrom(content.slice(0, 2), tab, INITIAL_CARRY, { mdStart: 0 }).carry.hasOutput)
-      .toBe(true);
+    expect(
+      renderedFrom(content.slice(0, 2), tab, INITIAL_CARRY, { mdStart: 0 }).carry.hasOutput,
+    ).toBe(true);
   });
 
   // The teeth: with one field left as a tab's first run has it, some tab renders otherwise.
   it.each([
-    "hasOutput", "abutsProtected", "previousListId", "continuedListLevels", "listNumbers",
-  ] as const)("nothing but the carry crosses a boundary: %s", field => {
+    "hasOutput",
+    "abutsProtected",
+    "previousListId",
+    "continuedListLevels",
+    "listNumbers",
+  ] as const)("nothing but the carry crosses a boundary: %s", (field) => {
     let spoil = (carry: PlainCarry): PlainCarry => ({ ...carry, [field]: INITIAL_CARRY[field] });
-    let spoiled = CORPUS.find(({ tab }) => differ(
-      renderedByRuns(tab, oneElementRuns(tab.body.content.length), spoil), docTabToMarkdown(tab)));
+    let spoiled = CORPUS.find(({ tab }) =>
+      differ(
+        renderedByRuns(tab, oneElementRuns(tab.body.content.length), spoil),
+        docTabToMarkdown(tab),
+      ),
+    );
     expect(spoiled?.name, `no tab renders otherwise without ${field}`).toBeDefined();
   });
 
@@ -467,9 +560,17 @@ describe("the carry", () => {
         for (let run = 0; run + 1 < bounds.length; run++) {
           deepFreeze([carry.continuedListLevels, ...carry.listNumbers.values()]);
           let before = structuredClone(plainOf(carry));
-          let rendered = renderRun(frozen.body.content.slice(bounds[run], bounds[run + 1]),
-            frozen, carry, deepFreeze({ mdStart: joined.markdown.length }));
-          expectSame(plainOf(carry), before, () => `${name}: the carry after run ${run} is rendered`);
+          let rendered = renderRun(
+            frozen.body.content.slice(bounds[run], bounds[run + 1]),
+            frozen,
+            carry,
+            deepFreeze({ mdStart: joined.markdown.length }),
+          );
+          expectSame(
+            plainOf(carry),
+            before,
+            () => `${name}: the carry after run ${run} is rendered`,
+          );
           appendRun(joined, rendered);
           advanceCarry(carry, rendered.summary);
         }
@@ -481,8 +582,11 @@ describe("the carry", () => {
   // Each run entered with a carry rebuilt from the JSON of the one kept before it.
   it("a carry kept as plain data is the same carry", () => {
     for (let { name, tab } of CORPUS) {
-      let chain = renderedByRuns(tab, oneElementRuns(tab.body.content.length),
-        carry => JSON.parse(JSON.stringify(carry)) as PlainCarry);
+      let chain = renderedByRuns(
+        tab,
+        oneElementRuns(tab.body.content.length),
+        (carry) => JSON.parse(JSON.stringify(carry)) as PlainCarry,
+      );
       expectSameRendering(chain, docTabToMarkdown(tab), name);
     }
   });
@@ -492,18 +596,27 @@ describe("a run's summary and its keys", () => {
   // The summary and keys written out: the properties below would pass an over-specific key.
   it("says what a run leads with, shows, counts and leaves", () => {
     let noted: BlockSpec = { runs: ["f", { footnote: { id: "f1", number: "5" } }, "\n"] };
-    let tab = buildTab([
-      item("a", "N", 1), item("b", "N"), item("c", "N", 1), para("d"), item("e", "N", 1),
-      { table: [[cellOf(item("f", "N"), item("g", "N", 1), noted)]] }, item("h", "B"),
-      { runs: ["i\n"], namedStyleType: "SUBTITLE" }, item("j", "none"),
-    ], {
-      N: {
-        listProperties: {
-          nestingLevels: [{ glyphType: "DECIMAL", startNumber: 3 }, { glyphType: "DECIMAL" }],
+    let tab = buildTab(
+      [
+        item("a", "N", 1),
+        item("b", "N"),
+        item("c", "N", 1),
+        para("d"),
+        item("e", "N", 1),
+        { table: [[cellOf(item("f", "N"), item("g", "N", 1), noted)]] },
+        item("h", "B"),
+        { runs: ["i\n"], namedStyleType: "SUBTITLE" },
+        item("j", "none"),
+      ],
+      {
+        N: {
+          listProperties: {
+            nestingLevels: [{ glyphType: "DECIMAL", startNumber: 3 }, { glyphType: "DECIMAL" }],
+          },
         },
+        B: { listProperties: { nestingLevels: [{ glyphSymbol: "●" }] } },
       },
-      B: { listProperties: { nestingLevels: [{ glyphSymbol: "●" }] } },
-    });
+    );
     let summaryOf = (from: number, to: number, of = tab) =>
       renderRun(of.body.content.slice(from, to), of, initialCarry(), { mdStart: 0 }).summary;
     let first = { listId: "N", level: 0, start: 3 };
@@ -511,33 +624,62 @@ describe("a run's summary and its keys", () => {
 
     // The opening section break writes nothing.
     expect(summaryOf(0, 1)).toEqual({
-      emits: false, counters: [], footnotes: 0, numberedFootnotes: 0, listIds: [],
-      subtitle: false, levels: { lead: false, fixed: [] }, lists: {},
+      emits: false,
+      counters: [],
+      footnotes: 0,
+      numberedFootnotes: 0,
+      listIds: [],
+      subtitle: false,
+      levels: { lead: false, fixed: [] },
+      lists: {},
     });
     // Three items of one list: each level's first leading item shows the carried number.
     let items = summaryOf(1, 4);
     expect(items).toEqual({
-      emits: true, firstWrites: "paragraph", lead: { listId: "N", levels: [second, first] },
-      counters: [], footnotes: 0, numberedFootnotes: 0, listIds: ["N"], subtitle: false,
-      lastWrites: "text", endListId: "N", levels: { lead: true, min: 0, tail: [true, true] },
+      emits: true,
+      firstWrites: "paragraph",
+      lead: { listId: "N", levels: [second, first] },
+      counters: [],
+      footnotes: 0,
+      numberedFootnotes: 0,
+      listIds: ["N"],
+      subtitle: false,
+      lastWrites: "text",
+      endListId: "N",
+      levels: { lead: true, min: 0, tail: [true, true] },
       lists: { N: { keep: 1, add: 1, start: 3, tail: [1] } },
     });
     // Paragraph, item, table reopening the list, bulleted item: level 2 shown before level 1
     // counts.
     let mixed = summaryOf(4, 8);
     expect(mixed).toEqual({
-      emits: true, firstWrites: "paragraph", counters: [second, first], footnotes: 1,
-      numberedFootnotes: 1, listIds: ["B", "N"], subtitle: false, lastWrites: "text",
-      endListId: "B", levels: { lead: false, fixed: [true] },
+      emits: true,
+      firstWrites: "paragraph",
+      counters: [second, first],
+      footnotes: 1,
+      numberedFootnotes: 1,
+      listIds: ["B", "N"],
+      subtitle: false,
+      lastWrites: "text",
+      endListId: "B",
+      levels: { lead: false, fixed: [true] },
       lists: {
-        N: { keep: 1, add: 1, start: 3, tail: [1] }, B: { keep: 1, add: 0, start: 1, tail: [] },
+        N: { keep: 1, add: 1, start: 3, tail: [1] },
+        B: { keep: 1, add: 0, start: 1, tail: [] },
       },
     });
     // A leading item and then a structure: nothing is continued after it.
     expect(summaryOf(5, 7)).toEqual({
-      emits: true, firstWrites: "paragraph", lead: { listId: "N", levels: [second] },
-      counters: [first], footnotes: 1, numberedFootnotes: 1, listIds: ["N"], subtitle: false,
-      lastWrites: "protected", levels: { lead: false, fixed: [] },
+      emits: true,
+      firstWrites: "paragraph",
+      lead: { listId: "N", levels: [second] },
+      counters: [first],
+      footnotes: 1,
+      numberedFootnotes: 1,
+      listIds: ["N"],
+      subtitle: false,
+      lastWrites: "protected",
+      levels: { lead: false, fixed: [] },
       lists: { N: { keep: 1, add: 1, start: 3, tail: [1] } },
     });
     // A table alone: what the run writes first is a structure.
@@ -547,25 +689,40 @@ describe("a run's summary and its keys", () => {
     expect(summaryOf(9, 10).lead).toEqual({ listId: "none", levels: [] });
     // A level is said once, however many of the run's items show its number.
     let another = { listId: "A", level: 0, start: 1 };
-    let repeats = buildTab([
-      item("a", "N"), item("b", "N"), para("c"), item("d", "N"), para("e"), item("f", "N"),
-      para("g"), item("h", "A"),
-    ], { ...tab.lists, A: { listProperties: { nestingLevels: [{ glyphType: "DECIMAL" }] } } });
+    let repeats = buildTab(
+      [
+        item("a", "N"),
+        item("b", "N"),
+        para("c"),
+        item("d", "N"),
+        para("e"),
+        item("f", "N"),
+        para("g"),
+        item("h", "A"),
+      ],
+      { ...tab.lists, A: { listProperties: { nestingLevels: [{ glyphType: "DECIMAL" }] } } },
+    );
     expect(summaryOf(1, 3, repeats).lead).toEqual({ listId: "N", levels: [first] });
     expect(summaryOf(3, 7, repeats).counters).toEqual([first]);
     let both = summaryOf(5, 9, repeats);
     expect(both.counters).toEqual([first, another]);
 
     let carry: PlainCarry = {
-      hasOutput: true, abutsProtected: false, previousListId: "N",
-      continuedListLevels: [true, true], listNumbers: { N: [7, 2] }, footnoteBase: 0,
+      hasOutput: true,
+      abutsProtected: false,
+      previousListId: "N",
+      continuedListLevels: [true, true],
+      listNumbers: { N: [7, 2] },
+      footnoteBase: 0,
     };
     // Continued at both levels: the items show `1.`, not what the first level's start gives.
     expect(keyOf(items, carry)).toBe('{"n":{"N":{"0":0}}}');
-    expect(keyOf(items, { ...carry, previousListId: "B" }))
-      .toBe('{"n":{"N":{"0":7,"1":2}},"s":true}');
-    expect(keyOf(mixed, { ...carry, footnoteBase: 4 }))
-      .toBe('{"f":4,"n":{"N":{"0":7,"1":2}},"s":true}');
+    expect(keyOf(items, { ...carry, previousListId: "B" })).toBe(
+      '{"n":{"N":{"0":7,"1":2}},"s":true}',
+    );
+    expect(keyOf(mixed, { ...carry, footnoteBase: 4 })).toBe(
+      '{"f":4,"n":{"N":{"0":7,"1":2}},"s":true}',
+    );
     // A leading item that shows `1.` and a later one that shows the number carried.
     let twice = buildTab([item("a", "N"), para("b"), item("c", "N")], tab.lists);
     let { summary } = renderRun(twice.body.content, twice, initialCarry(), { mdStart: 0 });
@@ -574,8 +731,9 @@ describe("a run's summary and its keys", () => {
     // Carried at 0, the leading item shows `1.` continued or not: the number alone is the key.
     expect(keyOf(summary, { ...carry, listNumbers: { N: [0] } })).toBe('{"n":{"N":{"0":0}}}');
     // The lists of a key are in the order of their ids, not the order the run shows them in.
-    expect(keyOf(both, { ...carry, listNumbers: { N: [7], A: [4] } }))
-      .toBe('{"n":{"A":{"0":4},"N":{"0":7}},"s":true}');
+    expect(keyOf(both, { ...carry, listNumbers: { N: [7], A: [4] } })).toBe(
+      '{"n":{"A":{"0":4},"N":{"0":7}},"s":true}',
+    );
     // A run that writes nothing shows nothing of a carry and moves nothing of it.
     expect(keyOf(summaryOf(0, 1), carry)).toBe("");
     let pass = carryOf(carry);
@@ -596,10 +754,17 @@ describe("a run's summary and its keys", () => {
 
     // A list named as something every object inherits is a list like any other.
     for (let listId of ["constructor", "__proto__", "toString"]) {
-      let named = buildTab([
-        item("a", listId), item("b", listId, 1), para("c"), item("d", listId), para("e"),
-        item("f", listId),
-      ], { [listId]: tab.lists.N });
+      let named = buildTab(
+        [
+          item("a", listId),
+          item("b", listId, 1),
+          para("c"),
+          item("d", listId),
+          para("e"),
+          item("f", listId),
+        ],
+        { [listId]: tab.lists.N },
+      );
       let last = named.body.content.slice(-1);
       let { summary: one } = renderRun(last, named, initialCarry(), { mdStart: 0 });
       for (let number of [4, 7]) {
@@ -608,8 +773,9 @@ describe("a run's summary and its keys", () => {
         expect(rendered.markdown).toBe(`\n${number + 1}. f\n`);
         expect(keyOf(one, numbered)).toBe(`{"n":{"${listId}":{"0":${number}}},"s":true}`);
         expect(Object.entries(rendered.carry.listNumbers)).toEqual([[listId, [number + 1]]]);
-        expect(Object.entries(advancedCopy(numbered, one).listNumbers))
-          .toEqual([[listId, [number + 1]]]);
+        expect(Object.entries(advancedCopy(numbered, one).listNumbers)).toEqual([
+          [listId, [number + 1]],
+        ]);
       }
       expect(runContextKey(one, { lists: {} })).toBe(`{"lists":{"${listId}":null}}`);
       expectRendersByRuns(named, `a list named ${listId}`, "every", { stored: true });
@@ -617,20 +783,24 @@ describe("a run's summary and its keys", () => {
 
     // A numbered footnote's text is a whole number: not zero-padded, a word, empty or missing.
     let notedBy = (...numbers: (string | undefined)[]) => {
-      let { body } = buildTab([{
-        runs: [
-          ...numbers.map((number, at) => ({ footnote: { id: `n${at}`, number: number ?? "" } })),
-          "\n",
-        ],
-      }]);
+      let { body } = buildTab([
+        {
+          runs: [
+            ...numbers.map((number, at) => ({ footnote: { id: `n${at}`, number: number ?? "" } })),
+            "\n",
+          ],
+        },
+      ]);
       let paragraph = body.content[1];
       for (let [at, { footnoteReference }] of paragraph.paragraph!.elements.entries()) {
         if (numbers[at] === undefined) delete footnoteReference?.footnoteNumber;
       }
       return renderRun([paragraph], tab, initialCarry(), { mdStart: 0 }).summary;
     };
-    expect(notedBy("007", "-3", "x", "", undefined))
-      .toMatchObject({ footnotes: 5, numberedFootnotes: 1 });
+    expect(notedBy("007", "-3", "x", "", undefined)).toMatchObject({
+      footnotes: 5,
+      numberedFootnotes: 1,
+    });
     expect(notedBy("-3")).toMatchObject({ footnotes: 1, numberedFootnotes: 1 });
     let later = { ...carry, footnoteBase: 4 };
     expect(keyOf(notedBy("-3"), later)).toBe('{"f":4,"s":true}');
@@ -639,52 +809,66 @@ describe("a run's summary and its keys", () => {
       expect(keyOf(notedBy(number), later)).toBe('{"s":true}');
     }
 
-    expect(runContextKey(items, tab)).toBe('{"lists":{"N":{"listProperties":{"nestingLevels":' +
-      '[{"glyphType":"DECIMAL","startNumber":3},{"glyphType":"DECIMAL"}]}}}}');
+    expect(runContextKey(items, tab)).toBe(
+      '{"lists":{"N":{"listProperties":{"nestingLevels":' +
+        '[{"glyphType":"DECIMAL","startNumber":3},{"glyphType":"DECIMAL"}]}}}}',
+    );
     // A definition whose keys come in another order, at any depth, is the same definition.
-    expect(runContextKey(items, {
-      lists: {
-        N: {
-          listProperties: {
-            nestingLevels: [{ startNumber: 3, glyphType: "DECIMAL" }, { glyphType: "DECIMAL" }],
+    expect(
+      runContextKey(items, {
+        lists: {
+          N: {
+            listProperties: {
+              nestingLevels: [{ startNumber: 3, glyphType: "DECIMAL" }, { glyphType: "DECIMAL" }],
+            },
           },
         },
-      },
-    })).toBe(runContextKey(items, tab));
-    expect(runContextKey(summaryOf(8, 10), tab))
-      .toBe('{"lists":{"none":null},"subtitleItalic":true}');
+      }),
+    ).toBe(runContextKey(items, tab));
+    expect(runContextKey(summaryOf(8, 10), tab)).toBe(
+      '{"lists":{"none":null},"subtitleItalic":true}',
+    );
     expect(runContextKey(summaryOf(4, 5), tab)).toBe("");
   });
 
-  describe("the carry moved in place is the carry a copying advance gives, at every cut: a " +
-      "run's summary, the advance and the two keys agree with the renderer under any carry", () => {
-    it.each(RECORDINGS)("the recording $name", ({ tabs }) => {
-      let renderings = new Map<string, string>();
-      for (let { name, tab } of tabs) {
-        let { length } = tab.body.content;
-        storedByRuns(tab, oneElementRuns(length), `${name}, one element a run`, { renderings });
-        for (let bounds of everyCutInTwo(length)) {
-          storedByRuns(tab, bounds, `${name}, cut in two at element ${bounds[1]}`, { renderings });
+  describe(
+    "the carry moved in place is the carry a copying advance gives, at every cut: a " +
+      "run's summary, the advance and the two keys agree with the renderer under any carry",
+    () => {
+      it.each(RECORDINGS)("the recording $name", ({ tabs }) => {
+        let renderings = new Map<string, string>();
+        for (let { name, tab } of tabs) {
+          let { length } = tab.body.content;
+          storedByRuns(tab, oneElementRuns(length), `${name}, one element a run`, { renderings });
+          for (let bounds of everyCutInTwo(length)) {
+            storedByRuns(tab, bounds, `${name}, cut in two at element ${bounds[1]}`, {
+              renderings,
+            });
+          }
         }
-      }
-    });
+      });
 
-    it.each(Array.from({ length: 12 }, (_, shard) => shard))("fuzzed tabs, shard %i", shard => {
-      let renderings = new Map<string, string>();
-      for (let { name, tab } of shard === 0 ? FUZZED_FIRST : fuzzedTabs(FUZZED_SEED + shard, 100)) {
-        let { length } = tab.body.content;
-        expect(length, name).toBeLessThanOrEqual(64);
-        storedByRuns(tab, oneElementRuns(length), `${name}, one element a run`, { renderings });
-        for (let bounds of everyCutInTwo(length)) {
-          storedByRuns(tab, bounds, `${name}, cut in two at element ${bounds[1]}`, { renderings });
+      it.each(Array.from({ length: 12 }, (_, shard) => shard))("fuzzed tabs, shard %i", (shard) => {
+        let renderings = new Map<string, string>();
+        for (let { name, tab } of shard === 0
+          ? FUZZED_FIRST
+          : fuzzedTabs(FUZZED_SEED + shard, 100)) {
+          let { length } = tab.body.content;
+          expect(length, name).toBeLessThanOrEqual(64);
+          storedByRuns(tab, oneElementRuns(length), `${name}, one element a run`, { renderings });
+          for (let bounds of everyCutInTwo(length)) {
+            storedByRuns(tab, bounds, `${name}, cut in two at element ${bounds[1]}`, {
+              renderings,
+            });
+          }
         }
-      }
-    });
+      });
 
-    it.each(LARGE)("the large tab, one element a run: $name", ({ name, tab }) => {
-      storedByRuns(tab, oneElementRuns(tab.body.content.length), `${name}, one element a run`);
-    });
-  });
+      it.each(LARGE)("the large tab, one element a run: $name", ({ name, tab }) => {
+        storedByRuns(tab, oneElementRuns(tab.body.content.length), `${name}, one element a run`);
+      });
+    },
+  );
 
   // Teeth: rendering again from a carry rebuilt from its own key would pass a leaking summary.
   describe("a run's summary is the same whatever is carried into it", () => {
@@ -699,7 +883,8 @@ describe("a run's summary and its keys", () => {
     };
     let leaks: Leak[] = [
       {
-        field: "lead.levels without the levels the carry continues", corpus: TEETH,
+        field: "lead.levels without the levels the carry continues",
+        corpus: TEETH,
         leak: (summary, carry) => {
           let { lead } = summary;
           if (!lead || lead.listId !== carry.previousListId) return summary;
@@ -708,43 +893,60 @@ describe("a run's summary and its keys", () => {
         },
       },
       {
-        field: "counters without the levels the carry holds no number for", corpus: TEETH,
+        field: "counters without the levels the carry holds no number for",
+        corpus: TEETH,
         leak: (summary, carry) => ({
           ...summary,
-          counters: summary.counters.filter(({ listId, level }) =>
-            typeof carry.listNumbers[listId]?.[level] === "number"),
+          counters: summary.counters.filter(
+            ({ listId, level }) => typeof carry.listNumbers[listId]?.[level] === "number",
+          ),
         }),
       },
       {
-        field: "lists[id].add plus the number the carry holds", corpus: TEETH,
+        field: "lists[id].add plus the number the carry holds",
+        corpus: TEETH,
         leak: (summary, carry) => ({
           ...summary,
-          lists: Object.fromEntries(Object.entries(summary.lists).map(([listId, effect]) =>
-            [listId, {
-              ...effect, add: effect.add + (carry.listNumbers[listId]?.[effect.keep - 1] ?? 0),
-            }])),
+          lists: Object.fromEntries(
+            Object.entries(summary.lists).map(([listId, effect]) => [
+              listId,
+              {
+                ...effect,
+                add: effect.add + (carry.listNumbers[listId]?.[effect.keep - 1] ?? 0),
+              },
+            ]),
+          ),
         }),
       },
       {
-        field: "footnotes plus the carry's footnote base", corpus: TEETH,
+        field: "footnotes plus the carry's footnote base",
+        corpus: TEETH,
         leak: (summary, carry) => ({
-          ...summary, footnotes: summary.footnotes + carry.footnoteBase,
+          ...summary,
+          footnotes: summary.footnotes + carry.footnoteBase,
         }),
       },
       {
-        field: "levels with the carry's continued levels copied in", corpus: TEETH,
-        leak: (summary, carry) => !summary.levels.lead ? summary : {
-          ...summary,
-          levels: {
-            lead: false,
-            fixed: [
-              ...Array.from({ length: summary.levels.min }, (_, level) =>
-                carry.previousListId === summary.lead?.listId &&
-                  !!carry.continuedListLevels[level]),
-              ...summary.levels.tail,
-            ],
-          },
-        },
+        field: "levels with the carry's continued levels copied in",
+        corpus: TEETH,
+        leak: (summary, carry) =>
+          !summary.levels.lead
+            ? summary
+            : {
+                ...summary,
+                levels: {
+                  lead: false,
+                  fixed: [
+                    ...Array.from(
+                      { length: summary.levels.min },
+                      (_, level) =>
+                        carry.previousListId === summary.lead?.listId &&
+                        !!carry.continuedListLevels[level],
+                    ),
+                    ...summary.levels.tail,
+                  ],
+                },
+              },
       },
     ];
     it.each(leaks)("and not with $field", ({ corpus, leak }) => {
@@ -764,8 +966,11 @@ describe("a run's summary and its keys", () => {
         let key = runCarryKey(summary, entered);
         let again = carryOf(carry);
         advanceCarry(again, decoded);
-        if (!sameCarry(plainOf(again), after) || runCarryKey(decoded, entered) !== key ||
-            runContextKey(decoded, tab) !== runContextKey(summary, tab)) {
+        if (
+          !sameCarry(plainOf(again), after) ||
+          runCarryKey(decoded, entered) !== key ||
+          runContextKey(decoded, tab) !== runContextKey(summary, tab)
+        ) {
           expect.fail(`${name}: a summary decoded from JSON says another carry or key`);
         }
         // A key is text: the empty string, or JSON that says the same when written again.
@@ -782,7 +987,7 @@ describe("a run's summary and its keys", () => {
       expect(firstFailing([...TEETH, ...FUZZED_FIRST], {})).toBeUndefined();
     });
 
-    it.each(["s", "n", "l", "f"] as const)("without %s, a tab fails", field => {
+    it.each(["s", "n", "l", "f"] as const)("without %s, a tab fails", (field) => {
       let failing = firstFailing([...TEETH, ...FUZZED_FIRST], { carryKeyOf: keyWithout(field) });
       expect(failing, `no tab fails a key without ${field}`).toBeDefined();
     });
@@ -791,9 +996,13 @@ describe("a run's summary and its keys", () => {
   // The teeth of the advance and of the ownership `storedByRuns` holds at every run.
   describe("every part of the carry is moved, and nothing else of it", () => {
     it.each([
-      "hasOutput", "abutsProtected", "previousListId", "continuedListLevels", "listNumbers",
+      "hasOutput",
+      "abutsProtected",
+      "previousListId",
+      "continuedListLevels",
+      "listNumbers",
       "footnoteBase",
-    ] as const)("with %s left as it was, a tab fails", part => {
+    ] as const)("with %s left as it was, a tab fails", (part) => {
       let failing = firstFailing(TEETH, { advance: advanceWithout(part) });
       expect(failing, `no tab fails an advance that leaves ${part}`).toBeDefined();
     });
@@ -815,10 +1024,11 @@ describe("a run's summary and its keys", () => {
     let opening = (kind: string) =>
       FUZZED_FIRST.filter(({ name }) => name.includes(`opening section break: ${kind}`));
     // An opening section break with a start index of 0 and with none, and another right after it.
-    let starts = (kind: string) => opening(kind).filter(({ tab }) => {
-      let [first, second] = tab.body.content;
-      return !!first.sectionBreak && !!second.sectionBreak;
-    });
+    let starts = (kind: string) =>
+      opening(kind).filter(({ tab }) => {
+        let [first, second] = tab.body.content;
+        return !!first.sectionBreak && !!second.sectionBreak;
+      });
     expect(starts("a start index of 0").length).toBeGreaterThan(0);
     expect(starts("no start index").length).toBeGreaterThan(0);
     expect(opening("none").length).toBeGreaterThan(0);
@@ -838,8 +1048,9 @@ describe("a run's summary and its keys", () => {
   it("a carry that differs only in what a run does not show has the same key", () => {
     let [list, interrupted] = LARGE;
     let whole = keysOf(list.tab);
-    expect(new Set(whole.carries.map(carry => JSON.stringify(carry))).size)
-      .toBeGreaterThanOrEqual(list.tab.body.content.length);
+    expect(
+      new Set(whole.carries.map((carry) => JSON.stringify(carry))).size,
+    ).toBeGreaterThanOrEqual(list.tab.body.content.length);
     expect(new Set(whole.keys).size).toBeLessThanOrEqual(8);
 
     // An item put in near the start renumbers the rest; keys hold no index, so neither does the
@@ -853,10 +1064,14 @@ describe("a run's summary and its keys", () => {
     let before = keysOf(interrupted.tab).keys;
     let after = keysOf(longer).keys;
     let changed = before.flatMap((key, element) =>
-      element >= at && after[element + 1] !== key ? [element] : []);
+      element >= at && after[element + 1] !== key ? [element] : [],
+    );
     // An item opens a stretch of the list where the element before it is not an item.
-    let opens = content.flatMap(({ paragraph }, element) => element >= at && paragraph?.bullet &&
-      !content[element - 1].paragraph?.bullet ? [element] : []);
+    let opens = content.flatMap(({ paragraph }, element) =>
+      element >= at && paragraph?.bullet && !content[element - 1].paragraph?.bullet
+        ? [element]
+        : [],
+    );
     expect(opens.length).toBeGreaterThanOrEqual(380);
     expect(changed).toEqual(opens);
     expect(after.slice(0, at)).toEqual(before.slice(0, at));
@@ -880,12 +1095,20 @@ describe("a run's summary and its keys", () => {
 
   it("namedListIds names the lists of the body, of cells and of tables in cells", () => {
     let tab = buildTab([
-      item("one", "b"), para("two"), item("three", "a"), item("four", "b"),
+      item("one", "b"),
+      para("two"),
+      item("three", "a"),
+      item("four", "b"),
       {
-        table: [[cellOf(
-          item("five", "c"), { table: [[cellOf(item("six", "d"), item("seven", "a"))]] },
-          para("eight"),
-        )]],
+        table: [
+          [
+            cellOf(
+              item("five", "c"),
+              { table: [[cellOf(item("six", "d"), item("seven", "a"))]] },
+              para("eight"),
+            ),
+          ],
+        ],
       },
     ]);
     expect(namedListIds(tab.body.content)).toEqual(["a", "b", "c", "d"]);
@@ -906,8 +1129,10 @@ describe("a run's summary and its keys", () => {
 
   describe("a second carry beside a pass's own", () => {
     /** The tabs the walk beside is made over, with the summaries of their elements. */
-    const BESIDE = [...CORPUS, ...fuzzedTabs(FUZZED_SEED, 40)]
-      .map(({ name, tab }) => ({ name, summaries: summariesOf(tab) }));
+    const BESIDE = [...CORPUS, ...fuzzedTabs(FUZZED_SEED, 40)].map(({ name, tab }) => ({
+      name,
+      summaries: summariesOf(tab),
+    }));
     const SEEDS = [1, 2, 3];
 
     it("is the same exactly where a copy of it is", () => {
@@ -915,7 +1140,10 @@ describe("a run's summary and its keys", () => {
       for (let { name, summaries } of BESIDE) {
         for (let seed of SEEDS) {
           let walk = walkedBeside(
-            `${name}, seed ${seed}`, summaries, listBeside(summaries.length, seed));
+            `${name}, seed ${seed}`,
+            summaries,
+            listBeside(summaries.length, seed),
+          );
           seen.same += walk.same;
           seen.apart += walk.apart;
           seen.settled ||= walk.settled;
@@ -941,18 +1169,27 @@ describe("a run's summary and its keys", () => {
     it("costs the lists a run counts in, on both sides", () => {
       let summaries = listedSummaries();
       expect(summaries.length).toBe(4_001);
-      let ours = countedCarry(initialCarry()), apart = countedCarry(initialCarry());
+      let ours = countedCarry(initialCarry()),
+        apart = countedCarry(initialCarry());
       let beside = new CarryBeside(ours, apart);
       beside.advanceOurs(summaries[0]);
       beside.advanceTheirs(summaries[0]);
       beside.advanceTheirs(summaries[1]);
-      let most = 0, settled = 0;
+      let most = 0,
+        settled = 0;
       for (let summary of summaries.slice(1)) {
-        most = Math.max(most, touchedBy(() => {
-          beside.advanceOurs(summary);
-          beside.advanceTheirs(summary);
-        }));
-        if (touchedBy(() => { if (beside.same()) settled++; }) !== 0) {
+        most = Math.max(
+          most,
+          touchedBy(() => {
+            beside.advanceOurs(summary);
+            beside.advanceTheirs(summary);
+          }),
+        );
+        if (
+          touchedBy(() => {
+            if (beside.same()) settled++;
+          }) !== 0
+        ) {
           expect.fail("same() read an entry of the numbers");
         }
       }
@@ -967,10 +1204,13 @@ describe("a run's summary and its keys", () => {
     // a move that listed or copied what is apart would cost the lists so far.
     it("that holds every list apart costs no more", () => {
       let summaries = listedSummaries();
-      let ours = countedCarry(initialCarry()), apart = countedCarry(initialCarry());
+      let ours = countedCarry(initialCarry()),
+        apart = countedCarry(initialCarry());
       let beside = new CarryBeside(ours, apart);
       let last = summaries.length - 500;
-      let most = 0, listed = 0, sizes: number[] = [];
+      let most = 0,
+        listed = 0,
+        sizes: number[] = [];
       for (let [run, summary] of summaries.entries()) {
         let moved = touchedBy(() => {
           beside.advanceOurs(summary);
@@ -978,7 +1218,11 @@ describe("a run's summary and its keys", () => {
           if (Object.keys(summary.lists).length > 0) beside.advanceTheirs(summary);
         });
         let same: boolean | undefined;
-        if (touchedBy(() => { same = beside.same(); }) !== 0) {
+        if (
+          touchedBy(() => {
+            same = beside.same();
+          }) !== 0
+        ) {
           expect.fail("same() read an entry of the numbers");
         }
         if (same !== (run === 0)) expect.fail(`same() is ${same} after run ${run}`);
@@ -1000,8 +1244,11 @@ describe("a run's summary and its keys", () => {
 
   it("sameCarry compares two carries part for part", () => {
     let carry: PlainCarry = {
-      hasOutput: true, abutsProtected: false, previousListId: "L",
-      continuedListLevels: [true, false, true], listNumbers: { L: [3, null, 2], M: [1] },
+      hasOutput: true,
+      abutsProtected: false,
+      previousListId: "L",
+      continuedListLevels: [true, false, true],
+      listNumbers: { L: [3, null, 2], M: [1] },
       footnoteBase: 4,
     };
     let apart = JSON.parse(JSON.stringify(carry)) as PlainCarry;

@@ -1,7 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import type { GoogleDocsTab, ParagraphElement, StructuralElement } from "../src/docs-api";
 import {
-  CHIP_PLACEHOLDER, isGoogleDocsStrippedCharacter, loneChipCopy, wholeFootnoteNumber,
+  CHIP_PLACEHOLDER,
+  isGoogleDocsStrippedCharacter,
+  loneChipCopy,
+  wholeFootnoteNumber,
 } from "../src/docs-content";
 import { docTabToMarkdown } from "../src/markdown-converter";
 import { buildTab } from "./doc-fixture";
@@ -17,7 +20,7 @@ const FOOTNOTE = { footnote: { id: "footnote-1", number: "1" } };
 
 /** Turn the date chip of a paragraph into an inline image, which the fixture has no part for. */
 function dateToImage(elements: ParagraphElement[]): void {
-  let image = elements.find(element => element.dateElement);
+  let image = elements.find((element) => element.dateElement);
   if (!image) throw new Error("Expected a date chip");
   delete image.dateElement;
   image.inlineObjectElement = { inlineObjectId: "image-1" };
@@ -25,7 +28,9 @@ function dateToImage(elements: ParagraphElement[]): void {
 
 /** A cell's paragraphs, what to change in the first of them, and what `loneChipCopy` says. */
 type Case = [
-  name: string, paragraphs: ParagraphSpec[], copy: Copy,
+  name: string,
+  paragraphs: ParagraphSpec[],
+  copy: Copy,
   adjust?: (elements: ParagraphElement[]) => void,
 ];
 
@@ -46,7 +51,11 @@ const CASES: Case[] = [
   ["a placeholder with a space after it", [{ runs: [`${CHIP_PLACEHOLDER} \n`] }], "unseen"],
   // More than one element that is not text.
   ["two person chips", [{ runs: [PERSON, PERSON, "\n"] }], "nothing"],
-  ["a person chip, a date chip and a rich link", [{ runs: [PERSON, DATE, RICH_LINK, "\n"] }], "nothing"],
+  [
+    "a person chip, a date chip and a rich link",
+    [{ runs: [PERSON, DATE, RICH_LINK, "\n"] }],
+    "nothing",
+  ],
   ["two person chips with a space between them", [{ runs: [PERSON, " ", PERSON, "\n"] }], "unseen"],
   ["a dropdown and a person chip", [{ runs: [DROPDOWN, PERSON, "\n"] }], "unseen"],
   ["a person chip and an inline image", [{ runs: [PERSON, DATE, "\n"] }], "unseen", dateToImage],
@@ -65,10 +74,12 @@ const CASES: Case[] = [
 /** A tab whose one table has the case's cell first, and the content of that cell. */
 function tabOf([, paragraphs, , adjust]: Case): { tab: GoogleDocsTab; cell: StructuralElement[] } {
   let tab = buildTab([
-    { runs: ["\n"] }, { table: [[{ paragraphs }, "plain\n"]] }, { runs: ["\n"] },
+    { runs: ["\n"] },
+    { table: [[{ paragraphs }, "plain\n"]] },
+    { runs: ["\n"] },
   ]);
-  let cell = tab.body.content.find(element => element.table)
-    ?.table?.tableRows?.[0]?.tableCells?.[0]?.content;
+  let cell = tab.body.content.find((element) => element.table)?.table?.tableRows?.[0]
+    ?.tableCells?.[0]?.content;
   if (!cell) throw new Error("Expected a table cell");
   let first = cell[0]?.paragraph;
   if (adjust && first) adjust(first.elements);
@@ -88,8 +99,12 @@ describe("isGoogleDocsStrippedCharacter", () => {
     // The private use area, which holds the chip placeholder.
     expect([0xdfff, 0xe000, 0xf8ff, 0xf900].map(stripped)).toEqual([false, true, true, false]);
     expect(stripped(CHIP_PLACEHOLDER.charCodeAt(0))).toBe(true);
-    expect(["a", " ", "\u00e9", "\u00a0"].map(text => stripped(text.charCodeAt(0))))
-      .toEqual([false, false, false, false]);
+    expect(["a", " ", "\u00e9", "\u00a0"].map((text) => stripped(text.charCodeAt(0)))).toEqual([
+      false,
+      false,
+      false,
+      false,
+    ]);
   });
 });
 
@@ -100,11 +115,17 @@ describe("loneChipCopy", () => {
     expect(said).toEqual(CASES.map(([name, , copy]): [string, Copy] => [name, copy]));
     // Every answer is reached by some case.
     expect(new Set(said.map(([, copy]) => copy))).toEqual(
-      new Set([undefined, "dropdown", "placeholder", "nothing", "unseen"]));
+      new Set([undefined, "dropdown", "placeholder", "nothing", "unseen"]),
+    );
     // Content that is not one paragraph has no answer, whatever it is.
     expect(loneChipCopy([])).toBeUndefined();
-    expect(loneChipCopy(tabOf(["a table", [{ runs: ["\n"] }], undefined]).tab.body.content
-      .filter(element => element.table))).toBeUndefined();
+    expect(
+      loneChipCopy(
+        tabOf(["a table", [{ runs: ["\n"] }], undefined]).tab.body.content.filter(
+          (element) => element.table,
+        ),
+      ),
+    ).toBeUndefined();
   });
 
   it("agrees with the table map", () => {
@@ -114,8 +135,7 @@ describe("loneChipCopy", () => {
       let mapped = docTabToMarkdown(tab).sourceMap.tables[0].rows[0].cells[0];
 
       expect([entry[0], mapped.loneChip]).toEqual([entry[0], copy !== undefined]);
-      expect([entry[0], mapped.copies]).toEqual(
-        [entry[0], copy === "unseen" ? undefined : copy]);
+      expect([entry[0], mapped.copies]).toEqual([entry[0], copy === "unseen" ? undefined : copy]);
     }
   });
 });
@@ -123,7 +143,11 @@ describe("loneChipCopy", () => {
 describe("wholeFootnoteNumber", () => {
   it("says which footnote numbers are whole numbers", () => {
     let whole: [string, number][] = [
-      ["0", 0], ["1", 1], ["12", 12], ["-3", -3], ["999999999", 999_999_999],
+      ["0", 0],
+      ["1", 1],
+      ["12", 12],
+      ["-3", -3],
+      ["999999999", 999_999_999],
       ["-999999999", -999_999_999],
     ];
     for (let [text, number] of whole) {
@@ -132,7 +156,18 @@ describe("wholeFootnoteNumber", () => {
       expect(String(wholeFootnoteNumber(text))).toBe(text);
     }
     let others = [
-      undefined, "", "x", "007", "-0", "+1", "1.5", "1e3", " 2", "2 ", "\u0661", "1234567890",
+      undefined,
+      "",
+      "x",
+      "007",
+      "-0",
+      "+1",
+      "1.5",
+      "1e3",
+      " 2",
+      "2 ",
+      "\u0661",
+      "1234567890",
       "9007199254740993",
     ];
     for (let text of others) expect([text, wholeFootnoteNumber(text)]).toEqual([text, undefined]);

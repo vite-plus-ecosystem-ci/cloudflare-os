@@ -1,20 +1,32 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vite-plus/test";
 import type { ObservationDescription } from "@gadgets/workshop-shared/gatekeeper";
 import {
-  DriveFolderSessionCore, DriveSessionCore, MOVE_INTO_ITSELF, MOVE_SINGLE_FILE, driveFileToEntry,
+  DriveFolderSessionCore,
+  DriveSessionCore,
+  MOVE_INTO_ITSELF,
+  MOVE_SINGLE_FILE,
+  driveFileToEntry,
   requireDriveBindingScope,
   type CommentPageReader,
 } from "../src/drive-session";
+import { readFolderLocation, readFolderRoot, type FolderLocation } from "../src/drive-folder-scope";
 import {
-  readFolderLocation, readFolderRoot, type FolderLocation,
-} from "../src/drive-folder-scope";
-import {
-  DriveApiRequestError, FOLDER_MIME_TYPE, SHORTCUT_MIME_TYPE, type DriveApi, type DriveCorpus,
-  type DriveCommentList, type DriveCommentRecord, type DriveFile, type DriveListFilesOptions,
+  DriveApiRequestError,
+  FOLDER_MIME_TYPE,
+  SHORTCUT_MIME_TYPE,
+  type DriveApi,
+  type DriveCorpus,
+  type DriveCommentList,
+  type DriveCommentRecord,
+  type DriveFile,
+  type DriveListFilesOptions,
   type DriveScopeNode,
 } from "../src/drive-api";
 import type {
-  DriveBindingAccess, DriveComment, DriveListOptions, DriveSearchQuery,
+  DriveBindingAccess,
+  DriveComment,
+  DriveListOptions,
+  DriveSearchQuery,
 } from "../src/drive-types";
 
 const docMime = "application/vnd.google-apps.document";
@@ -35,26 +47,31 @@ const file = (overrides: Partial<DriveFile> = {}): DriveFile => ({
   ...overrides,
 });
 
-function core(overrides: {
-  scope?: { kind: "account" } | { kind: "file"; fileId: string };
-  access?: DriveBindingAccess;
-  files?: DriveFile[];
-  getFile?: (id: string) => Promise<DriveFile>;
-  listFiles?: (options: DriveListFilesOptions) => Promise<{
-    files: DriveFile[];
-    nextPageToken?: string;
-  }>;
-  getScopeNodes?: (ids: readonly string[]) => Promise<(DriveScopeNode | undefined)[]>;
-  canComment?: (id: string) => Promise<boolean>;
-  canShare?: (id: string) => Promise<boolean>;
-  listComments?: (id: string, options?: { pageToken?: string }) => Promise<DriveCommentList>;
-  authorize?: (description: ObservationDescription) => Promise<void>;
-  findNamed?: DriveApi["findNamed"];
-} = {}) {
-  let listFiles = vi.fn(overrides.listFiles ?? (async () => ({ files: overrides.files ?? [file()] })));
+function core(
+  overrides: {
+    scope?: { kind: "account" } | { kind: "file"; fileId: string };
+    access?: DriveBindingAccess;
+    files?: DriveFile[];
+    getFile?: (id: string) => Promise<DriveFile>;
+    listFiles?: (options: DriveListFilesOptions) => Promise<{
+      files: DriveFile[];
+      nextPageToken?: string;
+    }>;
+    getScopeNodes?: (ids: readonly string[]) => Promise<(DriveScopeNode | undefined)[]>;
+    canComment?: (id: string) => Promise<boolean>;
+    canShare?: (id: string) => Promise<boolean>;
+    listComments?: (id: string, options?: { pageToken?: string }) => Promise<DriveCommentList>;
+    authorize?: (description: ObservationDescription) => Promise<void>;
+    findNamed?: DriveApi["findNamed"];
+  } = {},
+) {
+  let listFiles = vi.fn(
+    overrides.listFiles ?? (async () => ({ files: overrides.files ?? [file()] })),
+  );
   let getFile = vi.fn(overrides.getFile ?? (async (id: string) => file({ id })));
-  let getScopeNodes = vi.fn(overrides.getScopeNodes ??
-    (async (ids: readonly string[]) => ids.map(() => undefined)));
+  let getScopeNodes = vi.fn(
+    overrides.getScopeNodes ?? (async (ids: readonly string[]) => ids.map(() => undefined)),
+  );
   let canComment = vi.fn(overrides.canComment ?? (async () => true));
   let canShare = vi.fn(overrides.canShare ?? (async () => true));
   let listComments = vi.fn(overrides.listComments ?? (async () => ({ comments: [] })));
@@ -63,7 +80,13 @@ function core(overrides: {
   let events: string[] = [];
   let session = new DriveSessionCore({
     api: {
-      listFiles, getFile, getScopeNodes, findShortcut, canComment, canShare, listComments,
+      listFiles,
+      getFile,
+      getScopeNodes,
+      findShortcut,
+      canComment,
+      canShare,
+      listComments,
       findNamed: overrides.findNamed ?? (async () => []),
     },
     scope: overrides.scope ?? { kind: "account" },
@@ -75,21 +98,36 @@ function core(overrides: {
     },
   });
   return {
-    session, listFiles, getFile, getScopeNodes, canComment, canShare, listComments, authorizations,
+    session,
+    listFiles,
+    getFile,
+    getScopeNodes,
+    canComment,
+    canShare,
+    listComments,
+    authorizations,
     events,
   };
 }
 
 const folder = (id: string, overrides: Partial<DriveFile> = {}): DriveFile =>
-  file({ id, name: id, mimeType: FOLDER_MIME_TYPE, trashed: false,
-    capabilities: { canListChildren: true }, ...overrides });
+  file({
+    id,
+    name: id,
+    mimeType: FOLDER_MIME_TYPE,
+    trashed: false,
+    capabilities: { canListChildren: true },
+    ...overrides,
+  });
 
 const child = (id: string, parent: string, overrides: Partial<DriveFile> = {}): DriveFile =>
   file({ id, name: id, parents: [parent], trashed: false, ...overrides });
 
 /** What the connected account may do with a move's file or destination, or a rename's file, by ID. */
-type MoveAbilities =
-  Record<string, Pick<DriveScopeNode, "canAddChildren" | "canMoveItemWithinDrive" | "canRename">>;
+type MoveAbilities = Record<
+  string,
+  Pick<DriveScopeNode, "canAddChildren" | "canMoveItemWithinDrive" | "canRename">
+>;
 
 /** The account's own My Drive root: a folder with no parent, outside every shared drive. */
 const MY_ROOT = "my-root";
@@ -101,27 +139,35 @@ const MY_ROOT = "my-root";
  * that node's own ID; the batch knows no alias.
  */
 function tree(nodes: DriveFile[], abilities: MoveAbilities = {}) {
-  let byId = new Map(nodes.map(node => [node.id, node]));
+  let byId = new Map(nodes.map((node) => [node.id, node]));
   let scopeNode = (found: DriveFile): DriveScopeNode => ({
     id: found.id,
     ...(found.mimeType ? { mimeType: found.mimeType } : {}),
     ...(found.parents ? { parents: found.parents } : {}),
     ...(found.driveId ? { driveId: found.driveId } : {}),
     ...(found.trashed === undefined ? {} : { trashed: found.trashed }),
-    ...(found.capabilities?.canListChildren === undefined ? {} : {
-      canListChildren: found.capabilities.canListChildren,
-    }),
-    ...(found.shortcutDetails?.targetId ? { shortcutTargetId: found.shortcutDetails.targetId } : {}),
+    ...(found.capabilities?.canListChildren === undefined
+      ? {}
+      : {
+          canListChildren: found.capabilities.canListChildren,
+        }),
+    ...(found.shortcutDetails?.targetId
+      ? { shortcutTargetId: found.shortcutDetails.targetId }
+      : {}),
     ...abilities[found.id],
   });
   return {
     byId,
     /** As Drive's query answers it: an untrashed shortcut in the folder, in the corpus asked. */
     findShortcut: async (folderId: string, targetId: string, corpus: DriveCorpus) => {
-      let found = [...byId.values()].find(node =>
-        node.mimeType === SHORTCUT_MIME_TYPE && node.trashed === false &&
-        node.parents?.includes(folderId) && node.shortcutDetails?.targetId === targetId &&
-        (corpus.kind === "drive" ? node.driveId === corpus.driveId : node.driveId === undefined));
+      let found = [...byId.values()].find(
+        (node) =>
+          node.mimeType === SHORTCUT_MIME_TYPE &&
+          node.trashed === false &&
+          node.parents?.includes(folderId) &&
+          node.shortcutDetails?.targetId === targetId &&
+          (corpus.kind === "drive" ? node.driveId === corpus.driveId : node.driveId === undefined),
+      );
       return found && scopeNode(found);
     },
     getFile: async (id: string) => {
@@ -129,32 +175,43 @@ function tree(nodes: DriveFile[], abilities: MoveAbilities = {}) {
       if (!found) throw new DriveApiRequestError(404);
       return found;
     },
-    getScopeNodes: async (ids: readonly string[]) => ids.map((id): DriveScopeNode | undefined => {
-      let found = byId.get(id);
-      return found && scopeNode(found);
-    }),
+    getScopeNodes: async (ids: readonly string[]) =>
+      ids.map((id): DriveScopeNode | undefined => {
+        let found = byId.get(id);
+        return found && scopeNode(found);
+      }),
   };
 }
 
 /** A comment someone else wrote, as Drive lists it. */
 const record = (id: string): DriveCommentRecord => ({
-  id, content: `Comment ${id}`, author: { displayName: "Ada", me: false },
-  createdTime: "2026-10-20T10:00:00.000Z", resolved: false, deleted: false, replies: [],
+  id,
+  content: `Comment ${id}`,
+  author: { displayName: "Ada", me: false },
+  createdTime: "2026-10-20T10:00:00.000Z",
+  resolved: false,
+  deleted: false,
+  replies: [],
 });
 /** That comment as a listing shows it. */
 const shown = (comment: DriveCommentRecord): DriveComment => ({
-  id: comment.id, author: { displayName: comment.author.displayName, me: comment.author.me },
-  text: comment.content, createdTime: new Date(comment.createdTime), resolved: comment.resolved,
+  id: comment.id,
+  author: { displayName: comment.author.displayName, me: comment.author.me },
+  text: comment.content,
+  createdTime: new Date(comment.createdTime),
+  resolved: comment.resolved,
   replies: [],
 });
 /** Pages comments through as Drive lists them, with nothing queued to show. */
-const plainPages: CommentPageReader = async fetch => {
+const plainPages: CommentPageReader = async (fetch) => {
   let { comments, nextPageToken } = await fetch();
   return { comments: comments.map(shown), ...(nextPageToken ? { nextPageToken } : {}) };
 };
 /** The same pages, each said to show a queued comment that quotes the file as a Google Doc. */
-const quotingPages: CommentPageReader = async fetch =>
-  ({ ...(await plainPages(fetch)), quotesDocument: true });
+const quotingPages: CommentPageReader = async (fetch) => ({
+  ...(await plainPages(fetch)),
+  quotesDocument: true,
+});
 
 /** What the account must be able to do with a move's file, and with its destination. */
 const movable = { canMoveItemWithinDrive: true };
@@ -195,17 +252,20 @@ const MOVE_CHECK = "Check Google Drive move";
 
 /** What one authorization was titled and what it reported. */
 const reports = (authorizations: ObservationDescription[]) =>
-  authorizations.map(entry => [entry.title, entry.subresources]);
-
+  authorizations.map((entry) => [entry.title, entry.subresources]);
 
 describe("Drive metadata mapping", () => {
   it("maps the complete declared metadata shape without provider-only fields", () => {
-    expect(driveFileToEntry(file({
-      size: "123",
-      parents: ["folder-1"],
-      owners: [{ displayName: "Ada", emailAddress: "ada@example.com" }],
-      webViewLink: "https://drive.google.com/open?id=file-1",
-    }))).toEqual({
+    expect(
+      driveFileToEntry(
+        file({
+          size: "123",
+          parents: ["folder-1"],
+          owners: [{ displayName: "Ada", emailAddress: "ada@example.com" }],
+          webViewLink: "https://drive.google.com/open?id=file-1",
+        }),
+      ),
+    ).toEqual({
       id: "file-1",
       name: "Quarterly plan",
       mimeType: "application/pdf",
@@ -219,10 +279,12 @@ describe("Drive metadata mapping", () => {
   });
 
   it("omits owner metadata for shared-drive entries", () => {
-    let entry = driveFileToEntry(file({
-      driveId: "drive-1",
-      owners: [{ displayName: "Unexpected owner", emailAddress: "owner@example.com" }],
-    }));
+    let entry = driveFileToEntry(
+      file({
+        driveId: "drive-1",
+        owners: [{ displayName: "Unexpected owner", emailAddress: "owner@example.com" }],
+      }),
+    );
     expect(entry.driveId).toBe("drive-1");
     expect(entry).not.toHaveProperty("owner");
   });
@@ -241,13 +303,16 @@ describe("Drive metadata mapping", () => {
 // through every narrow check and be served as the whole account.
 describe("requireDriveBindingScope", () => {
   it("refuses a binding scope from an older model", () => {
-    expect(() => requireDriveBindingScope({ kind: "sharedDrive", driveId: "drive-1" } as never))
-      .toThrow(/predates the current folder resource/);
+    expect(() =>
+      requireDriveBindingScope({ kind: "sharedDrive", driveId: "drive-1" } as never),
+    ).toThrow(/predates the current folder resource/);
   });
 
   it("passes each supported scope through", () => {
     for (const scope of [
-      { kind: "account" }, { kind: "folder", folderId: "f" }, { kind: "file", fileId: "x" },
+      { kind: "account" },
+      { kind: "folder", folderId: "f" },
+      { kind: "file", fileId: "x" },
     ] as const) {
       expect(requireDriveBindingScope(scope)).toBe(scope);
     }
@@ -261,7 +326,7 @@ describe("Drive session scope", () => {
     });
     let page = await (await session.list()).next();
 
-    expect(page?.map(entry => entry.id)).toEqual(["file-1", "file-2"]);
+    expect(page?.map((entry) => entry.id)).toEqual(["file-1", "file-2"]);
     expect(listFiles).toHaveBeenCalledWith(expect.objectContaining({ corpus: { kind: "user" } }));
     expect(authorizations).toHaveLength(1);
     expectReported(authorizations[0], ["drive/file/file-1", "drive/file/file-2"]);
@@ -274,21 +339,26 @@ describe("Drive session scope", () => {
     let cursor = await session.search({ namePrefix: "missing" });
     await expect(cursor.next()).resolves.toBeNull();
 
-    expect(authorizations).toEqual([expect.objectContaining({
-      title: "Read Google Drive metadata",
-      description: expect.stringContaining('name starts with "missing"'),
-    })]);
+    expect(authorizations).toEqual([
+      expect.objectContaining({
+        title: "Read Google Drive metadata",
+        description: expect.stringContaining('name starts with "missing"'),
+      }),
+    ]);
     expectReported(authorizations[0], []);
     expect(events).toEqual(["authorize"]);
   });
 
   it("propagates missing OAuth scopes without recording a file-access observation", async () => {
     let { session, authorizations } = core({
-      getFile: async () => { throw new DriveApiRequestError(403, "insufficientPermissions"); },
+      getFile: async () => {
+        throw new DriveApiRequestError(403, "insufficientPermissions");
+      },
     });
 
     await expect(session.getEntry("file-1")).rejects.toMatchObject({
-      status: 403, reason: "insufficientPermissions",
+      status: 403,
+      reason: "insufficientPermissions",
     });
     expect(authorizations).toEqual([]);
   });
@@ -296,7 +366,7 @@ describe("Drive session scope", () => {
   // A file unit proves only metadata access, so it cannot stand for "this account can list the
   // folder": a metadata-only observer would pass it vacuously.
   it("reports a listable parent folder as a folder subresource", async () => {
-    let { session, authorizations, events } = core({ getFile: async id => folder(id) });
+    let { session, authorizations, events } = core({ getFile: async (id) => folder(id) });
 
     await session.list({ directParentId: "F" });
     expect(authorizations).toHaveLength(1);
@@ -306,11 +376,12 @@ describe("Drive session scope", () => {
 
   it("reports nothing for a live parent folder this account cannot list", async () => {
     let { session, authorizations, events } = core({
-      getFile: async id => folder(id, { capabilities: { canListChildren: false } }),
+      getFile: async (id) => folder(id, { capabilities: { canListChildren: false } }),
     });
 
-    await expect(session.list({ directParentId: "F" }))
-      .rejects.toThrow("directParentId must identify a folder whose children can be listed");
+    await expect(session.list({ directParentId: "F" })).rejects.toThrow(
+      "directParentId must identify a folder whose children can be listed",
+    );
     expect(authorizations).toHaveLength(1);
     expectReported(authorizations[0], []);
     expect(events).toEqual(["authorize"]);
@@ -320,10 +391,11 @@ describe("Drive session scope", () => {
     ["a non-folder", (id: string) => file({ id })],
     ["a trashed folder", (id: string) => folder(id, { trashed: true })],
   ])("refuses %s parent as an objective disclosure", async (_label, getFile) => {
-    let { session, authorizations, events } = core({ getFile: async id => getFile(id) });
+    let { session, authorizations, events } = core({ getFile: async (id) => getFile(id) });
 
-    await expect(session.list({ directParentId: "F" }))
-      .rejects.toThrow("directParentId must identify a folder whose children can be listed");
+    await expect(session.list({ directParentId: "F" })).rejects.toThrow(
+      "directParentId must identify a folder whose children can be listed",
+    );
     expect(authorizations).toHaveLength(1);
     expectReported(authorizations[0], ["drive/file/F"]);
     expect(events).toEqual(["authorize"]);
@@ -333,8 +405,10 @@ describe("Drive session scope", () => {
   // which is the opposite of the narrowing the caller asked for.
   it.each([
     ["list", (session: DriveSessionCore) => session.list({ directParentId: "   " })],
-    ["search", (session: DriveSessionCore) =>
-      session.search({ namePrefix: "plan", directParentId: "   " })],
+    [
+      "search",
+      (session: DriveSessionCore) => session.search({ namePrefix: "plan", directParentId: "   " }),
+    ],
   ])("refuses a blank parent on %s", async (_label, read) => {
     let { session, listFiles, getFile, events } = core();
 
@@ -350,21 +424,23 @@ describe("Drive session scope", () => {
   it("refuses child folders on an account search", async () => {
     let { session, listFiles, events } = core();
 
-    await expect(session.search({ namePrefix: "plan", childFolderIds: ["A"] } as DriveSearchQuery))
-      .rejects.toThrow(/childFolderIds is not accepted/);
+    await expect(
+      session.search({ namePrefix: "plan", childFolderIds: ["A"] } as DriveSearchQuery),
+    ).rejects.toThrow(/childFolderIds is not accepted/);
     expect(listFiles).not.toHaveBeenCalled();
     expect(events).toEqual([]);
   });
 
   it("ends a search cleanly after an earlier page disclosed results", async () => {
     let { session, listFiles } = core({
-      listFiles: async options => options.pageToken === "page-2"
-        ? { files: [] }
-        : { files: [file()], nextPageToken: "page-2" },
+      listFiles: async (options) =>
+        options.pageToken === "page-2"
+          ? { files: [] }
+          : { files: [file()], nextPageToken: "page-2" },
     });
 
     let cursor = await session.search({ namePrefix: "Quarterly" });
-    expect((await cursor.next())?.map(entry => entry.id)).toEqual(["file-1"]);
+    expect((await cursor.next())?.map((entry) => entry.id)).toEqual(["file-1"]);
     await expect(cursor.next()).resolves.toBeNull();
     expect(listFiles).toHaveBeenCalledTimes(2);
   });
@@ -378,11 +454,12 @@ describe("Drive session scope", () => {
   it("lists an exact-file binding without scanning the connected account", async () => {
     let { session, listFiles, getFile, authorizations } = core({
       scope: { kind: "file", fileId: "file-1" },
-      getFile: async id => file({ id, trashed: false }),
+      getFile: async (id) => file({ id, trashed: false }),
     });
 
-    await expect((await session.list()).next())
-      .resolves.toEqual([expect.objectContaining({ id: "file-1" })]);
+    await expect((await session.list()).next()).resolves.toEqual([
+      expect.objectContaining({ id: "file-1" }),
+    ]);
     expect(getFile).toHaveBeenCalledWith("file-1");
     expect(listFiles).not.toHaveBeenCalled();
     expect(authorizations).toHaveLength(1);
@@ -416,8 +493,9 @@ describe("Drive session scope", () => {
       getFile: async () => file({ trashed: true }),
     });
 
-    await expect(session.getEntry("file-1")).resolves
-      .toEqual(expect.objectContaining({ id: "file-1" }));
+    await expect(session.getEntry("file-1")).resolves.toEqual(
+      expect.objectContaining({ id: "file-1" }),
+    );
     expect(authorizations).toHaveLength(1);
     expectReported(authorizations[0], ["drive/file/file-1"]);
   });
@@ -453,30 +531,29 @@ describe("Drive session scope", () => {
 
     let readWrite = core({ scope: { kind: "file", fileId: "file-1" }, access: "write" });
     await expect(readWrite.session.getScope()).resolves.toEqual({
-      kind: "file", fileId: "file-1", name: "Quarterly plan", access: "write",
+      kind: "file",
+      fileId: "file-1",
+      name: "Quarterly plan",
+      access: "write",
     });
     expect(readWrite.authorizations).toHaveLength(1);
     expectReported(readWrite.authorizations[0], ["drive/file/file-1"]);
   });
 });
 
-
 describe("Drive native sessions", () => {
   it.each([
     ["account Doc", { kind: "account" } as const, docMime, "Google Doc"],
     ["account Sheet", { kind: "account" } as const, sheetMime, "Google Sheet"],
-    ["exact-file Doc", { kind: "file", fileId: "file-1" } as const,
-      docMime, "Google Doc"],
-    ["exact-file Sheet", { kind: "file", fileId: "file-1" } as const,
-      sheetMime, "Google Sheet"],
+    ["exact-file Doc", { kind: "file", fileId: "file-1" } as const, docMime, "Google Doc"],
+    ["exact-file Sheet", { kind: "file", fileId: "file-1" } as const, sheetMime, "Google Sheet"],
   ])("opens an in-scope native %s", async (_name, scope, mimeType, description) => {
     let { session, getFile } = core({
       scope,
-      getFile: async id => file({ id, mimeType }),
+      getFile: async (id) => file({ id, mimeType }),
     });
 
-    await expect(session.openNativeFile("file-1", mimeType, description))
-      .resolves.toBe("file-1");
+    await expect(session.openNativeFile("file-1", mimeType, description)).resolves.toBe("file-1");
     expect(getFile).toHaveBeenCalledWith("file-1");
   });
 
@@ -485,31 +562,38 @@ describe("Drive native sessions", () => {
       getFile: async () => file({ id: "file-2", mimeType: docMime }),
     });
 
-    await expect(session.openNativeFile("file-1", docMime, "Google Doc"))
-      .rejects.toThrow(/outside this Drive binding/);
+    await expect(session.openNativeFile("file-1", docMime, "Google Doc")).rejects.toThrow(
+      /outside this Drive binding/,
+    );
     expect(authorizations).toEqual([]);
   });
 
-  it.each([403, 404])("reports no requirement for an account-scope %s probe", async status => {
+  it.each([403, 404])("reports no requirement for an account-scope %s probe", async (status) => {
     let { session, authorizations, events } = core({
-      getFile: async () => { throw new DriveApiRequestError(status); },
+      getFile: async () => {
+        throw new DriveApiRequestError(status);
+      },
     });
 
-    await expect(session.openNativeFile("file-1", docMime, "Google Doc"))
-      .rejects.toThrow("The requested Drive file is unavailable to the connected account.");
+    await expect(session.openNativeFile("file-1", docMime, "Google Doc")).rejects.toThrow(
+      "The requested Drive file is unavailable to the connected account.",
+    );
     expect(events).toEqual(["authorize"]);
-    expect(authorizations).toEqual([{
-      title: "Check Google Drive file access",
-      description: "Check whether the connected account can access a Drive file.",
-      subresources: [],
-    }]);
+    expect(authorizations).toEqual([
+      {
+        title: "Check Google Drive file access",
+        description: "Check whether the connected account can access a Drive file.",
+        subresources: [],
+      },
+    ]);
   });
 
   it("rejects another exact-file ID before calling Google", async () => {
     let { session, getFile } = core({ scope: { kind: "file", fileId: "file-1" } });
 
-    await expect(session.openNativeFile("file-2", docMime, "Google Doc"))
-      .rejects.toThrow(/outside this Drive binding/);
+    await expect(session.openNativeFile("file-2", docMime, "Google Doc")).rejects.toThrow(
+      /outside this Drive binding/,
+    );
     expect(getFile).not.toHaveBeenCalled();
   });
 
@@ -520,40 +604,46 @@ describe("Drive native sessions", () => {
     ["shortcut", "application/vnd.google-apps.shortcut", { targetId: "target-1" }],
   ])("observes a %s before rejecting its MIME type", async (_name, mimeType, shortcutDetails) => {
     let { session, authorizations, events } = core({
-      getFile: async id => file({ id, mimeType, shortcutDetails }),
+      getFile: async (id) => file({ id, mimeType, shortcutDetails }),
     });
 
-    await expect(session.openNativeFile("file-1", docMime, "Google Doc"))
-      .rejects.toThrow(/not a Google Doc/);
+    await expect(session.openNativeFile("file-1", docMime, "Google Doc")).rejects.toThrow(
+      /not a Google Doc/,
+    );
     expect(authorizations).toHaveLength(1);
     expectReported(authorizations[0], ["drive/file/file-1"]);
     expect(events).toEqual(["authorize"]);
   });
 
   it("never follows a shortcut target implicitly", async () => {
-    let getFile = vi.fn(async (id: string) => file({
-      id,
-      mimeType: "application/vnd.google-apps.shortcut",
-      shortcutDetails: { targetId: "target-1", targetMimeType: docMime },
-    }));
+    let getFile = vi.fn(async (id: string) =>
+      file({
+        id,
+        mimeType: "application/vnd.google-apps.shortcut",
+        shortcutDetails: { targetId: "target-1", targetMimeType: docMime },
+      }),
+    );
     let { session } = core({ getFile });
 
-    await expect(session.openNativeFile("shortcut-1", docMime, "Google Doc"))
-      .rejects.toThrow(/not a Google Doc/);
+    await expect(session.openNativeFile("shortcut-1", docMime, "Google Doc")).rejects.toThrow(
+      /not a Google Doc/,
+    );
     expect(getFile).toHaveBeenCalledTimes(1);
     expect(getFile).toHaveBeenCalledWith("shortcut-1");
   });
 
   it("reports the opened file's Drive metadata", async () => {
     let { session, authorizations } = core({
-      getFile: async id => file({ id, mimeType: docMime }),
+      getFile: async (id) => file({ id, mimeType: docMime }),
     });
 
     await session.openNativeFile("file-1", docMime, "Google Doc");
 
-    expect(authorizations).toEqual([expect.objectContaining({
-      title: "Open Google Doc from Google Drive",
-    })]);
+    expect(authorizations).toEqual([
+      expect.objectContaining({
+        title: "Open Google Doc from Google Drive",
+      }),
+    ]);
     expectReported(authorizations[0], ["drive/file/file-1"]);
   });
 
@@ -563,24 +653,54 @@ describe("Drive native sessions", () => {
   it.each([
     ["account Doc", { kind: "account" } as const, docMime, {}, "docs/document/file-1"],
     ["account Sheet", { kind: "account" } as const, sheetMime, {}, "sheets/spreadsheet/file-1"],
-    ["account PDF", { kind: "account" } as const, pdfMime, { content: true },
-      "drive/content/file-1"],
-    ["account CSV", { kind: "account" } as const, "text/csv", { content: true },
-      "drive/content/file-1"],
-    ["exact-file Doc", { kind: "file", fileId: "file-1" } as const,
-      docMime, {}, "docs/document/file-1"],
-    ["exact-file PDF", { kind: "file", fileId: "file-1" } as const,
-      pdfMime, { content: true }, "drive/content/file-1"],
+    [
+      "account PDF",
+      { kind: "account" } as const,
+      pdfMime,
+      { content: true },
+      "drive/content/file-1",
+    ],
+    [
+      "account CSV",
+      { kind: "account" } as const,
+      "text/csv",
+      { content: true },
+      "drive/content/file-1",
+    ],
+    [
+      "exact-file Doc",
+      { kind: "file", fileId: "file-1" } as const,
+      docMime,
+      {},
+      "docs/document/file-1",
+    ],
+    [
+      "exact-file PDF",
+      { kind: "file", fileId: "file-1" } as const,
+      pdfMime,
+      { content: true },
+      "drive/content/file-1",
+    ],
   ])("reports only what an %s read reads", async (_name, scope, mimeType, options, expected) => {
     let { session, authorizations } = core({ scope });
 
-    await expect(session.nativeRead("file-1", mimeType, options)(
-      async () => "content",
-      value => ({ title: "Read file", description: `Read ${value}.` }),
-    )).resolves.toBe("content");
-    expect(authorizations).toEqual([{
-      title: "Read file", description: "Read content.", subresources: [expected],
-    }]);
+    await expect(
+      session.nativeRead(
+        "file-1",
+        mimeType,
+        options,
+      )(
+        async () => "content",
+        (value) => ({ title: "Read file", description: `Read ${value}.` }),
+      ),
+    ).resolves.toBe("content");
+    expect(authorizations).toEqual([
+      {
+        title: "Read file",
+        description: "Read content.",
+        subresources: [expected],
+      },
+    ]);
   });
 
   // Only a content read downloads a file through Drive, so any other read of a file with no
@@ -588,17 +708,24 @@ describe("Drive native sessions", () => {
   it("refuses a read of a non-native file that is not a content read", () => {
     let { session } = core();
 
-    expect(() => session.nativeRead("file-1", pdfMime))
-      .toThrow("Google Drive has no native read of application/pdf files.");
+    expect(() => session.nativeRead("file-1", pdfMime)).toThrow(
+      "Google Drive has no native read of application/pdf files.",
+    );
   });
 
   it("withholds a native read's value when authorization is denied", async () => {
-    let { session } = core({ authorize: async () => { throw new Error("denied"); } });
+    let { session } = core({
+      authorize: async () => {
+        throw new Error("denied");
+      },
+    });
 
-    await expect(session.nativeRead("file-1", docMime)(
-      async () => "content",
-      () => ({ title: "Read file", description: "Read content." }),
-    )).rejects.toThrow("denied");
+    await expect(
+      session.nativeRead("file-1", docMime)(
+        async () => "content",
+        () => ({ title: "Read file", description: "Read content." }),
+      ),
+    ).rejects.toThrow("denied");
   });
 });
 
@@ -611,19 +738,23 @@ describe("Drive search validation", () => {
   it("requires strict RFC 3339 timestamps and an increasing range", async () => {
     let { session } = core();
     await expect(session.search({ modifiedAfter: "yesterday" })).rejects.toThrow(/RFC 3339/);
-    await expect(session.search({
-      modifiedAfter: "2026-02-01T00:00:00Z",
-      modifiedBefore: "2026-01-01T00:00:00Z",
-    })).rejects.toThrow(/modifiedAfter.*modifiedBefore/);
+    await expect(
+      session.search({
+        modifiedAfter: "2026-02-01T00:00:00Z",
+        modifiedBefore: "2026-01-01T00:00:00Z",
+      }),
+    ).rejects.toThrow(/modifiedAfter.*modifiedBefore/);
   });
 
   it("uses Drive relevance order only for full-text search", async () => {
     let { session, listFiles } = core({ files: [file({ id: "local" })] });
     await (await session.search({ fullTextContains: "budget" })).next();
-    expect(listFiles).toHaveBeenCalledWith(expect.objectContaining({
-      orderBy: null,
-      corpus: { kind: "user" },
-    }));
+    expect(listFiles).toHaveBeenCalledWith(
+      expect.objectContaining({
+        orderBy: null,
+        corpus: { kind: "user" },
+      }),
+    );
   });
 
   it("rejects search on a file-scoped binding without listing", async () => {
@@ -661,7 +792,6 @@ describe("Drive observation authorization", () => {
   });
 });
 
-
 describe("positioned Drive folder session", () => {
   const root = folder("R", { parents: ["above"] });
   const nested = folder("A", { parents: ["R"] });
@@ -670,28 +800,30 @@ describe("positioned Drive folder session", () => {
   const foreignDoc = child("X", "U", { mimeType: docMime });
 
   function positioned(
-      nodes: DriveFile[],
-      location: FolderLocation = { folderIds: ["R"] },
-      listFiles?: (query: DriveListFilesOptions) => Promise<{
-        files: DriveFile[];
-        nextPageToken?: string;
-      }>,
-      overrides: {
-        canComment?: (id: string) => Promise<boolean>;
-        canShare?: (id: string) => Promise<boolean>;
-        listComments?: (id: string, options?: { pageToken?: string }) => Promise<DriveCommentList>;
-        access?: DriveBindingAccess;
-        abilities?: MoveAbilities;
-        /** Runs before each batched scope read is answered, given the IDs it asks for. */
-        beforeScopeRead?: (ids: readonly string[], provider: ReturnType<typeof tree>) => void;
-        /** Runs after each batched scope read is answered, with how many were answered so far. */
-        afterScopeRead?: (reads: number, provider: ReturnType<typeof tree>) => void;
-        /** Told of each refused file, as `DriveFolderSessionCoreOptions.refused` is. */
-        refused?: (
-          fileId: string, file: DriveScopeNode | undefined, path: readonly DriveScopeNode[],
-        ) => Promise<void>;
-        findNamed?: DriveApi["findNamed"];
-      } = {},
+    nodes: DriveFile[],
+    location: FolderLocation = { folderIds: ["R"] },
+    listFiles?: (query: DriveListFilesOptions) => Promise<{
+      files: DriveFile[];
+      nextPageToken?: string;
+    }>,
+    overrides: {
+      canComment?: (id: string) => Promise<boolean>;
+      canShare?: (id: string) => Promise<boolean>;
+      listComments?: (id: string, options?: { pageToken?: string }) => Promise<DriveCommentList>;
+      access?: DriveBindingAccess;
+      abilities?: MoveAbilities;
+      /** Runs before each batched scope read is answered, given the IDs it asks for. */
+      beforeScopeRead?: (ids: readonly string[], provider: ReturnType<typeof tree>) => void;
+      /** Runs after each batched scope read is answered, with how many were answered so far. */
+      afterScopeRead?: (reads: number, provider: ReturnType<typeof tree>) => void;
+      /** Told of each refused file, as `DriveFolderSessionCoreOptions.refused` is. */
+      refused?: (
+        fileId: string,
+        file: DriveScopeNode | undefined,
+        path: readonly DriveScopeNode[],
+      ) => Promise<void>;
+      findNamed?: DriveApi["findNamed"];
+    } = {},
   ) {
     const provider = tree(nodes, overrides.abilities);
     const queries: DriveListFilesOptions[] = [];
@@ -704,22 +836,25 @@ describe("positioned Drive folder session", () => {
       api: {
         getFile,
         findShortcut,
-        getScopeNodes: async ids => {
+        getScopeNodes: async (ids) => {
           scopeBatches.push([...ids]);
           overrides.beforeScopeRead?.(ids, provider);
           const answered = await provider.getScopeNodes(ids);
           overrides.afterScopeRead?.(scopeBatches.length, provider);
           return answered;
         },
-        listFiles: async options => {
+        listFiles: async (options) => {
           let query = options ?? {};
           queries.push(query);
           if (listFiles) return listFiles(query);
           return {
-            files: nodes.filter(node =>
-              node.trashed === false && node.parents?.length === 1 &&
-              (query.directParentIds ?? []).includes(node.parents[0]) &&
-              node.mimeType !== FOLDER_MIME_TYPE),
+            files: nodes.filter(
+              (node) =>
+                node.trashed === false &&
+                node.parents?.length === 1 &&
+                (query.directParentIds ?? []).includes(node.parents[0]) &&
+                node.mimeType !== FOLDER_MIME_TYPE,
+            ),
           };
         },
         canComment: overrides.canComment ?? (async () => true),
@@ -729,14 +864,21 @@ describe("positioned Drive folder session", () => {
       },
       location,
       access: overrides.access ?? "read",
-      authorize: async description => {
+      authorize: async (description) => {
         authorizations.push(description);
         events.push("authorize");
       },
       ...(overrides.refused ? { refused: overrides.refused } : {}),
     });
     return {
-      session, provider, queries, authorizations, events, scopeBatches, getFile, findShortcut,
+      session,
+      provider,
+      queries,
+      authorizations,
+      events,
+      scopeBatches,
+      getFile,
+      findShortcut,
     };
   }
 
@@ -746,8 +888,9 @@ describe("positioned Drive folder session", () => {
     await expect((await session.list()).next()).resolves.toEqual([
       expect.objectContaining({ id: "D0", parentId: "R" }),
     ]);
-    await expect((await session.search({ fullTextContains: "invoice" })).next())
-      .resolves.toEqual([expect.objectContaining({ id: "D0" })]);
+    await expect((await session.search({ fullTextContains: "invoice" })).next()).resolves.toEqual([
+      expect.objectContaining({ id: "D0" }),
+    ]);
     expect(queries).toEqual([
       expect.objectContaining({ directParentIds: ["R"] }),
       expect.objectContaining({ directParentIds: ["R"], fullTextContains: "invoice" }),
@@ -796,19 +939,26 @@ describe("positioned Drive folder session", () => {
     await expect((await session.list()).next()).resolves.toEqual([
       expect.objectContaining({ id: "SD", driveId: "drive-1" }),
     ]);
-    expect(queries).toEqual([expect.objectContaining({
-      directParentIds: ["SR"], corpus: { kind: "drive", driveId: "drive-1" },
-    })]);
+    expect(queries).toEqual([
+      expect.objectContaining({
+        directParentIds: ["SR"],
+        corpus: { kind: "drive", driveId: "drive-1" },
+      }),
+    ]);
   });
 
   it("navigates one checked child at a time", async () => {
     const { session } = positioned([root, nested, directDoc, nestedDoc, foreignDoc]);
 
     await expect(session.getEntry("D1")).rejects.toThrow(/outside this Drive binding/);
-    await expect(session.openNativeFile("D1", docMime, "Google Doc"))
-      .rejects.toThrow(/outside this Drive binding/);
+    await expect(session.openNativeFile("D1", docMime, "Google Doc")).rejects.toThrow(
+      /outside this Drive binding/,
+    );
     const location = await session.openFolder("A");
-    const childSession = positioned([root, nested, directDoc, nestedDoc, foreignDoc], location).session;
+    const childSession = positioned(
+      [root, nested, directDoc, nestedDoc, foreignDoc],
+      location,
+    ).session;
     await expect(childSession.openNativeFile("D1", docMime, "Google Doc")).resolves.toBe("D1");
     await expect(childSession.getEntry("X")).rejects.toThrow(/outside this Drive binding/);
   });
@@ -831,15 +981,24 @@ describe("positioned Drive folder session", () => {
   it("reports the binding's access with a positioned folder's scope", async () => {
     const readOnly = positioned([root]);
     await expect(readOnly.session.getScope()).resolves.toEqual({
-      kind: "folder", folderId: "R", rootFolderId: "R", name: "R", access: "read",
+      kind: "folder",
+      folderId: "R",
+      rootFolderId: "R",
+      name: "R",
+      access: "read",
     });
     expect(readOnly.authorizations).toHaveLength(1);
     expectReported(readOnly.authorizations[0], ["drive/folder/R"]);
 
-    const readWrite =
-      positioned([root, nested], { folderIds: ["R", "A"] }, undefined, { access: "write" });
+    const readWrite = positioned([root, nested], { folderIds: ["R", "A"] }, undefined, {
+      access: "write",
+    });
     await expect(readWrite.session.getScope()).resolves.toEqual({
-      kind: "folder", folderId: "A", rootFolderId: "R", parentFolderId: "R", name: "A",
+      kind: "folder",
+      folderId: "A",
+      rootFolderId: "R",
+      parentFolderId: "R",
+      name: "A",
       access: "write",
     });
     expect(readWrite.authorizations).toHaveLength(1);
@@ -850,20 +1009,36 @@ describe("positioned Drive folder session", () => {
   // a native file as its own API names it, or the content of a file Drive downloads.
   it.each([
     ["Doc", directDoc, {}, ["drive/folder/R", "drive/file/D0", "docs/document/D0"]],
-    ["PDF", child("P", "R", { mimeType: pdfMime }), { content: true },
-      ["drive/folder/R", "drive/file/P", "drive/content/P"]],
-  ])("reports the folder, the child and what it reads on a %s read",
+    [
+      "PDF",
+      child("P", "R", { mimeType: pdfMime }),
+      { content: true },
+      ["drive/folder/R", "drive/file/P", "drive/content/P"],
+    ],
+  ])(
+    "reports the folder, the child and what it reads on a %s read",
     async (_name, target, options, expected) => {
       const { session, authorizations } = positioned([root, target]);
 
-      await expect(session.nativeRead(target.id, target.mimeType!, options)(
-        async () => "content",
-        value => ({ title: "Read file", description: `Read ${value}.` }),
-      )).resolves.toBe("content");
-      expect(authorizations).toEqual([{
-        title: "Read file", description: "Read content.", subresources: expected,
-      }]);
-    });
+      await expect(
+        session.nativeRead(
+          target.id,
+          target.mimeType!,
+          options,
+        )(
+          async () => "content",
+          (value) => ({ title: "Read file", description: `Read ${value}.` }),
+        ),
+      ).resolves.toBe("content");
+      expect(authorizations).toEqual([
+        {
+          title: "Read file",
+          description: "Read content.",
+          subresources: expected,
+        },
+      ]);
+    },
+  );
 
   it("reports an unopenable child, or nothing when the refusal is account-relative", async () => {
     const objective = positioned([root, directDoc]);
@@ -874,8 +1049,9 @@ describe("positioned Drive folder session", () => {
 
     const unlistable = folder("U", { parents: ["R"], capabilities: { canListChildren: false } });
     const accountRelative = positioned([root, unlistable]);
-    await expect(accountRelative.session.openFolder("U"))
-      .rejects.toThrow(/outside this Drive binding/);
+    await expect(accountRelative.session.openFolder("U")).rejects.toThrow(
+      /outside this Drive binding/,
+    );
     expect(accountRelative.authorizations).toHaveLength(1);
     expectReported(accountRelative.authorizations[0], []);
     expect(accountRelative.events).toEqual(["authorize"]);
@@ -902,8 +1078,9 @@ describe("positioned Drive folder session", () => {
     const { session } = positioned([root, trashed]);
 
     await expect(session.getEntry("T")).rejects.toThrow(/outside this Drive binding/);
-    await expect(session.openNativeFile("T", docMime, "Google Doc"))
-      .rejects.toThrow(/outside this Drive binding/);
+    await expect(session.openNativeFile("T", docMime, "Google Doc")).rejects.toThrow(
+      /outside this Drive binding/,
+    );
   });
 
   // Converting first would let a metadata failure answer whether the id is a direct child without
@@ -912,8 +1089,9 @@ describe("positioned Drive folder session", () => {
     const malformed = child("M", "R", { mimeType: undefined });
     const { session, authorizations, events } = positioned([root, malformed]);
 
-    await expect(session.getEntry("M")).rejects
-      .toThrow("Google Drive omitted required file mimeType");
+    await expect(session.getEntry("M")).rejects.toThrow(
+      "Google Drive omitted required file mimeType",
+    );
     expect(authorizations).toHaveLength(1);
     expectReported(authorizations[0], ["drive/folder/R", "drive/file/M"]);
     expect(events).toEqual(["authorize"]);
@@ -935,7 +1113,9 @@ describe("positioned Drive folder session", () => {
     const session = new DriveFolderSessionCore({
       api: {
         getScopeNodes: tree([root]).getScopeNodes,
-        getFile: async () => { throw new DriveApiRequestError(403, "insufficientPermissions"); },
+        getFile: async () => {
+          throw new DriveApiRequestError(403, "insufficientPermissions");
+        },
         findShortcut: async () => undefined,
         listFiles: async () => ({ files: [] }),
         canComment: async () => true,
@@ -945,24 +1125,30 @@ describe("positioned Drive folder session", () => {
       },
       location: { folderIds: ["R"] },
       access: "read",
-      authorize: async description => { authorizations.push(description); },
+      authorize: async (description) => {
+        authorizations.push(description);
+      },
     });
 
     await expect(session.getEntry("D0")).rejects.toMatchObject({
-      status: 403, reason: "insufficientPermissions",
+      status: 403,
+      reason: "insufficientPermissions",
     });
     expect(authorizations).toEqual([]);
   });
 
   it("authorizes an empty folder search against the positioned folder", async () => {
-    const { session, authorizations, events } =
-      positioned([root], undefined, async () => ({ files: [] }));
+    const { session, authorizations, events } = positioned([root], undefined, async () => ({
+      files: [],
+    }));
 
     await expect((await session.search({ namePrefix: "missing" })).next()).resolves.toBeNull();
-    expect(authorizations).toEqual([expect.objectContaining({
-      title: "Read Google Drive metadata",
-      description: expect.stringContaining('name starts with "missing"'),
-    })]);
+    expect(authorizations).toEqual([
+      expect.objectContaining({
+        title: "Read Google Drive metadata",
+        description: expect.stringContaining('name starts with "missing"'),
+      }),
+    ]);
     expectReported(authorizations[0], ["drive/folder/R"]);
     expect(events).toEqual(["authorize"]);
   });
@@ -972,12 +1158,22 @@ describe("positioned Drive folder session", () => {
   it("searches several proven child folders in one request", async () => {
     const second = folder("B", { parents: ["R"] });
     const secondDoc = child("D2", "B", { mimeType: docMime });
-    const { session, queries, authorizations, events } =
-      positioned([root, nested, second, nestedDoc, secondDoc]);
+    const { session, queries, authorizations, events } = positioned([
+      root,
+      nested,
+      second,
+      nestedDoc,
+      secondDoc,
+    ]);
 
-    await expect((await session.search({
-      namePrefix: "D", childFolderIds: ["A", "B"],
-    })).next()).resolves.toEqual([
+    await expect(
+      (
+        await session.search({
+          namePrefix: "D",
+          childFolderIds: ["A", "B"],
+        })
+      ).next(),
+    ).resolves.toEqual([
       expect.objectContaining({ id: "D1" }),
       expect.objectContaining({ id: "D2" }),
     ]);
@@ -986,30 +1182,42 @@ describe("positioned Drive folder session", () => {
     ]);
     expect(authorizations).toHaveLength(1);
     expectReported(authorizations[0], [
-      "drive/folder/R", "drive/folder/A", "drive/folder/B", "drive/file/D1", "drive/file/D2",
+      "drive/folder/R",
+      "drive/folder/A",
+      "drive/folder/B",
+      "drive/file/D1",
+      "drive/file/D2",
     ]);
     expect(events).toEqual(["authorize"]);
   });
 
   it("names every searched folder in the recorded description", async () => {
     const second = folder("B", { parents: ["R"] });
-    const { session, authorizations } =
-      positioned([root, nested, second, nestedDoc], undefined, async () => ({ files: [] }));
+    const { session, authorizations } = positioned(
+      [root, nested, second, nestedDoc],
+      undefined,
+      async () => ({ files: [] }),
+    );
 
-    await expect((await session.search({ namePrefix: "D", childFolderIds: ["A", "B"] })).next())
-      .resolves.toBeNull();
-    expect(authorizations).toEqual([expect.objectContaining({
-      description: expect.stringContaining("parents A, B"),
-    })]);
+    await expect(
+      (await session.search({ namePrefix: "D", childFolderIds: ["A", "B"] })).next(),
+    ).resolves.toBeNull();
+    expect(authorizations).toEqual([
+      expect.objectContaining({
+        description: expect.stringContaining("parents A, B"),
+      }),
+    ]);
     expectReported(authorizations[0], ["drive/folder/R", "drive/folder/A", "drive/folder/B"]);
   });
 
   it("refuses a page carrying a file from outside the named folders", async () => {
-    const { session } = positioned([root, nested, nestedDoc, foreignDoc], undefined,
-      async () => ({ files: [nestedDoc, foreignDoc] }));
+    const { session } = positioned([root, nested, nestedDoc, foreignDoc], undefined, async () => ({
+      files: [nestedDoc, foreignDoc],
+    }));
 
-    await expect((await session.search({ namePrefix: "D", childFolderIds: ["A"] })).next())
-      .rejects.toThrow(/outside this Drive binding/);
+    await expect(
+      (await session.search({ namePrefix: "D", childFolderIds: ["A"] })).next(),
+    ).rejects.toThrow(/outside this Drive binding/);
   });
 
   // Same laziness the positioned path has: an unpaged cursor must not disclose whether the named
@@ -1028,28 +1236,32 @@ describe("positioned Drive folder session", () => {
     const unlistable = folder("B", { parents: ["R"], capabilities: { canListChildren: false } });
     const { session, queries, authorizations, events } = positioned([root, unlistable]);
 
-    await expect((await session.search({ namePrefix: "D", childFolderIds: ["B"] })).next())
-      .rejects.toThrow(/outside this Drive binding/);
+    await expect(
+      (await session.search({ namePrefix: "D", childFolderIds: ["B"] })).next(),
+    ).rejects.toThrow(/outside this Drive binding/);
     expect(events).toEqual(["authorize"]);
     expectReported(authorizations[0], []);
     expect(queries).toEqual([]);
   });
 
-  it.each([[[]], [["  "]]])("refuses a child folder set naming nothing: %j", async folders => {
+  it.each([[[]], [["  "]]])("refuses a child folder set naming nothing: %j", async (folders) => {
     const { session } = positioned([root, nested]);
 
-    await expect(session.search({ namePrefix: "D", childFolderIds: folders }))
-      .rejects.toThrow(/must name at least one folder/);
+    await expect(session.search({ namePrefix: "D", childFolderIds: folders })).rejects.toThrow(
+      /must name at least one folder/,
+    );
   });
 
   // Synchronously, not from the first page: the cursor is already in the caller's hands by then.
   it("refuses more child folders than one query carries", async () => {
     const { session, queries } = positioned([root, nested]);
 
-    await expect(session.search({
-      namePrefix: "D",
-      childFolderIds: Array.from({ length: 51 }, (_, index) => `f${index}`),
-    })).rejects.toThrow(/at most 50 folders; search them in batches/);
+    await expect(
+      session.search({
+        namePrefix: "D",
+        childFolderIds: Array.from({ length: 51 }, (_, index) => `f${index}`),
+      }),
+    ).rejects.toThrow(/at most 50 folders; search them in batches/);
     expect(queries).toEqual([]);
   });
 
@@ -1058,8 +1270,9 @@ describe("positioned Drive folder session", () => {
   it("reports a non-folder named child before refusing it", async () => {
     const { session, authorizations, events } = positioned([root, directDoc]);
 
-    await expect((await session.search({ namePrefix: "D", childFolderIds: ["D0"] })).next())
-      .rejects.toThrow(/outside this Drive binding/);
+    await expect(
+      (await session.search({ namePrefix: "D", childFolderIds: ["D0"] })).next(),
+    ).rejects.toThrow(/outside this Drive binding/);
     expect(authorizations).toHaveLength(1);
     expectReported(authorizations[0], ["drive/folder/R", "drive/file/D0"]);
     expect(events).toEqual(["authorize"]);
@@ -1069,11 +1282,15 @@ describe("positioned Drive folder session", () => {
   // one page proves the path and the named folders once each side of the fetch, not three times.
   it("proves a page's scope once before the fetch and once after", async () => {
     const second = folder("B", { parents: ["R"] });
-    const { session, scopeBatches } =
-      positioned([root, nested, second, nestedDoc], undefined, async () => ({ files: [] }));
+    const { session, scopeBatches } = positioned(
+      [root, nested, second, nestedDoc],
+      undefined,
+      async () => ({ files: [] }),
+    );
 
-    await expect((await session.search({ namePrefix: "D", childFolderIds: ["A", "B"] })).next())
-      .resolves.toBeNull();
+    await expect(
+      (await session.search({ namePrefix: "D", childFolderIds: ["A", "B"] })).next(),
+    ).resolves.toBeNull();
     expect(scopeBatches).toEqual([["R"], ["A", "B"], ["R"], ["A", "B"]]);
   });
 
@@ -1084,8 +1301,13 @@ describe("positioned Drive folder session", () => {
       listComments: async () => ({ comments: [record("c1")] }),
     });
 
-    await expect(session.commentTarget("D0")).resolves.toEqual(
-      { fileId: "D0", name: "D0", mimeType: docMime, isFolder: false, folderIds: ["R"] });
+    await expect(session.commentTarget("D0")).resolves.toEqual({
+      fileId: "D0",
+      name: "D0",
+      mimeType: docMime,
+      isFolder: false,
+      folderIds: ["R"],
+    });
     expect(authorizations).toHaveLength(1);
     expect(authorizations[0]).toMatchObject({
       title: "Open Google Drive comments",
@@ -1093,8 +1315,9 @@ describe("positioned Drive folder session", () => {
     });
     expectReported(authorizations[0], ["drive/folder/R", "drive/file/D0"]);
 
-    await expect(session.commentPager("D0", plainPages).next())
-      .resolves.toEqual([shown(record("c1"))]);
+    await expect(session.commentPager("D0", plainPages).next()).resolves.toEqual([
+      shown(record("c1")),
+    ]);
     expect(authorizations).toHaveLength(2);
     expect(authorizations[1].title).toBe("Read Google Drive comments");
     expectReported(authorizations[1], ["drive/folder/R", "drive/file/D0"]);
@@ -1104,26 +1327,41 @@ describe("positioned Drive folder session", () => {
   // a child folder it is the whole path from the bound root, while the folder reported is the one
   // the file sits in.
   it("returns the whole path, and reports the child folder, for a file below the root", async () => {
-    const { session, authorizations } =
-      positioned([root, nested, nestedDoc], { folderIds: ["R", "A"] }, undefined, {
+    const { session, authorizations } = positioned(
+      [root, nested, nestedDoc],
+      { folderIds: ["R", "A"] },
+      undefined,
+      {
         listComments: async () => ({ comments: [record("c1")] }),
-      });
+      },
+    );
 
     const target = await session.commentTarget("D1");
-    expect(target).toEqual(
-      { fileId: "D1", name: "D1", mimeType: docMime, isFolder: false, folderIds: ["R", "A"] });
+    expect(target).toEqual({
+      fileId: "D1",
+      name: "D1",
+      mimeType: docMime,
+      isFolder: false,
+      folderIds: ["R", "A"],
+    });
     expect(authorizations).toHaveLength(1);
     expectReported(authorizations[0], ["drive/folder/A", "drive/file/D1"]);
 
-    await expect(session.commentPager("D1", plainPages).next())
-      .resolves.toEqual([shown(record("c1"))]);
+    await expect(session.commentPager("D1", plainPages).next()).resolves.toEqual([
+      shown(record("c1")),
+    ]);
     expect(authorizations).toHaveLength(2);
     expectReported(authorizations[1], ["drive/folder/A", "drive/file/D1"]);
 
     // The path is the caller's own copy: changing it moves nothing in the core.
     target.folderIds?.push("elsewhere");
-    await expect(session.commentTarget("D1")).resolves.toEqual(
-      { fileId: "D1", name: "D1", mimeType: docMime, isFolder: false, folderIds: ["R", "A"] });
+    await expect(session.commentTarget("D1")).resolves.toEqual({
+      fileId: "D1",
+      name: "D1",
+      mimeType: docMime,
+      isFolder: false,
+      folderIds: ["R", "A"],
+    });
     expectReported(authorizations[2], ["drive/folder/A", "drive/file/D1"]);
   });
 
@@ -1133,8 +1371,9 @@ describe("positioned Drive folder session", () => {
     expect(visible.events).toEqual([]);
 
     const invisible = positioned([root]);
-    await expect(invisible.session.commentTarget("gone"))
-      .rejects.toThrow(/outside this Drive binding/);
+    await expect(invisible.session.commentTarget("gone")).rejects.toThrow(
+      /outside this Drive binding/,
+    );
     expect(invisible.events).toEqual(["authorize"]);
     expectReported(invisible.authorizations[0], []);
   });
@@ -1143,20 +1382,26 @@ describe("positioned Drive folder session", () => {
     const listComments = vi.fn(async (_id: string, options?: { pageToken?: string }) =>
       options?.pageToken
         ? { comments: [record("c2")] }
-        : { comments: [record("c1")], nextPageToken: "p2" });
-    const { session, authorizations, provider } =
-      positioned([root, directDoc], undefined, undefined, { listComments });
+        : { comments: [record("c1")], nextPageToken: "p2" },
+    );
+    const { session, authorizations, provider } = positioned(
+      [root, directDoc],
+      undefined,
+      undefined,
+      { listComments },
+    );
 
     await session.commentTarget("D0");
     const pager = session.commentPager("D0", plainPages);
-    expect((await pager.next())?.map(comment => comment.id)).toEqual(["c1"]);
+    expect((await pager.next())?.map((comment) => comment.id)).toEqual(["c1"]);
     const authorized = authorizations.length;
 
     provider.byId.set("D0", { ...directDoc, parents: ["elsewhere"] });
     await expect(pager.next()).rejects.toThrow(/outside this Drive binding/);
     expect(listComments).toHaveBeenCalledTimes(1);
-    expect(authorizations.slice(authorized).map(entry => entry.title))
-      .not.toContain("Read Google Drive comments");
+    expect(authorizations.slice(authorized).map((entry) => entry.title)).not.toContain(
+      "Read Google Drive comments",
+    );
   });
 
   it("discloses no page of a folder's comments read while the file moved out", async () => {
@@ -1172,8 +1417,9 @@ describe("positioned Drive folder session", () => {
     const pager = positionedCore.session.commentPager("D0", plainPages);
     await expect(pager.next()).rejects.toThrow(/outside this Drive binding/);
     expect(listComments).toHaveBeenCalledTimes(1);
-    expect(positionedCore.authorizations.map(entry => entry.title))
-      .not.toContain("Read Google Drive comments");
+    expect(positionedCore.authorizations.map((entry) => entry.title)).not.toContain(
+      "Read Google Drive comments",
+    );
   });
 
   // A page read while the file was out of scope is never disclosed, so the document it quoted is
@@ -1187,7 +1433,7 @@ describe("positioned Drive folder session", () => {
       }
       return { comments: [record("c1")] };
     });
-    const quotingFirstRead: CommentPageReader = async fetch => {
+    const quotingFirstRead: CommentPageReader = async (fetch) => {
       const page = await plainPages(fetch);
       return state.reads === 1 ? { ...page, quotesDocument: true } : page;
     };
@@ -1213,10 +1459,16 @@ describe("positioned Drive folder session", () => {
     expect(await bound.session.getScope()).not.toHaveProperty("parentFolderId");
 
     const below = positioned([root, nested], { folderIds: ["R", "A"] });
-    await expect(below.session.getScope()).resolves
-      .toMatchObject({ folderId: "A", rootFolderId: "R", parentFolderId: "R" });
+    await expect(below.session.getScope()).resolves.toMatchObject({
+      folderId: "A",
+      rootFolderId: "R",
+      parentFolderId: "R",
+    });
     // It is the session's own saved path, so nothing more is read or reported for it.
-    expect(below.scopeBatches).toEqual([["R", "A"], ["R", "A"]]);
+    expect(below.scopeBatches).toEqual([
+      ["R", "A"],
+      ["R", "A"],
+    ]);
     expect(below.authorizations).toHaveLength(1);
     expectReported(below.authorizations[0], ["drive/folder/A"]);
   });
@@ -1224,17 +1476,27 @@ describe("positioned Drive folder session", () => {
   // Sharing a folder is done from the session positioned at it, so that folder is a target there
   // beside its direct children. Both report what reading the target reports and nothing else.
   it("takes the positioned folder as a sharing target, and a direct child", async () => {
-    const { session, authorizations } =
-      positioned([root, nested, nestedDoc], { folderIds: ["R", "A"] });
+    const { session, authorizations } = positioned([root, nested, nestedDoc], {
+      folderIds: ["R", "A"],
+    });
 
     const self = await session.sharingTarget("A");
     expect(self).toEqual({
-      fileId: "A", name: "A", mimeType: FOLDER_MIME_TYPE, isFolder: true, folderIds: ["R", "A"],
+      fileId: "A",
+      name: "A",
+      mimeType: FOLDER_MIME_TYPE,
+      isFolder: true,
+      folderIds: ["R", "A"],
       self: true,
     });
     const direct = await session.sharingTarget("D1");
-    expect(direct).toEqual(
-      { fileId: "D1", name: "D1", mimeType: docMime, isFolder: false, folderIds: ["R", "A"] });
+    expect(direct).toEqual({
+      fileId: "D1",
+      name: "D1",
+      mimeType: docMime,
+      isFolder: false,
+      folderIds: ["R", "A"],
+    });
     expect(direct).not.toHaveProperty("self");
     await session.authorizeAccessList(self, 2);
     await session.authorizeAccessList(direct, 1);
@@ -1272,15 +1534,22 @@ describe("positioned Drive folder session", () => {
   it("refuses the positioned folder as a sharing target when its path breaks during the read", async () => {
     const inner = folder("B", { parents: ["A"] });
     const { session, authorizations, scopeBatches, getFile } = positioned(
-      [root, nested, inner], { folderIds: ["R", "A", "B"] }, undefined, {
+      [root, nested, inner],
+      { folderIds: ["R", "A", "B"] },
+      undefined,
+      {
         afterScopeRead: (reads, provider) => {
           if (reads === 1) provider.byId.set("A", { ...nested, parents: ["elsewhere"] });
         },
-      });
+      },
+    );
 
     await expect(session.sharingTarget("B")).rejects.toThrow(/outside this Drive binding/);
     expect(getFile.mock.calls).toEqual([["B"]]);
-    expect(scopeBatches).toEqual([["R", "A", "B"], ["R", "A", "B"]]);
+    expect(scopeBatches).toEqual([
+      ["R", "A", "B"],
+      ["R", "A", "B"],
+    ]);
     expect(authorizations).toEqual([]);
   });
 
@@ -1289,7 +1558,10 @@ describe("positioned Drive folder session", () => {
   it("refuses a sharing target that left the folder while its sharing was read", async () => {
     const inFolder = positioned([root, nested, directDoc]);
     const direct = await inFolder.session.sharingTarget("D0");
-    const proved = { batches: inFolder.scopeBatches.length, reads: inFolder.getFile.mock.calls.length };
+    const proved = {
+      batches: inFolder.scopeBatches.length,
+      reads: inFolder.getFile.mock.calls.length,
+    };
 
     await expect(inFolder.session.revalidateSharingTarget(direct)).resolves.toBeUndefined();
     // The saved path before the file's read and again after it, as in the proof itself.
@@ -1297,46 +1569,57 @@ describe("positioned Drive folder session", () => {
     expect(inFolder.getFile.mock.calls.slice(proved.reads)).toEqual([["D0"]]);
 
     inFolder.provider.byId.set("D0", { ...directDoc, parents: ["elsewhere"] });
-    await expect(inFolder.session.revalidateSharingTarget(direct))
-      .rejects.toThrow(/outside this Drive binding/);
+    await expect(inFolder.session.revalidateSharingTarget(direct)).rejects.toThrow(
+      /outside this Drive binding/,
+    );
     // What a sharing listing reports is refused with it.
-    expect(inFolder.authorizations.map(entry => entry.title)).toEqual(["Open Google Drive sharing"]);
+    expect(inFolder.authorizations.map((entry) => entry.title)).toEqual([
+      "Open Google Drive sharing",
+    ]);
 
     // The positioned folder as its own target, moved out from under the bound root.
     const below = positioned([root, nested], { folderIds: ["R", "A"] });
     const self = await below.session.sharingTarget("A");
     await expect(below.session.revalidateSharingTarget(self)).resolves.toBeUndefined();
     below.provider.byId.set("A", { ...nested, parents: ["elsewhere"] });
-    await expect(below.session.revalidateSharingTarget(self))
-      .rejects.toThrow(/outside this Drive binding/);
-    expect(below.authorizations.map(entry => entry.title)).toEqual(["Open Google Drive sharing"]);
+    await expect(below.session.revalidateSharingTarget(self)).rejects.toThrow(
+      /outside this Drive binding/,
+    );
+    expect(below.authorizations.map((entry) => entry.title)).toEqual(["Open Google Drive sharing"]);
   });
 
   it("refuses a child the account cannot share, reporting nothing", async () => {
-    const { session, authorizations } = positioned(
-      [root, directDoc], undefined, undefined, { canShare: async () => false });
+    const { session, authorizations } = positioned([root, directDoc], undefined, undefined, {
+      canShare: async () => false,
+    });
 
-    await expect(session.requireShareable("D0")).rejects.toThrow(new Error(
-      "The connected account cannot change who has access to Drive file D0, so its sharing " +
-      "cannot be read or changed here."));
+    await expect(session.requireShareable("D0")).rejects.toThrow(
+      new Error(
+        "The connected account cannot change who has access to Drive file D0, so its sharing " +
+          "cannot be read or changed here.",
+      ),
+    );
     expect(reports(authorizations)).toEqual([["Check Google Drive file access", []]]);
   });
 
   it("refuses a nested file, an ancestor and a shared drive's root as sharing targets", async () => {
     const inner = folder("B", { parents: ["A"] });
-    const below = positioned(
-      [root, nested, inner, child("D2", "B")], { folderIds: ["R", "A"] });
+    const below = positioned([root, nested, inner, child("D2", "B")], { folderIds: ["R", "A"] });
     await expect(below.session.sharingTarget("D2")).rejects.toThrow(/outside this Drive binding/);
     await expect(below.session.sharingTarget("R")).rejects.toThrow(/outside this Drive binding/);
     expect(below.authorizations).toEqual([]);
 
     // The root session of a shared-drive connection stands on that drive's root, whose sharing is
     // the drive's membership. That it is a shared drive is its own metadata, reported as read.
-    const shared = positioned([folder("drive-1", { driveId: "drive-1" })], { folderIds: ["drive-1"] });
-    await expect(shared.session.sharingTarget("drive-1"))
-      .rejects.toThrow(new Error(SHARED_DRIVE_ROOT));
-    expect(reports(shared.authorizations)).toEqual(
-      [["Open Google Drive sharing", ["drive/folder/drive-1", "drive/file/drive-1"]]]);
+    const shared = positioned([folder("drive-1", { driveId: "drive-1" })], {
+      folderIds: ["drive-1"],
+    });
+    await expect(shared.session.sharingTarget("drive-1")).rejects.toThrow(
+      new Error(SHARED_DRIVE_ROOT),
+    );
+    expect(reports(shared.authorizations)).toEqual([
+      ["Open Google Drive sharing", ["drive/folder/drive-1", "drive/file/drive-1"]],
+    ]);
   });
 
   // A rename changes no access, so its target is what a sharing change's is: the positioned folder
@@ -1344,15 +1627,27 @@ describe("positioned Drive folder session", () => {
   it("takes the positioned folder as a rename target, and a direct child, and nothing else", async () => {
     const inner = folder("B", { parents: ["A"] });
     const below = positioned(
-      [root, nested, nestedDoc, inner, child("D2", "B")], { folderIds: ["R", "A"] }, undefined,
-      { abilities: { A: { canRename: true }, D1: { canRename: true } } });
+      [root, nested, nestedDoc, inner, child("D2", "B")],
+      { folderIds: ["R", "A"] },
+      undefined,
+      { abilities: { A: { canRename: true }, D1: { canRename: true } } },
+    );
 
     await expect(below.session.renameTarget("A")).resolves.toEqual({
-      fileId: "A", name: "A", mimeType: FOLDER_MIME_TYPE, isFolder: true, folderIds: ["R", "A"],
+      fileId: "A",
+      name: "A",
+      mimeType: FOLDER_MIME_TYPE,
+      isFolder: true,
+      folderIds: ["R", "A"],
       self: true,
     });
-    await expect(below.session.renameTarget("D1")).resolves.toEqual(
-      { fileId: "D1", name: "D1", mimeType: docMime, isFolder: false, folderIds: ["R", "A"] });
+    await expect(below.session.renameTarget("D1")).resolves.toEqual({
+      fileId: "D1",
+      name: "D1",
+      mimeType: docMime,
+      isFolder: false,
+      folderIds: ["R", "A"],
+    });
     expect(below.authorizations).toEqual([
       {
         title: "Rename a Google Drive file",
@@ -1372,16 +1667,21 @@ describe("positioned Drive folder session", () => {
     expect(below.authorizations).toHaveLength(2);
 
     // A shared drive's top level is renamed as a drive, which Drive does through another call.
-    const shared = positioned([folder("drive-1", { driveId: "drive-1" })], { folderIds: ["drive-1"] });
-    await expect(shared.session.renameTarget("drive-1"))
-      .rejects.toThrow(new Error(SHARED_DRIVE_ROOT_RENAME));
-    expect(reports(shared.authorizations)).toEqual(
-      [["Rename a Google Drive file", ["drive/folder/drive-1", "drive/file/drive-1"]]]);
+    const shared = positioned([folder("drive-1", { driveId: "drive-1" })], {
+      folderIds: ["drive-1"],
+    });
+    await expect(shared.session.renameTarget("drive-1")).rejects.toThrow(
+      new Error(SHARED_DRIVE_ROOT_RENAME),
+    );
+    expect(reports(shared.authorizations)).toEqual([
+      ["Rename a Google Drive file", ["drive/folder/drive-1", "drive/file/drive-1"]],
+    ]);
 
     // Drive refuses to rename My Drive's top level, which no other account can see.
     const mine = positioned([folder(MY_ROOT)], { folderIds: [MY_ROOT] });
-    await expect(mine.session.renameTarget(MY_ROOT))
-      .rejects.toThrow(new Error(MY_DRIVE_ROOT_RENAME));
+    await expect(mine.session.renameTarget(MY_ROOT)).rejects.toThrow(
+      new Error(MY_DRIVE_ROOT_RENAME),
+    );
     expect(reports(mine.authorizations)).toEqual([["Rename a Google Drive file", []]]);
   });
 
@@ -1389,50 +1689,71 @@ describe("positioned Drive folder session", () => {
   // the folder the refusal shows it to be in.
   it("refuses a child the account cannot rename, reporting only the folder", async () => {
     const { session, authorizations } = positioned(
-      [root, directDoc, child("D3", "R")], undefined, undefined,
-      { abilities: { D0: { canRename: false }, D3: { canRename: true } } });
+      [root, directDoc, child("D3", "R")],
+      undefined,
+      undefined,
+      { abilities: { D0: { canRename: false }, D3: { canRename: true } } },
+    );
 
-    await expect(session.renameTarget("D0"))
-      .rejects.toThrow(new Error("The connected account cannot rename Drive file D0."));
-    expect(authorizations).toEqual([{
-      title: "Check Google Drive file access",
-      description: "Check whether the connected account can rename Drive file D0.",
-      subresources: ["drive/folder/R"],
-    }]);
+    await expect(session.renameTarget("D0")).rejects.toThrow(
+      new Error("The connected account cannot rename Drive file D0."),
+    );
+    expect(authorizations).toEqual([
+      {
+        title: "Check Google Drive file access",
+        description: "Check whether the connected account can rename Drive file D0.",
+        subresources: ["drive/folder/R"],
+      },
+    ]);
     await expect(session.renameTarget("D3")).resolves.toMatchObject({ fileId: "D3" });
-    expect(reports(authorizations.slice(1)))
-      .toEqual([["Rename a Google Drive file", ["drive/folder/R", "drive/file/D3"]]]);
+    expect(reports(authorizations.slice(1))).toEqual([
+      ["Rename a Google Drive file", ["drive/folder/R", "drive/file/D3"]],
+    ]);
   });
 
   // A folder binding can be connected to the top level of My Drive by that folder's own ID. No
   // other account can see that folder, so a requirement on it would be one nobody passes.
   it("refuses the positioned folder of a binding connected to the account's own My Drive root", async () => {
-    const { session, authorizations, getFile } =
-      positioned([folder(MY_ROOT), child("D9", MY_ROOT)], { folderIds: [MY_ROOT] });
+    const { session, authorizations, getFile } = positioned(
+      [folder(MY_ROOT), child("D9", MY_ROOT)],
+      { folderIds: [MY_ROOT] },
+    );
 
     await expect(session.sharingTarget(MY_ROOT)).rejects.toThrow(new Error(MY_DRIVE_ROOT_SHARING));
     expect(reports(authorizations)).toEqual([["Open Google Drive sharing", []]]);
     expect(getFile.mock.calls.filter(([id]) => id === "root")).toHaveLength(1);
 
-    await expect(session.sharingTarget("D9")).resolves
-      .toMatchObject({ fileId: "D9", folderIds: [MY_ROOT] });
+    await expect(session.sharingTarget("D9")).resolves.toMatchObject({
+      fileId: "D9",
+      folderIds: [MY_ROOT],
+    });
     expectReported(authorizations[1], ["drive/folder/my-root", "drive/file/D9"]);
 
     // A folder shared with the account whose parent it cannot see has no parent either. It is not
     // the account's root, and is a target as any positioned folder is.
     const shared = positioned([folder(MY_ROOT), folder("orphan")], { folderIds: ["orphan"] });
-    await expect(shared.session.sharingTarget("orphan")).resolves
-      .toMatchObject({ fileId: "orphan", self: true });
-    expect(reports(shared.authorizations)).toEqual(
-      [["Open Google Drive sharing", ["drive/folder/orphan", "drive/file/orphan"]]]);
+    await expect(shared.session.sharingTarget("orphan")).resolves.toMatchObject({
+      fileId: "orphan",
+      self: true,
+    });
+    expect(reports(shared.authorizations)).toEqual([
+      ["Open Google Drive sharing", ["drive/folder/orphan", "drive/file/orphan"]],
+    ]);
   });
 
   // A folder holds what its members put in it, a shortcut to a file or folder elsewhere included:
   // reads follow a live shortcut among the positioned folder's direct children to its target.
   describe("shortcuts", () => {
-    const shortcut = (id: string, parent: string, targetId: string, overrides: Partial<DriveFile> = {}) =>
+    const shortcut = (
+      id: string,
+      parent: string,
+      targetId: string,
+      overrides: Partial<DriveFile> = {},
+    ) =>
       child(id, parent, {
-        mimeType: SHORTCUT_MIME_TYPE, shortcutDetails: { targetId }, ...overrides,
+        mimeType: SHORTCUT_MIME_TYPE,
+        shortcutDetails: { targetId },
+        ...overrides,
       });
     const toDoc = shortcut("S1", "R", "X");
     const sharedFolder = folder("F", { parents: ["elsewhere"], driveId: "drive-2" });
@@ -1451,15 +1772,24 @@ describe("positioned Drive folder session", () => {
     });
 
     it("follows only a live shortcut that is a direct child, to a live target", async () => {
-      const trashedShortcut = positioned(
-        [root, foreignDoc, shortcut("S1", "R", "X", { trashed: true })]);
-      await expect(trashedShortcut.session.getEntry("X")).rejects.toThrow(/outside this Drive binding/);
+      const trashedShortcut = positioned([
+        root,
+        foreignDoc,
+        shortcut("S1", "R", "X", { trashed: true }),
+      ]);
+      await expect(trashedShortcut.session.getEntry("X")).rejects.toThrow(
+        /outside this Drive binding/,
+      );
 
       const nestedShortcut = positioned([root, nested, foreignDoc, shortcut("S1", "A", "X")]);
-      await expect(nestedShortcut.session.getEntry("X")).rejects.toThrow(/outside this Drive binding/);
+      await expect(nestedShortcut.session.getEntry("X")).rejects.toThrow(
+        /outside this Drive binding/,
+      );
 
       const trashedTarget = positioned([root, { ...foreignDoc, trashed: true }, toDoc]);
-      await expect(trashedTarget.session.getEntry("X")).rejects.toThrow(/outside this Drive binding/);
+      await expect(trashedTarget.session.getEntry("X")).rejects.toThrow(
+        /outside this Drive binding/,
+      );
     });
 
     it("looks a shortcut up whether or not the account can see the ID, failing alike", async () => {
@@ -1475,10 +1805,15 @@ describe("positioned Drive folder session", () => {
       const { session, provider, authorizations } = positioned([root, foreignDoc, toDoc]);
       const read = session.nativeRead("X", docMime);
 
-      await expect(read(async () => {
-        provider.byId.delete("S1");
-        return "content";
-      }, () => ({ title: "Read file", description: "Read." }))).rejects.toThrow(/outside this Drive binding/);
+      await expect(
+        read(
+          async () => {
+            provider.byId.delete("S1");
+            return "content";
+          },
+          () => ({ title: "Read file", description: "Read." }),
+        ),
+      ).rejects.toThrow(/outside this Drive binding/);
       expect(authorizations).toEqual([]);
     });
 
@@ -1494,12 +1829,20 @@ describe("positioned Drive folder session", () => {
       await expect((await inside.session.list()).next()).resolves.toEqual([
         expect.objectContaining({ id: "FD" }),
       ]);
-      expect(inside.queries).toEqual([expect.objectContaining({
-        directParentIds: ["F"], corpus: { kind: "drive", driveId: "drive-2" },
-      })]);
-      await expect(inside.session.getScope()).resolves.toEqual(expect.objectContaining({
-        folderId: "F", rootFolderId: "R", parentFolderId: "R", access: "read",
-      }));
+      expect(inside.queries).toEqual([
+        expect.objectContaining({
+          directParentIds: ["F"],
+          corpus: { kind: "drive", driveId: "drive-2" },
+        }),
+      ]);
+      await expect(inside.session.getScope()).resolves.toEqual(
+        expect.objectContaining({
+          folderId: "F",
+          rootFolderId: "R",
+          parentFolderId: "R",
+          access: "read",
+        }),
+      );
       await expect(inside.session.openNativeFile("FD", docMime, "Google Doc")).resolves.toBe("FD");
 
       inside.provider.byId.delete("S2");
@@ -1509,22 +1852,33 @@ describe("positioned Drive folder session", () => {
     it("proves a shortcut edge by its shortcut, which a write's plain path cannot", async () => {
       const provider = tree([root, sharedFolder, toFolder, shortcut("S3", "R", "other")]);
 
-      await expect(readFolderLocation(
-        { folderIds: ["R", "F"], shortcuts: { F: "S2" } }, provider.getScopeNodes,
-      )).resolves.toEqual([expect.objectContaining({ id: "R" }), expect.objectContaining({ id: "F" })]);
-      await expect(readFolderLocation({ folderIds: ["R", "F"] }, provider.getScopeNodes))
-        .rejects.toThrow(/outside this Drive binding/);
-      await expect(readFolderLocation(
-        { folderIds: ["R", "F"], shortcuts: { F: "S3" } }, provider.getScopeNodes,
-      )).rejects.toThrow(/outside this Drive binding/);
-      await expect(readFolderLocation(
-        { folderIds: ["R"], shortcuts: { R: "S2" } }, provider.getScopeNodes,
-      )).rejects.toThrow(/outside this Drive binding/);
+      await expect(
+        readFolderLocation(
+          { folderIds: ["R", "F"], shortcuts: { F: "S2" } },
+          provider.getScopeNodes,
+        ),
+      ).resolves.toEqual([
+        expect.objectContaining({ id: "R" }),
+        expect.objectContaining({ id: "F" }),
+      ]);
+      await expect(
+        readFolderLocation({ folderIds: ["R", "F"] }, provider.getScopeNodes),
+      ).rejects.toThrow(/outside this Drive binding/);
+      await expect(
+        readFolderLocation(
+          { folderIds: ["R", "F"], shortcuts: { F: "S3" } },
+          provider.getScopeNodes,
+        ),
+      ).rejects.toThrow(/outside this Drive binding/);
+      await expect(
+        readFolderLocation({ folderIds: ["R"], shortcuts: { R: "S2" } }, provider.getScopeNodes),
+      ).rejects.toThrow(/outside this Drive binding/);
     });
 
     it("leaves comment, sharing, move and rename targets to direct children", async () => {
-      const { session } = positioned(
-        [root, nested, foreignDoc, toDoc], undefined, undefined, { access: "write" });
+      const { session } = positioned([root, nested, foreignDoc, toDoc], undefined, undefined, {
+        access: "write",
+      });
 
       await expect(session.commentTarget("X")).rejects.toThrow(/outside this Drive binding/);
       await expect(session.sharingTarget("X")).rejects.toThrow(/outside this Drive binding/);
@@ -1537,51 +1891,85 @@ describe("positioned Drive folder session", () => {
     const inner = folder("B", { parents: ["A"] });
     const NODES = [root, nested, inner, directDoc, nestedDoc];
     type Core = ReturnType<typeof positioned>["session"];
-    const native = (session: Core, id: string) => session.nativeRead(id, docMime)(
-      async () => "content", () => ({ title: "Read file", description: "Read content." }));
+    const native = (session: Core, id: string) =>
+      session.nativeRead(id, docMime)(
+        async () => "content",
+        () => ({ title: "Read file", description: "Read content." }),
+      );
 
     /**
      * A `refused` that notes what it was told, and how many observations `authorized()` says
      * the session had authorized by then.
      */
     function hook(authorized: () => number = () => 0) {
-      let told: { fileId: string; file: DriveScopeNode | undefined; path: string[]; authorized: number }[] = [];
+      let told: {
+        fileId: string;
+        file: DriveScopeNode | undefined;
+        path: string[];
+        authorized: number;
+      }[] = [];
       return {
         told,
-        refused: async (fileId: string, node: DriveScopeNode | undefined, path: readonly DriveScopeNode[]) => {
-          told.push({ fileId, file: node, path: path.map(({ id }) => id), authorized: authorized() });
+        refused: async (
+          fileId: string,
+          node: DriveScopeNode | undefined,
+          path: readonly DriveScopeNode[],
+        ) => {
+          told.push({
+            fileId,
+            file: node,
+            path: path.map(({ id }) => id),
+            authorized: authorized(),
+          });
         },
       };
     }
 
     /** The seven places a file is proved a direct child, each asked for an id that is none. */
-    const PLACES: { place: string; id: string; refuse(session: Core, id: string): Promise<unknown> }[] = [
+    const PLACES: {
+      place: string;
+      id: string;
+      refuse(session: Core, id: string): Promise<unknown>;
+    }[] = [
       { place: "getEntry", id: "D1", refuse: (session, id) => session.getEntry(id) },
       { place: "openFile", id: "D1", refuse: (session, id) => session.openFile(id, "Google Doc") },
       { place: "openFolder", id: "B", refuse: (session, id) => session.openFolder(id) },
       { place: "a read target", id: "D1", refuse: (session, id) => session.commentTarget(id) },
       { place: "a move target", id: "D1", refuse: (session, id) => session.moveTarget(id, "A") },
-      { place: "a comment pager's first page", id: "D1", refuse: (session, id) => session.commentPager(id, plainPages).next() },
+      {
+        place: "a comment pager's first page",
+        id: "D1",
+        refuse: (session, id) => session.commentPager(id, plainPages).next(),
+      },
       { place: "nativeRead", id: "D1", refuse: native },
     ];
 
-    it.each(PLACES)("tells `refused` once, with the id, of a file refused at $place", async ({ id, refuse }) => {
-      let { told, refused } = hook();
-      let { session } = positioned(NODES, undefined, undefined, { refused });
+    it.each(PLACES)(
+      "tells `refused` once, with the id, of a file refused at $place",
+      async ({ id, refuse }) => {
+        let { told, refused } = hook();
+        let { session } = positioned(NODES, undefined, undefined, { refused });
 
-      await expect(refuse(session, id)).rejects.toThrow(/outside this Drive binding/);
+        await expect(refuse(session, id)).rejects.toThrow(/outside this Drive binding/);
 
-      expect(told.map(({ fileId }) => fileId)).toEqual([id]);
-    });
+        expect(told.map(({ fileId }) => fileId)).toEqual([id]);
+      },
+    );
 
     it("tells `refused` of a file that is no direct child of the session's folder, with the file and the proved path, before it refuses", async () => {
       let { told, refused } = hook();
       let { session, scopeBatches, getFile } = positioned(
-        NODES, { folderIds: ["R", "A"] }, undefined, { refused });
+        NODES,
+        { folderIds: ["R", "A"] },
+        undefined,
+        { refused },
+      );
       let failed = false;
 
       // A file of the folder above the one the session stands on.
-      await session.getEntry("D0").catch(() => { failed = true; });
+      await session.getEntry("D0").catch(() => {
+        failed = true;
+      });
 
       expect(failed).toBe(true);
       expect(told).toEqual([{ fileId: "D0", file: directDoc, path: ["R", "A"], authorized: 0 }]);
@@ -1594,11 +1982,16 @@ describe("positioned Drive folder session", () => {
     it("tells `refused` of a file the account cannot see, with no file, once that answer is authorized", async () => {
       let events: string[] = [];
       let { told, refused } = hook(() => events.length);
-      let { session, authorizations, events: authorized } = positioned(
-        NODES, undefined, undefined, { refused });
+      let {
+        session,
+        authorizations,
+        events: authorized,
+      } = positioned(NODES, undefined, undefined, { refused });
       events = authorized;
 
-      await expect(session.openFile("gone", "Google Doc")).rejects.toThrow(/outside this Drive binding/);
+      await expect(session.openFile("gone", "Google Doc")).rejects.toThrow(
+        /outside this Drive binding/,
+      );
 
       // The answer relative to the account was reported before the hook was told.
       expect(told).toEqual([{ fileId: "gone", file: undefined, path: ["R"], authorized: 1 }]);
@@ -1620,18 +2013,30 @@ describe("positioned Drive folder session", () => {
       ["the account cannot see", "gone"],
     ])("refuses a file that %s only once `refused` has answered", async (_, id) => {
       let release!: () => void;
-      let answer = new Promise<void>(resolve => { release = resolve; });
+      let answer = new Promise<void>((resolve) => {
+        release = resolve;
+      });
       let asked = 0;
       let { session } = positioned(NODES, { folderIds: ["R", "A"] }, undefined, {
-        refused: () => { asked++; return answer; },
+        refused: () => {
+          asked++;
+          return answer;
+        },
       });
       let settled = false;
       let refusal = session.getEntry(id);
-      refusal.then(() => { settled = true; }, () => { settled = true; });
+      refusal.then(
+        () => {
+          settled = true;
+        },
+        () => {
+          settled = true;
+        },
+      );
 
       await vi.waitFor(() => expect(asked).toBe(1));
       // A turn of the event loop, in which a refusal that did not wait would have settled.
-      await new Promise(resolve => setTimeout(resolve));
+      await new Promise((resolve) => setTimeout(resolve));
       expect(settled).toBe(false);
 
       release();
@@ -1642,8 +2047,11 @@ describe("positioned Drive folder session", () => {
       let { told, refused } = hook();
       // The folder the session stands on left the binding's folder.
       let { session } = positioned(
-        [root, folder("A", { parents: ["U"] }), nestedDoc], { folderIds: ["R", "A"] }, undefined,
-        { refused });
+        [root, folder("A", { parents: ["U"] }), nestedDoc],
+        { folderIds: ["R", "A"] },
+        undefined,
+        { refused },
+      );
 
       for (let { id, refuse } of PLACES) {
         await expect(refuse(session, id)).rejects.toThrow(/outside this Drive binding/);
@@ -1661,21 +2069,34 @@ describe("positioned Drive folder session", () => {
       expect(told).toEqual([]);
     });
 
-    it.each(PLACES)("refuses the same with and without the hook at $place", async ({ id, refuse }) => {
-      for (let nodes of [NODES, [root, nested]]) {
-        let outcomes = [];
-        for (let refused of [undefined, hook().refused]) {
-          let { session, authorizations, scopeBatches, getFile } = positioned(
-            nodes, undefined, undefined, refused ? { refused } : {});
-          let error = await refuse(session, id).then(() => undefined, (thrown: unknown) => thrown);
-          outcomes.push({
-            error, reports: reports(authorizations), scopeBatches, files: getFile.mock.calls,
-          });
+    it.each(PLACES)(
+      "refuses the same with and without the hook at $place",
+      async ({ id, refuse }) => {
+        for (let nodes of [NODES, [root, nested]]) {
+          let outcomes = [];
+          for (let refused of [undefined, hook().refused]) {
+            let { session, authorizations, scopeBatches, getFile } = positioned(
+              nodes,
+              undefined,
+              undefined,
+              refused ? { refused } : {},
+            );
+            let error = await refuse(session, id).then(
+              () => undefined,
+              (thrown: unknown) => thrown,
+            );
+            outcomes.push({
+              error,
+              reports: reports(authorizations),
+              scopeBatches,
+              files: getFile.mock.calls,
+            });
+          }
+          expect(outcomes[0].error).toBeInstanceOf(Error);
+          expect(outcomes[1]).toEqual(outcomes[0]);
         }
-        expect(outcomes[0].error).toBeInstanceOf(Error);
-        expect(outcomes[1]).toEqual(outcomes[0]);
-      }
-    });
+      },
+    );
   });
 
   describe("moves", () => {
@@ -1690,11 +2111,29 @@ describe("positioned Drive folder session", () => {
     const otherDoc = child("D3", "A", { mimeType: docMime });
     const binnedDoc = child("T1", "A", { trashed: true });
     const nodes = [
-      above, root, nested, directDoc, nestedDoc, inner, deeper, sibling, unrelated, unlistable,
-      binned, movedFolder, otherDoc, binnedDoc, folder(MY_ROOT),
+      above,
+      root,
+      nested,
+      directDoc,
+      nestedDoc,
+      inner,
+      deeper,
+      sibling,
+      unrelated,
+      unlistable,
+      binned,
+      movedFolder,
+      otherDoc,
+      binnedDoc,
+      folder(MY_ROOT),
     ];
     const abilities: MoveAbilities = {
-      D0: movable, D1: movable, C: movable, B: accepting, R: accepting, above: accepting,
+      D0: movable,
+      D1: movable,
+      C: movable,
+      B: accepting,
+      R: accepting,
+      above: accepting,
     };
     /** The session positioned at `A`, the child of the bound root `R`. */
     const below = (overrides: Parameters<typeof positioned>[3] = {}) =>
@@ -1704,27 +2143,45 @@ describe("positioned Drive folder session", () => {
       const { session, authorizations } = below();
 
       await expect(session.moveTarget("D1", "B")).resolves.toEqual({
-        fileId: "D1", name: "D1", isFolder: false, fromFolderId: "A", fromName: "A",
-        toFolderId: "B", toName: "B", folderIds: ["R", "A"],
+        fileId: "D1",
+        name: "D1",
+        isFolder: false,
+        fromFolderId: "A",
+        fromName: "A",
+        toFolderId: "B",
+        toName: "B",
+        folderIds: ["R", "A"],
       });
       await expect(session.moveTarget("D1", "R")).resolves.toEqual({
-        fileId: "D1", name: "D1", isFolder: false, fromFolderId: "A", fromName: "A",
-        toFolderId: "R", toName: "R", folderIds: ["R", "A"],
+        fileId: "D1",
+        name: "D1",
+        isFolder: false,
+        fromFolderId: "A",
+        fromName: "A",
+        toFolderId: "R",
+        toName: "R",
+        folderIds: ["R", "A"],
       });
       // A folder moves as a file does, and says that it is one.
-      await expect(session.moveTarget("C", "B")).resolves
-        .toMatchObject({ fileId: "C", isFolder: true, toFolderId: "B" });
+      await expect(session.moveTarget("C", "B")).resolves.toMatchObject({
+        fileId: "C",
+        isFolder: true,
+        toFolderId: "B",
+      });
       expect(authorizations).toEqual([
         {
-          title: MOVE_CHECK, description: "Check that Drive file D1 can be moved into folder B.",
+          title: MOVE_CHECK,
+          description: "Check that Drive file D1 can be moved into folder B.",
           subresources: ["drive/folder/A", "drive/file/D1", "drive/file/B"],
         },
         {
-          title: MOVE_CHECK, description: "Check that Drive file D1 can be moved into folder R.",
+          title: MOVE_CHECK,
+          description: "Check that Drive file D1 can be moved into folder R.",
           subresources: ["drive/folder/A", "drive/file/D1", "drive/file/R"],
         },
         {
-          title: MOVE_CHECK, description: "Check that Drive file C can be moved into folder B.",
+          title: MOVE_CHECK,
+          description: "Check that Drive file C can be moved into folder B.",
           subresources: ["drive/folder/A", "drive/file/C", "drive/file/B"],
         },
       ]);
@@ -1736,48 +2193,77 @@ describe("positioned Drive folder session", () => {
     it("moves a file up into the account's own My Drive root without reporting that folder", async () => {
       const top = folder("A1", { parents: [MY_ROOT] });
       const { session, authorizations, getFile } = positioned(
-        [folder(MY_ROOT), top, child("D5", "A1")], { folderIds: [MY_ROOT, "A1"] }, undefined,
-        { abilities: { D5: movable, [MY_ROOT]: accepting } });
+        [folder(MY_ROOT), top, child("D5", "A1")],
+        { folderIds: [MY_ROOT, "A1"] },
+        undefined,
+        { abilities: { D5: movable, [MY_ROOT]: accepting } },
+      );
 
       await expect(session.moveTarget("D5", MY_ROOT)).resolves.toEqual({
-        fileId: "D5", name: "D5", isFolder: false, fromFolderId: "A1", fromName: "A1",
-        toFolderId: MY_ROOT, toMyDrive: true, folderIds: [MY_ROOT, "A1"],
+        fileId: "D5",
+        name: "D5",
+        isFolder: false,
+        fromFolderId: "A1",
+        fromName: "A1",
+        toFolderId: MY_ROOT,
+        toMyDrive: true,
+        folderIds: [MY_ROOT, "A1"],
       });
-      expect(authorizations).toEqual([{
-        title: MOVE_CHECK, description: "Check that Drive file D5 can be moved into folder my-root.",
-        subresources: ["drive/folder/A1", "drive/file/D5"],
-      }]);
+      expect(authorizations).toEqual([
+        {
+          title: MOVE_CHECK,
+          description: "Check that Drive file D5 can be moved into folder my-root.",
+          subresources: ["drive/folder/A1", "drive/file/D5"],
+        },
+      ]);
       expect(getFile.mock.calls.filter(([id]) => id === "root")).toHaveLength(1);
 
       // A folder shared with the account whose parent it cannot see has no parent either. It is not
       // the account's root, and is reported and named as any folder a session was opened from is.
       const shared = positioned(
-        [folder(MY_ROOT), folder("orphan"), folder("A2", { parents: ["orphan"] }), child("D6", "A2")],
-        { folderIds: ["orphan", "A2"] }, undefined,
-        { abilities: { D6: movable, orphan: accepting } });
+        [
+          folder(MY_ROOT),
+          folder("orphan"),
+          folder("A2", { parents: ["orphan"] }),
+          child("D6", "A2"),
+        ],
+        { folderIds: ["orphan", "A2"] },
+        undefined,
+        { abilities: { D6: movable, orphan: accepting } },
+      );
       const beside = await shared.session.moveTarget("D6", "orphan");
       expect(beside).toMatchObject({ toFolderId: "orphan", toName: "orphan" });
       expect(beside).not.toHaveProperty("toMyDrive");
-      expect(reports(shared.authorizations)).toEqual(
-        [[MOVE_CHECK, ["drive/folder/A2", "drive/file/D6", "drive/file/orphan"]]]);
+      expect(reports(shared.authorizations)).toEqual([
+        [MOVE_CHECK, ["drive/folder/A2", "drive/file/D6", "drive/file/orphan"]],
+      ]);
     });
 
     // Whether the account may make the move is its own answer, read before the move reports
     // anything, so the refusal is the call's one report and names no file.
     it.each([
-      ["move the file", { D1: { canMoveItemWithinDrive: false }, B: accepting },
-        "The connected account cannot move Drive file D1."],
+      [
+        "move the file",
+        { D1: { canMoveItemWithinDrive: false }, B: accepting },
+        "The connected account cannot move Drive file D1.",
+      ],
       ["add to the destination", { D1: movable, B: { canAddChildren: false } }, CANNOT_ADD],
       ["add to a destination Drive says nothing of", { D1: movable }, CANNOT_ADD],
-    ])("refuses a move when the account cannot %s, reporting nothing", async (_what, can, message) => {
-      const { session, authorizations } = below({ abilities: can });
+    ])(
+      "refuses a move when the account cannot %s, reporting nothing",
+      async (_what, can, message) => {
+        const { session, authorizations } = below({ abilities: can });
 
-      await expect(session.moveTarget("D1", "B")).rejects.toThrow(new Error(message));
-      expect(authorizations).toEqual([{
-        title: MOVE_CHECK, description: "Check that Drive file D1 can be moved into folder B.",
-        subresources: [],
-      }]);
-    });
+        await expect(session.moveTarget("D1", "B")).rejects.toThrow(new Error(message));
+        expect(authorizations).toEqual([
+          {
+            title: MOVE_CHECK,
+            description: "Check that Drive file D1 can be moved into folder B.",
+            subresources: [],
+          },
+        ]);
+      },
+    );
 
     // One message serves a folder deeper in the binding and one outside it, since the proof does
     // not tell them apart. What each refusal discloses first is what openFolder() discloses of
@@ -1789,31 +2275,67 @@ describe("positioned Drive folder session", () => {
       ["an unrelated folder the account can see", ["R", "A"], "D1", "U", []],
       ["the positioned folder", ["R", "A"], "D1", "A", []],
       ["a child folder in the trash", ["R", "A"], "D1", "BT", []],
-      ["an ID the account cannot see", ["R", "A"], "D1", "gone", [[
-        "Check Google Drive folder",
-        "Check whether a requested file is in this Drive folder, directly or through a shortcut.", [],
-      ]]],
-      ["the alias root, which Drive answers under another ID", ["R", "A"], "D1", "root", [[
-        "Check Google Drive folder",
-        "Check whether a requested file is in this Drive folder, directly or through a shortcut.", [],
-      ]]],
-      ["a child that is a Doc", ["R", "A"], "D1", "D3", [[
-        "Check Google Drive folder", "Check whether a requested folder can be opened here.",
-        ["drive/folder/A", "drive/file/D3"],
-      ]]],
-      ["a child folder the account cannot list", ["R", "A"], "D1", "L", [[
-        "Check Google Drive folder", "Check whether a requested folder can be opened here.", [],
-      ]]],
-    ])("never moves above the bound root or outside the positioned folder, disclosing what openFolder() discloses: %s",
+      [
+        "an ID the account cannot see",
+        ["R", "A"],
+        "D1",
+        "gone",
+        [
+          [
+            "Check Google Drive folder",
+            "Check whether a requested file is in this Drive folder, directly or through a shortcut.",
+            [],
+          ],
+        ],
+      ],
+      [
+        "the alias root, which Drive answers under another ID",
+        ["R", "A"],
+        "D1",
+        "root",
+        [
+          [
+            "Check Google Drive folder",
+            "Check whether a requested file is in this Drive folder, directly or through a shortcut.",
+            [],
+          ],
+        ],
+      ],
+      [
+        "a child that is a Doc",
+        ["R", "A"],
+        "D1",
+        "D3",
+        [
+          [
+            "Check Google Drive folder",
+            "Check whether a requested folder can be opened here.",
+            ["drive/folder/A", "drive/file/D3"],
+          ],
+        ],
+      ],
+      [
+        "a child folder the account cannot list",
+        ["R", "A"],
+        "D1",
+        "L",
+        [["Check Google Drive folder", "Check whether a requested folder can be opened here.", []]],
+      ],
+    ])(
+      "never moves above the bound root or outside the positioned folder, disclosing what openFolder() discloses: %s",
       async (_what, folderIds, fileId, folderId, disclosed) => {
-        const { session, authorizations } =
-          positioned(nodes, { folderIds }, undefined, { abilities });
+        const { session, authorizations } = positioned(nodes, { folderIds }, undefined, {
+          abilities,
+        });
 
-        await expect(session.moveTarget(fileId, folderId))
-          .rejects.toThrow(new Error(FOLDER_DESTINATION));
-        expect(authorizations.map(entry => [entry.title, entry.description, entry.subresources]))
-          .toEqual(disclosed);
-      });
+        await expect(session.moveTarget(fileId, folderId)).rejects.toThrow(
+          new Error(FOLDER_DESTINATION),
+        );
+        expect(
+          authorizations.map((entry) => [entry.title, entry.description, entry.subresources]),
+        ).toEqual(disclosed);
+      },
+    );
 
     it.each([
       ["a file that is not a direct child", "D0"],
@@ -1841,8 +2363,9 @@ describe("positioned Drive folder session", () => {
           if (reads === 1) provider.byId.set("D1", { ...nestedDoc, parents: ["elsewhere"] });
         },
       });
-      await expect(leaving.session.moveTarget("D1", "B"))
-        .rejects.toThrow(/outside this Drive binding/);
+      await expect(leaving.session.moveTarget("D1", "B")).rejects.toThrow(
+        /outside this Drive binding/,
+      );
       expect(leaving.authorizations).toEqual([]);
 
       // The positioned folder leaving the binding while the destination is proved is the saved
@@ -1852,8 +2375,9 @@ describe("positioned Drive folder session", () => {
           if (reads === 2) provider.byId.set("A", { ...nested, parents: ["elsewhere"] });
         },
       });
-      await expect(unmoored.session.moveTarget("D1", "B"))
-        .rejects.toThrow(/outside this Drive binding/);
+      await expect(unmoored.session.moveTarget("D1", "B")).rejects.toThrow(
+        /outside this Drive binding/,
+      );
       expect(unmoored.authorizations).toEqual([]);
 
       // The folder above was proved with the path and is read again for its name alone. Gone by
@@ -1863,8 +2387,9 @@ describe("positioned Drive folder session", () => {
           if (reads === 2) provider.byId.delete("R");
         },
       });
-      await expect(beheaded.session.moveTarget("D1", "R"))
-        .rejects.toThrow(/outside this Drive binding/);
+      await expect(beheaded.session.moveTarget("D1", "R")).rejects.toThrow(
+        /outside this Drive binding/,
+      );
       expect(beheaded.authorizations).toEqual([]);
     });
 
@@ -1892,12 +2417,16 @@ describe("positioned Drive folder session", () => {
       it("proves the saved path on both sides of it", async () => {
         const { session, scopeBatches, getFile, authorizations } = deep();
 
-        await expect(session.moveTarget("D4", "H")).resolves
-          .toMatchObject({ fromFolderId: "B", fromName: "B", folderIds: path });
+        await expect(session.moveTarget("D4", "H")).resolves.toMatchObject({
+          fromFolderId: "B",
+          fromName: "B",
+          folderIds: path,
+        });
         expect(scopeBatches).toEqual([...upToAbilities, path, path]);
         expect(getFile.mock.calls).toEqual([["D4"], ["H"], ["B"]]);
-        expect(reports(authorizations))
-          .toEqual([[MOVE_CHECK, ["drive/folder/B", "drive/file/D4", "drive/file/H"]]]);
+        expect(reports(authorizations)).toEqual([
+          [MOVE_CHECK, ["drive/folder/B", "drive/file/D4", "drive/file/H"]],
+        ]);
       });
 
       it("does not read it once the path above it has broken", async () => {
@@ -1939,14 +2468,20 @@ describe("positioned Drive folder session", () => {
       const named = child("N1", MY_ROOT);
       const findNamed = vi.fn<DriveApi["findNamed"]>(async () => [named]);
       const { session, authorizations } = positioned(
-        [folder(MY_ROOT), top, named], { folderIds: [MY_ROOT, "A1"] }, undefined,
-        { abilities: { [MY_ROOT]: accepting }, findNamed });
+        [folder(MY_ROOT), top, named],
+        { folderIds: [MY_ROOT, "A1"] },
+        undefined,
+        { abilities: { [MY_ROOT]: accepting }, findNamed },
+      );
 
-      await expect(session.uploadTarget(MY_ROOT, "N1")).resolves
-        .toMatchObject({ toFolderId: MY_ROOT, toMyDrive: true });
+      await expect(session.uploadTarget(MY_ROOT, "N1")).resolves.toMatchObject({
+        toFolderId: MY_ROOT,
+        toMyDrive: true,
+      });
       expect(findNamed).toHaveBeenCalledWith(MY_ROOT, "N1", { kind: "user" });
-      expect(reports(authorizations)).toEqual(
-        [[UPLOAD_CHECK, ["drive/folder/A1", "drive/folder/my-root", "drive/file/N1"]]]);
+      expect(reports(authorizations)).toEqual([
+        [UPLOAD_CHECK, ["drive/folder/A1", "drive/folder/my-root", "drive/file/N1"]],
+      ]);
     });
 
     it("searches a child folder in its shared drive, and proves it a child again after", async () => {
@@ -1954,10 +2489,14 @@ describe("positioned Drive folder session", () => {
       const inner = folder("A", { parents: ["R"], driveId: "drive-1" });
       const found = child("N1", "A", { driveId: "drive-1" });
       const findNamed = vi.fn<DriveApi["findNamed"]>(async () => [found]);
-      const kept = positioned([sharedRoot, inner], { folderIds: ["R"] }, undefined,
-        { abilities: { A: accepting }, findNamed });
+      const kept = positioned([sharedRoot, inner], { folderIds: ["R"] }, undefined, {
+        abilities: { A: accepting },
+        findNamed,
+      });
 
-      await expect(kept.session.uploadTarget("A", "N1")).resolves.toMatchObject({ toFolderId: "A" });
+      await expect(kept.session.uploadTarget("A", "N1")).resolves.toMatchObject({
+        toFolderId: "A",
+      });
       expect(findNamed).toHaveBeenCalledWith("A", "N1", { kind: "drive", driveId: "drive-1" });
 
       // The folder is moved out of the connected one while its contents are searched.
@@ -1969,8 +2508,12 @@ describe("positioned Drive folder session", () => {
           return [found];
         },
       });
-      moveOut = () => { moved.provider.byId.set("A", { ...inner, parents: ["elsewhere"] }); };
-      await expect(moved.session.uploadTarget("A", "N1")).rejects.toThrow(new Error(UPLOAD_DESTINATION));
+      moveOut = () => {
+        moved.provider.byId.set("A", { ...inner, parents: ["elsewhere"] });
+      };
+      await expect(moved.session.uploadTarget("A", "N1")).rejects.toThrow(
+        new Error(UPLOAD_DESTINATION),
+      );
       expect(moved.authorizations).toEqual([]);
     });
 
@@ -1981,18 +2524,26 @@ describe("positioned Drive folder session", () => {
       const stays = child("N1", "A");
       const leaves = child("N2", "A");
       let moveOut = () => {};
-      const { session, provider, authorizations } = positioned([top, stays, leaves], { folderIds: ["A"] },
-        undefined, {
+      const { session, provider, authorizations } = positioned(
+        [top, stays, leaves],
+        { folderIds: ["A"] },
+        undefined,
+        {
           abilities: { A: accepting },
           findNamed: async () => {
             moveOut();
             return [stays, leaves];
           },
-        });
-      moveOut = () => { provider.byId.set("N2", { ...leaves, parents: ["elsewhere"] }); };
+        },
+      );
+      moveOut = () => {
+        provider.byId.set("N2", { ...leaves, parents: ["elsewhere"] });
+      };
 
       await expect(session.uploadTarget(undefined, "N")).resolves.toMatchObject({ named: [stays] });
-      expect(reports(authorizations)).toEqual([[UPLOAD_CHECK, ["drive/folder/A", "drive/file/N1"]]]);
+      expect(reports(authorizations)).toEqual([
+        [UPLOAD_CHECK, ["drive/folder/A", "drive/file/N1"]],
+      ]);
     });
 
     // The files found are proved with the folder, so a move of the folder out of the connected
@@ -2001,13 +2552,18 @@ describe("positioned Drive folder session", () => {
       const top = folder("R");
       const inner = folder("A", { parents: ["R"] });
       const found = child("N1", "A");
-      const { session, authorizations } = positioned([top, inner, found], { folderIds: ["R"] }, undefined, {
-        abilities: { A: accepting },
-        findNamed: async () => [found],
-        beforeScopeRead: (ids, provider) => {
-          if (ids.includes("N1")) provider.byId.set("A", { ...inner, parents: ["elsewhere"] });
+      const { session, authorizations } = positioned(
+        [top, inner, found],
+        { folderIds: ["R"] },
+        undefined,
+        {
+          abilities: { A: accepting },
+          findNamed: async () => [found],
+          beforeScopeRead: (ids, provider) => {
+            if (ids.includes("N1")) provider.byId.set("A", { ...inner, parents: ["elsewhere"] });
+          },
         },
-      });
+      );
 
       await expect(session.uploadTarget("A", "N1")).rejects.toThrow(new Error(UPLOAD_DESTINATION));
       expect(authorizations).toEqual([]);
@@ -2016,7 +2572,8 @@ describe("positioned Drive folder session", () => {
 });
 
 describe("Drive comment listing", () => {
-  const REFUSED = "The connected account can only view Drive file file-1. Google shows a file's " +
+  const REFUSED =
+    "The connected account can only view Drive file file-1. Google shows a file's " +
     "comments only to accounts that can comment on it, so this file's comments cannot be read " +
     "or added to here.";
 
@@ -2028,17 +2585,23 @@ describe("Drive comment listing", () => {
     });
 
     await expect(session.commentTarget("file-1")).resolves.toEqual({
-      fileId: "file-1", name: "Quarterly plan", mimeType: "application/pdf", isFolder: false,
+      fileId: "file-1",
+      name: "Quarterly plan",
+      mimeType: "application/pdf",
+      isFolder: false,
     });
     let pager = session.commentPager("file-1", plainPages);
     expect(listComments).not.toHaveBeenCalled();
     await expect(pager.next()).resolves.toEqual([shown(record("c1"))]);
 
-    expect(authorizations.map(entry => entry.title))
-      .toEqual(["Open Google Drive comments", "Read Google Drive comments"]);
+    expect(authorizations.map((entry) => entry.title)).toEqual([
+      "Open Google Drive comments",
+      "Read Google Drive comments",
+    ]);
     expectReported(authorizations[0], ["drive/file/file-1"]);
-    expect(authorizations[0].description)
-      .toBe("Check current metadata for Drive file file-1 to work with its comments.");
+    expect(authorizations[0].description).toBe(
+      "Check current metadata for Drive file file-1 to work with its comments.",
+    );
     expectReported(authorizations[1], ["drive/file/file-1"]);
     expect(authorizations[1].description).toBe("Read 1 comment on Drive file file-1.");
   });
@@ -2046,8 +2609,9 @@ describe("Drive comment listing", () => {
   // The file Drive answers with is the one the target names: an answer about another file proves
   // nothing about the one asked for.
   it("refuses a file Drive answers with another ID, reporting nothing", async () => {
-    let { session, canComment, authorizations } =
-      core({ getFile: async () => file({ id: "file-2" }) });
+    let { session, canComment, authorizations } = core({
+      getFile: async () => file({ id: "file-2" }),
+    });
 
     await expect(session.commentTarget("file-1")).rejects.toThrow(/outside this Drive binding/);
     expect(canComment).not.toHaveBeenCalled();
@@ -2057,49 +2621,75 @@ describe("Drive comment listing", () => {
   // That a file is invisible is an answer about the connected account, so an account binding
   // reports no requirement for it and passes on none of Drive's own reasons.
   it.each([
-    ["a file the account may not open", new DriveApiRequestError(403, "insufficientFilePermissions")],
+    [
+      "a file the account may not open",
+      new DriveApiRequestError(403, "insufficientFilePermissions"),
+    ],
     ["a file that is not there", new DriveApiRequestError(404, "notFound")],
-  ])("answers an account binding's comment call on %s as unavailable, reporting no requirement", async (_what, failure) => {
-    let { session, canComment, listComments, authorizations } =
-      core({ getFile: async () => { throw failure; } });
+  ])(
+    "answers an account binding's comment call on %s as unavailable, reporting no requirement",
+    async (_what, failure) => {
+      let { session, canComment, listComments, authorizations } = core({
+        getFile: async () => {
+          throw failure;
+        },
+      });
 
-    await expect(session.commentTarget("file-1")).rejects.toThrow(
-      new Error("The requested Drive file is unavailable to the connected account."));
-    expect(canComment).not.toHaveBeenCalled();
-    expect(listComments).not.toHaveBeenCalled();
-    expect(authorizations).toEqual([{
-      title: "Check Google Drive file access",
-      description: "Check whether the connected account can access a Drive file.",
-      subresources: [],
-    }]);
-  });
+      await expect(session.commentTarget("file-1")).rejects.toThrow(
+        new Error("The requested Drive file is unavailable to the connected account."),
+      );
+      expect(canComment).not.toHaveBeenCalled();
+      expect(listComments).not.toHaveBeenCalled();
+      expect(authorizations).toEqual([
+        {
+          title: "Check Google Drive file access",
+          description: "Check whether the connected account can access a Drive file.",
+          subresources: [],
+        },
+      ]);
+    },
+  );
 
   // A token that lacks the scope says nothing of the file, so that is not an invisible file.
   it("passes on a missing Drive scope from a comment call's scope check, reporting nothing", async () => {
     let failure = new DriveApiRequestError(403, "insufficientPermissions");
-    let { session, authorizations } = core({ getFile: async () => { throw failure; } });
-
-    await expect(session.commentTarget("file-1")).rejects.toBe(failure);
-    expect(authorizations).toEqual([]);
-  });
-
-  it.each([403, 404])("passes on Drive's error (%i) when a file binding's own file is gone, reporting nothing", async status => {
-    let failure = new DriveApiRequestError(status);
-    let { session, canComment, authorizations } = core({
-      scope: { kind: "file", fileId: "file-1" }, getFile: async () => { throw failure; },
+    let { session, authorizations } = core({
+      getFile: async () => {
+        throw failure;
+      },
     });
 
     await expect(session.commentTarget("file-1")).rejects.toBe(failure);
-    expect(canComment).not.toHaveBeenCalled();
     expect(authorizations).toEqual([]);
   });
 
-  it("leaves the type out of a target Drive gives no type for", async () => {
-    let { session, authorizations } =
-      core({ getFile: async id => file({ id, mimeType: undefined }) });
+  it.each([403, 404])(
+    "passes on Drive's error (%i) when a file binding's own file is gone, reporting nothing",
+    async (status) => {
+      let failure = new DriveApiRequestError(status);
+      let { session, canComment, authorizations } = core({
+        scope: { kind: "file", fileId: "file-1" },
+        getFile: async () => {
+          throw failure;
+        },
+      });
 
-    await expect(session.commentTarget("file-1")).resolves
-      .toStrictEqual({ fileId: "file-1", name: "Quarterly plan", isFolder: false });
+      await expect(session.commentTarget("file-1")).rejects.toBe(failure);
+      expect(canComment).not.toHaveBeenCalled();
+      expect(authorizations).toEqual([]);
+    },
+  );
+
+  it("leaves the type out of a target Drive gives no type for", async () => {
+    let { session, authorizations } = core({
+      getFile: async (id) => file({ id, mimeType: undefined }),
+    });
+
+    await expect(session.commentTarget("file-1")).resolves.toStrictEqual({
+      fileId: "file-1",
+      name: "Quarterly plan",
+      isFolder: false,
+    });
     expect(authorizations).toHaveLength(1);
     expectReported(authorizations[0], ["drive/file/file-1"]);
   });
@@ -2110,7 +2700,8 @@ describe("Drive comment listing", () => {
     await expect(session.commentPager("file-1", plainPages).next()).resolves.toBeNull();
     expect(authorizations).toHaveLength(1);
     expect(authorizations[0]).toMatchObject({
-      title: "Read Google Drive comments", description: "Read 0 comments on Drive file file-1.",
+      title: "Read Google Drive comments",
+      description: "Read 0 comments on Drive file file-1.",
     });
     expectReported(authorizations[0], ["drive/file/file-1"]);
   });
@@ -2149,15 +2740,20 @@ describe("Drive comment listing", () => {
     ["a server error", new DriveApiRequestError(500, "backendError")],
     ["a request that never answered", new TypeError("fetch failed")],
   ])("passes on a failure of the check itself, reporting nothing (%s)", async (_what, failure) => {
-    let { session, authorizations } = core({ canComment: async () => { throw failure; } });
+    let { session, authorizations } = core({
+      canComment: async () => {
+        throw failure;
+      },
+    });
 
     await expect(session.requireCommentable("file-1")).rejects.toBe(failure);
     expect(authorizations).toEqual([]);
   });
 
   it("refuses another file of an exact-file binding without calling Google", async () => {
-    let { session, getFile, canComment, authorizations } =
-      core({ scope: { kind: "file", fileId: "file-1" } });
+    let { session, getFile, canComment, authorizations } = core({
+      scope: { kind: "file", fileId: "file-1" },
+    });
 
     await expect(session.commentTarget("file-2")).rejects.toThrow(/outside this Drive binding/);
     expect(getFile).not.toHaveBeenCalled();
@@ -2176,22 +2772,22 @@ describe("Drive comment listing", () => {
       },
     });
     let pages = 0;
-    let quotingSecondPage: CommentPageReader = async fetch => {
+    let quotingSecondPage: CommentPageReader = async (fetch) => {
       let page = await plainPages(fetch);
       return ++pages === 2 ? { ...page, quotesDocument: true } : page;
     };
     let pager = session.commentPager("file-1", quotingSecondPage);
 
-    expect((await pager.next())?.map(comment => comment.id)).toEqual(["c1"]);
+    expect((await pager.next())?.map((comment) => comment.id)).toEqual(["c1"]);
     expect(authorizations).toHaveLength(1);
     expectReported(authorizations[0], ["drive/file/file-1"]);
 
-    expect((await pager.next())?.map(comment => comment.id)).toEqual(["c2"]);
+    expect((await pager.next())?.map((comment) => comment.id)).toEqual(["c2"]);
     expect(authorizations).toHaveLength(2);
     expectReported(authorizations[1], ["drive/file/file-1", "docs/document/file-1"]);
 
     // The page after it shows no such comment, and reports the file alone again.
-    expect((await pager.next())?.map(comment => comment.id)).toEqual(["c3"]);
+    expect((await pager.next())?.map((comment) => comment.id)).toEqual(["c3"]);
     expect(authorizations).toHaveLength(3);
     expectReported(authorizations[2], ["drive/file/file-1"]);
   });
@@ -2202,7 +2798,7 @@ describe("Drive comment listing", () => {
     let refusals = 1;
     let { session, listComments, authorizations } = core({
       listComments: async () => ({ comments: [record("c1")] }),
-      authorize: async description => {
+      authorize: async (description) => {
         if (description.title === "Read Google Drive comments" && refusals-- > 0) {
           throw new Error("refused");
         }
@@ -2254,7 +2850,7 @@ describe("Drive comment listing", () => {
       },
     });
     let reads = 0;
-    let quotingFirstRead: CommentPageReader = async fetch => {
+    let quotingFirstRead: CommentPageReader = async (fetch) => {
       let quotes = ++reads === 1;
       let page = await plainPages(fetch);
       return quotes ? { ...page, quotesDocument: true } : page;
@@ -2282,7 +2878,7 @@ describe("Drive comment listing", () => {
       },
     });
     let reads = 0;
-    let quotingSecondRead: CommentPageReader = async fetch => {
+    let quotingSecondRead: CommentPageReader = async (fetch) => {
       let quotes = ++reads === 2;
       let page = await plainPages(fetch);
       return quotes ? { ...page, quotesDocument: true } : page;
@@ -2301,7 +2897,8 @@ describe("Drive comment listing", () => {
 });
 
 describe("Drive sharing targets", () => {
-  const NOT_SHAREABLE = "The connected account cannot change who has access to Drive file " +
+  const NOT_SHAREABLE =
+    "The connected account cannot change who has access to Drive file " +
     "file-1, so its sharing cannot be read or changed here.";
   const myRoot = folder(MY_ROOT, { name: "My Drive" });
 
@@ -2311,51 +2908,63 @@ describe("Drive sharing targets", () => {
   it.each([
     ["an account", { kind: "account" } as const],
     ["an exact-file", { kind: "file", fileId: "file-1" } as const],
-  ])("reports the file, and nothing about sharing, before and after a sharing call on %s binding", async (_name, scope) => {
-    let { session, canShare, getFile, getScopeNodes, authorizations } = core({ scope });
+  ])(
+    "reports the file, and nothing about sharing, before and after a sharing call on %s binding",
+    async (_name, scope) => {
+      let { session, canShare, getFile, getScopeNodes, authorizations } = core({ scope });
 
-    let target = await session.sharingTarget("file-1");
-    expect(target).toEqual({
-      fileId: "file-1", name: "Quarterly plan", mimeType: "application/pdf", isFolder: false,
-    });
-    // The binding reaches the file by its ID, so its place is not asked again after a read.
-    await expect(session.revalidateSharingTarget(target)).resolves.toBeUndefined();
-    expect(getFile).toHaveBeenCalledTimes(1);
-    expect(getScopeNodes).not.toHaveBeenCalled();
-    expect(authorizations).toEqual([{
-      title: "Open Google Drive sharing",
-      description: "Check current metadata for Drive file file-1 to work with its sharing.",
-      subresources: ["drive/file/file-1"],
-    }]);
+      let target = await session.sharingTarget("file-1");
+      expect(target).toEqual({
+        fileId: "file-1",
+        name: "Quarterly plan",
+        mimeType: "application/pdf",
+        isFolder: false,
+      });
+      // The binding reaches the file by its ID, so its place is not asked again after a read.
+      await expect(session.revalidateSharingTarget(target)).resolves.toBeUndefined();
+      expect(getFile).toHaveBeenCalledTimes(1);
+      expect(getScopeNodes).not.toHaveBeenCalled();
+      expect(authorizations).toEqual([
+        {
+          title: "Open Google Drive sharing",
+          description: "Check current metadata for Drive file file-1 to work with its sharing.",
+          subresources: ["drive/file/file-1"],
+        },
+      ]);
 
-    await expect(session.requireShareable("file-1")).resolves.toBeUndefined();
-    expect(canShare).toHaveBeenCalledWith("file-1");
-    expect(authorizations).toHaveLength(1);
+      await expect(session.requireShareable("file-1")).resolves.toBeUndefined();
+      expect(canShare).toHaveBeenCalledWith("file-1");
+      expect(authorizations).toHaveLength(1);
 
-    await session.authorizeAccessList(target, 0);
-    await session.authorizeAccessList(target, 1);
-    expect(authorizations.slice(1)).toEqual([
-      {
-        title: "Read Google Drive sharing",
-        description: "Read 0 ways of access to Drive file file-1.",
-        subresources: ["drive/file/file-1"],
-      },
-      {
-        title: "Read Google Drive sharing",
-        description: "Read 1 way of access to Drive file file-1.",
-        subresources: ["drive/file/file-1"],
-      },
-    ]);
-    for (let authorization of authorizations) {
-      expectReported(authorization, ["drive/file/file-1"]);
-    }
-  });
+      await session.authorizeAccessList(target, 0);
+      await session.authorizeAccessList(target, 1);
+      expect(authorizations.slice(1)).toEqual([
+        {
+          title: "Read Google Drive sharing",
+          description: "Read 0 ways of access to Drive file file-1.",
+          subresources: ["drive/file/file-1"],
+        },
+        {
+          title: "Read Google Drive sharing",
+          description: "Read 1 way of access to Drive file file-1.",
+          subresources: ["drive/file/file-1"],
+        },
+      ]);
+      for (let authorization of authorizations) {
+        expectReported(authorization, ["drive/file/file-1"]);
+      }
+    },
+  );
 
   it("says that a sharing target is a folder", async () => {
-    let { session } = core({ getFile: async id => folder(id, { parents: ["above"] }) });
+    let { session } = core({ getFile: async (id) => folder(id, { parents: ["above"] }) });
 
-    await expect(session.sharingTarget("F")).resolves.toEqual(
-      { fileId: "F", name: "F", mimeType: FOLDER_MIME_TYPE, isFolder: true });
+    await expect(session.sharingTarget("F")).resolves.toEqual({
+      fileId: "F",
+      name: "F",
+      mimeType: FOLDER_MIME_TYPE,
+      isFolder: true,
+    });
   });
 
   // Google refuses a file's permission list to an account that cannot share the file, so the
@@ -2363,20 +2972,29 @@ describe("Drive sharing targets", () => {
   // account's own answer, and the refusal's words are as true of it.
   it.each([
     ["the account cannot share it", async () => false],
-    ["the file has gone since its scope check", async () => {
-      throw new DriveApiRequestError(404, "notFound");
-    }],
-  ])("refuses a file the account cannot share, saying so and reporting nothing (%s)", async (_what, canShare) => {
-    let { session, authorizations } = core({ canShare });
+    [
+      "the file has gone since its scope check",
+      async () => {
+        throw new DriveApiRequestError(404, "notFound");
+      },
+    ],
+  ])(
+    "refuses a file the account cannot share, saying so and reporting nothing (%s)",
+    async (_what, canShare) => {
+      let { session, authorizations } = core({ canShare });
 
-    await expect(session.requireShareable("file-1")).rejects.toThrow(new Error(NOT_SHAREABLE));
-    expect(authorizations).toEqual([{
-      title: "Check Google Drive file access",
-      description: "Check whether the connected account can change who has access to Drive " +
-        "file file-1.",
-      subresources: [],
-    }]);
-  });
+      await expect(session.requireShareable("file-1")).rejects.toThrow(new Error(NOT_SHAREABLE));
+      expect(authorizations).toEqual([
+        {
+          title: "Check Google Drive file access",
+          description:
+            "Check whether the connected account can change who has access to Drive " +
+            "file file-1.",
+          subresources: [],
+        },
+      ]);
+    },
+  );
 
   // Only an invisible file reads as "cannot share". A read that failed any other way gave no
   // answer about the file, so it leaves as the error it was.
@@ -2385,22 +3003,29 @@ describe("Drive sharing targets", () => {
     ["a rate limit", new DriveApiRequestError(403, "userRateLimitExceeded")],
     ["a server error", new DriveApiRequestError(503, "backendError")],
     ["a request that never answered", new TypeError("fetch failed")],
-  ])("passes on any other failure of the sharing check, reporting nothing (%s)", async (_what, failure) => {
-    let { session, authorizations } = core({ canShare: async () => { throw failure; } });
+  ])(
+    "passes on any other failure of the sharing check, reporting nothing (%s)",
+    async (_what, failure) => {
+      let { session, authorizations } = core({
+        canShare: async () => {
+          throw failure;
+        },
+      });
 
-    await expect(session.requireShareable("file-1")).rejects.toBe(failure);
-    expect(authorizations).toEqual([]);
-  });
+      await expect(session.requireShareable("file-1")).rejects.toBe(failure);
+      expect(authorizations).toEqual([]);
+    },
+  );
 
   // A shared drive's root is its own drive. That is the file's own metadata, so the file is
   // reported as any target is before the refusal says where the drive's members are listed.
   it("refuses a shared drive's root, saying where its members are listed", async () => {
-    let { session, authorizations } =
-      core({ getFile: async id => folder(id, { driveId: id }) });
+    let { session, authorizations } = core({ getFile: async (id) => folder(id, { driveId: id }) });
 
     await expect(session.sharingTarget("drive-1")).rejects.toThrow(new Error(SHARED_DRIVE_ROOT));
-    expect(reports(authorizations)).toEqual(
-      [["Open Google Drive sharing", ["drive/file/drive-1"]]]);
+    expect(reports(authorizations)).toEqual([
+      ["Open Google Drive sharing", ["drive/file/drive-1"]],
+    ]);
   });
 
   // No other account can see that folder, so its unit would be a requirement nobody passes.
@@ -2414,14 +3039,17 @@ describe("Drive sharing targets", () => {
 
     // A folder shared with the account whose parent it cannot see has no parent either, and is
     // told from the root by its ID.
-    await expect(session.sharingTarget("orphan")).resolves
-      .toMatchObject({ fileId: "orphan", isFolder: true });
+    await expect(session.sharingTarget("orphan")).resolves.toMatchObject({
+      fileId: "orphan",
+      isFolder: true,
+    });
     expectReported(authorizations[1], ["drive/file/orphan"]);
   });
 
   it("refuses another file of an exact-file binding without calling Google", async () => {
-    let { session, getFile, canShare, authorizations } =
-      core({ scope: { kind: "file", fileId: "file-1" } });
+    let { session, getFile, canShare, authorizations } = core({
+      scope: { kind: "file", fileId: "file-1" },
+    });
 
     await expect(session.sharingTarget("file-2")).rejects.toThrow(/outside this Drive binding/);
     expect(getFile).not.toHaveBeenCalled();
@@ -2440,7 +3068,11 @@ describe("Drive sharing targets", () => {
 
   it("passes on a missing Drive scope from a sharing call's scope check, reporting nothing", async () => {
     let failure = new DriveApiRequestError(403, "insufficientPermissions");
-    let { session, authorizations } = core({ getFile: async () => { throw failure; } });
+    let { session, authorizations } = core({
+      getFile: async () => {
+        throw failure;
+      },
+    });
 
     await expect(session.sharingTarget("file-1")).rejects.toBe(failure);
     expect(authorizations).toEqual([]);
@@ -2449,7 +3081,7 @@ describe("Drive sharing targets", () => {
 
 describe("Drive rename targets", () => {
   const myRoot = folder(MY_ROOT, { name: "My Drive" });
-  const renamable = async (ids: readonly string[]) => ids.map(id => ({ id, canRename: true }));
+  const renamable = async (ids: readonly string[]) => ids.map((id) => ({ id, canRename: true }));
 
   it.each([
     ["an account", { kind: "account" } as const],
@@ -2458,33 +3090,43 @@ describe("Drive rename targets", () => {
     let { session, authorizations } = core({ scope, getScopeNodes: renamable });
 
     await expect(session.renameTarget("file-1")).resolves.toEqual({
-      fileId: "file-1", name: "Quarterly plan", mimeType: "application/pdf", isFolder: false,
+      fileId: "file-1",
+      name: "Quarterly plan",
+      mimeType: "application/pdf",
+      isFolder: false,
     });
-    expect(authorizations).toEqual([{
-      title: "Rename a Google Drive file",
-      description: "Check current metadata for Drive file file-1 to work with its name.",
-      subresources: ["drive/file/file-1"],
-    }]);
+    expect(authorizations).toEqual([
+      {
+        title: "Rename a Google Drive file",
+        description: "Check current metadata for Drive file file-1 to work with its name.",
+        subresources: ["drive/file/file-1"],
+      },
+    ]);
   });
 
   // An account binding reaches a file in the trash by its ID; Google renames it all the same, so
   // the session is told, to refuse it.
   it("says that a rename target is in the trash", async () => {
-    let { session } = core(
-      { getFile: async id => file({ id, trashed: true }), getScopeNodes: renamable });
+    let { session } = core({
+      getFile: async (id) => file({ id, trashed: true }),
+      getScopeNodes: renamable,
+    });
     await expect(session.renameTarget("file-1")).resolves.toMatchObject({ trashed: true });
   });
 
   it("refuses a shared drive's top level and the account's own My Drive root", async () => {
-    let shared = core({ getFile: async id => folder(id, { driveId: id }) });
-    await expect(shared.session.renameTarget("drive-1"))
-      .rejects.toThrow(new Error(SHARED_DRIVE_ROOT_RENAME));
-    expect(reports(shared.authorizations)).toEqual(
-      [["Rename a Google Drive file", ["drive/file/drive-1"]]]);
+    let shared = core({ getFile: async (id) => folder(id, { driveId: id }) });
+    await expect(shared.session.renameTarget("drive-1")).rejects.toThrow(
+      new Error(SHARED_DRIVE_ROOT_RENAME),
+    );
+    expect(reports(shared.authorizations)).toEqual([
+      ["Rename a Google Drive file", ["drive/file/drive-1"]],
+    ]);
 
     let mine = core({ getFile: tree([myRoot]).getFile });
-    await expect(mine.session.renameTarget(MY_ROOT))
-      .rejects.toThrow(new Error(MY_DRIVE_ROOT_RENAME));
+    await expect(mine.session.renameTarget(MY_ROOT)).rejects.toThrow(
+      new Error(MY_DRIVE_ROOT_RENAME),
+    );
     expect(reports(mine.authorizations)).toEqual([["Rename a Google Drive file", []]]);
   });
 
@@ -2499,8 +3141,9 @@ describe("Drive rename targets", () => {
   it("refuses a file the account cannot rename, or that Drive no longer shows, reporting nothing", async () => {
     for (let nodes of [[{ id: "file-1", canRename: false }], [{ id: "file-1" }], [undefined]]) {
       let { session, authorizations } = core({ getScopeNodes: async () => nodes });
-      await expect(session.renameTarget("file-1"))
-        .rejects.toThrow(new Error("The connected account cannot rename Drive file file-1."));
+      await expect(session.renameTarget("file-1")).rejects.toThrow(
+        new Error("The connected account cannot rename Drive file file-1."),
+      );
       expect(reports(authorizations)).toEqual([["Check Google Drive file access", []]]);
     }
   });
@@ -2519,11 +3162,25 @@ describe("Drive move targets", () => {
   const sharedFile = child("F1", "S1", { driveId: "drive-1" });
   const elsewhere = folder("T2", { driveId: "drive-2", parents: ["drive-2"] });
   const nodes = [
-    myRoot, from, to, moved, doc, binnedFolder, topLevel, orphanFolder, sharedFrom, sharedFile,
+    myRoot,
+    from,
+    to,
+    moved,
+    doc,
+    binnedFolder,
+    topLevel,
+    orphanFolder,
+    sharedFrom,
+    sharedFile,
     elsewhere,
   ];
   const abilities: MoveAbilities = {
-    F: movable, F1: movable, top: movable, T: accepting, [MY_ROOT]: accepting, orphan: accepting,
+    F: movable,
+    F1: movable,
+    top: movable,
+    T: accepting,
+    [MY_ROOT]: accepting,
+    orphan: accepting,
   };
 
   /** An account core over one Drive tree. */
@@ -2557,13 +3214,20 @@ describe("Drive move targets", () => {
 
     let target = await session.moveTarget("F", "T");
     expect(target).toStrictEqual({
-      fileId: "F", name: "F", isFolder: false, fromFolderId: "S", toFolderId: "T",
+      fileId: "F",
+      name: "F",
+      isFolder: false,
+      fromFolderId: "S",
+      toFolderId: "T",
       toName: "Archive",
     });
-    expect(authorizations).toEqual([{
-      title: MOVE_CHECK, description: "Check that Drive file F can be moved into folder T.",
-      subresources: ["drive/file/F", "drive/file/T"],
-    }]);
+    expect(authorizations).toEqual([
+      {
+        title: MOVE_CHECK,
+        description: "Check that Drive file F can be moved into folder T.",
+        subresources: ["drive/file/F", "drive/file/T"],
+      },
+    ]);
     expect(getScopeNodes.mock.calls).toEqual([[["F", "T"]]]);
     // Neither end is a folder without a parent, so nothing asks which folder is the root.
     expect(rootReads(getFile)).toBe(0);
@@ -2572,33 +3236,66 @@ describe("Drive move targets", () => {
   it("says that a moved folder is one", async () => {
     let { session } = moving(nodes, { S: movable, orphan: accepting });
 
-    await expect(session.moveTarget("S", "orphan")).resolves
-      .toMatchObject({ fileId: "S", isFolder: true, fromFolderId: MY_ROOT, fromMyDrive: true });
+    await expect(session.moveTarget("S", "orphan")).resolves.toMatchObject({
+      fileId: "S",
+      isFolder: true,
+      fromFolderId: MY_ROOT,
+      fromMyDrive: true,
+    });
   });
 
   it.each<[string, string, string, string | RegExp, string[] | undefined]>([
     ["a destination that is a Doc", "F", "D", NOT_A_FOLDER, ["drive/file/F", "drive/file/D"]],
-    ["a destination that is in the trash", "F", "TT", INTO_TRASH,
-      ["drive/file/F", "drive/file/TT"]],
+    [
+      "a destination that is in the trash",
+      "F",
+      "TT",
+      INTO_TRASH,
+      ["drive/file/F", "drive/file/TT"],
+    ],
     ["the folder the file is in", "F", "S", ALREADY_THERE, ["drive/file/F", "drive/file/S"]],
-    ["a destination in another shared drive", "F1", "T2", OTHER_DRIVE,
-      ["drive/file/F1", "drive/file/T2"]],
-    ["a destination in a shared drive, for a file in none", "F", "T2", OTHER_DRIVE,
-      ["drive/file/F", "drive/file/T2"]],
-    ["the top level of My Drive, for a file in a shared drive", "F1", "root", OTHER_DRIVE,
-      ["drive/file/F1"]],
-    ["the top level of My Drive, for a file that is there", "top", "root", ALREADY_THERE,
-      ["drive/file/top"]],
+    [
+      "a destination in another shared drive",
+      "F1",
+      "T2",
+      OTHER_DRIVE,
+      ["drive/file/F1", "drive/file/T2"],
+    ],
+    [
+      "a destination in a shared drive, for a file in none",
+      "F",
+      "T2",
+      OTHER_DRIVE,
+      ["drive/file/F", "drive/file/T2"],
+    ],
+    [
+      "the top level of My Drive, for a file in a shared drive",
+      "F1",
+      "root",
+      OTHER_DRIVE,
+      ["drive/file/F1"],
+    ],
+    [
+      "the top level of My Drive, for a file that is there",
+      "top",
+      "root",
+      ALREADY_THERE,
+      ["drive/file/top"],
+    ],
     ["the alias root named as the file", "root", "T", /outside this Drive binding/, undefined],
-  ])("refuses a move it can prove wrong: %s", async (_what, fileId, folderId, message, reported) => {
-    let { session, getScopeNodes, authorizations } = moving();
+  ])(
+    "refuses a move it can prove wrong: %s",
+    async (_what, fileId, folderId, message, reported) => {
+      let { session, getScopeNodes, authorizations } = moving();
 
-    await expect(session.moveTarget(fileId, folderId)).rejects.toThrow(
-      typeof message === "string" ? new Error(message) : message);
-    expect(reports(authorizations)).toEqual(reported ? [[MOVE_CHECK, reported]] : []);
-    // An objective refusal is decided before the account's own abilities are asked for.
-    expect(getScopeNodes).not.toHaveBeenCalled();
-  });
+      await expect(session.moveTarget(fileId, folderId)).rejects.toThrow(
+        typeof message === "string" ? new Error(message) : message,
+      );
+      expect(reports(authorizations)).toEqual(reported ? [[MOVE_CHECK, reported]] : []);
+      // An objective refusal is decided before the account's own abilities are asked for.
+      expect(getScopeNodes).not.toHaveBeenCalled();
+    },
+  );
 
   it("refuses a move into itself with nothing read", async () => {
     let { session, getFile, getScopeNodes, authorizations } = moving();
@@ -2612,19 +3309,28 @@ describe("Drive move targets", () => {
   // Whether the account may make the move is its own answer, read before the move reports
   // anything: neither the file nor the destination is reported for a call it refuses.
   it.each([
-    ["move the file", { F: { canMoveItemWithinDrive: false }, T: accepting },
-      "The connected account cannot move Drive file F."],
+    [
+      "move the file",
+      { F: { canMoveItemWithinDrive: false }, T: accepting },
+      "The connected account cannot move Drive file F.",
+    ],
     ["add to the destination", { F: movable, T: { canAddChildren: false } }, CANNOT_ADD],
     ["add to a destination Drive says nothing of", { F: movable }, CANNOT_ADD],
-  ])("refuses a move the account cannot make, reporting nothing (%s)", async (_what, can, message) => {
-    let { session, authorizations } = moving(nodes, can);
+  ])(
+    "refuses a move the account cannot make, reporting nothing (%s)",
+    async (_what, can, message) => {
+      let { session, authorizations } = moving(nodes, can);
 
-    await expect(session.moveTarget("F", "T")).rejects.toThrow(new Error(message));
-    expect(authorizations).toEqual([{
-      title: MOVE_CHECK, description: "Check that Drive file F can be moved into folder T.",
-      subresources: [],
-    }]);
-  });
+      await expect(session.moveTarget("F", "T")).rejects.toThrow(new Error(message));
+      expect(authorizations).toEqual([
+        {
+          title: MOVE_CHECK,
+          description: "Check that Drive file F can be moved into folder T.",
+          subresources: [],
+        },
+      ]);
+    },
+  );
 
   // That a visible file is in the trash, or lists more than one parent, is an objective fact
   // about it, so the file is reported before the refusal. The destination is not: nothing about
@@ -2639,9 +3345,10 @@ describe("Drive move targets", () => {
 
     // What a folder put in the trash holds reads as live for some seconds, and a file moved out
     // in them would stay in the trash in the folder it went to.
-    let inBinned = moving([
-      ...nodes, folder("SB", { parents: [MY_ROOT], trashed: true }), child("B2", "SB"),
-    ], { ...abilities, B2: movable });
+    let inBinned = moving(
+      [...nodes, folder("SB", { parents: [MY_ROOT], trashed: true }), child("B2", "SB")],
+      { ...abilities, B2: movable },
+    );
     await expect(inBinned.session.moveTarget("B2", "T")).rejects.toThrow(new Error(TRASHED));
     expect(reports(inBinned.authorizations)).toEqual([[MOVE_CHECK, ["drive/file/B2"]]]);
     expect(inBinned.getScopeNodes).not.toHaveBeenCalled();
@@ -2661,8 +3368,9 @@ describe("Drive move targets", () => {
   // file with none is that account's own answer, as a parent it cannot see is.
   it("reports nothing for a file in no folder the account can see", async () => {
     let parentless = moving([...nodes, child("N1", "S", { parents: undefined })]);
-    await expect(parentless.session.moveTarget("N1", "T"))
-      .rejects.toThrow(new Error(NOT_ONE_FOLDER));
+    await expect(parentless.session.moveTarget("N1", "T")).rejects.toThrow(
+      new Error(NOT_ONE_FOLDER),
+    );
     expect(reports(parentless.authorizations)).toEqual([[MOVE_CHECK, []]]);
 
     let hidden = moving([...nodes, child("N2", "unseen")]);
@@ -2681,31 +3389,48 @@ describe("Drive move targets", () => {
   it.each([
     ["the file", "gone", "T"],
     ["the destination", "F", "gone"],
-  ])("answers a move whose %s the account cannot see as unavailable, reporting no requirement", async (_what, fileId, folderId) => {
-    let { session, authorizations } = moving();
+  ])(
+    "answers a move whose %s the account cannot see as unavailable, reporting no requirement",
+    async (_what, fileId, folderId) => {
+      let { session, authorizations } = moving();
 
-    await expect(session.moveTarget(fileId, folderId)).rejects.toThrow(
-      new Error("The requested Drive file is unavailable to the connected account."));
-    expect(authorizations).toEqual([{
-      title: "Check Google Drive file access",
-      description: "Check whether the connected account can access a Drive file.",
-      subresources: [],
-    }]);
-  });
+      await expect(session.moveTarget(fileId, folderId)).rejects.toThrow(
+        new Error("The requested Drive file is unavailable to the connected account."),
+      );
+      expect(authorizations).toEqual([
+        {
+          title: "Check Google Drive file access",
+          description: "Check whether the connected account can access a Drive file.",
+          subresources: [],
+        },
+      ]);
+    },
+  );
 
   // The top level of My Drive is where a file an agent creates lands. No other account can see
   // that folder, so it travels in the target, marked, and is never reported.
   it("moves a file out of, and into, the top level of My Drive without reporting that folder", async () => {
     let out = moving();
     await expect(out.session.moveTarget("top", "T")).resolves.toStrictEqual({
-      fileId: "top", name: "top", isFolder: false, fromFolderId: MY_ROOT, toFolderId: "T",
-      toName: "Archive", fromMyDrive: true,
+      fileId: "top",
+      name: "top",
+      isFolder: false,
+      fromFolderId: MY_ROOT,
+      toFolderId: "T",
+      toName: "Archive",
+      fromMyDrive: true,
     });
     expect(reports(out.authorizations)).toEqual([[MOVE_CHECK, ["drive/file/top", "drive/file/T"]]]);
     expect(rootReads(out.getFile)).toBe(1);
 
-    let into = { fileId: "F", name: "F", isFolder: false, fromFolderId: "S", toFolderId: MY_ROOT,
-      toMyDrive: true };
+    let into = {
+      fileId: "F",
+      name: "F",
+      isFolder: false,
+      fromFolderId: "S",
+      toFolderId: MY_ROOT,
+      toMyDrive: true,
+    };
     let byId = moving();
     await expect(byId.session.moveTarget("F", MY_ROOT)).resolves.toStrictEqual(into);
     expect(reports(byId.authorizations)).toEqual([[MOVE_CHECK, ["drive/file/F"]]]);
@@ -2715,10 +3440,13 @@ describe("Drive move targets", () => {
     // read for the account's abilities and returned under its own ID.
     let byAlias = moving();
     await expect(byAlias.session.moveTarget("F", "root")).resolves.toStrictEqual(into);
-    expect(byAlias.authorizations).toEqual([{
-      title: MOVE_CHECK, description: "Check that Drive file F can be moved into folder my-root.",
-      subresources: ["drive/file/F"],
-    }]);
+    expect(byAlias.authorizations).toEqual([
+      {
+        title: MOVE_CHECK,
+        description: "Check that Drive file F can be moved into folder my-root.",
+        subresources: ["drive/file/F"],
+      },
+    ]);
     expect(byAlias.getScopeNodes.mock.calls).toEqual([[["F", MY_ROOT]]]);
     expect(rootReads(byAlias.getFile)).toBe(1);
 
@@ -2726,23 +3454,35 @@ describe("Drive move targets", () => {
     // not the account's root, and is reported as any destination is.
     let shared = moving();
     await expect(shared.session.moveTarget("F", "orphan")).resolves.toStrictEqual({
-      fileId: "F", name: "F", isFolder: false, fromFolderId: "S", toFolderId: "orphan",
+      fileId: "F",
+      name: "F",
+      isFolder: false,
+      fromFolderId: "S",
+      toFolderId: "orphan",
       toName: "orphan",
     });
-    expect(reports(shared.authorizations))
-      .toEqual([[MOVE_CHECK, ["drive/file/F", "drive/file/orphan"]]]);
+    expect(reports(shared.authorizations)).toEqual([
+      [MOVE_CHECK, ["drive/file/F", "drive/file/orphan"]],
+    ]);
     expect(rootReads(shared.getFile)).toBe(1);
 
     // Both ends without a parent are told from the root by one read of it.
     let both = moving();
-    await expect(both.session.moveTarget("top", "orphan")).resolves
-      .toMatchObject({ fromMyDrive: true, toFolderId: "orphan", toName: "orphan" });
+    await expect(both.session.moveTarget("top", "orphan")).resolves.toMatchObject({
+      fromMyDrive: true,
+      toFolderId: "orphan",
+      toName: "orphan",
+    });
     expect(rootReads(both.getFile)).toBe(1);
   });
 
   it("passes on a missing Drive scope from a move's scope check, reporting nothing", async () => {
     let failure = new DriveApiRequestError(403, "insufficientPermissions");
-    let { session, authorizations } = core({ getFile: async () => { throw failure; } });
+    let { session, authorizations } = core({
+      getFile: async () => {
+        throw failure;
+      },
+    });
 
     await expect(session.moveTarget("F", "T")).rejects.toBe(failure);
     expect(authorizations).toEqual([]);
@@ -2757,7 +3497,7 @@ describe("Drive upload targets", () => {
   /** An account core over `myRoot` and `shared`, whose search for a name finds `N1` in the folder. */
   function uploading() {
     let provider = tree([myRoot, shared], { [MY_ROOT]: accepting, S: accepting });
-    let findNamed = vi.fn<DriveApi["findNamed"]>(async folderId => [child("N1", folderId)]);
+    let findNamed = vi.fn<DriveApi["findNamed"]>(async (folderId) => [child("N1", folderId)]);
     return {
       findNamed,
       ...core({ getFile: provider.getFile, getScopeNodes: provider.getScopeNodes, findNamed }),
@@ -2769,11 +3509,14 @@ describe("Drive upload targets", () => {
   it("reports the account's own My Drive root, searched for the name, as a folder", async () => {
     let { session, findNamed, authorizations } = uploading();
 
-    await expect(session.uploadTarget("root", "N1")).resolves
-      .toMatchObject({ toFolderId: MY_ROOT, toMyDrive: true });
+    await expect(session.uploadTarget("root", "N1")).resolves.toMatchObject({
+      toFolderId: MY_ROOT,
+      toMyDrive: true,
+    });
     expect(findNamed).toHaveBeenCalledWith(MY_ROOT, "N1", { kind: "user" });
-    expect(reports(authorizations)).toEqual(
-      [[UPLOAD_CHECK, ["drive/folder/my-root", "drive/file/N1"]]]);
+    expect(reports(authorizations)).toEqual([
+      [UPLOAD_CHECK, ["drive/folder/my-root", "drive/file/N1"]],
+    ]);
   });
 
   it("searches a folder in a shared drive in that drive", async () => {
@@ -2781,21 +3524,28 @@ describe("Drive upload targets", () => {
 
     await expect(session.uploadTarget("S", "N1")).resolves.toMatchObject({ toFolderId: "S" });
     expect(findNamed).toHaveBeenCalledWith("S", "N1", { kind: "drive", driveId: "drive-1" });
-    expect(reports(authorizations)).toEqual(
-      [[UPLOAD_CHECK, ["drive/file/S", "drive/folder/S", "drive/file/N1"]]]);
+    expect(reports(authorizations)).toEqual([
+      [UPLOAD_CHECK, ["drive/file/S", "drive/folder/S", "drive/file/N1"]],
+    ]);
   });
 
   // Nothing is searched in a destination refused as no folder, or as one in the trash: only its
   // metadata tells that, so it is reported as a file, never as a folder whose contents were read.
   it.each([
     ["a Doc", child("D", "S", { mimeType: docMime }), "The destination is not a folder."],
-    ["a folder in the trash", folder("TT", { parents: ["S"], driveId: "drive-1", trashed: true }),
-      "That folder is in the trash, so nothing can be uploaded into it."],
+    [
+      "a folder in the trash",
+      folder("TT", { parents: ["S"], driveId: "drive-1", trashed: true }),
+      "That folder is in the trash, so nothing can be uploaded into it.",
+    ],
   ])("reports a destination that is %s as a file", async (_what, destination, message) => {
     let provider = tree([myRoot, shared, destination], { S: accepting });
     let findNamed = vi.fn<DriveApi["findNamed"]>(async () => []);
-    let { session, authorizations } =
-      core({ getFile: provider.getFile, getScopeNodes: provider.getScopeNodes, findNamed });
+    let { session, authorizations } = core({
+      getFile: provider.getFile,
+      getScopeNodes: provider.getScopeNodes,
+      findNamed,
+    });
 
     await expect(session.uploadTarget(destination.id, "N1")).rejects.toThrow(new Error(message));
     expect(reports(authorizations)).toEqual([[UPLOAD_CHECK, [`drive/file/${destination.id}`]]]);

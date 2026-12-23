@@ -1,25 +1,41 @@
 import type { RpcStub } from "capnweb";
-import { afterAll, beforeAll, expect, it } from "vitest";
+import { afterAll, beforeAll, expect, it } from "vite-plus/test";
 import {
-  ADMIN_GRANT_LIFETIME_SECONDS, getAdminAccessErrorCode, getFeedbackReportErrorCode,
-  FEEDBACK_REPORT_ERROR_CODES, MAX_ADMIN_AUDIT_ARG_LENGTH, MAX_FEEDBACK_REPORT_APP_VERSION_LENGTH,
-  MAX_FEEDBACK_REPORT_IMAGE_BYTES, MAX_FEEDBACK_REPORT_IMAGES, MAX_FEEDBACK_REPORT_LINKS,
+  ADMIN_GRANT_LIFETIME_SECONDS,
+  getAdminAccessErrorCode,
+  getFeedbackReportErrorCode,
+  FEEDBACK_REPORT_ERROR_CODES,
+  MAX_ADMIN_AUDIT_ARG_LENGTH,
+  MAX_FEEDBACK_REPORT_APP_VERSION_LENGTH,
+  MAX_FEEDBACK_REPORT_IMAGE_BYTES,
+  MAX_FEEDBACK_REPORT_IMAGES,
+  MAX_FEEDBACK_REPORT_LINKS,
   MAX_FEEDBACK_REPORT_TEXT_LENGTH,
-  type AdminApi, type AuthenticatedApi, type FeedbackReportImage, type FeedbackReportInput,
-  type Overseer, type OwnFeedbackReport,
+  type AdminApi,
+  type AuthenticatedApi,
+  type FeedbackReportImage,
+  type FeedbackReportInput,
+  type Overseer,
+  type OwnFeedbackReport,
 } from "@gadgets/workshop-shared/api";
 import { ADMIN_USERNAME, startHarness, type Harness } from "../src/harness.js";
 import { NetworkInterceptor } from "../src/network-interceptor.js";
-import { connect, logIn, nextUsernames, signUp, stubFor, waitFor, WorkpieceRecorder }
-    from "../src/rpc-client.js";
+import {
+  connect,
+  logIn,
+  nextUsernames,
+  signUp,
+  stubFor,
+  waitFor,
+  WorkpieceRecorder,
+} from "../src/rpc-client.js";
 
 // A second deployment admin, whose display name is not their account name: a reporter reads the
 // first and never the second.
 const DESK_USERNAME = "reportsdesk";
 const DESK_NAME = "Support Desk";
-const {
-  closed, contextNotFound, imageNotRecognised, imageTooLarge, notFound, tooManyImages,
-} = FEEDBACK_REPORT_ERROR_CODES;
+const { closed, contextNotFound, imageNotRecognised, imageTooLarge, notFound, tooManyImages } =
+  FEEDBACK_REPORT_ERROR_CODES;
 
 // The store of feedback reports, its bucket and the audit log are deployment-wide, so this file owns
 // its harness, runs serially, and its cases run in order.
@@ -33,7 +49,8 @@ let auditBaseline: { total: number; newest: number | null };
 
 async function adminApiOf(username: string, displayName?: string): Promise<RpcStub<AdminApi>> {
   const api = fileScope.use(
-      await signUp(fileScope.use(connect(harness.url)), username, displayName));
+    await signUp(fileScope.use(connect(harness.url)), username, displayName),
+  );
   const stub = await api.getAdminApi();
   if (stub === null) throw new Error(`The admin API was unavailable to ${username}`);
   return fileScope.use(stub);
@@ -43,9 +60,10 @@ beforeAll(async () => {
   network.install();
   harness = await startHarness({
     gatekeepers: [],
-    patchWorkshop: config => {
+    patchWorkshop: (config) => {
       config.vars = {
-        ...config.vars, ADMINS: [ADMIN_USERNAME, DESK_USERNAME],
+        ...config.vars,
+        ADMINS: [ADMIN_USERNAME, DESK_USERNAME],
         // A grant can be given with a report only where content can be read.
         ADMIN_WORKSPACE_ACCESS_MAX: "content",
       };
@@ -81,17 +99,20 @@ async function codeOf(call: PromiseLike<unknown>): Promise<string | undefined> {
 /** How many records the deployment-wide audit log holds, and the number of its newest. */
 async function auditRows(): Promise<{ total: number; newest: number | null }> {
   // Addresses the deployment-wide log, which is always getByName("").
-  const storage = await harness.server.getWorker("workshop-backend")
-      .getDurableObjectStorage("AdminAuditDurableObject", { name: "" });
+  const storage = await harness.server
+    .getWorker("workshop-backend")
+    .getDurableObjectStorage("AdminAuditDurableObject", { name: "" });
   const [row] = await storage.exec<{ total: number; newest: number | null }>(
-      "SELECT COUNT(*) AS total, MAX(seq) AS newest FROM admin_audit");
+    "SELECT COUNT(*) AS total, MAX(seq) AS newest FROM admin_audit",
+  );
   return row!;
 }
 
 /** The storage of the deployment-wide store of feedback reports, which is always getByName(""). */
 function reportStore() {
-  return harness.server.getWorker("workshop-backend")
-      .getDurableObjectStorage("FeedbackReportsDurableObject", { name: "" });
+  return harness.server
+    .getWorker("workshop-backend")
+    .getDurableObjectStorage("FeedbackReportsDurableObject", { name: "" });
 }
 
 /** The bucket that holds the images' bytes: the harness's own, as the Workshop is bound to it. */
@@ -103,18 +124,22 @@ async function imageBucket(): Promise<R2Bucket> {
 /** The keys of the bucket's objects under `prefix`, sorted. */
 async function bucketKeys(prefix?: string): Promise<string[]> {
   const listed = await (await imageBucket()).list({ prefix });
-  return listed.objects.map(object => object.key).toSorted();
+  return listed.objects.map((object) => object.key).toSorted();
 }
 
 /** The key the store keeps an image's bytes under: its report's id and its own. */
-const keyOf = (reportId: string, image: Pick<FeedbackReportImage, "id">) => `${reportId}/${image.id}`;
+const keyOf = (reportId: string, image: Pick<FeedbackReportImage, "id">) =>
+  `${reportId}/${image.id}`;
 
 /** Expects every object in the bucket to be an image some row of the store names. */
 async function expectNoObjectWithoutRow(): Promise<void> {
-  const rows = await (await reportStore()).exec<{ key: string }>(
-      "SELECT r.id || '/' || i.id AS key FROM images i JOIN reports r ON r.seq = i.report_seq");
-  const named = new Set(rows.map(row => row.key));
-  expect((await bucketKeys()).filter(key => !named.has(key))).toEqual([]);
+  const rows = await (
+    await reportStore()
+  ).exec<{ key: string }>(
+    "SELECT r.id || '/' || i.id AS key FROM images i JOIN reports r ON r.seq = i.report_seq",
+  );
+  const named = new Set(rows.map((row) => row.key));
+  expect((await bucketKeys()).filter((key) => !named.has(key))).toEqual([]);
 }
 
 /** `length` bytes that start with `signature`, the rest `fill`. */
@@ -131,9 +156,15 @@ const png = (length = 64, fill = 0x11) => imageBytes(PNG_SIGNATURE, length, fill
 const JPEG = imageBytes([0xff, 0xd8, 0xff, 0xe0], 48, 0x22);
 // "RIFF", four bytes of length, "WEBP".
 const WEBP = imageBytes(
-    [0x52, 0x49, 0x46, 0x46, 0x18, 0x00, 0x00, 0x00, 0x57, 0x45, 0x42, 0x50], 32, 0x33);
-const SVG = new Uint8Array(new TextEncoder().encode(
-    `<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>`));
+  [0x52, 0x49, 0x46, 0x46, 0x18, 0x00, 0x00, 0x00, 0x57, 0x45, 0x42, 0x50],
+  32,
+  0x33,
+);
+const SVG = new Uint8Array(
+  new TextEncoder().encode(
+    `<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>`,
+  ),
+);
 
 const streamOf = (bytes: Uint8Array<ArrayBuffer>): ReadableStream<Uint8Array> =>
   new Response(bytes).body!;
@@ -143,7 +174,8 @@ function streamOfPieces(pieces: Uint8Array<ArrayBuffer>[]): ReadableStream<Uint8
   return new ReadableStream({
     pull(controller) {
       const piece = left.shift();
-      if (piece) controller.enqueue(piece); else controller.close();
+      if (piece) controller.enqueue(piece);
+      else controller.close();
     },
   });
 }
@@ -151,25 +183,37 @@ const bytesOf = async (stream: ReadableStream<Uint8Array>) =>
   new Uint8Array(await new Response(stream).arrayBuffer());
 
 /** Adds `bytes` to a report as an image, declaring `byteLength` of them. */
-function upload(api: RpcStub<AuthenticatedApi>, reportId: string, bytes: Uint8Array<ArrayBuffer>,
-                byteLength = bytes.byteLength): Promise<FeedbackReportImage> {
-  return api.addFeedbackReportImage(reportId, streamOf(bytes), byteLength) as
-      unknown as Promise<FeedbackReportImage>;
+function upload(
+  api: RpcStub<AuthenticatedApi>,
+  reportId: string,
+  bytes: Uint8Array<ArrayBuffer>,
+  byteLength = bytes.byteLength,
+): Promise<FeedbackReportImage> {
+  return api.addFeedbackReportImage(
+    reportId,
+    streamOf(bytes),
+    byteLength,
+  ) as unknown as Promise<FeedbackReportImage>;
 }
 
 type Member = { api: RpcStub<AuthenticatedApi>; name: string };
 
 /** A fresh user, whose display name is their account name unless one is given. */
-async function newUser(stack: DisposableStack, prefix: string, displayName?: string)
-    : Promise<Member> {
+async function newUser(
+  stack: DisposableStack,
+  prefix: string,
+  displayName?: string,
+): Promise<Member> {
   const [name] = nextUsernames(prefix);
   const api = stack.use(await signUp(stack.use(connect(harness.url)), name!, displayName));
   return { api, name: name! };
 }
 
 /** A workspace of `user`'s, with its id. */
-async function newWorkspace(stack: DisposableStack, user: Member)
-    : Promise<{ ws: RpcStub<Overseer>; id: string }> {
+async function newWorkspace(
+  stack: DisposableStack,
+  user: Member,
+): Promise<{ ws: RpcStub<Overseer>; id: string }> {
   const ws = stack.use(await user.api.newWorkspace());
   return { ws, id: (await ws.getMetadata()).id };
 }
@@ -177,14 +221,14 @@ async function newWorkspace(stack: DisposableStack, user: Member)
 /** Files a report for `user`: from the home page, unless `input` says otherwise. */
 function file(user: Member, input: Partial<FeedbackReportInput> = {}): Promise<OwnFeedbackReport> {
   return user.api.submitFeedbackReport({
-    text: "The export stopped working.", ...input,
+    text: "The export stopped working.",
+    ...input,
   }) as unknown as Promise<OwnFeedbackReport>;
 }
 
-const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-it("files a report naming where its reporter was, and refuses one that points elsewhere",
-    async () => {
+it("files a report naming where its reporter was, and refuses one that points elsewhere", async () => {
   using stack = new DisposableStack();
   const reporter = await newUser(stack, "reporter");
   const stranger = await newUser(stack, "stranger");
@@ -194,8 +238,10 @@ it("files a report naming where its reporter was, and refuses one that points el
   stack.use(await ws.subscribeToWorkpieces(stack.use(stubFor(workpieces))));
   await workpieces.loaded;
   const gadgetId = await stack.use(ws.createGadget("Notes", undefined, "NOTES")).getId();
-  await waitFor("the gadget to be listed", async () =>
-    workpieces.summaries.get(gadgetId)?.type === "gadget" || null);
+  await waitFor(
+    "the gadget to be listed",
+    async () => workpieces.summaries.get(gadgetId)?.type === "gadget" || null,
+  );
   const { id: elsewhere } = await newWorkspace(stack, stranger);
 
   // The server stamps who and when. The text is trimmed, and the version is a label: one that is
@@ -208,10 +254,13 @@ it("files a report naming where its reporter was, and refuses one that points el
   });
   const appVersion = version.slice(0, MAX_FEEDBACK_REPORT_APP_VERSION_LENGTH);
   expect(report).toEqual({
-    id: expect.any(String), filedAt: expect.any(Date),
+    id: expect.any(String),
+    filedAt: expect.any(Date),
     reporter: { id: reporter.name, name: reporter.name },
     text: "The export button does nothing.",
-    context: { workspaceId, chatId, gadgetId, appVersion }, status: "new", images: [],
+    context: { workspaceId, chatId, gadgetId, appVersion },
+    status: "new",
+    images: [],
     unseen: false,
   });
   expect(report.filedAt.getTime()).toBeGreaterThanOrEqual(before - 1_000);
@@ -256,16 +305,19 @@ it("files a report naming where its reporter was, and refuses one that points el
   // What the admins list: the same reports, with their links and when each last changed.
   const { unseen: _unseen, ...filed } = report;
   const listed = await admin.listFeedbackReports({ reporter: reporter.name });
-  expect(listed.reports.map(entry => entry.id)).toEqual([home.id, report.id]);
+  expect(listed.reports.map((entry) => entry.id)).toEqual([home.id, report.id]);
   expect(listed.reports[1]).toEqual({ ...filed, links: [], updatedAt: report.filedAt });
   expect(listed.nextCursor).toBeUndefined();
-  expect(await admin.getFeedbackReport(report.id))
-      .toEqual({ ...filed, links: [], updatedAt: report.filedAt, entries: [] });
+  expect(await admin.getFeedbackReport(report.id)).toEqual({
+    ...filed,
+    links: [],
+    updatedAt: report.filedAt,
+    entries: [],
+  });
   expect(await codeOf(admin.getFeedbackReport(crypto.randomUUID()))).toBe(notFound);
 });
 
-it("takes PNG, JPEG and WebP images as streams, kept apart from the report, five at most",
-    async () => {
+it("takes PNG, JPEG and WebP images as streams, kept apart from the report, five at most", async () => {
   using stack = new DisposableStack();
   const reporter = await newUser(stack, "imager");
   const report = await file(reporter);
@@ -284,8 +336,9 @@ it("takes PNG, JPEG and WebP images as streams, kept apart from the report, five
 
   // What is not one of the three, and what declares more than an image may hold.
   expect(await codeOf(upload(reporter.api, report.id, SVG))).toBe(imageNotRecognised);
-  expect(await codeOf(upload(reporter.api, report.id, png(), MAX_FEEDBACK_REPORT_IMAGE_BYTES + 1)))
-      .toBe(imageTooLarge);
+  expect(
+    await codeOf(upload(reporter.api, report.id, png(), MAX_FEEDBACK_REPORT_IMAGE_BYTES + 1)),
+  ).toBe(imageTooLarge);
   // The declared length is the stream's own, or the upload is rejected and leaves nothing: one
   // byte fewer than declared, one more, and one more that is sent as a piece of its own, after
   // two pieces that make up the declared length.
@@ -295,12 +348,18 @@ it("takes PNG, JPEG and WebP images as streams, kept apart from the report, five
   const mismatched: [string, ReadableStream<Uint8Array>, number, string][] = [
     ["a byte fewer than declared", streamOf(png(64)), 65, fewer],
     ["a byte more than declared", streamOf(png(64)), 63, more],
-    ["a byte more, sent after the declared length",
-     streamOfPieces([long.slice(0, 4096), long.slice(4096, 8192), long.slice(8192)]), 8192, more],
+    [
+      "a byte more, sent after the declared length",
+      streamOfPieces([long.slice(0, 4096), long.slice(4096, 8192), long.slice(8192)]),
+      8192,
+      more,
+    ],
   ];
   for (const [what, stream, declared, message] of mismatched) {
-    await expect(reporter.api.addFeedbackReportImage(report.id, stream, declared), what)
-        .rejects.toThrow(message);
+    await expect(
+      reporter.api.addFeedbackReportImage(report.id, stream, declared),
+      what,
+    ).rejects.toThrow(message);
     expect(await listed(), what).toEqual(images);
   }
   for (const byteLength of [-1, 1.5]) {
@@ -311,8 +370,9 @@ it("takes PNG, JPEG and WebP images as streams, kept apart from the report, five
   // none for an upload that was rejected: looked at a second later, since an object that an
   // upload's own cleanup raced would land after the upload had answered.
   await sleep(1_000);
-  expect(await bucketKeys(`${report.id}/`))
-      .toEqual(images.map(image => keyOf(report.id, image)).toSorted());
+  expect(await bucketKeys(`${report.id}/`)).toEqual(
+    images.map((image) => keyOf(report.id, image)).toSorted(),
+  );
   await expectNoObjectWithoutRow();
 
   // Five in all.
@@ -331,15 +391,17 @@ it("takes PNG, JPEG and WebP images as streams, kept apart from the report, five
   }
   expect((await admin.getFeedbackReport(report.id)).images).toEqual(images);
   for (const api of [reporter.api, admin]) {
-    expect(await codeOf(api.readFeedbackReportImage(report.id, crypto.randomUUID()))).toBe(notFound);
+    expect(await codeOf(api.readFeedbackReportImage(report.id, crypto.randomUUID()))).toBe(
+      notFound,
+    );
   }
-  expect(await bucketKeys(`${report.id}/`))
-      .toEqual(images.map(image => keyOf(report.id, image)).toSorted());
+  expect(await bucketKeys(`${report.id}/`)).toEqual(
+    images.map((image) => keyOf(report.id, image)).toSorted(),
+  );
   await expectNoObjectWithoutRow();
 });
 
-it("lists reports to the admins by status, priority, reporter and workspace, a page at a time",
-    async () => {
+it("lists reports to the admins by status, priority, reporter and workspace, a page at a time", async () => {
   using stack = new DisposableStack();
   const reporter = await newUser(stack, "filtered");
   const { id: workspaceId } = await newWorkspace(stack, reporter);
@@ -357,11 +419,11 @@ it("lists reports to the admins by status, priority, reporter and workspace, a p
   expect(own).toEqual({ ...first, entries: [] });
   expect(JSON.stringify(await reporter.api.listFeedbackReports())).not.toContain("priority");
   await expect(admin.setFeedbackReportPriority(first.id, "urgent" as never)).rejects.toThrow();
-  expect(await codeOf(admin.setFeedbackReportPriority(crypto.randomUUID(), "low")))
-      .toBe(notFound);
+  expect(await codeOf(admin.setFeedbackReportPriority(crypto.randomUUID(), "low"))).toBe(notFound);
   const ids = async (query: Parameters<AdminApi["listFeedbackReports"]>[0]) =>
-    (await admin.listFeedbackReports({ reporter: reporter.name, ...query })).reports
-        .map(report => report.id);
+    (await admin.listFeedbackReports({ reporter: reporter.name, ...query })).reports.map(
+      (report) => report.id,
+    );
 
   // Newest first, and the filters combine.
   expect(await ids({})).toEqual([third.id, second.id, first.id]);
@@ -371,16 +433,22 @@ it("lists reports to the admins by status, priority, reporter and workspace, a p
   expect(await ids({ status: "investigating" })).toEqual([second.id]);
   expect(await ids({ status: "investigating", priority: "high" })).toEqual([]);
   expect(await ids({ workspace: workspaceId })).toEqual([first.id]);
-  expect((await admin.listFeedbackReports({ workspace: workspaceId })).reports
-      .map(report => report.id)).toEqual([first.id]);
+  expect(
+    (await admin.listFeedbackReports({ workspace: workspaceId })).reports.map(
+      (report) => report.id,
+    ),
+  ).toEqual([first.id]);
   expect((await admin.listFeedbackReports({ reporter: `${reporter.name}x` })).reports).toEqual([]);
 
   const pageOne = await admin.listFeedbackReports({ reporter: reporter.name, limit: 2 });
-  expect(pageOne.reports.map(report => report.id)).toEqual([third.id, second.id]);
+  expect(pageOne.reports.map((report) => report.id)).toEqual([third.id, second.id]);
   expect(pageOne.nextCursor).toBeDefined();
-  const pageTwo = await admin.listFeedbackReports(
-      { reporter: reporter.name, limit: 2, cursor: pageOne.nextCursor });
-  expect(pageTwo.reports.map(report => report.id)).toEqual([first.id]);
+  const pageTwo = await admin.listFeedbackReports({
+    reporter: reporter.name,
+    limit: 2,
+    cursor: pageOne.nextCursor,
+  });
+  expect(pageTwo.reports.map((report) => report.id)).toEqual([first.id]);
   expect(pageTwo.nextCursor).toBeUndefined();
 
   // Cleared, the report is among those with none again.
@@ -395,8 +463,7 @@ it("lists reports to the admins by status, priority, reporter and workspace, a p
   await expect(admin.listFeedbackReports({ status: "open" as never })).rejects.toThrow();
 });
 
-it("keeps a thread the reporter reads in part: public entries, and an admin by name alone",
-    async () => {
+it("keeps a thread the reporter reads in part: public entries, and an admin by name alone", async () => {
   using stack = new DisposableStack();
   const reporter = await newUser(stack, "threaded");
   const report = await file(reporter);
@@ -409,9 +476,15 @@ it("keeps a thread the reporter reads in part: public entries, and an admin by n
 
   // A note for the admins alone reaches the reporter through no method and no count.
   const note = await desk.addFeedbackReportEntry(
-      report.id, "  Internal: this looks like the schema change.  ", "admins");
+    report.id,
+    "  Internal: this looks like the schema change.  ",
+    "admins",
+  );
   expect(note).toEqual({
-    ...entry, author: byDesk, visibility: "admins", via: "api",
+    ...entry,
+    author: byDesk,
+    visibility: "admins",
+    via: "api",
     text: "Internal: this looks like the schema change.",
   });
   expect(await own()).toEqual({ ...report, entries: [] });
@@ -421,7 +494,11 @@ it("keeps a thread the reporter reads in part: public entries, and an admin by n
   // it does not raise the count.
   await desk.setFeedbackReportStatus(report.id, "investigating");
   const investigating = {
-    ...entry, author: { name: DESK_NAME }, visibility: "public", via: "api", text: "",
+    ...entry,
+    author: { name: DESK_NAME },
+    visibility: "public",
+    via: "api",
+    text: "",
     status: "investigating",
   };
   expect(await own()).toEqual({ ...report, status: "investigating", entries: [investigating] });
@@ -432,18 +509,28 @@ it("keeps a thread the reporter reads in part: public entries, and an admin by n
 
   // A public reply does, and changes no status.
   const question = await desk.addFeedbackReportEntry(
-      report.id, "Can you send the export's log?", "public");
+    report.id,
+    "Can you send the export's log?",
+    "public",
+  );
   expect(question).toEqual({
-    ...entry, author: byDesk, visibility: "public", via: "api",
+    ...entry,
+    author: byDesk,
+    visibility: "public",
+    via: "api",
     text: "Can you send the export's log?",
   });
   const asked = { ...question, author: { name: DESK_NAME } };
   expect(await own()).toEqual({
-    ...report, status: "investigating", unseen: true, entries: [investigating, asked],
+    ...report,
+    status: "investigating",
+    unseen: true,
+    entries: [investigating, asked],
   });
   expect(await unseen()).toBe(1);
-  expect((await reporter.api.listFeedbackReports()).reports)
-      .toEqual([{ ...report, status: "investigating", unseen: true }]);
+  expect((await reporter.api.listFeedbackReports()).reports).toEqual([
+    { ...report, status: "investigating", unseen: true },
+  ]);
   await desk.setFeedbackReportStatus(report.id, "waitingOnReporter");
   expect(await unseen()).toBe(1);
 
@@ -458,13 +545,18 @@ it("keeps a thread the reporter reads in part: public entries, and an admin by n
   // The reporter's reply to a report that waits on them puts it back in front of the admins.
   const reply = await reporter.api.replyToFeedbackReport(report.id, "  Here it is.  ");
   expect(reply).toEqual({
-    ...entry, author: { id: reporter.name, name: reporter.name }, visibility: "public",
-    text: "Here it is.", status: "withAdmin",
+    ...entry,
+    author: { id: reporter.name, name: reporter.name },
+    visibility: "public",
+    text: "Here it is.",
+    status: "withAdmin",
   });
   const waiting = { ...investigating, status: "waitingOnReporter" };
   const read = await own();
   expect(read).toEqual({
-    ...report, status: "withAdmin", entries: [investigating, asked, waiting, reply],
+    ...report,
+    status: "withAdmin",
+    entries: [investigating, asked, waiting, reply],
   });
   // Nothing of the admins' notes, and nothing of the admin but their name: an admin's id is
   // their account name.
@@ -480,21 +572,34 @@ it("keeps a thread the reporter reads in part: public entries, and an admin by n
   const whole = await admin.getFeedbackReport(report.id);
   expect(whole.status).toBe("withAdmin");
   expect(whole.entries).toEqual([
-    note, { ...investigating, author: byDesk }, question, { ...waiting, author: byDesk },
-    { ...entry, author: byDesk, visibility: "admins", via: "api",
-      text: "Internal: waiting for the log." },
+    note,
+    { ...investigating, author: byDesk },
+    question,
+    { ...waiting, author: byDesk },
+    {
+      ...entry,
+      author: byDesk,
+      visibility: "admins",
+      via: "api",
+      text: "Internal: waiting for the log.",
+    },
     reply,
   ]);
   expect(whole.updatedAt.getTime()).toBeGreaterThanOrEqual(reply.at.getTime());
 
   // Links are for the admins alone, each kept as the URL the server parsed.
-  await desk.setFeedbackReportLinks(report.id,
-      ["https://Tickets.Example.com/browse/ABC-1", "http://example.org:80/pull/7?diff=split"]);
-  const links =
-      ["https://tickets.example.com/browse/ABC-1", "http://example.org/pull/7?diff=split"];
+  await desk.setFeedbackReportLinks(report.id, [
+    "https://Tickets.Example.com/browse/ABC-1",
+    "http://example.org:80/pull/7?diff=split",
+  ]);
+  const links = [
+    "https://tickets.example.com/browse/ABC-1",
+    "http://example.org/pull/7?diff=split",
+  ];
   expect((await admin.getFeedbackReport(report.id)).links).toEqual(links);
-  expect((await admin.listFeedbackReports({ reporter: reporter.name })).reports[0]!.links)
-      .toEqual(links);
+  expect((await admin.listFeedbackReports({ reporter: reporter.name })).reports[0]!.links).toEqual(
+    links,
+  );
   const answers = [await own(), ...(await reporter.api.listFeedbackReports()).reports];
   for (const answer of answers) {
     expect(answer).not.toHaveProperty("links");
@@ -504,7 +609,9 @@ it("keeps a thread the reporter reads in part: public entries, and an admin by n
   }
   expect(await unseen()).toBe(0);
   const refused: string[][] = [
-    ["ftp://example.com/file"], ["javascript:alert(1)"], ["not a link"],
+    ["ftp://example.com/file"],
+    ["javascript:alert(1)"],
+    ["not a link"],
     Array<string>(MAX_FEEDBACK_REPORT_LINKS + 1).fill("https://example.com/"),
   ];
   for (const bad of refused) {
@@ -515,7 +622,9 @@ it("keeps a thread the reporter reads in part: public entries, and an admin by n
   // A closed report takes no reply, and closing a report the reporter has seen is not an answer
   // either. The admins still write in it.
   await desk.setFeedbackReportStatus(report.id, "closed");
-  expect(await codeOf(reporter.api.replyToFeedbackReport(report.id, "One more thing."))).toBe(closed);
+  expect(await codeOf(reporter.api.replyToFeedbackReport(report.id, "One more thing."))).toBe(
+    closed,
+  );
   expect(await own()).toMatchObject({ status: "closed", unseen: false });
   expect(await unseen()).toBe(0);
   await desk.addFeedbackReportEntry(report.id, "Closed as fixed by the release.", "public");
@@ -524,8 +633,9 @@ it("keeps a thread the reporter reads in part: public entries, and an admin by n
   for (const text of ["   ", "x".repeat(MAX_FEEDBACK_REPORT_TEXT_LENGTH + 1)]) {
     await expect(desk.addFeedbackReportEntry(report.id, text, "public")).rejects.toThrow();
   }
-  await expect(desk.addFeedbackReportEntry(report.id, "For whom?", "everyone" as never))
-      .rejects.toThrow();
+  await expect(
+    desk.addFeedbackReportEntry(report.id, "For whom?", "everyone" as never),
+  ).rejects.toThrow();
   await expect(desk.setFeedbackReportStatus(report.id, "reopened" as never)).rejects.toThrow();
   const missing = crypto.randomUUID();
   expect(await codeOf(desk.addFeedbackReportEntry(missing, "Anyone?", "public"))).toBe(notFound);
@@ -578,8 +688,7 @@ it("shows on a report the grant its owner gave with it, and that grant's end", a
   // names this workspace. Any other is refused, and no grant is given.
   const unlinkable: [string, () => PromiseLike<unknown>][] = [
     ["another user's report", () => ws.grantAdminAccess({ reportId: theirs.id })],
-    ["a report naming another workspace",
-     () => otherWs.grantAdminAccess({ reportId: report.id })],
+    ["a report naming another workspace", () => otherWs.grantAdminAccess({ reportId: report.id })],
     ["a report naming no workspace", () => ws.grantAdminAccess({ reportId: home.id })],
     ["no report", () => ws.grantAdminAccess({ reportId: crypto.randomUUID() })],
   ];
@@ -593,7 +702,7 @@ it("shows on a report the grant its owner gave with it, and that grant's end", a
   expect(await linked()).toEqual(link);
   expect((await owner.api.getFeedbackReport(report.id)).grant).toEqual(link);
   const listed = (await admin.listFeedbackReports({ reporter: owner.name })).reports;
-  expect(listed.map(entry => entry.grant)).toEqual([undefined, link]);
+  expect(listed.map((entry) => entry.grant)).toEqual([undefined, link]);
   // How long it has left, as an admin reads it: 72 hours, less the moment since.
   const left = link.expiresAt.getTime() - Date.now();
   expect(left).toBeLessThanOrEqual(ADMIN_GRANT_LIFETIME_SECONDS * 1000);
@@ -630,18 +739,23 @@ it("shows on a report the grant its owner gave with it, and that grant's end", a
     last = await ws.grantAdminAccess({ reportId: report.id });
     await ws.revokeAdminAccess();
   }
-  expect(await (await reportStore()).exec<{ id: string }>(
-      "SELECT id FROM grants WHERE owner_id = ?", owner.name)).toEqual([{ id: last.id }]);
+  expect(
+    await (
+      await reportStore()
+    ).exec<{ id: string }>("SELECT id FROM grants WHERE owner_id = ?", owner.name),
+  ).toEqual([{ id: last.id }]);
   expect(await linked()).toEqual({
-    id: last.id, scope: "workspace", expiresAt: last.expiresAt, endedAt: expect.any(Date),
+    id: last.id,
+    scope: "workspace",
+    expiresAt: last.expiresAt,
+    endedAt: expect.any(Date),
   });
 });
 
 /** The grant an admin reads on `report`, if it shows one. */
 const shown = async (report: OwnFeedbackReport) => (await admin.getFeedbackReport(report.id)).grant;
 
-it("lets a collaborator who can edit a workspace give its grant with a report of their own",
-    async () => {
+it("lets a collaborator who can edit a workspace give its grant with a report of their own", async () => {
   using stack = new DisposableStack();
   const owner = await newUser(stack, "sharing");
   const editor = await newUser(stack, "editing");
@@ -655,7 +769,9 @@ it("lets a collaborator who can edit a workspace give its grant with a report of
   expect(await codeOf(shared.grantAdminAccess({ reportId: owners.id }))).toBe(notFound);
   const grant = await shared.grantAdminAccess({ reportId: report.id });
   expect(grant).toMatchObject({
-    source: "owner", scope: "workspace", reportId: report.id,
+    source: "owner",
+    scope: "workspace",
+    reportId: report.id,
     grantedBy: { id: editor.name, name: editor.name },
   });
   const link = { id: grant.id, scope: "workspace", expiresAt: grant.expiresAt };
@@ -667,10 +783,14 @@ it("lets a collaborator who can edit a workspace give its grant with a report of
   const again = stack.use(await owner.api.openWorkspace(workspaceId));
   expect(await again.getAdminGrant()).toEqual(grant);
   await again.revokeAdminAccess();
-  expect(await again.getAdminGrant())
-      .toMatchObject({ id: grant.id, revokedBy: { id: owner.name, name: owner.name } });
-  expect((await editor.api.getFeedbackReport(report.id)).grant)
-      .toEqual({ ...link, endedAt: expect.any(Date) });
+  expect(await again.getAdminGrant()).toMatchObject({
+    id: grant.id,
+    revokedBy: { id: owner.name, name: owner.name },
+  });
+  expect((await editor.api.getFeedbackReport(report.id)).grant).toEqual({
+    ...link,
+    endedAt: expect.any(Date),
+  });
 });
 
 it("links an account-wide grant only to a report whose workspace it covers", async () => {
@@ -723,18 +843,22 @@ it("bounds a reporter's very long name wherever a report or its thread returns i
   const user = { id: reporter.name, name };
 
   const listed = await admin.listFeedbackReports({ reporter: reporter.name });
-  expect(listed.reports.map(entry => entry.reporter)).toEqual([user]);
-  for (const read of [await admin.getFeedbackReport(report.id),
-                      await reporter.api.getFeedbackReport(report.id)]) {
+  expect(listed.reports.map((entry) => entry.reporter)).toEqual([user]);
+  for (const read of [
+    await admin.getFeedbackReport(report.id),
+    await reporter.api.getFeedbackReport(report.id),
+  ]) {
     expect(read.reporter).toEqual(user);
-    expect(read.entries.map(entry => entry.author)).toEqual(Array.from({ length: 10 }, () => user));
+    expect(read.entries.map((entry) => entry.author)).toEqual(
+      Array.from({ length: 10 }, () => user),
+    );
   }
-  expect((await reporter.api.listFeedbackReports()).reports.map(entry => entry.reporter))
-      .toEqual([user]);
+  expect((await reporter.api.listFeedbackReports()).reports.map((entry) => entry.reporter)).toEqual(
+    [user],
+  );
 });
 
-it("refuses an image to a report past its retention, and clears away an upload left unfinished",
-    async () => {
+it("refuses an image to a report past its retention, and clears away an upload left unfinished", async () => {
   using stack = new DisposableStack();
   const reporter = await newUser(stack, "aged");
   const store = await reportStore();
@@ -744,8 +868,11 @@ it("refuses an image to a report past its retention, and clears away an upload l
   // Filed a minute before the retention in force began, as the store reads it.
   const { effective: days } = (await admin.getSettings()).feedbackReportRetentionDays!;
   expect(days).toBe(90);
-  await store.exec("UPDATE reports SET filed_at = ? WHERE id = ?",
-      Date.now() - days * 24 * 60 * 60 * 1000 - 60_000, aged.id);
+  await store.exec(
+    "UPDATE reports SET filed_at = ? WHERE id = ?",
+    Date.now() - days * 24 * 60 * 60 * 1000 - 60_000,
+    aged.id,
+  );
   // The report is due for deletion, and an upload must not put that off: it is refused as a
   // report that is gone is, and stores nothing.
   expect(await codeOf(upload(reporter.api, aged.id, png()))).toBe(notFound);
@@ -763,14 +890,20 @@ it("refuses an image to a report past its retention, and clears away an upload l
   const unfinished = { id: crypto.randomUUID() };
   const bytes = png(40, 0x66);
   await store.exec(
-      `INSERT INTO images (report_seq, id, reporter_id, state, byte_length, started_at, n)
+    `INSERT INTO images (report_seq, id, reporter_id, state, byte_length, started_at, n)
        SELECT seq, ?, reporter_id, 'pending', ?, ?, 1 FROM reports WHERE id = ?`,
-      unfinished.id, bytes.byteLength, Date.now() - 60 * 60 * 1000, fresh.id);
+    unfinished.id,
+    bytes.byteLength,
+    Date.now() - 60 * 60 * 1000,
+    fresh.id,
+  );
   await (await imageBucket()).put(keyOf(fresh.id, unfinished), bytes);
   expect(await bucketKeys(`${fresh.id}/`)).toEqual([keyOf(fresh.id, unfinished)]);
   // It is no image of the report: neither listed nor read.
   expect((await reporter.api.getFeedbackReport(fresh.id)).images).toEqual([]);
-  expect(await codeOf(reporter.api.readFeedbackReportImage(fresh.id, unfinished.id))).toBe(notFound);
+  expect(await codeOf(reporter.api.readFeedbackReportImage(fresh.id, unfinished.id))).toBe(
+    notFound,
+  );
 
   const image = await upload(reporter.api, fresh.id, png());
   expect(await store.exec("SELECT id FROM images WHERE id = ?", unfinished.id)).toEqual([]);
@@ -785,8 +918,7 @@ it("adds no record to the admin audit log, whoever reads or writes a report", as
   expect(await auditRows()).toEqual(auditBaseline);
 });
 
-it("refuses every report method, and keeps every report, while a redeploy has FEEDBACK_REPORTS off",
-    async () => {
+it("refuses every report method, and keeps every report, while a redeploy has FEEDBACK_REPORTS off", async () => {
   using stack = new DisposableStack();
   const [username] = nextUsernames("switched");
   const reporter = stack.use(await signUp(stack.use(connect(harness.url)), username!));
@@ -794,29 +926,36 @@ it("refuses every report method, and keeps every report, while a redeploy has FE
   const report = await file({ api: reporter, name: username! }, { context: { workspaceId } });
   expect((await stack.use(connect(harness.url)).getServerConfig()).feedbackReports).toBe(true);
 
-  const redeploy = (value: string) => harness.redeployWorkshop(config => {
-    config.vars = {
-      ...config.vars, ADMINS: [ADMIN_USERNAME, DESK_USERNAME],
-      ADMIN_WORKSPACE_ACCESS_MAX: "content", FEEDBACK_REPORTS: value,
-    };
-  });
+  const redeploy = (value: string) =>
+    harness.redeployWorkshop((config) => {
+      config.vars = {
+        ...config.vars,
+        ADMINS: [ADMIN_USERNAME, DESK_USERNAME],
+        ADMIN_WORKSPACE_ACCESS_MAX: "content",
+        FEEDBACK_REPORTS: value,
+      };
+    });
   // No session survives a redeploy, so each side signs in again once it is done.
-  const signIn = (name: string) => waitFor(`${name} to log in again`, async () => {
-    try {
-      return stack.use(await logIn(stack.use(connect(harness.url)), name));
-    } catch {
-      return null;
-    }
-  });
+  const signIn = (name: string) =>
+    waitFor(`${name} to log in again`, async () => {
+      try {
+        return stack.use(await logIn(stack.use(connect(harness.url)), name));
+      } catch {
+        return null;
+      }
+    });
 
   await redeploy("off");
-  expect(await stack.use(connect(harness.url)).getServerConfig())
-      .not.toHaveProperty("feedbackReports");
+  expect(await stack.use(connect(harness.url)).getServerConfig()).not.toHaveProperty(
+    "feedbackReports",
+  );
   const api = await signIn(username!);
   const own: [string, () => PromiseLike<unknown>][] = [
     ["submitFeedbackReport", () => file({ api, name: username! })],
-    ["submitFeedbackReport naming a workspace", () => file({ api, name: username! },
-        { context: { workspaceId } })],
+    [
+      "submitFeedbackReport naming a workspace",
+      () => file({ api, name: username! }, { context: { workspaceId } }),
+    ],
     ["addFeedbackReportImage", () => upload(api, report.id, png())],
     ["listFeedbackReports", () => api.listFeedbackReports()],
     ["getFeedbackReport", () => api.getFeedbackReport(report.id)],
@@ -831,8 +970,9 @@ it("refuses every report method, and keeps every report, while a redeploy has FE
   }
   // A grant given with no report is given and ended as ever.
   using ws = await api.openWorkspace(workspaceId);
-  expect(await codeOf(ws.grantAdminAccess({ reportId: report.id })))
-      .toBe(FEEDBACK_REPORT_ERROR_CODES.off);
+  expect(await codeOf(ws.grantAdminAccess({ reportId: report.id }))).toBe(
+    FEEDBACK_REPORT_ERROR_CODES.off,
+  );
   expect(await ws.grantAdminAccess()).toMatchObject({ scope: "workspace" });
   await ws.revokeAdminAccess();
   expect(await api.grantAccountAdminAccess()).toMatchObject({ scope: "account" });
@@ -844,7 +984,10 @@ it("refuses every report method, and keeps every report, while a redeploy has FE
   const admins: [string, () => PromiseLike<unknown>][] = [
     ["listFeedbackReports", () => adminApi.listFeedbackReports()],
     ["getFeedbackReport", () => adminApi.getFeedbackReport(report.id)],
-    ["addFeedbackReportEntry", () => adminApi.addFeedbackReportEntry(report.id, "Looking.", "public")],
+    [
+      "addFeedbackReportEntry",
+      () => adminApi.addFeedbackReportEntry(report.id, "Looking.", "public"),
+    ],
     ["setFeedbackReportStatus", () => adminApi.setFeedbackReportStatus(report.id, "closed")],
     ["claimFeedbackReport", () => adminApi.claimFeedbackReport(report.id)],
     ["releaseFeedbackReport", () => adminApi.releaseFeedbackReport(report.id)],

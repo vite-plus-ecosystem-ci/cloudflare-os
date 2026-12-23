@@ -1,7 +1,7 @@
 import { runInDurableObject } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { MAX_DIRECTORY_TEXT_LENGTH } from "@gadgets/workshop-shared/api";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import type { UserDirectoryDurableObject } from "../src/user-directory.js";
 // Load the whole backend (the pool's `main`) up front. Otherwise the pool loads it on the first
 // RPC into the Durable Object, and that slow load counts against the first test's timeout.
@@ -27,7 +27,12 @@ function user(id: string, name: string) {
 async function expectRejection(call: Promise<unknown>, message: string): Promise<void> {
   let caught: unknown;
   let rejected = false;
-  try { await call; } catch (err) { rejected = true; caught = err; }
+  try {
+    await call;
+  } catch (err) {
+    rejected = true;
+    caught = err;
+  }
   expect(rejected).toBe(true);
   expect(String(caught)).toContain(message);
 }
@@ -75,17 +80,15 @@ describe("UserDirectoryDurableObject", () => {
     await stub.syncUser(user("al@example.com", "Al Li"), 0);
     await stub.syncUser(user("sally@example.com", "Sally"), 0);
     await stub.syncUser(user("%percent", "Percent"), 0);
-    await stub.syncUser(user("q@example.com", "A \"Quoted\" AND Person"), 0);
+    await stub.syncUser(user("q@example.com", 'A "Quoted" AND Person'), 0);
 
     await expect(stub.searchUsers("al", [])).resolves.toEqual([
       user("al@example.com", "Al Li"),
       user("sally@example.com", "Sally"),
     ]);
-    await expect(stub.searchUsers("%", [])).resolves.toEqual([
-      user("%percent", "Percent"),
-    ]);
-    await expect(stub.searchUsers("\"Quoted\" AND", [])).resolves.toEqual([
-      user("q@example.com", "A \"Quoted\" AND Person"),
+    await expect(stub.searchUsers("%", [])).resolves.toEqual([user("%percent", "Percent")]);
+    await expect(stub.searchUsers('"Quoted" AND', [])).resolves.toEqual([
+      user("q@example.com", 'A "Quoted" AND Person'),
     ]);
     await expect(stub.searchUsers("  ", [])).resolves.toEqual([]);
   });
@@ -122,7 +125,9 @@ describe("UserDirectoryDurableObject", () => {
     await expectRejection(stub.searchUsers("a".repeat(1001), []), "at most 1000 characters");
 
     const distinct = Array.from({ length: 1000 }, (_, index) => `user${index}`);
-    await expect(stub.searchUsers("ada", distinct)).resolves.toEqual([user("ada@example.com", "Ada")]);
+    await expect(stub.searchUsers("ada", distinct)).resolves.toEqual([
+      user("ada@example.com", "Ada"),
+    ]);
     // Duplicates collapse before the limit applies; one more distinct id is over it.
     await expect(stub.searchUsers("ada", [...distinct, ...distinct])).resolves.toEqual([
       user("ada@example.com", "Ada"),
@@ -132,25 +137,34 @@ describe("UserDirectoryDurableObject", () => {
 
   it("applies exclusions before capping broad matches at ten results", async () => {
     const stub = directory("limit");
-    await Promise.all(Array.from({ length: 12 }, (_, index) => stub.syncUser(user(
-      `user${index.toString().padStart(2, "0")}@example.com`,
-      `Common Person ${index.toString().padStart(2, "0")}`,
-    ), 0)));
+    await Promise.all(
+      Array.from({ length: 12 }, (_, index) =>
+        stub.syncUser(
+          user(
+            `user${index.toString().padStart(2, "0")}@example.com`,
+            `Common Person ${index.toString().padStart(2, "0")}`,
+          ),
+          0,
+        ),
+      ),
+    );
 
-    const results = await stub.searchUsers("common", [
-      "user00@example.com",
-      "user01@example.com",
-    ]);
+    const results = await stub.searchUsers("common", ["user00@example.com", "user01@example.com"]);
     expect(results).toHaveLength(10);
-    expect(results.map(result => result.id)).toEqual(
-      Array.from({ length: 10 }, (_, index) => `user${(index + 2).toString().padStart(2, "0")}@example.com`),
+    expect(results.map((result) => result.id)).toEqual(
+      Array.from(
+        { length: 10 },
+        (_, index) => `user${(index + 2).toString().padStart(2, "0")}@example.com`,
+      ),
     );
   });
 });
 
 // Reads the directory's own tables, to check what a row holds rather than what a read returns.
 function stored<T extends Record<string, SqlStorageValue>>(
-    stub: DurableObjectStub<UserDirectoryDurableObject>, query: string): Promise<T[]> {
+  stub: DurableObjectStub<UserDirectoryDurableObject>,
+  query: string,
+): Promise<T[]> {
   return runInDurableObject(stub, (_instance, state) => state.storage.sql.exec<T>(query).toArray());
 }
 
@@ -160,9 +174,13 @@ describe("UserDirectoryDurableObject activity", () => {
   it("keeps the first creation time and only advances the last login", async () => {
     const stub = directory("activity");
     const created = new Date(1_000 * HOUR);
-    await stub.syncUser(user("ada@example.com", "Ada"), 0, { created, lastLogin: new Date(1_001 * HOUR) });
     await stub.syncUser(user("ada@example.com", "Ada"), 0, {
-      created: new Date(2_000 * HOUR), lastLogin: new Date(1_000 * HOUR),
+      created,
+      lastLogin: new Date(1_001 * HOUR),
+    });
+    await stub.syncUser(user("ada@example.com", "Ada"), 0, {
+      created: new Date(2_000 * HOUR),
+      lastLogin: new Date(1_000 * HOUR),
     });
     await expect(stub.listUsers({ limit: 10 })).resolves.toEqual({
       users: [{ id: "ada@example.com", name: "Ada", created, lastLogin: new Date(1_001 * HOUR) }],
@@ -172,7 +190,9 @@ describe("UserDirectoryDurableObject activity", () => {
     await stub.syncUser(user("ada@example.com", "Augusta"), 1);
     await stub.syncUser(user("ada@example.com", "Stale"), 0, { lastLogin: new Date(1_005 * HOUR) });
     await expect(stub.listUsers({ limit: 10 })).resolves.toEqual({
-      users: [{ id: "ada@example.com", name: "Augusta", created, lastLogin: new Date(1_005 * HOUR) }],
+      users: [
+        { id: "ada@example.com", name: "Augusta", created, lastLogin: new Date(1_005 * HOUR) },
+      ],
     });
   });
 
@@ -220,7 +240,10 @@ describe("UserDirectoryDurableObject.listUsers", () => {
     await expect(stub.listUsers({ query: "ADA@", limit: 10 })).resolves.toEqual({
       users: [user("ada@example.com", "Ada Lovelace")],
     });
-    await expectRejection(stub.listUsers({ query: "a".repeat(1001), limit: 10 }), "at most 1000 characters");
+    await expectRejection(
+      stub.listUsers({ query: "a".repeat(1001), limit: 10 }),
+      "at most 1000 characters",
+    );
     await expectRejection(stub.listUsers({ query: "ada\nlove", limit: 10 }), "no line breaks");
     // A cursor is a previous page's last id, which has no length limit.
     await expect(stub.listUsers({ cursor: "a".repeat(300_000), limit: 10 })).resolves.toEqual({
@@ -229,8 +252,12 @@ describe("UserDirectoryDurableObject.listUsers", () => {
   });
 });
 
-function workspace(id: string, title: string, ownerId: string,
-    dates: { created?: Date; lastActive?: Date } = {}) {
+function workspace(
+  id: string,
+  title: string,
+  ownerId: string,
+  dates: { created?: Date; lastActive?: Date } = {},
+) {
   return { id, title, ownerId, ...dates };
 }
 
@@ -246,22 +273,41 @@ describe("UserDirectoryDurableObject workspaces", () => {
     await stub.syncWorkspace(workspace("w1", "Stale", "grace", { created: new Date(HOUR) }), 9);
     await stub.syncWorkspace(workspace("w1", "Stale", "grace", { created: new Date(2 * HOUR) }), 9);
     // The last activity advances and never regresses, whatever the revision.
-    await stub.syncWorkspace(workspace("w1", "Stale", "grace", { lastActive: new Date(5 * HOUR) }), 9);
-    await stub.syncWorkspace(workspace("w1", "First", "ada", { lastActive: new Date(4 * HOUR) }), 10);
+    await stub.syncWorkspace(
+      workspace("w1", "Stale", "grace", { lastActive: new Date(5 * HOUR) }),
+      9,
+    );
+    await stub.syncWorkspace(
+      workspace("w1", "First", "ada", { lastActive: new Date(4 * HOUR) }),
+      10,
+    );
     await expect(stub.listWorkspaces({ limit: 10 })).resolves.toEqual({
-      workspaces: [{
-        id: "w1", title: "First", owner: user("ada", "ada"),
-        created: new Date(HOUR), lastActive: new Date(5 * HOUR),
-      }],
+      workspaces: [
+        {
+          id: "w1",
+          title: "First",
+          owner: user("ada", "ada"),
+          created: new Date(HOUR),
+          lastActive: new Date(5 * HOUR),
+        },
+      ],
     });
 
     // A reinitialised workspace outranks its earlier life.
-    await stub.syncWorkspace(workspace("w1", "Reborn", "grace", { created: new Date(9 * HOUR) }), 11);
+    await stub.syncWorkspace(
+      workspace("w1", "Reborn", "grace", { created: new Date(9 * HOUR) }),
+      11,
+    );
     await expect(stub.listWorkspaces({ limit: 10 })).resolves.toEqual({
-      workspaces: [{
-        id: "w1", title: "Reborn", owner: user("grace", "grace"),
-        created: new Date(9 * HOUR), lastActive: new Date(5 * HOUR),
-      }],
+      workspaces: [
+        {
+          id: "w1",
+          title: "Reborn",
+          owner: user("grace", "grace"),
+          created: new Date(9 * HOUR),
+          lastActive: new Date(5 * HOUR),
+        },
+      ],
     });
     // A higher revision without a creation time keeps the stored one.
     await stub.syncWorkspace(workspace("w1", "Renamed", "grace"), 12);
@@ -277,18 +323,32 @@ describe("UserDirectoryDurableObject workspaces", () => {
     await stub.syncWorkspace(workspace("w3", "Analytical", "ada@example.com"), 1);
     const w1 = { id: "w1", title: "Engine notes", owner: user("ada@example.com", "Ada Lovelace") };
     // An owner the directory has no user for is named by their id.
-    const w2 = { id: "w2", title: "Compiler", owner: user("grace@example.com", "grace@example.com") };
+    const w2 = {
+      id: "w2",
+      title: "Compiler",
+      owner: user("grace@example.com", "grace@example.com"),
+    };
     const w3 = { id: "w3", title: "Analytical", owner: user("ada@example.com", "Ada Lovelace") };
 
     await expect(stub.listWorkspaces({ owner: "ada@example.com", limit: 10 })).resolves.toEqual({
       workspaces: [w1, w3],
     });
-    await expect(stub.listWorkspaces({ owner: "ada", limit: 10 })).resolves.toEqual({ workspaces: [] });
-    await expect(stub.listWorkspaces({ query: "ENGINE", limit: 10 })).resolves.toEqual({ workspaces: [w1] });
-    await expect(stub.listWorkspaces({ query: "w2", limit: 10 })).resolves.toEqual({ workspaces: [w2] });
-    await expect(stub.listWorkspaces({ query: "grace@", limit: 10 })).resolves.toEqual({ workspaces: [w2] });
+    await expect(stub.listWorkspaces({ owner: "ada", limit: 10 })).resolves.toEqual({
+      workspaces: [],
+    });
+    await expect(stub.listWorkspaces({ query: "ENGINE", limit: 10 })).resolves.toEqual({
+      workspaces: [w1],
+    });
+    await expect(stub.listWorkspaces({ query: "w2", limit: 10 })).resolves.toEqual({
+      workspaces: [w2],
+    });
+    await expect(stub.listWorkspaces({ query: "grace@", limit: 10 })).resolves.toEqual({
+      workspaces: [w2],
+    });
     // A query matches the owner's id, not their display name.
-    await expect(stub.listWorkspaces({ query: "lovelace", limit: 10 })).resolves.toEqual({ workspaces: [] });
+    await expect(stub.listWorkspaces({ query: "lovelace", limit: 10 })).resolves.toEqual({
+      workspaces: [],
+    });
 
     const first = await stub.listWorkspaces({ limit: 2 });
     expect(first).toEqual({ workspaces: [w1, w2], nextCursor: "w2" });
@@ -300,7 +360,10 @@ describe("UserDirectoryDurableObject workspaces", () => {
     await expect(stub.listWorkspaces({ limit: 10 })).resolves.toEqual({ workspaces: [w1, w3] });
     await expect(stub.workspaceListing("w2")).resolves.toBeNull();
 
-    await expectRejection(stub.listWorkspaces({ query: "a".repeat(1001), limit: 10 }), "at most 1000 characters");
+    await expectRejection(
+      stub.listWorkspaces({ query: "a".repeat(1001), limit: 10 }),
+      "at most 1000 characters",
+    );
     await expectRejection(stub.listWorkspaces({ query: "a\rb", limit: 10 }), "no line breaks");
     // Neither a cursor nor an owner filter is capped: both are ids.
     await expect(stub.listWorkspaces({ owner: "a".repeat(300_000), limit: 10 })).resolves.toEqual({
@@ -314,7 +377,10 @@ describe("UserDirectoryDurableObject workspaces", () => {
   it("looks up a workspace's title and owner", async () => {
     const stub = directory("workspace-title");
     await stub.syncWorkspace(workspace("w1", "Engine notes", "ada"), 1);
-    await expect(stub.workspaceListing("w1")).resolves.toEqual({ title: "Engine notes", ownerId: "ada" });
+    await expect(stub.workspaceListing("w1")).resolves.toEqual({
+      title: "Engine notes",
+      ownerId: "ada",
+    });
     await expect(stub.workspaceListing("w9")).resolves.toBeNull();
     await expect(stub.workspaceListing("a".repeat(1000))).resolves.toBeNull();
     await expectRejection(stub.workspaceListing("a".repeat(1001)), "at most 1000 characters");
@@ -331,9 +397,13 @@ describe("UserDirectoryDurableObject text bounds", () => {
     await expect(stub.listUsers({ limit: 10 })).resolves.toEqual({
       users: [user("ada@example.com", clamped)],
     });
-    await expect(stub.searchUsers("ada xx", [])).resolves.toEqual([user("ada@example.com", clamped)]);
-    const [row] = await stored<{ name: number; search_text: number }>(stub,
-      "SELECT length(name) AS name, length(search_text) AS search_text FROM users");
+    await expect(stub.searchUsers("ada xx", [])).resolves.toEqual([
+      user("ada@example.com", clamped),
+    ]);
+    const [row] = await stored<{ name: number; search_text: number }>(
+      stub,
+      "SELECT length(name) AS name, length(search_text) AS search_text FROM users",
+    );
     expect(row.name).toBeLessThanOrEqual(2 * MAX_DIRECTORY_TEXT_LENGTH + 1);
     expect(row.search_text).toBeLessThanOrEqual(2 * MAX_DIRECTORY_TEXT_LENGTH + 1);
   });
@@ -359,14 +429,18 @@ describe("UserDirectoryDurableObject text bounds", () => {
     await stub.syncWorkspace({ id: "w1", title, ownerId: "ada" }, 1);
 
     await expect(stub.listWorkspaces({ limit: 10 })).resolves.toEqual({
-      workspaces: [{
-        id: "w1",
-        title: title.slice(0, MAX_DIRECTORY_TEXT_LENGTH),
-        owner: user("ada", name.slice(0, MAX_DIRECTORY_TEXT_LENGTH)),
-      }],
+      workspaces: [
+        {
+          id: "w1",
+          title: title.slice(0, MAX_DIRECTORY_TEXT_LENGTH),
+          owner: user("ada", name.slice(0, MAX_DIRECTORY_TEXT_LENGTH)),
+        },
+      ],
     });
-    await expect(stub.workspaceListing("w1"))
-        .resolves.toEqual({ title: title.slice(0, MAX_DIRECTORY_TEXT_LENGTH), ownerId: "ada" });
+    await expect(stub.workspaceListing("w1")).resolves.toEqual({
+      title: title.slice(0, MAX_DIRECTORY_TEXT_LENGTH),
+      ownerId: "ada",
+    });
   });
 
   it("clamps the names of rows stored before the directory clamped them", async () => {
@@ -374,8 +448,12 @@ describe("UserDirectoryDurableObject text bounds", () => {
     const name = "Old " + "o".repeat(4_996);
     // Stands for a row stored before names were clamped.
     await runInDurableObject(stub, (_instance, state) => {
-      state.storage.sql.exec("INSERT INTO users (id, name, search_text, rev) VALUES (?, ?, ?, 0)",
-        "old", name, `old\n${name}`.toLowerCase());
+      state.storage.sql.exec(
+        "INSERT INTO users (id, name, search_text, rev) VALUES (?, ?, ?, 0)",
+        "old",
+        name,
+        `old\n${name}`.toLowerCase(),
+      );
     });
     await stub.syncWorkspace({ id: "w1", title: "Old work", ownerId: "old" }, 1);
     const clamped = user("old", name.slice(0, MAX_DIRECTORY_TEXT_LENGTH));
@@ -389,14 +467,14 @@ describe("UserDirectoryDurableObject text bounds", () => {
 
   it("stops a page early once its ids would pass a million characters", async () => {
     const stub = directory("page-budget");
-    const ids = ["a", "b", "c", "d", "e"].map(letter => letter.repeat(300_000));
+    const ids = ["a", "b", "c", "d", "e"].map((letter) => letter.repeat(300_000));
     for (const id of ids) await stub.syncUser(user(id, "N"), 0);
 
     const first = await stub.listUsers({ limit: 50 });
-    expect(first.users.map(listed => listed.id)).toEqual(ids.slice(0, 3));
+    expect(first.users.map((listed) => listed.id)).toEqual(ids.slice(0, 3));
     expect(first.nextCursor).toBe(ids[2]);
     const second = await stub.listUsers({ cursor: first.nextCursor, limit: 50 });
-    expect(second.users.map(listed => listed.id)).toEqual(ids.slice(3));
+    expect(second.users.map((listed) => listed.id)).toEqual(ids.slice(3));
     expect(second.nextCursor).toBeUndefined();
   });
 
@@ -407,7 +485,7 @@ describe("UserDirectoryDurableObject text bounds", () => {
     await stub.syncUser(user("b", "B"), 0);
 
     const first = await stub.listUsers({ limit: 50 });
-    expect(first.users.map(listed => listed.id)).toEqual([huge]);
+    expect(first.users.map((listed) => listed.id)).toEqual([huge]);
     expect(first.nextCursor).toBe(huge);
     await expect(stub.listUsers({ cursor: first.nextCursor, limit: 50 })).resolves.toEqual({
       users: [user("b", "B")],
@@ -416,17 +494,17 @@ describe("UserDirectoryDurableObject text bounds", () => {
 
   it("bounds a page of workspaces by their owners' ids too", async () => {
     const stub = directory("page-budget-workspaces");
-    const owners = ["a", "b", "c", "d", "e"].map(letter => letter.repeat(300_000));
+    const owners = ["a", "b", "c", "d", "e"].map((letter) => letter.repeat(300_000));
     for (const [index, owner] of owners.entries()) {
       await stub.syncUser(user(owner, "N"), 0);
       await stub.syncWorkspace({ id: `w${index}`, title: "T", ownerId: owner }, 1);
     }
 
     const first = await stub.listWorkspaces({ limit: 50 });
-    expect(first.workspaces.map(listed => listed.id)).toEqual(["w0", "w1", "w2"]);
+    expect(first.workspaces.map((listed) => listed.id)).toEqual(["w0", "w1", "w2"]);
     expect(first.nextCursor).toBe("w2");
     const second = await stub.listWorkspaces({ cursor: first.nextCursor, limit: 50 });
-    expect(second.workspaces.map(listed => listed.id)).toEqual(["w3", "w4"]);
+    expect(second.workspaces.map((listed) => listed.id)).toEqual(["w3", "w4"]);
     expect(second.nextCursor).toBeUndefined();
   });
 });

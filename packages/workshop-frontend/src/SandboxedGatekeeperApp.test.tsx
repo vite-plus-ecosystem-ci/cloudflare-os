@@ -14,7 +14,7 @@ import {
   type AnyRouter,
 } from "@tanstack/react-router";
 import { newMessagePortRpcSession, RpcStub, RpcTarget } from "capnweb";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import type {
   GatekeeperAppNavigateOptions,
   GatekeeperAppPathReceiver,
@@ -43,10 +43,12 @@ vi.mock("./features/gatekeeper-sharing/GatekeeperUserPickerDialog", async (impor
     default: (props: PickerProps) => {
       picker.props = props;
       if (picker.real) return <RealPicker {...props} />;
-      return <>
-        <button type="button" aria-label="Close person picker" onClick={props.onClose} />
-        <button type="button" aria-label="Cancel person picker" onClick={props.onCancel} />
-      </>;
+      return (
+        <>
+          <button type="button" aria-label="Close person picker" onClick={props.onClose} />
+          <button type="button" aria-label="Cancel person picker" onClick={props.onCancel} />
+        </>
+      );
     },
   };
 });
@@ -142,7 +144,10 @@ class TestPathReceiver extends RpcTarget implements GatekeeperAppPathReceiver {
   }
 }
 
-const ALICE: GatekeeperUserSelection = { ticket: "a".repeat(64), profile: { displayName: "Alice" } };
+const ALICE: GatekeeperUserSelection = {
+  ticket: "a".repeat(64),
+  profile: { displayName: "Alice" },
+};
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -220,7 +225,13 @@ describe("SandboxedGatekeeperApp navigation", () => {
     const rootRoute = createRootRoute({ component: Outlet });
     const AppHost = () => {
       const { _splat } = appRoute.useParams();
-      return <SandboxedGatekeeperApp frame={frame} gatekeeperVendorId="context" path={`/${_splat ?? ""}`} />;
+      return (
+        <SandboxedGatekeeperApp
+          frame={frame}
+          gatekeeperVendorId="context"
+          path={`/${_splat ?? ""}`}
+        />
+      );
     };
     const appRoute = createRoute({
       getParentRoute: () => rootRoute,
@@ -238,7 +249,14 @@ describe("SandboxedGatekeeperApp navigation", () => {
   // Whether `promise` has settled by the next macrotask, without waiting for it.
   async function settled(promise: Promise<unknown>): Promise<boolean> {
     let done = false;
-    promise.then(() => { done = true; }, () => { done = true; });
+    promise.then(
+      () => {
+        done = true;
+      },
+      () => {
+        done = true;
+      },
+    );
     await tick();
     return done;
   }
@@ -254,14 +272,18 @@ describe("SandboxedGatekeeperApp navigation", () => {
     });
     expect(picker.props).not.toBeNull();
     const refusedReceiver = new TestReceiver();
-    await expect(host!.selectUsers(refusedReceiver)).rejects.toThrow("A person picker is already open.");
+    await expect(host!.selectUsers(refusedReceiver)).rejects.toThrow(
+      "A person picker is already open.",
+    );
     await vi.waitFor(() => expect(refusedReceiver.disposeCount).toBe(1));
     await expect(host!.selectUsers("collection-1")).rejects.toThrow(TypeError);
 
     // The receiver decides when a selection counts as taken: it awaits its own backend call, and
     // the picker's delivery stays pending until then, while selectUsers() itself stays pending.
     let releaseBackend!: () => void;
-    receiver.backend = new Promise<void>((resolve) => { releaseBackend = resolve; });
+    receiver.backend = new Promise<void>((resolve) => {
+      releaseBackend = resolve;
+    });
     const delivery = picker.props!.onSelected(ALICE);
     await vi.waitFor(() => expect(receiver.received).toEqual([ALICE]));
     expect(await settled(delivery)).toBe(false);
@@ -306,12 +328,16 @@ describe("SandboxedGatekeeperApp navigation", () => {
       first = host!.selectUsers(new TestReceiver());
       await tick();
     });
-    const input = container!.querySelector('input')!;
+    const input = container!.querySelector("input")!;
     await act(async () => {
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'previous@example.com');
-      input.dispatchEvent(new Event('input', { bubbles: true }));
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(
+        input,
+        "previous@example.com",
+      );
+      input.dispatchEvent(new Event("input", { bubbles: true }));
     });
-    const done = () => [...container!.querySelectorAll('button')].find(button => button.textContent === 'Done')!;
+    const done = () =>
+      [...container!.querySelectorAll("button")].find((button) => button.textContent === "Done")!;
     let second!: Promise<void>;
     await act(async () => {
       done().click();
@@ -320,7 +346,7 @@ describe("SandboxedGatekeeperApp navigation", () => {
       await tick();
     });
     await first;
-    expect(container!.querySelector('input')?.value).toBe('');
+    expect(container!.querySelector("input")?.value).toBe("");
     expect(done().disabled).toBe(false);
     expect(await settled(second)).toBe(false);
     await act(async () => done().click());
@@ -331,7 +357,9 @@ describe("SandboxedGatekeeperApp navigation", () => {
     await mountApp();
     const receiver = new TestReceiver();
     let releaseBackend!: () => void;
-    receiver.backend = new Promise<void>((resolve) => { releaseBackend = resolve; });
+    receiver.backend = new Promise<void>((resolve) => {
+      releaseBackend = resolve;
+    });
     let pendingPick!: Promise<void>;
     await act(async () => {
       pendingPick = host!.selectUsers(receiver);
@@ -385,7 +413,9 @@ describe("SandboxedGatekeeperApp navigation", () => {
     await mountApp();
     const receiver = new TestReceiver();
     let releaseBackend!: () => void;
-    receiver.backend = new Promise<void>((resolve) => { releaseBackend = resolve; });
+    receiver.backend = new Promise<void>((resolve) => {
+      releaseBackend = resolve;
+    });
     let pendingPick!: Promise<void>;
     await act(async () => {
       pendingPick = host!.selectUsers(receiver);
@@ -422,7 +452,9 @@ describe("SandboxedGatekeeperApp navigation", () => {
     expect(iframe.style.position).toBe("fixed");
     expect(iframe.style.top).toBe("calc(var(--app-top) + env(safe-area-inset-top))");
     expect(iframe.style.bottom).toBe("calc(var(--app-bottom) + env(safe-area-inset-bottom))");
-    expect(iframe.style.width).toBe("calc(100vw - env(safe-area-inset-left) - env(safe-area-inset-right))");
+    expect(iframe.style.width).toBe(
+      "calc(100vw - env(safe-area-inset-left) - env(safe-area-inset-right))",
+    );
     expect(iframe.style.height).toBe(
       "calc(100vh - var(--app-top) - var(--app-bottom) - env(safe-area-inset-top) - env(safe-area-inset-bottom))",
     );

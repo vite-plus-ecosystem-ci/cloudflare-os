@@ -11,7 +11,7 @@
   "scripts": {
     "dev": "echo \"run 'pnpm dev-server' in the root directory instead\" >&2 && exit 1",
     "deploy": "wrangler deploy",
-    "test:run": "vitest run && vitest run -c vitest.worker.config.ts"
+    "test:run": "vp test run && vp test run -c vitest.worker.config.ts"
   },
   "dependencies": {
     "@gadgets/observability": "workspace:*",

@@ -1,5 +1,5 @@
-import { playwright } from "@vitest/browser-playwright";
-import { defineConfig } from "vitest/config";
+import { playwright } from "vite-plus/test/browser-playwright";
+import { defineConfig } from "vite-plus";
 
 /**
  * The previews' browser suite, `__tests__/browser/*.browser.test.ts`: each preview's client code

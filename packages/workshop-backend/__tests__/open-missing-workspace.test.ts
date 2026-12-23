@@ -1,8 +1,11 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vite-plus/test";
 import { env } from "cloudflare:workers";
 import { runInDurableObject } from "cloudflare:test";
 import type { SharingMetricInput } from "@gadgets/observability/metrics";
-import { OPEN_WORKSPACE_ERROR_CODES, getOpenWorkspaceErrorCode } from "@gadgets/workshop-shared/api";
+import {
+  OPEN_WORKSPACE_ERROR_CODES,
+  getOpenWorkspaceErrorCode,
+} from "@gadgets/workshop-shared/api";
 import type { OverseerDurableObject } from "../src/overseer.js";
 import type { UserDurableObject } from "../src/user.js";
 import { makeUserStorage } from "../src/storage-schema/user-storage.js";
@@ -17,12 +20,15 @@ declare module "cloudflare:workers" {
 
 const recorded: SharingMetricInput[] = [];
 vi.mock("@gadgets/observability/metrics", async (original) => ({
-  ...await original<object>(),
+  ...(await original<object>()),
   recordSharing: (input: SharingMetricInput) => recorded.push(input),
 }));
 
-async function openError(stub: DurableObjectStub<OverseerDurableObject>, userId: string,
-                         shareKey?: string): Promise<unknown> {
+async function openError(
+  stub: DurableObjectStub<OverseerDurableObject>,
+  userId: string,
+  shareKey?: string,
+): Promise<unknown> {
   try {
     await stub.open(userId, `${userId}-profile`, () => {}, shareKey);
   } catch (error) {
@@ -41,11 +47,13 @@ describe("opening a workspace that does not exist", () => {
     let userId = env.TEST_USER.newUniqueId().toString();
     recorded.length = 0;
 
-    expect(getOpenWorkspaceErrorCode(await openError(stub, userId)))
-        .toBe(OPEN_WORKSPACE_ERROR_CODES.workspaceNotFound);
+    expect(getOpenWorkspaceErrorCode(await openError(stub, userId))).toBe(
+      OPEN_WORKSPACE_ERROR_CODES.workspaceNotFound,
+    );
     // The same stub still reaches the object: a miss does not reset it.
-    expect(getOpenWorkspaceErrorCode(await openError(stub, userId)))
-        .toBe(OPEN_WORKSPACE_ERROR_CODES.workspaceNotFound);
+    expect(getOpenWorkspaceErrorCode(await openError(stub, userId))).toBe(
+      OPEN_WORKSPACE_ERROR_CODES.workspaceNotFound,
+    );
     expect(recorded).toEqual([]);
   });
 
@@ -53,28 +61,36 @@ describe("opening a workspace that does not exist", () => {
     let stub = env.TEST_OVERSEER.getByName("open-missing-workspace-share-key");
     recorded.length = 0;
 
-    expect(getOpenWorkspaceErrorCode(
-        await openError(stub, env.TEST_USER.newUniqueId().toString(), "some-share-key")))
-        .toBe(OPEN_WORKSPACE_ERROR_CODES.workspaceNotFound);
+    expect(
+      getOpenWorkspaceErrorCode(
+        await openError(stub, env.TEST_USER.newUniqueId().toString(), "some-share-key"),
+      ),
+    ).toBe(OPEN_WORKSPACE_ERROR_CODES.workspaceNotFound);
     expect(recorded).toEqual([]);
   });
 
   it("refuses an opener whose account lists it as shared", async () => {
     let stub = env.TEST_OVERSEER.getByName("open-missing-shared-workspace");
     let workspaceId = await runInDurableObject(stub, (instance: OverseerDurableObject) =>
-      instance["ctx"].id.toString());
+      instance["ctx"].id.toString(),
+    );
     let userId = env.TEST_USER.newUniqueId().toString();
-    await runInDurableObject(env.TEST_USER.get(env.TEST_USER.idFromString(userId)),
-        (_instance, state) => {
-          makeUserStorage(state.storage).gadgets.put({
-            id: workspaceId, title: "Shared", created: new Date(),
-            owner: {type: "user", id: "former-owner-profile", name: "Former Owner"},
-          });
+    await runInDurableObject(
+      env.TEST_USER.get(env.TEST_USER.idFromString(userId)),
+      (_instance, state) => {
+        makeUserStorage(state.storage).gadgets.put({
+          id: workspaceId,
+          title: "Shared",
+          created: new Date(),
+          owner: { type: "user", id: "former-owner-profile", name: "Former Owner" },
         });
+      },
+    );
     recorded.length = 0;
 
-    expect(getOpenWorkspaceErrorCode(await openError(stub, userId)))
-        .toBe(OPEN_WORKSPACE_ERROR_CODES.workspaceNotFound);
+    expect(getOpenWorkspaceErrorCode(await openError(stub, userId))).toBe(
+      OPEN_WORKSPACE_ERROR_CODES.workspaceNotFound,
+    );
     expect(recorded).toEqual([]);
   });
 
@@ -88,9 +104,11 @@ describe("opening a workspace that does not exist", () => {
     });
     recorded.length = 0;
 
-    expect(getOpenWorkspaceErrorCode(
-        await openError(stub, env.TEST_USER.newUniqueId().toString(), "some-share-key")))
-        .toBe(OPEN_WORKSPACE_ERROR_CODES.workspaceNotFound);
+    expect(
+      getOpenWorkspaceErrorCode(
+        await openError(stub, env.TEST_USER.newUniqueId().toString(), "some-share-key"),
+      ),
+    ).toBe(OPEN_WORKSPACE_ERROR_CODES.workspaceNotFound);
     expect(recorded).toEqual([]);
   });
 
@@ -105,20 +123,22 @@ describe("opening a workspace that does not exist", () => {
       // As UseOverseerInterface.isViewOnly() refuses a gadget.
       let refusedGadgetOpen = async () => {
         recorded.length = 0;
-        let open = new SharingOpen(impl, collaboratorId, "gadget", {gadgetId: 1});
-        await open.track(async () => {
-          open.refuse("no_gadget_access");
-          throw new Error("No such gadget: 1");
-        }).catch(() => {});
+        let open = new SharingOpen(impl, collaboratorId, "gadget", { gadgetId: 1 });
+        await open
+          .track(async () => {
+            open.refuse("no_gadget_access");
+            throw new Error("No such gadget: 1");
+          })
+          .catch(() => {});
         return [...recorded];
       };
       let before = await refusedGadgetOpen();
       impl.beginDeletion(new Set());
-      return {before, during: await refusedGadgetOpen()};
+      return { before, during: await refusedGadgetOpen() };
     });
 
     expect(points.before).toMatchObject([
-      {eventType: "open", actorId: collaboratorId, grant: "gadget", reason: "no_gadget_access"},
+      { eventType: "open", actorId: collaboratorId, grant: "gadget", reason: "no_gadget_access" },
     ]);
     expect(points.during).toEqual([]);
   });
